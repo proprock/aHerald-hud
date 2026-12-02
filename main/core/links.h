@@ -27,6 +27,8 @@ public:
     void set_usb_stale_after(uint32_t seconds) { usb_stale_after_ = seconds; }
     // True while the last USB delivery is fresh.
     bool usb_fresh(int64_t local_ms) const;
+    // Milliseconds until USB stops being fresh; 0 when it is not.
+    int64_t usb_fresh_left_ms(int64_t local_ms) const;
     // The link shown in the status bar; None before anything was taken.
     Transport shown() const { return shown_; }
 
@@ -35,5 +37,9 @@ private:
     int64_t usb_ms_ = -1;
     uint32_t usb_stale_after_ = 60;
 };
+
+// How long the Wi-Fi task sleeps before it looks again: its poll interval, or less, to poll as soon
+// as USB stops being fresh.
+int64_t next_poll_in_ms(int64_t usb_fresh_left_ms, int64_t interval_ms);
 
 }  // namespace hud
