@@ -1,5 +1,7 @@
 #include "orientation.h"
 
+#include <cmath>
+
 namespace hud {
 
 namespace {
@@ -24,13 +26,13 @@ void put(Canvas &canvas, int x, int y, int value)
 
 Orientation orientation_for(Gravity gravity, Orientation current)
 {
-    // Seeed's calibration: ArrowDown is the panel's own landscape standing on its long edge, and
-    // ArrowRight is portrait with the panel's top (its first rows) on the right.
+    // Seeed's calibration: ArrowDown is the panel's own landscape. Checked on the device: on the
+    // ArrowLeft edge the frame reads upright turned a quarter clockwise.
     switch (gravity) {
     case Gravity::ArrowDown: return Orientation::Landscape;
     case Gravity::ArrowUp: return Orientation::LandscapeFlipped;
-    case Gravity::ArrowRight: return Orientation::Portrait;
-    case Gravity::ArrowLeft: return Orientation::PortraitFlipped;
+    case Gravity::ArrowLeft: return Orientation::Portrait;
+    case Gravity::ArrowRight: return Orientation::PortraitFlipped;
     case Gravity::Unknown:
     case Gravity::FaceUp:
     case Gravity::FaceDown: break;
@@ -82,13 +84,42 @@ void rotate_into(const Canvas &frame, Canvas &panel, Orientation orientation)
     }
 }
 
-Gravity gravity_of(float, float, float)
+Gravity gravity_of(float x, float y, float z)
 {
+    // Seeed's classify_orientation in sticky_imu.cpp, on the raw reading.
+    constexpr float kThresholdG = 0.70F;
+    const float ax = std::fabs(x);
+    const float ay = std::fabs(y);
+    const float az = std::fabs(z);
+    if (az >= kThresholdG && az > ax && az > ay) return z >= 0 ? Gravity::FaceUp : Gravity::FaceDown;
+    if (ax >= kThresholdG && ax > ay) return x < 0 ? Gravity::ArrowDown : Gravity::ArrowUp;
+    if (ay >= kThresholdG && ay > ax) return y < 0 ? Gravity::ArrowRight : Gravity::ArrowLeft;
     return Gravity::Unknown;
 }
 
-Orientation Settler::feed(const Reading &, int64_t)
+Orientation Settler::feed(const Reading &reading, int64_t ms)
 {
+    const bool moving = have_last_ && (std::fabs(reading.x - last_.x) > kMovingG ||
+                                       std::fabs(reading.y - last_.y) > kMovingG ||
+                                       std::fabs(reading.z - last_.z) > kMovingG);
+    last_ = reading;
+    have_last_ = true;
+    const Orientation wanted = orientation_for(gravity_of(reading.x, reading.y, reading.z), shown_);
+    if (wanted == shown_) {
+        pending_ = false;
+        return shown_;
+    }
+    if (!pending_ || wanted != candidate_ || moving) {
+        // A new candidate, or the device still moves: start counting again.
+        pending_ = true;
+        candidate_ = wanted;
+        since_ = ms;
+        return shown_;
+    }
+    if (ms - since_ >= kSettleMs) {
+        shown_ = candidate_;
+        pending_ = false;
+    }
     return shown_;
 }
 

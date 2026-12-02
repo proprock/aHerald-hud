@@ -26,6 +26,8 @@ namespace {
 constexpr char kTag[] = "ahud";
 // Durations and countdowns are drawn to the minute; redraw often enough to keep them current.
 constexpr TickType_t kRedraw = pdMS_TO_TICKS(30'000);
+// How often the accelerometer's latest reading is looked at for a turn.
+constexpr TickType_t kTurnPoll = pdMS_TO_TICKS(100);
 
 void optional(const char *name, esp_err_t result)
 {
@@ -66,20 +68,6 @@ private:
 #endif
 };
 
-hud::Gravity gravity(StickyImuOrientation orientation)
-{
-    switch (orientation) {
-    case StickyImuOrientation::ArrowUp: return hud::Gravity::ArrowUp;
-    case StickyImuOrientation::ArrowDown: return hud::Gravity::ArrowDown;
-    case StickyImuOrientation::ArrowLeft: return hud::Gravity::ArrowLeft;
-    case StickyImuOrientation::ArrowRight: return hud::Gravity::ArrowRight;
-    case StickyImuOrientation::FaceUp: return hud::Gravity::FaceUp;
-    case StickyImuOrientation::FaceDown: return hud::Gravity::FaceDown;
-    case StickyImuOrientation::Unknown: break;
-    }
-    return hud::Gravity::Unknown;
-}
-
 }  // namespace
 
 extern "C" void app_main()
@@ -119,49 +107,64 @@ extern "C" void app_main()
 
     hud::Page page = hud::Page::Sessions;
     hud::Orientation orientation = hud::Orientation::Landscape;
+    hud::Settler settler(orientation);
     bool full = true;
+    bool draw = true;
+    TickType_t drawn = xTaskGetTickCount();
     while (true) {
-        Canvas frame(static_cast<uint16_t>(hud::frame_width(orientation)),
-                     static_cast<uint16_t>(hud::frame_height(orientation)), upright, frame_size);
-        app::model_read([&](const hud::HudState &state, hud::Transport transport) {
-            hud::render(frame, state, page, transport, app::now_ms());
-        });
-        hud::rotate_into(frame, *canvas, orientation);
-        if (full || std::memcmp(shown, canvas->data(), frame_size) != 0) {
-            const esp_err_t result =
-                full ? sticky_display_refresh_monochrome() : sticky_display_refresh_partial();
-            if (result == ESP_OK) std::memcpy(shown, canvas->data(), frame_size);
-            else ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));
-            optional("Display standby", sticky_display_standby());
+        if (draw) {
+            Canvas frame(static_cast<uint16_t>(hud::frame_width(orientation)),
+                         static_cast<uint16_t>(hud::frame_height(orientation)), upright,
+                         frame_size);
+            app::model_read([&](const hud::HudState &state, hud::Transport transport) {
+                hud::render(frame, state, page, transport, app::now_ms());
+            });
+            hud::rotate_into(frame, *canvas, orientation);
+            if (full || std::memcmp(shown, canvas->data(), frame_size) != 0) {
+                const esp_err_t result = full ? sticky_display_refresh_monochrome()
+                                              : sticky_display_refresh_partial();
+                if (result == ESP_OK) std::memcpy(shown, canvas->data(), frame_size);
+                else ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));
+                optional("Display standby", sticky_display_standby());
+            }
+            full = false;
+            draw = false;
+            drawn = xTaskGetTickCount();
         }
-        full = false;
         if (app::model_take_cue()) optional("Buzzer", sticky_buzzer_beep());
         power.update();
 
+        // With the accelerometer, its latest reading (Seeed's task samples it every 100 ms) is
+        // looked at as often, between events.
         AppEvent event;
-        if (!app_event_wait(event, kRedraw)) continue;
-        switch (event) {
-        case AppEvent::PreviousPage:
-        case AppEvent::NextPage:
-            page = page == hud::Page::Sessions ? hud::Page::Quota : hud::Page::Sessions;
-            break;
-        case AppEvent::RefreshPage:
-            full = true;
-            break;
-        case AppEvent::OrientationChanged: {
-            StickyImuState reading;
-            if (imu && sticky_imu_get_state(reading) == ESP_OK && reading.valid) {
-                const hud::Orientation turned =
-                    hud::orientation_for(gravity(reading.orientation), orientation);
-                // A whole new layout: a full refresh leaves no ghost of the old one.
-                full = full || turned != orientation;
-                orientation = turned;
+        if (app_event_wait(event, imu ? kTurnPoll : kRedraw)) {
+            draw = true;
+            switch (event) {
+            case AppEvent::PreviousPage:
+            case AppEvent::NextPage:
+                page = page == hud::Page::Sessions ? hud::Page::Quota : hud::Page::Sessions;
+                break;
+            case AppEvent::RefreshPage:
+                full = true;
+                break;
+            case AppEvent::OrientationChanged:
+            case AppEvent::EnterDeepSleep:
+            case AppEvent::DataChanged:
+                break;
             }
-            break;
         }
-        case AppEvent::EnterDeepSleep:
-        case AppEvent::DataChanged:
-            break;
+        StickyImuState reading;
+        if (imu && sticky_imu_get_state(reading) == ESP_OK && reading.valid) {
+            const hud::Orientation turned = settler.feed(
+                {reading.acceleration_x_g, reading.acceleration_y_g, reading.acceleration_z_g},
+                app::now_ms());
+            if (turned != orientation) {
+                orientation = turned;
+                // A whole new layout: a full refresh leaves no ghost of the old one.
+                full = true;
+                draw = true;
+            }
         }
+        if (xTaskGetTickCount() - drawn >= kRedraw) draw = true;
     }
 }
