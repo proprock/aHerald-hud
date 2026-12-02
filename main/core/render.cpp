@@ -180,6 +180,12 @@ Screen screen_for(const HudState &state, Page page)
     return page == Page::Quota ? Screen::Quota : Screen::Sessions;
 }
 
+void render(Canvas &canvas, Rect, const HudState &state, Page page, Transport transport,
+            int64_t local_ms)
+{
+    render(canvas, state, page, transport, local_ms);
+}
+
 void render(Canvas &canvas, const HudState &state, Page page, Transport transport,
             int64_t local_ms)
 {

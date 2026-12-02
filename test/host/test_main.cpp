@@ -13,6 +13,7 @@
 #include "frame.h"
 #include "hud_state.h"
 #include "message.h"
+#include "orientation.h"
 #include "render.h"
 #include "text.h"
 
@@ -52,12 +53,32 @@ Snapshot fixture(const char *name)
 }
 
 struct Image {
-    std::vector<uint8_t> buffer = std::vector<uint8_t>((kWidth + 3) / 4 * kHeight);
-    Canvas canvas{kWidth, kHeight, buffer.data(), buffer.size()};
+    int w;
+    int h;
+    std::vector<uint8_t> buffer;
+    Canvas canvas;
+
+    explicit Image(int width = kWidth, int height = kHeight)
+        : w(width),
+          h(height),
+          buffer(static_cast<size_t>((width + 3) / 4 * height)),
+          canvas(static_cast<uint16_t>(width), static_cast<uint16_t>(height), buffer.data(),
+                 buffer.size())
+    {
+    }
+    Image(const Image &) = delete;
+    Image &operator=(const Image &) = delete;
+    Image(Image &&other) noexcept
+        : w(other.w),
+          h(other.h),
+          buffer(std::move(other.buffer)),
+          canvas(static_cast<uint16_t>(w), static_cast<uint16_t>(h), buffer.data(), buffer.size())
+    {
+    }
 
     int pixel(int x, int y) const
     {
-        const uint8_t byte = buffer[static_cast<size_t>(y) * ((kWidth + 3) / 4) + x / 4];
+        const uint8_t byte = buffer[static_cast<size_t>(y) * ((w + 3) / 4) + x / 4];
         return (byte >> ((3 - (x & 3)) * 2)) & 3;
     }
     // Black pixels in a rectangle.
@@ -70,17 +91,17 @@ struct Image {
     }
     bool only_black_and_white() const
     {
-        for (int y = 0; y < kHeight; ++y)
-            for (int x = 0; x < kWidth; ++x)
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
                 if (pixel(x, y) != 0 && pixel(x, y) != 3) return false;
         return true;
     }
     void save(const std::string &name) const
     {
         std::ofstream file(g_output + "/" + name + ".pgm", std::ios::binary);
-        file << "P5\n" << kWidth << " " << kHeight << "\n255\n";
-        for (int y = 0; y < kHeight; ++y)
-            for (int x = 0; x < kWidth; ++x) file.put(static_cast<char>(pixel(x, y) * 85));
+        file << "P5\n" << w << " " << h << "\n255\n";
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) file.put(static_cast<char>(pixel(x, y) * 85));
     }
 };
 
@@ -320,6 +341,131 @@ void a_problem_page_replaces_the_data()
     draw(state, Page::Sessions, Transport::Usb, kNow, "update-firmware");
 }
 
+// --- orientation -----------------------------------------------------------------------------
+
+void standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it()
+{
+    CHECK(orientation_for(Gravity::ArrowDown, Orientation::Portrait) == Orientation::Landscape);
+    CHECK(orientation_for(Gravity::ArrowUp, Orientation::Landscape) ==
+          Orientation::LandscapeFlipped);
+    CHECK(orientation_for(Gravity::ArrowRight, Orientation::Landscape) == Orientation::Portrait);
+    CHECK(orientation_for(Gravity::ArrowLeft, Orientation::Landscape) ==
+          Orientation::PortraitFlipped);
+    for (Gravity flat : {Gravity::FaceUp, Gravity::FaceDown, Gravity::Unknown}) {
+        CHECK(orientation_for(flat, Orientation::PortraitFlipped) == Orientation::PortraitFlipped);
+    }
+    CHECK(frame_width(Orientation::Portrait) == 480 && frame_height(Orientation::Portrait) == 800);
+    CHECK(frame_width(Orientation::PortraitFlipped) == 480);
+    CHECK(frame_width(Orientation::LandscapeFlipped) == 800 &&
+          frame_height(Orientation::LandscapeFlipped) == 480);
+}
+
+void a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points()
+{
+    struct Case {
+        Orientation orientation;
+        int corner_x, corner_y;  // Where the frame's top-left 10 x 10 square lands on the panel.
+        int edge_x, edge_y, edge_w, edge_h;  // Where a mark on its top edge, x 30..39, lands.
+    };
+    const Case cases[] = {
+        {Orientation::Landscape, 0, 0, 30, 0, 10, 2},
+        {Orientation::LandscapeFlipped, 790, 470, 760, 478, 10, 2},
+        {Orientation::Portrait, 790, 0, 798, 30, 2, 10},
+        {Orientation::PortraitFlipped, 0, 470, 0, 440, 2, 10},
+    };
+    for (const Case &c : cases) {
+        Image frame(frame_width(c.orientation), frame_height(c.orientation));
+        frame.canvas.clear(GrayLevel::White);
+        frame.canvas.fill_rect(0, 0, 10, 10, GrayLevel::Black);
+        frame.canvas.fill_rect(30, 0, 10, 2, GrayLevel::Black);
+        Image panel;
+        panel.canvas.clear(GrayLevel::White);
+        rotate_into(frame.canvas, panel.canvas, c.orientation);
+        CHECK(panel.black(0, 0, kWidth, kHeight) == 120);
+        CHECK(panel.black(c.corner_x, c.corner_y, 10, 10) == 100);
+        CHECK(panel.black(c.edge_x, c.edge_y, c.edge_w, c.edge_h) == 20);
+    }
+}
+
+// Every page of either orientation, drawn into an area with a margin around it: the margin stays
+// white, so no text runs past the page.
+void every_page_stays_inside_its_area_in_either_orientation()
+{
+    constexpr int kMargin = 40;
+    Snapshot working = fixture("sessions-and-quota.json");
+    working.sessions[0].state = State::Working;
+    struct Page_ {
+        const char *name;
+        std::function<void(HudState &)> setup;
+        Page page;
+        int64_t at;
+    };
+    const Page_ pages[] = {
+        {"waiting", [](HudState &) {}, Page::Sessions, kNow},
+        {"needs-you", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
+         Page::Sessions, kNow},
+        {"sessions", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Sessions, kNow},
+        {"truncated", [](HudState &s) { s.on_snapshot(fixture("truncated.json"), kNow); },
+         Page::Sessions, kNow},
+        {"quota", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Quota, kNow},
+        {"stale", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Sessions,
+         kNow + 4'000'000},
+        {"reprovision",
+         [&](HudState &s) {
+             s.on_snapshot(working, kNow);
+             s.set_problem(Problem::Reprovision);
+         },
+         Page::Sessions, kNow},
+        {"update-firmware",
+         [&](HudState &s) {
+             s.on_snapshot(working, kNow);
+             s.set_problem(Problem::UpdateFirmware);
+         },
+         Page::Sessions, kNow},
+    };
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        for (const Page_ &p : pages) {
+            HudState state;
+            p.setup(state);
+            Image sheet(w + 2 * kMargin, h + 2 * kMargin);
+            sheet.canvas.clear(GrayLevel::White);
+            render(sheet.canvas, Rect{kMargin, kMargin, w, h}, state, p.page, Transport::None,
+                   p.at);
+            sheet.save(std::string("area-") + (w > h ? "landscape-" : "portrait-") + p.name);
+            const int outside = sheet.black(0, 0, sheet.w, kMargin) +
+                                sheet.black(0, kMargin + h, sheet.w, kMargin) +
+                                sheet.black(0, kMargin, kMargin, h) +
+                                sheet.black(kMargin + w, kMargin, kMargin, h);
+            if (outside != 0) std::fprintf(stderr, "  %s %dx%d: %d px outside\n", p.name, w, h, outside);
+            CHECK(outside == 0);
+            // Something is drawn on the page itself.
+            CHECK(sheet.black(kMargin, kMargin + kStatusBarHeight, w, h - kStatusBarHeight) > 200);
+        }
+    }
+}
+
+// Upright, rows are narrower: the label goes on a second line under the agent and the state.
+void the_portrait_sessions_page_puts_each_label_under_its_session()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions[0].state = State::Working;
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    Image image(480, 800);
+    render(image.canvas, state, Page::Sessions, Transport::Usb, kNow);
+    image.save("portrait-sessions");
+    const auto row = [&](int i, int from, int to) {
+        return image.black(0, kStatusBarHeight + i * kNarrowRowHeight + from, 480, to - from);
+    };
+    for (int i = 0; i < 4; ++i) CHECK(row(i, 0, kNarrowRowHeight / 2) > 300);
+    CHECK(row(4, 0, kNarrowRowHeight) == 0);
+    // Only the first session has a label: ink in its lower half, none in the second's.
+    CHECK(row(0, kNarrowRowHeight / 2, kNarrowRowHeight - 4) > 100);
+    CHECK(row(1, kNarrowRowHeight / 2, kNarrowRowHeight - 4) == 0);
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -361,6 +507,14 @@ int main(int argc, char **argv)
          the_quota_page_fills_each_bar_to_its_percentage},
         {"stale_data_is_marked_in_the_status_bar", stale_data_is_marked_in_the_status_bar},
         {"a_problem_page_replaces_the_data", a_problem_page_replaces_the_data},
+        {"standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it",
+         standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it},
+        {"a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points",
+         a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points},
+        {"every_page_stays_inside_its_area_in_either_orientation",
+         every_page_stays_inside_its_area_in_either_orientation},
+        {"the_portrait_sessions_page_puts_each_label_under_its_session",
+         the_portrait_sessions_page_puts_each_label_under_its_session},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

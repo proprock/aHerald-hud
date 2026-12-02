@@ -9,6 +9,7 @@ idf_component_register(
         "core/frame.cpp"
         "core/hud_state.cpp"
         "core/message.cpp"
+        "core/orientation.cpp"
         "core/render.cpp"
         "core/text.cpp"
         # Device glue
