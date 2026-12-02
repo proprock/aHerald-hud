@@ -4,3 +4,7 @@ sdkconfig
 sdkconfig.old
 dependencies.lock
 test/host/build/
+
+# NVS partition dumps hold the Wi-Fi password and the HUD token.
+sticky-nvs*.bin
+nvs*.bin
