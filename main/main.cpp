@@ -12,6 +12,7 @@
 #include "orientation.h"
 #include "render.h"
 #include "settings.h"
+#include "battery.h"
 #include "sticky_buttons.h"
 #include "sticky_buzzer.h"
 #include "sticky_charger.h"
@@ -76,6 +77,7 @@ extern "C" void app_main()
     ESP_ERROR_CHECK(board_init());
     ESP_ERROR_CHECK(app::settings_init());
     optional("SHT40", sticky_sht40_init(board_sensor_i2c_bus()));
+    optional("Fuel gauge", app::battery_init(board_sensor_i2c_bus()));
     // Without the accelerometer the HUD stays in landscape.
     const bool imu = sticky_imu_init(board_sensor_i2c_bus()) == ESP_OK &&
                      sticky_imu_start_monitoring() == ESP_OK;
@@ -110,14 +112,18 @@ extern "C" void app_main()
     hud::Settler settler(orientation);
     bool full = true;
     bool draw = true;
+    hud::Power power_shown;
     TickType_t drawn = xTaskGetTickCount();
     while (true) {
         if (draw) {
             Canvas frame(static_cast<uint16_t>(hud::frame_width(orientation)),
                          static_cast<uint16_t>(hud::frame_height(orientation)), upright,
                          frame_size);
+            power_shown.percent = app::battery_percent();
+            bool external = false;
+            if (sticky_charger_read(external) == ESP_OK) power_shown.external = external;
             app::model_read([&](const hud::HudState &state, hud::Transport transport) {
-                hud::render(frame, state, page, transport, app::now_ms());
+                hud::render(frame, state, page, transport, app::now_ms(), power_shown);
             });
             hud::rotate_into(frame, *canvas, orientation);
             if (full || std::memcmp(shown, canvas->data(), frame_size) != 0) {
@@ -166,5 +172,8 @@ extern "C" void app_main()
             }
         }
         if (xTaskGetTickCount() - drawn >= kRedraw) draw = true;
+        // The bolt follows the cable at once; the charge itself changes slowly and waits for kRedraw.
+        bool external = power_shown.external;
+        if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) draw = true;
     }
 }

@@ -18,10 +18,12 @@ run a command. The wire format is aHerald's
   `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current quota;
   and for an account billed without windows, its spend line and percentage. An aHerald before 0.21
   sends only the two windows, shown as used.
-- The status bar shows the link the data last came over (USB or Wi-Fi; after the cable is pulled,
-  the first Wi-Fi poll turns it to Wi-Fi even when nothing changed) and **STALE** once nothing arrived for
-  `stale_after` seconds. Other screens: waiting for aHerald, token refused (provision again),
-  and update firmware (aHerald speaks a newer protocol).
+- The status bar is white, like the stock firmware's. At its left, an icon shows the link the data
+  last came over (Wi-Fi or USB; after the cable is pulled, the first Wi-Fi poll turns it to Wi-Fi even
+  when nothing changed), or `NO LINK`, and **STALE** follows once nothing arrived for `stale_after`
+  seconds. At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
+  be read), with a bolt while external power is in. Other screens: waiting for aHerald, token refused
+  (provision again), and update firmware (aHerald speaks a newer protocol).
 
 UP and DOWN switch between Sessions and Quota; OK redraws the panel in full.
 
