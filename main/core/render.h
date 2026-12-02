@@ -26,6 +26,12 @@ constexpr int kNarrowRowHeight = 96;
 constexpr int kQuotaBarX = 140;
 constexpr int kQuotaBarWidth = 480;
 
+// The device's own power, shown at the right of the status bar.
+struct Power {
+    int percent = -1;       // state of charge, 0..100; -1 when the fuel gauge could not be read
+    bool external = false;  // external (USB) power is present
+};
+
 // A part of the canvas a block draws into, so a page can be the whole screen or one tile of a
 // larger one, in either orientation.
 struct Rect {
@@ -42,10 +48,10 @@ Screen screen_for(const HudState &state, Page page);
 // Draws the page into `area`, laid out for its size (landscape 800 x 480 or portrait 480 x 800);
 // nothing is drawn outside it.
 void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transport transport,
-            int64_t local_ms);
+            int64_t local_ms, const Power &power = {});
 
 // The whole canvas.
 void render(Canvas &canvas, const HudState &state, Page page, Transport transport,
-            int64_t local_ms);
+            int64_t local_ms, const Power &power = {});
 
 }  // namespace hud

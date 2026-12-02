@@ -272,10 +272,10 @@ void text_is_folded_to_ascii_and_durations_are_compact()
 // --- pages -----------------------------------------------------------------------------------
 
 Image draw(const HudState &state, Page page, Transport transport, int64_t at,
-           const char *name)
+           const char *name, const Power &power = {})
 {
     Image image;
-    render(image.canvas, state, page, transport, at);
+    render(image.canvas, state, page, transport, at, power);
     image.save(name);
     CHECK(image.only_black_and_white());
     return image;
@@ -397,8 +397,70 @@ void stale_data_is_marked_in_the_status_bar()
     state.on_snapshot(fixture("empty.json"), kNow);
     const Image fresh = draw(state, Page::Sessions, Transport::WiFi, kNow, "fresh");
     const Image stale = draw(state, Page::Sessions, Transport::WiFi, kNow + 120'000, "stale");
-    // More white writing in the black bar: "STALE 2m" before the transport.
-    CHECK(stale.black(0, 0, kWidth, kStatusBarHeight) < fresh.black(0, 0, kWidth, kStatusBarHeight));
+    // "STALE 2m" in black on the white bar, after the link icon on the left (AH-343).
+    CHECK(stale.black(0, 0, kWidth / 2, kStatusBarHeight) >
+          fresh.black(0, 0, kWidth / 2, kStatusBarHeight) + 100);
+}
+
+// --- status bar (AH-343) ---------------------------------------------------------------------
+
+// The left corner of the status bar, where the link icon goes.
+constexpr int kCorner = 80;
+
+bool same(const Image &a, const Image &b, int x, int y, int w, int h)
+{
+    for (int j = y; j < y + h; ++j)
+        for (int i = x; i < x + w; ++i)
+            if (a.pixel(i, j) != b.pixel(i, j)) return false;
+    return true;
+}
+
+// Like the stock firmware: a white bar with the link icon at the left and the battery and its
+// charge at the right, nothing in between.
+void the_status_bar_is_white_with_the_link_left_and_the_battery_right()
+{
+    HudState state;
+    state.on_snapshot(fixture("empty.json"), kNow);
+    const Image image =
+        draw(state, Page::Sessions, Transport::WiFi, kNow, "status-bar", Power{95, false});
+    const int bar = kWidth * kStatusBarHeight;
+    CHECK(image.black(0, 0, kWidth, kStatusBarHeight) < bar / 5);
+    CHECK(image.black(0, 0, kCorner, kStatusBarHeight) > 40);
+    CHECK(image.black(kWidth - 160, 0, 160, kStatusBarHeight) > 80);
+    CHECK(image.black(200, 0, kWidth - 400, kStatusBarHeight - 4) == 0);
+}
+
+void the_link_icon_tells_usb_from_wifi_and_says_when_there_is_none()
+{
+    HudState state;
+    state.on_snapshot(fixture("empty.json"), kNow);
+    const Image usb = draw(state, Page::Sessions, Transport::Usb, kNow, "status-usb");
+    const Image wifi = draw(state, Page::Sessions, Transport::WiFi, kNow, "status-wifi");
+    const Image none = draw(state, Page::Sessions, Transport::None, kNow, "status-none");
+    CHECK(usb.black(0, 0, kCorner, kStatusBarHeight) > 40);
+    CHECK(wifi.black(0, 0, kCorner, kStatusBarHeight) > 40);
+    CHECK(!same(usb, wifi, 0, 0, kCorner, kStatusBarHeight));
+    CHECK(none.black(0, 0, kWidth / 2, kStatusBarHeight) > 40);
+    CHECK(!same(none, usb, 0, 0, kWidth / 2, kStatusBarHeight));
+}
+
+void the_battery_fills_with_its_charge_and_a_bolt_shows_on_external_power()
+{
+    HudState state;
+    state.on_snapshot(fixture("empty.json"), kNow);
+    const auto right = [](const Image &image) {
+        return image.black(kWidth - 160, 0, 160, kStatusBarHeight);
+    };
+    const Image low = draw(state, Page::Sessions, Transport::WiFi, kNow, "battery-10", Power{10, false});
+    const Image high = draw(state, Page::Sessions, Transport::WiFi, kNow, "battery-90", Power{90, false});
+    const Image plugged =
+        draw(state, Page::Sessions, Transport::Usb, kNow, "battery-external", Power{90, true});
+    const Image unknown = draw(state, Page::Sessions, Transport::WiFi, kNow, "battery-unknown");
+    CHECK(right(high) > right(low) + 100);
+    CHECK(right(plugged) > right(high) + 20);
+    // Without a reading the outline and "--%" still show.
+    CHECK(right(unknown) > 40);
+    CHECK(!same(unknown, low, kWidth - 160, 0, 160, kStatusBarHeight));
 }
 
 void a_problem_page_replaces_the_data()
@@ -728,6 +790,12 @@ int main(int argc, char **argv)
         {"the_quota_page_fills_each_bar_to_its_percentage",
          the_quota_page_fills_each_bar_to_its_percentage},
         {"stale_data_is_marked_in_the_status_bar", stale_data_is_marked_in_the_status_bar},
+        {"the_status_bar_is_white_with_the_link_left_and_the_battery_right",
+         the_status_bar_is_white_with_the_link_left_and_the_battery_right},
+        {"the_link_icon_tells_usb_from_wifi_and_says_when_there_is_none",
+         the_link_icon_tells_usb_from_wifi_and_says_when_there_is_none},
+        {"the_battery_fills_with_its_charge_and_a_bolt_shows_on_external_power",
+         the_battery_fills_with_its_charge_and_a_bolt_shows_on_external_power},
         {"the_spend_and_status_fixture_is_read_field_by_field",
          the_spend_and_status_fixture_is_read_field_by_field},
         {"without_the_new_fields_quota_reads_as_used", without_the_new_fields_quota_reads_as_used},

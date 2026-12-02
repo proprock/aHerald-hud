@@ -126,22 +126,118 @@ const char *state_word(State state)
     return "";
 }
 
-void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transport transport,
-                int64_t local_ms)
+// --- status bar: like the stock firmware, white, the link at the left and the battery at the right
+
+constexpr int kIconWidth = 36;
+constexpr int kIconHeight = 28;
+
+void disc(Canvas &canvas, int cx, int cy, int r, GrayLevel ink = GrayLevel::Black)
 {
-    fill(canvas, Rect{area.x, area.y, area.w, kStatusBarHeight}, GrayLevel::Black);
-    const std::string name = "aHerald";
-    text(canvas, area.x + kMargin, area.y + 13, name, 3, GrayLevel::White);
-    std::string right = transport == Transport::Usb    ? "USB"
-                        : transport == Transport::WiFi ? "WI-FI"
-                                                       : "NO LINK";
-    if (state.freshness(local_ms) == Freshness::Stale) {
-        right = "STALE " + format_duration(state.silent_ms(local_ms) / 1000) + "  " + right;
+    for (int y = -r; y <= r; ++y)
+        for (int x = -r; x <= r; ++x)
+            if (x * x + y * y <= r * r) canvas.draw_pixel(cx + x, cy + y, ink);
+}
+
+// A line three pixels wide.
+void stroke(Canvas &canvas, int x0, int y0, int x1, int y1)
+{
+    for (int d = -1; d <= 1; ++d) {
+        canvas.draw_line(x0 + d, y0, x1 + d, y1);
+        canvas.draw_line(x0, y0 + d, x1, y1 + d);
     }
-    const int room = area.w - 3 * kMargin - text_width(name, 3);
-    const int scale = fit(right, 3, room);
-    text(canvas, area.x + area.w - kMargin - text_width(right, scale),
-         area.y + (kStatusBarHeight - kFontHeight * scale) / 2, right, scale, GrayLevel::White);
+}
+
+// Three arcs over a dot, opening upwards, in the 36 x 28 box at (x, y).
+void wifi_icon(Canvas &canvas, int x, int y)
+{
+    const int cx = x + kIconWidth / 2;
+    const int cy = y + kIconHeight - 3;
+    disc(canvas, cx, cy, 3);
+    for (const int radius : {10, 17, 24}) {
+        for (int dy = -radius - 2; dy <= 0; ++dy) {
+            for (int dx = -radius - 2; dx <= radius + 2; ++dx) {
+                const int d2 = dx * dx + dy * dy;
+                const bool on_ring = d2 >= (radius - 1) * (radius - 1) && d2 <= (radius + 2) * (radius + 2);
+                // Within 45 degrees either side of straight up.
+                if (on_ring && -dy >= (dx < 0 ? -dx : dx)) canvas.draw_pixel(cx + dx, cy + dy);
+            }
+        }
+    }
+}
+
+// The USB trident lying on its side: a plug end, two branches and an arrow, in the 36 x 28 box.
+void usb_icon(Canvas &canvas, int x, int y)
+{
+    const int cy = y + kIconHeight / 2;
+    disc(canvas, x + 4, cy, 4);
+    stroke(canvas, x + 4, cy, x + 28, cy);
+    for (int i = 0; i <= 6; ++i) canvas.draw_line(x + 28 + i, cy - 6 + i, x + 28 + i, cy + 6 - i);
+    stroke(canvas, x + 10, cy, x + 16, cy - 8);
+    stroke(canvas, x + 16, cy - 8, x + 22, cy - 8);
+    disc(canvas, x + 24, cy - 8, 3);
+    stroke(canvas, x + 15, cy, x + 21, cy + 8);
+    stroke(canvas, x + 21, cy + 8, x + 25, cy + 8);
+    fill(canvas, Rect{x + 24, cy + 5, 7, 7}, GrayLevel::Black);
+}
+
+// A lightning bolt in a 12 x 22 box.
+void bolt_icon(Canvas &canvas, int x, int y)
+{
+    stroke(canvas, x + 9, y + 1, x + 3, y + 12);
+    stroke(canvas, x + 3, y + 12, x + 9, y + 10);
+    stroke(canvas, x + 9, y + 10, x + 3, y + 21);
+}
+
+// A battery 38 x 20 with a terminal on the right, filled to `percent` (none when unknown).
+void battery_icon(Canvas &canvas, int x, int y, int percent)
+{
+    constexpr int kBody = 34;
+    constexpr int kHeight = 20;
+    canvas.draw_rect(x, y, kBody, kHeight);
+    canvas.draw_rect(x + 1, y + 1, kBody - 2, kHeight - 2);
+    fill(canvas, Rect{x + kBody, y + 6, 4, kHeight - 12}, GrayLevel::Black);
+    if (percent > 0) {
+        const int inner = kBody - 8;
+        const int width = std::max(1, inner * std::min(percent, 100) / 100);
+        fill(canvas, Rect{x + 4, y + 4, width, kHeight - 8}, GrayLevel::Black);
+    }
+}
+
+void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transport transport,
+                int64_t local_ms, const Power &power)
+{
+    fill(canvas, Rect{area.x, area.y, area.w, kStatusBarHeight}, GrayLevel::White);
+    fill(canvas, Rect{area.x, area.y + kStatusBarHeight - 2, area.w, 2}, GrayLevel::Black);
+    constexpr int kScale = 2;
+    const int middle = area.y + (kStatusBarHeight - 2) / 2;
+    const int text_y = middle - kFontHeight * kScale / 2;
+
+    // Left: the link, then STALE when nothing arrived for stale_after.
+    int x = area.x + kMargin;
+    const int icon_y = middle - kIconHeight / 2;
+    if (transport == Transport::WiFi) {
+        wifi_icon(canvas, x, icon_y);
+        x += kIconWidth + 12;
+    } else if (transport == Transport::Usb) {
+        usb_icon(canvas, x, icon_y);
+        x += kIconWidth + 12;
+    } else {
+        const std::string none = "NO LINK";
+        text(canvas, x, text_y, none, kScale);
+        x += text_width(none, kScale) + 12;
+    }
+    if (state.freshness(local_ms) == Freshness::Stale) {
+        text(canvas, x, text_y, "STALE " + format_duration(state.silent_ms(local_ms) / 1000), kScale);
+    }
+
+    // Right: the charge, the battery before it, and a bolt on external power.
+    const std::string charge =
+        power.percent >= 0 ? std::to_string(std::min(power.percent, 100)) + "%" : "--%";
+    int right = area.x + area.w - kMargin - text_width(charge, kScale);
+    text(canvas, right, text_y, charge, kScale);
+    right -= 8 + 38;
+    battery_icon(canvas, right, middle - 10, power.percent);
+    if (power.external) bolt_icon(canvas, right - 6 - 12, middle - 11);
 }
 
 void badge(Canvas &canvas, int x, int y, State state, GrayLevel ink)
@@ -360,10 +456,10 @@ Screen screen_for(const HudState &state, Page page)
 }
 
 void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transport transport,
-            int64_t local_ms)
+            int64_t local_ms, const Power &power)
 {
     fill(canvas, area, GrayLevel::White);
-    status_bar(canvas, area, state, transport, local_ms);
+    status_bar(canvas, area, state, transport, local_ms, power);
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
     const int64_t now = state.host_now(local_ms);
     switch (screen_for(state, page)) {
@@ -392,10 +488,10 @@ void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transpo
 }
 
 void render(Canvas &canvas, const HudState &state, Page page, Transport transport,
-            int64_t local_ms)
+            int64_t local_ms, const Power &power)
 {
     render(canvas, Rect{0, 0, canvas.width(), canvas.height()}, state, page, transport,
-           local_ms);
+           local_ms, power);
 }
 
 }  // namespace hud
