@@ -144,7 +144,8 @@ void lines_are_split_and_an_overlong_line_is_dropped_whole()
 
 void every_fixture_parses_within_the_size_cap()
 {
-    for (const char *name : {"empty.json", "sessions-and-quota.json", "truncated.json"}) {
+    for (const char *name :
+         {"empty.json", "sessions-and-quota.json", "truncated.json", "spend-and-status.json"}) {
         CHECK(read_fixture(name).size() <= kMaxSnapshotBytes);
         CHECK(parse_message(read_fixture(name)).kind == Kind::Snapshot);
     }
@@ -165,6 +166,33 @@ void the_sessions_and_quota_fixture_is_read_field_by_field()
     CHECK(s.usage[0].seven_day.used == 41);
     CHECK(s.usage[1].five_hour.present && !s.usage[1].five_hour.has_resets);
     CHECK(!s.usage[1].seven_day.present);
+}
+
+// The optional fields aHerald adds for the tray's quota line (AH-334).
+void the_spend_and_status_fixture_is_read_field_by_field()
+{
+    const Snapshot s = fixture("spend-and-status.json");
+    CHECK(s.show_remaining);
+    CHECK(s.usage.size() == 2);
+    const Quota &claude = s.usage[0];
+    CHECK(claude.agent == "claude");
+    CHECK(claude.status.empty());
+    CHECK(claude.spend.present);
+    CHECK(claude.spend.kind == "spend" && claude.spend.plan == "enterprise");
+    CHECK(claude.spend.used == "0.74" && claude.spend.limit == "100.00");
+    CHECK(claude.spend.currency == "USD");
+    CHECK(claude.spend.has_percent && claude.spend.percent > 0.73 && claude.spend.percent < 0.75);
+    CHECK(!claude.five_hour.present && !claude.seven_day.present);
+    const Quota &codex = s.usage[1];
+    CHECK(codex.status == "loading" && !codex.spend.present);
+}
+
+// An older aHerald sends none of them: quota reads as used, as firmware 0.1.0 showed it.
+void without_the_new_fields_quota_reads_as_used()
+{
+    const Snapshot s = fixture("sessions-and-quota.json");
+    CHECK(!s.show_remaining);
+    CHECK(s.usage[0].status.empty() && !s.usage[0].spend.present);
 }
 
 void the_truncated_fixture_counts_what_was_left_out()
@@ -317,6 +345,49 @@ void the_quota_page_fills_each_bar_to_its_percentage()
     // Codex has no seven-day window: no bar is drawn for it.
     const int codex_7d = kStatusBarHeight + 16 + 200 + 112;
     CHECK(image.black(kQuotaBarX + 2, codex_7d + 10, inner, 1) == 0);
+}
+
+// The top of the n-th agent's block on the quota page, and its rows as quota_bar draws them.
+constexpr int quota_top(int n)
+{
+    return kStatusBarHeight + 16 + n * 200;
+}
+
+void with_remain_the_bar_shows_the_part_left()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions.clear();
+    snapshot.show_remaining = true;
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    const Image image = draw(state, Page::Quota, Transport::Usb, kNow, "quota-remain");
+    const int inner = kQuotaBarWidth - 4;
+    // Claude's five-hour window is 23 % used: 77 % is left.
+    CHECK(image.black(kQuotaBarX + 2, quota_top(0) + 44 + 10, inner, 1) == inner * 77 / 100);
+    // The header says which it is ("% LEFT"), on the right.
+    CHECK(image.black(kWidth / 2, quota_top(0), kWidth / 2, 32) > 50);
+}
+
+void an_account_billed_without_windows_shows_its_spend_line()
+{
+    HudState state;
+    state.on_snapshot(fixture("spend-and-status.json"), kNow);
+    const Image image = draw(state, Page::Quota, Transport::Usb, kNow, "quota-spend");
+    // The spend line under Claude's name, and its percentage as a bar (0.74 %).
+    CHECK(image.black(0, quota_top(0) + 44, kWidth, 40) > 200);
+    const int inner = kQuotaBarWidth - 4;
+    CHECK(image.black(kQuotaBarX + 2, quota_top(0) + 112 + 10, inner, 1) == inner * 74 / 10000);
+    CHECK(image.black(kQuotaBarX, quota_top(0) + 112, kQuotaBarWidth, 1) == kQuotaBarWidth);
+}
+
+void a_quota_not_current_shows_its_status_instead_of_bars()
+{
+    HudState state;
+    state.on_snapshot(fixture("spend-and-status.json"), kNow);
+    const Image image = draw(state, Page::Quota, Transport::Usb, kNow, "quota-status");
+    // Codex is loading: "LOADING" on the right of its header, no window rows.
+    CHECK(image.black(kWidth / 2, quota_top(1), kWidth / 2, 32) > 50);
+    CHECK(image.black(0, quota_top(1) + 44, kWidth, 120) == 0);
 }
 
 void stale_data_is_marked_in_the_status_bar()
@@ -487,6 +558,8 @@ void every_page_stays_inside_its_area_in_either_orientation()
         {"truncated", [](HudState &s) { s.on_snapshot(fixture("truncated.json"), kNow); },
          Page::Sessions, kNow},
         {"quota", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Quota, kNow},
+        {"quota-spend", [](HudState &s) { s.on_snapshot(fixture("spend-and-status.json"), kNow); },
+         Page::Quota, kNow},
         {"stale", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Sessions,
          kNow + 4'000'000},
         {"reprovision",
@@ -585,6 +658,14 @@ int main(int argc, char **argv)
         {"the_quota_page_fills_each_bar_to_its_percentage",
          the_quota_page_fills_each_bar_to_its_percentage},
         {"stale_data_is_marked_in_the_status_bar", stale_data_is_marked_in_the_status_bar},
+        {"the_spend_and_status_fixture_is_read_field_by_field",
+         the_spend_and_status_fixture_is_read_field_by_field},
+        {"without_the_new_fields_quota_reads_as_used", without_the_new_fields_quota_reads_as_used},
+        {"with_remain_the_bar_shows_the_part_left", with_remain_the_bar_shows_the_part_left},
+        {"an_account_billed_without_windows_shows_its_spend_line",
+         an_account_billed_without_windows_shows_its_spend_line},
+        {"a_quota_not_current_shows_its_status_instead_of_bars",
+         a_quota_not_current_shows_its_status_instead_of_bars},
         {"a_problem_page_replaces_the_data", a_problem_page_replaces_the_data},
         {"standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it",
          standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it},
