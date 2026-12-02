@@ -1,0 +1,177 @@
+#include "message.h"
+
+#include <cmath>
+#include <cstring>
+#include <memory>
+
+#include "cJSON.h"
+
+namespace hud {
+
+namespace {
+
+using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
+
+bool read_int(const cJSON *object, const char *name, int64_t &out)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, name);
+    if (!cJSON_IsNumber(item) || !std::isfinite(item->valuedouble) ||
+        item->valuedouble != std::floor(item->valuedouble)) {
+        return false;
+    }
+    out = static_cast<int64_t>(item->valuedouble);
+    return true;
+}
+
+bool read_string(const cJSON *object, const char *name, std::string &out)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, name);
+    if (!cJSON_IsString(item) || item->valuestring == nullptr) return false;
+    out = item->valuestring;
+    return true;
+}
+
+bool parse_state(const std::string &text, State &state)
+{
+    if (text == "working") state = State::Working;
+    else if (text == "needs_you") state = State::NeedsYou;
+    else if (text == "done") state = State::Done;
+    else if (text == "idle") state = State::Idle;
+    else return false;
+    return true;
+}
+
+bool parse_window(const cJSON *quota, const char *name, Window &window)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(quota, name);
+    if (item == nullptr) return true;
+    if (!cJSON_IsObject(item)) return false;
+    int64_t used = 0;
+    if (!read_int(item, "used", used) || used < 0 || used > 100) return false;
+    window.present = true;
+    window.used = static_cast<int>(used);
+    window.has_resets = read_int(item, "resets", window.resets);
+    return true;
+}
+
+Message parse_snapshot(const cJSON *root)
+{
+    Message message;
+    int64_t v = 0;
+    if (!read_int(root, "v", v)) return message;
+    if (v != kProtocolVersion) {
+        message.kind = Kind::UnknownVersion;
+        return message;
+    }
+    Snapshot &snapshot = message.snapshot;
+    int64_t rev = 0;
+    int64_t stale_after = 0;
+    if (!read_int(root, "rev", rev) || rev < 0 || !read_int(root, "now", snapshot.now) ||
+        !read_int(root, "stale_after", stale_after) || stale_after <= 0) {
+        return message;
+    }
+    snapshot.rev = static_cast<uint64_t>(rev);
+    snapshot.stale_after = static_cast<uint32_t>(stale_after);
+    int64_t more = 0;
+    if (read_int(root, "more", more) && more > 0) snapshot.more = static_cast<uint32_t>(more);
+
+    const cJSON *sessions = cJSON_GetObjectItemCaseSensitive(root, "sessions");
+    if (!cJSON_IsArray(sessions)) return message;
+    const cJSON *item = nullptr;
+    cJSON_ArrayForEach(item, sessions) {
+        Session session;
+        std::string state;
+        if (!cJSON_IsObject(item) || !read_string(item, "id", session.id) ||
+            !read_string(item, "harness", session.harness) ||
+            !read_string(item, "state", state) || !read_int(item, "since", session.since)) {
+            return message;
+        }
+        read_string(item, "label", session.label);
+        if (!parse_state(state, session.state)) continue;
+        snapshot.sessions.push_back(std::move(session));
+    }
+
+    const cJSON *usage = cJSON_GetObjectItemCaseSensitive(root, "usage");
+    if (!cJSON_IsObject(usage)) return message;
+    cJSON_ArrayForEach(item, usage) {
+        Quota quota;
+        quota.agent = item->string != nullptr ? item->string : "";
+        if (!cJSON_IsObject(item) || !parse_window(item, "five_hour", quota.five_hour) ||
+            !parse_window(item, "seven_day", quota.seven_day)) {
+            return message;
+        }
+        snapshot.usage.push_back(std::move(quota));
+    }
+    message.kind = Kind::Snapshot;
+    return message;
+}
+
+Message parse_provision(const cJSON *record)
+{
+    Message message;
+    if (!cJSON_IsObject(record)) return message;
+    Provision &p = message.provision;
+    if (!read_string(record, "ssid", p.ssid) || !read_string(record, "psk", p.psk) ||
+        !read_string(record, "url", p.url) || !read_string(record, "token", p.token)) {
+        return message;
+    }
+    message.kind = Kind::Provision;
+    return message;
+}
+
+bool is_hex(const std::string &text)
+{
+    for (char c : text) {
+        const bool digit = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+                           (c >= 'A' && c <= 'F');
+        if (!digit) return false;
+    }
+    return true;
+}
+
+size_t utf8_chars(const std::string &text)
+{
+    size_t count = 0;
+    for (unsigned char c : text) {
+        if ((c & 0xC0) != 0x80) ++count;
+    }
+    return count;
+}
+
+}  // namespace
+
+Message parse_message(std::string_view json)
+{
+    Message message;
+    if (json.size() > kMaxSnapshotBytes) return message;
+    Json root(cJSON_ParseWithLength(json.data(), json.size()), cJSON_Delete);
+    if (!root || !cJSON_IsObject(root.get())) return message;
+    if (const cJSON *record = cJSON_GetObjectItemCaseSensitive(root.get(), "provision")) {
+        return parse_provision(record);
+    }
+    if (cJSON_GetObjectItemCaseSensitive(root.get(), "v") == nullptr) {
+        int64_t now = 0;
+        if (cJSON_GetArraySize(root.get()) == 1 && read_int(root.get(), "hb", now)) {
+            message.kind = Kind::Heartbeat;
+            message.heartbeat_now = now;
+        }
+        return message;
+    }
+    return parse_snapshot(root.get());
+}
+
+std::string check_provision(const Provision &p)
+{
+    if (p.ssid.empty() || p.ssid.size() > 32) return "Wi-Fi name must be 1 to 32 bytes";
+    const size_t psk = utf8_chars(p.psk);
+    if (!p.psk.empty() && (psk < 8 || psk > 63)) {
+        return "Wi-Fi password must be empty or 8 to 63 characters";
+    }
+    if (p.url.rfind("http://", 0) != 0 || p.url.size() <= 7 || p.url.size() > 200) {
+        return "address must be http://HOST:PORT";
+    }
+    if (p.token.size() != 64 || !is_hex(p.token)) return "token must be 64 hex digits";
+    return "";
+}
+
+}  // namespace hud
