@@ -29,10 +29,25 @@ struct Window {
     int64_t resets = 0;
 };
 
+// An account billed without windows, as the tray's spend line (aHerald 0.21 and later).
+struct Spend {
+    bool present = false;
+    std::string kind;  // "spend", or "extra" for extra usage.
+    std::string plan;
+    std::string used;
+    std::string limit;
+    std::string currency;  // Empty when absent.
+    bool has_percent = false;
+    double percent = 0;
+};
+
 struct Quota {
     std::string agent;
     Window five_hour;
     Window seven_day;
+    // "loading", "unavailable" or "disabled" while the quota is not current; empty when it is.
+    std::string status;
+    Spend spend;
 };
 
 struct Snapshot {
@@ -42,6 +57,8 @@ struct Snapshot {
     std::vector<Session> sessions;
     uint32_t more = 0;
     std::vector<Quota> usage;
+    // `usage_display` is "remain": quota is shown as the part left, not the part used.
+    bool show_remaining = false;
 };
 
 struct Provision {
