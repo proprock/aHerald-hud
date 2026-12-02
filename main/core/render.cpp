@@ -360,7 +360,7 @@ Screen screen_for(const HudState &state, Page page)
 }
 
 void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transport transport,
-            int64_t local_ms)
+            int64_t local_ms, const Power &)
 {
     fill(canvas, area, GrayLevel::White);
     status_bar(canvas, area, state, transport, local_ms);
@@ -392,10 +392,10 @@ void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transpo
 }
 
 void render(Canvas &canvas, const HudState &state, Page page, Transport transport,
-            int64_t local_ms)
+            int64_t local_ms, const Power &power)
 {
     render(canvas, Rect{0, 0, canvas.width(), canvas.height()}, state, page, transport,
-           local_ms);
+           local_ms, power);
 }
 
 }  // namespace hud
