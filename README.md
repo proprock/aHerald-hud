@@ -26,8 +26,9 @@ UP and DOWN switch between Sessions and Quota; OK redraws the panel in full.
   `[hud] enabled = true` and `serial_port` in aHerald's `config.toml`.
 - **Wi-Fi**: with the cable connected and aHerald stopped (`aherald --quit`), run
   `aherald --hud-provision`. The device stores the network, the address and the HUD token in NVS,
-  restarts, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery, with
-  light sleep in between. aHerald needs `[hud]` and `[remote]` enabled with `bind` on an address
+  restarts, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery. There is
+  no light sleep yet: on battery it cut e-paper refreshes short, so it is off until it holds the
+  panel's power and pins. aHerald needs `[hud]` and `[remote]` enabled with `bind` on an address
   the device can reach. While USB data is fresh, Wi-Fi polling pauses.
 - A provisioning record is accepted only over USB.
 

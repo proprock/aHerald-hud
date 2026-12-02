@@ -12,6 +12,5 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 CONFIG_IDF_EXPERIMENTAL_FEATURES=y
 # Playground registry builds must be reproducible
 CONFIG_APP_REPRODUCIBLE_BUILD=y
-# Light sleep between polls on battery
-CONFIG_PM_ENABLE=y
-CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+# No automatic light sleep yet: on battery it cut an e-paper refresh short and left the panel grey
+# (found on hardware). Battery saving returns once it keeps the panel's pins and power held.
