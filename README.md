@@ -20,6 +20,11 @@ run a command. The wire format is aHerald's
 
 UP and DOWN switch between Sessions and Quota; OK redraws the panel in full.
 
+The screen turns with the device: stand it on any edge for landscape (800 x 480) or portrait
+(480 x 800), either way up. Lying flat keeps the last orientation. Each page lays itself out for the
+space it gets, so portrait rows put the label on a second line. Without the accelerometer the HUD
+stays in landscape.
+
 ## Links
 
 - **USB**: the USB-C port is a CH343P USB-serial bridge on UART0 (115200 8N1). Set

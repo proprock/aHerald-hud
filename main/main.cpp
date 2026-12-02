@@ -9,12 +9,14 @@
 #include "esp_log.h"
 #include "esp_pm.h"
 #include "model.h"
+#include "orientation.h"
 #include "render.h"
 #include "settings.h"
 #include "sticky_buttons.h"
 #include "sticky_buzzer.h"
 #include "sticky_charger.h"
 #include "sticky_display.h"
+#include "sticky_imu.h"
 #include "sticky_sht40.h"
 #include "usb_link.h"
 #include "wifi_link.h"
@@ -64,6 +66,20 @@ private:
 #endif
 };
 
+hud::Gravity gravity(StickyImuOrientation orientation)
+{
+    switch (orientation) {
+    case StickyImuOrientation::ArrowUp: return hud::Gravity::ArrowUp;
+    case StickyImuOrientation::ArrowDown: return hud::Gravity::ArrowDown;
+    case StickyImuOrientation::ArrowLeft: return hud::Gravity::ArrowLeft;
+    case StickyImuOrientation::ArrowRight: return hud::Gravity::ArrowRight;
+    case StickyImuOrientation::FaceUp: return hud::Gravity::FaceUp;
+    case StickyImuOrientation::FaceDown: return hud::Gravity::FaceDown;
+    case StickyImuOrientation::Unknown: break;
+    }
+    return hud::Gravity::Unknown;
+}
+
 }  // namespace
 
 extern "C" void app_main()
@@ -72,6 +88,10 @@ extern "C" void app_main()
     ESP_ERROR_CHECK(board_init());
     ESP_ERROR_CHECK(app::settings_init());
     optional("SHT40", sticky_sht40_init(board_sensor_i2c_bus()));
+    // Without the accelerometer the HUD stays in landscape.
+    const bool imu = sticky_imu_init(board_sensor_i2c_bus()) == ESP_OK &&
+                     sticky_imu_start_monitoring() == ESP_OK;
+    if (!imu) ESP_LOGW(kTag, "Accelerometer unavailable: landscape only");
     ESP_ERROR_CHECK(sticky_display_init());
     ESP_ERROR_CHECK(app_event_init());
     app::model_init();
@@ -87,6 +107,10 @@ extern "C" void app_main()
     const size_t frame_size = canvas->stride() * canvas->height();
     auto *shown = static_cast<uint8_t *>(heap_caps_calloc(1, frame_size, MALLOC_CAP_SPIRAM));
     ESP_ERROR_CHECK(shown != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
+    // The page is drawn upright here, 800 x 480 or 480 x 800 (the same bytes), then turned onto the
+    // panel's canvas.
+    auto *upright = static_cast<uint8_t *>(heap_caps_calloc(1, frame_size, MALLOC_CAP_SPIRAM));
+    ESP_ERROR_CHECK(upright != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
 
     // The links log little from here on: their lines share the cable with the frames.
     ESP_ERROR_CHECK(app::usb_link_start());
@@ -94,11 +118,15 @@ extern "C" void app_main()
     esp_log_level_set("*", ESP_LOG_WARN);
 
     hud::Page page = hud::Page::Sessions;
+    hud::Orientation orientation = hud::Orientation::Landscape;
     bool full = true;
     while (true) {
+        Canvas frame(static_cast<uint16_t>(hud::frame_width(orientation)),
+                     static_cast<uint16_t>(hud::frame_height(orientation)), upright, frame_size);
         app::model_read([&](const hud::HudState &state, hud::Transport transport) {
-            hud::render(*canvas, state, page, transport, app::now_ms());
+            hud::render(frame, state, page, transport, app::now_ms());
         });
+        hud::rotate_into(frame, *canvas, orientation);
         if (full || std::memcmp(shown, canvas->data(), frame_size) != 0) {
             const esp_err_t result =
                 full ? sticky_display_refresh_monochrome() : sticky_display_refresh_partial();
@@ -120,6 +148,17 @@ extern "C" void app_main()
         case AppEvent::RefreshPage:
             full = true;
             break;
+        case AppEvent::OrientationChanged: {
+            StickyImuState reading;
+            if (imu && sticky_imu_get_state(reading) == ESP_OK && reading.valid) {
+                const hud::Orientation turned =
+                    hud::orientation_for(gravity(reading.orientation), orientation);
+                // A whole new layout: a full refresh leaves no ghost of the old one.
+                full = full || turned != orientation;
+                orientation = turned;
+            }
+            break;
+        }
         case AppEvent::EnterDeepSleep:
         case AppEvent::DataChanged:
             break;

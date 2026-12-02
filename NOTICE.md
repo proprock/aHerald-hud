@@ -7,8 +7,9 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
 - `components/button` (Espressif's button component as shipped there; Apache-2.0, see its
   `license.txt`): unchanged.
 - `main/seeed/`: `board`, `canvas`, `font`, `pin_config.h`, `sticky_buttons`, `sticky_buzzer`,
-  `sticky_charger`, `sticky_display` and `sticky_sht40` from `examples/esp-idf/dashboard/main`,
-  unchanged; `sticky_buttons` posts to this project's `main/app/app_event.h`.
+  `sticky_charger`, `sticky_display`, `sticky_imu` and `sticky_sht40` from
+  `examples/esp-idf/dashboard/main`, unchanged; `sticky_buttons` and `sticky_imu` post to this
+  project's `main/app/app_event.h`.
 
 The MIT License text of that repository:
 
