@@ -451,6 +451,14 @@ void movement_keeps_the_new_orientation_waiting()
     CHECK(hold(settler, Gravity::ArrowUp, 3100, 4100) == Orientation::LandscapeFlipped);
 }
 
+// A hand that just put the device down still shakes it a little; on the device the turn took
+// 0.5-1.2 s to settle instead of 0.3 s. Such a tremor must not hold the turn back.
+void a_hand_tremor_does_not_hold_the_turn_back()
+{
+    Settler settler;
+    CHECK(hold(settler, Gravity::ArrowLeft, 0, 300, 0.08F) == Orientation::Portrait);
+}
+
 void lying_flat_keeps_what_is_shown_and_waits_for_nothing()
 {
     Settler settler(Orientation::PortraitFlipped);
@@ -589,6 +597,7 @@ int main(int argc, char **argv)
         {"turning_the_device_over_does_not_stop_at_the_sideways_layout",
          turning_the_device_over_does_not_stop_at_the_sideways_layout},
         {"movement_keeps_the_new_orientation_waiting", movement_keeps_the_new_orientation_waiting},
+        {"a_hand_tremor_does_not_hold_the_turn_back", a_hand_tremor_does_not_hold_the_turn_back},
         {"lying_flat_keeps_what_is_shown_and_waits_for_nothing",
          lying_flat_keeps_what_is_shown_and_waits_for_nothing},
         {"every_page_stays_inside_its_area_in_either_orientation",
