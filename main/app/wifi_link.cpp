@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/task.h"
+#include "links.h"
 #include "message.h"
 #include "model.h"
 #include "settings.h"
@@ -82,10 +83,14 @@ void task(void *)
         const bool connected =
             xEventGroupWaitBits(s_events, kConnected, pdFALSE, pdTRUE, pdMS_TO_TICKS(10'000)) &
             kConnected;
-        if (connected && !model_usb_fresh()) poll_once();
+        if (connected && model_usb_fresh_left_ms() == 0) poll_once();
         bool external = true;
         sticky_charger_read(external);
-        vTaskDelay(pdMS_TO_TICKS(external ? 15'000 : 60'000));
+        // While USB is fresh, wake when it stops being so: after the cable is pulled, the first poll
+        // then confirms the data before it goes stale (AH-342).
+        const int64_t wait =
+            hud::next_poll_in_ms(model_usb_fresh_left_ms(), external ? 15'000 : 60'000);
+        vTaskDelay(pdMS_TO_TICKS(wait));
     }
 }
 

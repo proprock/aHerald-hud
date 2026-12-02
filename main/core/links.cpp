@@ -1,10 +1,33 @@
 #include "links.h"
 
+#include <algorithm>
+
 namespace hud {
+
+namespace {
+
+// USB stays the link for half of stale_after: the host's heartbeat comes every 20 s, so by then at
+// least one was missed, and a Wi-Fi poll still confirms the data before it goes stale (AH-342).
+int64_t usb_window_ms(uint32_t stale_after) { return static_cast<int64_t>(stale_after) * 500; }
+
+}  // namespace
 
 bool Links::usb_fresh(int64_t local_ms) const
 {
-    return usb_ms_ >= 0 && local_ms - usb_ms_ <= static_cast<int64_t>(usb_stale_after_) * 1000;
+    return usb_ms_ >= 0 && local_ms - usb_ms_ <= usb_window_ms(usb_stale_after_);
+}
+
+int64_t Links::usb_fresh_left_ms(int64_t local_ms) const
+{
+    if (!usb_fresh(local_ms)) return 0;
+    return usb_ms_ + usb_window_ms(usb_stale_after_) - local_ms;
+}
+
+int64_t next_poll_in_ms(int64_t usb_fresh_left_ms, int64_t interval_ms)
+{
+    // One millisecond past the window, so USB is no longer fresh when the task wakes.
+    if (usb_fresh_left_ms <= 0) return interval_ms;
+    return std::min(interval_ms, usb_fresh_left_ms + 1);
 }
 
 bool Links::take(Transport link, Delivery delivery, int64_t local_ms)

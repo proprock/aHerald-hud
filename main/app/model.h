@@ -18,8 +18,8 @@ void model_apply(const hud::Message &message, Source source);
 // A `204` poll: the Wi-Fi snapshot is still current.
 void model_confirm(Source source);
 void model_problem(hud::Problem problem);
-// True while the last USB snapshot or heartbeat is fresh.
-bool model_usb_fresh();
+// Milliseconds until the last USB snapshot or heartbeat stops being fresh; 0 when it is not.
+int64_t model_usb_fresh_left_ms();
 uint64_t model_rev();
 // True once after a session started to need you.
 bool model_take_cue();

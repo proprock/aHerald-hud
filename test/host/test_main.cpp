@@ -626,16 +626,17 @@ void usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale()
     CHECK(links.shown() == Transport::None);
     CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
     CHECK(links.shown() == Transport::Usb);
-    CHECK(links.usb_fresh(60'000));
-    CHECK(!links.take(Transport::WiFi, Delivery::Snapshot, 30'000));
-    CHECK(!links.take(Transport::WiFi, Delivery::Confirmed, 60'000));
+    // USB stays the link for half of stale_after (AH-342), so Wi-Fi can take over in time.
+    CHECK(links.usb_fresh(30'000));
+    CHECK(!links.take(Transport::WiFi, Delivery::Snapshot, 20'000));
+    CHECK(!links.take(Transport::WiFi, Delivery::Confirmed, 30'000));
     CHECK(links.shown() == Transport::Usb);
-    CHECK(!links.usb_fresh(60'001));
-    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 61'000));
+    CHECK(!links.usb_fresh(30'001));
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 31'000));
     CHECK(links.shown() == Transport::WiFi);
     links.set_usb_stale_after(10);
     CHECK(links.take(Transport::Usb, Delivery::Snapshot, 70'000));
-    CHECK(links.usb_fresh(80'000) && !links.usb_fresh(80'001));
+    CHECK(links.usb_fresh(75'000) && !links.usb_fresh(75'001));
 }
 
 // A heartbeat confirms only the data of its own link; a snapshot on the other link takes over.
@@ -659,6 +660,32 @@ void a_wifi_confirmation_after_usb_went_stale_shows_wifi()
     CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
     CHECK(links.take(Transport::WiFi, Delivery::Confirmed, 61'000));
     CHECK(links.shown() == Transport::WiFi);
+}
+
+// AH-342: after the cable is pulled, the Wi-Fi task wakes when USB stops being fresh and its first
+// poll confirms the data before it goes stale, so STALE never shows.
+void wifi_takes_over_before_the_data_goes_stale()
+{
+    const std::string json = read_fixture("sessions-and-quota.json");
+    Links links;
+    HudState state;
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
+    state.on_snapshot(parse_message(json).snapshot, 0);
+    links.set_usb_stale_after(state.snapshot()->stale_after);
+    // Asleep on battery 10 s after the last USB data: it wakes just after the USB window ends.
+    const int64_t left = links.usb_fresh_left_ms(10'000);
+    CHECK(left == 20'000);
+    const int64_t wake = 10'000 + next_poll_in_ms(left, 60'000);
+    CHECK(!links.usb_fresh(wake));
+    CHECK(links.take(Transport::WiFi, Delivery::Confirmed, wake));
+    CHECK(state.freshness(wake) == Freshness::Fresh);
+    state.on_confirmed(wake);
+    CHECK(links.shown() == Transport::WiFi);
+    // Without USB the task keeps its own interval.
+    CHECK(links.usb_fresh_left_ms(wake) == 0);
+    CHECK(next_poll_in_ms(0, 60'000) == 60'000);
+    CHECK(next_poll_in_ms(0, 15'000) == 15'000);
+    CHECK(next_poll_in_ms(90'000, 15'000) == 15'000);
 }
 
 }  // namespace
@@ -734,6 +761,7 @@ int main(int argc, char **argv)
          a_heartbeat_counts_only_on_the_link_the_data_came_from},
         {"a_wifi_confirmation_after_usb_went_stale_shows_wifi",
          a_wifi_confirmation_after_usb_went_stale_shows_wifi},
+        {"wifi_takes_over_before_the_data_goes_stale", wifi_takes_over_before_the_data_goes_stale},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
