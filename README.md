@@ -41,7 +41,9 @@ stays in landscape.
   restarts, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery. There is
   no light sleep yet: on battery it cut e-paper refreshes short, so it is off until it holds the
   panel's power and pins. aHerald needs `[hud]` and `[remote]` enabled with `bind` on an address
-  the device can reach. While USB data is fresh, Wi-Fi polling pauses.
+  the device can reach. While USB data arrives, Wi-Fi polling pauses; once USB was silent for half
+  of `stale_after` (30 s by default), the next poll goes out at once, so after the cable is pulled the
+  device moves to Wi-Fi before its data goes stale.
 - A provisioning record is accepted only over USB.
 
 ## Build

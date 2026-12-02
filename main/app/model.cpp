@@ -96,10 +96,10 @@ void model_problem(hud::Problem problem)
     app_event_post(AppEvent::DataChanged);
 }
 
-bool model_usb_fresh()
+int64_t model_usb_fresh_left_ms()
 {
     Lock lock;
-    return s_links.usb_fresh(now_ms());
+    return s_links.usb_fresh_left_ms(now_ms());
 }
 
 uint64_t model_rev()
