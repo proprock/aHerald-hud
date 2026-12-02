@@ -54,6 +54,25 @@ bool parse_window(const cJSON *quota, const char *name, Window &window)
     return true;
 }
 
+void parse_spend(const cJSON *quota, Spend &spend)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(quota, "spend");
+    Spend parsed;
+    if (!cJSON_IsObject(item) || !read_string(item, "kind", parsed.kind) ||
+        !read_string(item, "plan", parsed.plan) || !read_string(item, "used", parsed.used) ||
+        !read_string(item, "limit", parsed.limit)) {
+        return;
+    }
+    read_string(item, "currency", parsed.currency);
+    const cJSON *percent = cJSON_GetObjectItemCaseSensitive(item, "percent");
+    if (cJSON_IsNumber(percent) && percent->valuedouble >= 0) {
+        parsed.has_percent = true;
+        parsed.percent = percent->valuedouble;
+    }
+    parsed.present = true;
+    spend = std::move(parsed);
+}
+
 Message parse_snapshot(const cJSON *root)
 {
     Message message;
@@ -100,8 +119,13 @@ Message parse_snapshot(const cJSON *root)
             !parse_window(item, "seven_day", quota.seven_day)) {
             return message;
         }
+        // Optional, from aHerald 0.21: a malformed one is left out rather than the snapshot.
+        read_string(item, "status", quota.status);
+        parse_spend(item, quota.spend);
         snapshot.usage.push_back(std::move(quota));
     }
+    std::string display;
+    snapshot.show_remaining = read_string(root, "usage_display", display) && display == "remain";
     message.kind = Kind::Snapshot;
     return message;
 }

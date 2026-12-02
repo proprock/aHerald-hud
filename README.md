@@ -13,7 +13,11 @@ run a command. The wire format is aHerald's
 - **Needs you**: shown whenever a session waits for a permission or input, with a short beep
   when a new wait starts.
 - **Sessions**: one row per session (harness, optional label, state, for how long).
-- **Quota**: five-hour and seven-day bars per agent, with a countdown to the reset.
+- **Quota**: what aHerald's tray menu shows for each agent: five-hour and seven-day bars with a
+  countdown to the reset, as the part left or the part used (`[codex.usage] display`, marked
+  `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current quota;
+  and for an account billed without windows, its spend line and percentage. An aHerald before 0.21
+  sends only the two windows, shown as used.
 - The status bar shows the link (USB or Wi-Fi) and **STALE** once nothing arrived for
   `stale_after` seconds. Other screens: waiting for aHerald, token refused (provision again),
   and update firmware (aHerald speaks a newer protocol).

@@ -5,6 +5,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <string>
+#include <vector>
 
 #include "font.h"
 #include "text.h"
@@ -45,11 +46,10 @@ void centered(Canvas &canvas, const Rect &area, int y, const std::string &value,
     text(canvas, area.x + (area.w - text_width(value, scale)) / 2, y, value, scale, color);
 }
 
-// Words wrapped to `area`'s width, each line centred; returns the y below the last line.
-int paragraph(Canvas &canvas, const Rect &area, int y, const std::string &value, int scale)
+// `value` broken into lines of at most `per_line` characters, at spaces where it can.
+std::vector<std::string> lines_of(const std::string &value, int per_line)
 {
-    const int per_line =
-        std::max(1, (area.w - 2 * kMargin) / ((kFontWidth + kFontSpacing) * scale));
+    std::vector<std::string> lines;
     std::string line;
     size_t start = 0;
     while (start <= value.size()) {
@@ -58,14 +58,25 @@ int paragraph(Canvas &canvas, const Rect &area, int y, const std::string &value,
         std::string word = value.substr(start, end - start);
         if (word.size() > static_cast<size_t>(per_line)) word.resize(static_cast<size_t>(per_line));
         if (!line.empty() && static_cast<int>(line.size() + 1 + word.size()) > per_line) {
-            centered(canvas, area, y, line, scale);
-            y += (kFontHeight + 4) * scale;
+            lines.push_back(line);
             line.clear();
         }
         line += (line.empty() ? "" : " ") + word;
         start = end + 1;
     }
-    if (!line.empty()) {
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+
+int chars_in(int width, int scale)
+{
+    return std::max(1, width / ((kFontWidth + kFontSpacing) * scale));
+}
+
+// Words wrapped to `area`'s width, each line centred; returns the y below the last line.
+int paragraph(Canvas &canvas, const Rect &area, int y, const std::string &value, int scale)
+{
+    for (const std::string &line : lines_of(value, chars_in(area.w - 2 * kMargin, scale))) {
         centered(canvas, area, y, line, scale);
         y += (kFontHeight + 4) * scale;
     }
@@ -236,23 +247,81 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
                 GrayLevel::White);
 }
 
-void quota_bar(Canvas &canvas, const Rect &area, int y, const char *name, const Window &window,
-               int64_t now)
+// One row of the quota block: a name, a bar filled to `percent` and the figure after it.
+void quota_row(Canvas &canvas, const Rect &area, int y, const char *name, double percent,
+               const std::string &figure)
 {
     const int bar_x = area.x + kQuotaBarX;
     const int bar_w = std::min(kQuotaBarWidth, area.w - kQuotaBarX - 104);
     text(canvas, area.x + kMargin + 24, y + 8, name, 3);
+    canvas.draw_rect(bar_x, y, bar_w, 36);
+    const double clamped = std::min(100.0, std::max(0.0, percent));
+    fill(canvas, Rect{bar_x + 2, y + 2, static_cast<int>((bar_w - 4) * clamped / 100), 32},
+         GrayLevel::Black);
+    const int scale = fit(figure, 3, area.x + area.w - kMargin - (bar_x + bar_w + 16));
+    text(canvas, bar_x + bar_w + 16, y + 8, figure, scale);
+}
+
+void quota_bar(Canvas &canvas, const Rect &area, int y, const char *name, const Window &window,
+               bool remaining, int64_t now)
+{
     if (!window.present) {
-        text(canvas, bar_x, y + 8, "-", 3);
+        text(canvas, area.x + kMargin + 24, y + 8, name, 3);
+        text(canvas, area.x + kQuotaBarX, y + 8, "-", 3);
         return;
     }
-    canvas.draw_rect(bar_x, y, bar_w, 36);
-    fill(canvas, Rect{bar_x + 2, y + 2, (bar_w - 4) * window.used / 100, 32}, GrayLevel::Black);
+    const int shown = remaining ? 100 - window.used : window.used;
     char percent[8];
-    std::snprintf(percent, sizeof percent, "%d%%", window.used);
-    text(canvas, bar_x + bar_w + 16, y + 8, percent, 3);
+    std::snprintf(percent, sizeof percent, "%d%%", shown);
+    quota_row(canvas, area, y, name, shown, percent);
     if (window.has_resets) {
-        text(canvas, bar_x, y + 44, "resets in " + format_duration(window.resets - now), 2);
+        text(canvas, area.x + kQuotaBarX, y + 44,
+             "resets in " + format_duration(window.resets - now), 2);
+    }
+}
+
+// The tray's spend line, `ENTERPRISE: spend 0.74 / 100.00 USD`, wrapped to two lines, and its
+// percentage as a bar.
+void spend_lines(Canvas &canvas, const Rect &area, int y, const Spend &spend)
+{
+    std::string line = spend.plan + ": " + spend.kind + " " + spend.used + " / " + spend.limit;
+    if (!spend.currency.empty()) line += " " + spend.currency;
+    const int x = area.x + kMargin + 24;
+    const auto lines = lines_of(ascii_fold(line, 120), chars_in(area.x + area.w - kMargin - x, 3));
+    for (size_t i = 0; i < lines.size() && i < 2; ++i) {
+        text(canvas, x, y + static_cast<int>(i) * 30, lines[i], 3);
+    }
+    if (spend.has_percent) {
+        // As the tray writes it: at most two decimals, none when whole ("0.74", "12.5", "100").
+        char number[24];
+        std::snprintf(number, sizeof number, "%.2f", std::min(spend.percent, 9999.0));
+        std::string figure = number;
+        while (figure.back() == '0') figure.pop_back();
+        if (figure.back() == '.') figure.pop_back();
+        quota_row(canvas, area, y + 68, "%", spend.percent, figure + "%");
+    }
+}
+
+// One agent: its name, its status or what the figures mean on the right, then its windows or its
+// spend line.
+void quota_block(Canvas &canvas, const Rect &body, int y, const Quota &q, bool remaining,
+                 int64_t now)
+{
+    text(canvas, body.x + kMargin, y, upper(ascii_fold(q.agent, 12)), 4);
+    const bool windows = q.five_hour.present || q.seven_day.present;
+    std::string right;
+    if (!q.status.empty()) right = upper(ascii_fold(q.status, 12));
+    else if (!q.spend.present) right = remaining ? "% LEFT" : "% USED";
+    if (!right.empty()) {
+        const int room = body.w / 2 - kMargin;
+        const int scale = fit(right, 3, room);
+        text(canvas, body.x + body.w - kMargin - text_width(right, scale), y + 4, right, scale);
+    }
+    if (q.spend.present && !windows) {
+        spend_lines(canvas, body, y + 44, q.spend);
+    } else if (windows || q.status.empty()) {
+        quota_bar(canvas, body, y + 44, "5H", q.five_hour, remaining, now);
+        quota_bar(canvas, body, y + 112, "7D", q.seven_day, remaining, now);
     }
 }
 
@@ -264,10 +333,7 @@ void quota(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t n
     }
     int y = body.y + 16;
     for (size_t i = 0; i < snapshot.usage.size() && i < 2; ++i) {
-        const Quota &q = snapshot.usage[i];
-        text(canvas, body.x + kMargin, y, upper(ascii_fold(q.agent, 12)), 4);
-        quota_bar(canvas, body, y + 44, "5H", q.five_hour, now);
-        quota_bar(canvas, body, y + 112, "7D", q.seven_day, now);
+        quota_block(canvas, body, y, snapshot.usage[i], snapshot.show_remaining, now);
         y += 200;
     }
 }
