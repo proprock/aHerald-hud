@@ -11,6 +11,8 @@ enum class AppEvent {
     RefreshPage,
     EnterDeepSleep,
     DataChanged,
+    // Posted by Seeed's accelerometer driver when the device stands a new way.
+    OrientationChanged,
 };
 
 esp_err_t app_event_init();

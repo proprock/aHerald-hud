@@ -21,13 +21,30 @@ constexpr int kHeight = 480;
 constexpr int kStatusBarHeight = 48;
 constexpr int kRowHeight = 60;
 constexpr int kMaxRows = 6;
+// A session row on a narrow (portrait) page: the label goes on a second line.
+constexpr int kNarrowRowHeight = 96;
 constexpr int kQuotaBarX = 140;
 constexpr int kQuotaBarWidth = 480;
+
+// A part of the canvas a block draws into, so a page can be the whole screen or one tile of a
+// larger one, in either orientation.
+struct Rect {
+    int x = 0;
+    int y = 0;
+    int w = 0;
+    int h = 0;
+};
 
 // The screen for this state and the page the buttons chose: a problem first, then waiting for
 // data, then any session that needs you, then the chosen page.
 Screen screen_for(const HudState &state, Page page);
 
+// Draws the page into `area`, laid out for its size (landscape 800 x 480 or portrait 480 x 800);
+// nothing is drawn outside it.
+void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transport transport,
+            int64_t local_ms);
+
+// The whole canvas.
 void render(Canvas &canvas, const HudState &state, Page page, Transport transport,
             int64_t local_ms);
 

@@ -1,0 +1,146 @@
+#include "orientation.h"
+
+#include <cmath>
+#include <cstring>
+
+namespace hud {
+
+namespace {
+
+constexpr int kPanelWidth = 800;
+constexpr int kPanelHeight = 480;
+
+}  // namespace
+
+Orientation orientation_for(Gravity gravity, Orientation current)
+{
+    // Seeed's calibration: ArrowDown is the panel's own landscape. Checked on the device: on the
+    // ArrowLeft edge the frame reads upright turned a quarter clockwise.
+    switch (gravity) {
+    case Gravity::ArrowDown: return Orientation::Landscape;
+    case Gravity::ArrowUp: return Orientation::LandscapeFlipped;
+    case Gravity::ArrowLeft: return Orientation::Portrait;
+    case Gravity::ArrowRight: return Orientation::PortraitFlipped;
+    case Gravity::Unknown:
+    case Gravity::FaceUp:
+    case Gravity::FaceDown: break;
+    }
+    return current;
+}
+
+int frame_width(Orientation orientation)
+{
+    return orientation == Orientation::Portrait || orientation == Orientation::PortraitFlipped
+               ? kPanelHeight
+               : kPanelWidth;
+}
+
+int frame_height(Orientation orientation)
+{
+    return frame_width(orientation) == kPanelWidth ? kPanelHeight : kPanelWidth;
+}
+
+namespace {
+
+// A byte of four pixels in the opposite order.
+uint8_t reversed(uint8_t byte)
+{
+    return static_cast<uint8_t>(((byte & 0x03) << 6) | ((byte & 0x0C) << 2) |
+                                ((byte & 0x30) >> 2) | ((byte & 0xC0) >> 6));
+}
+
+}  // namespace
+
+// Writes whole panel bytes, four pixels at a time, so no byte is read back and patched; the panel
+// is 800 wide, a multiple of four.
+void rotate_into(const Canvas &frame, Canvas &panel, Orientation orientation)
+{
+    const int w = frame_width(orientation);
+    const int h = frame_height(orientation);
+    if (frame.width() != w || frame.height() != h || panel.width() != kPanelWidth ||
+        panel.height() != kPanelHeight || frame.data() == nullptr || panel.data() == nullptr) {
+        return;
+    }
+    const uint8_t *source = frame.data();
+    uint8_t *target = panel.data();
+    const size_t bytes = panel.stride() * kPanelHeight;
+    switch (orientation) {
+    case Orientation::Landscape:
+        std::memcpy(target, source, bytes);
+        return;
+    case Orientation::LandscapeFlipped:
+        for (size_t i = 0; i < bytes; ++i) target[i] = reversed(source[bytes - 1 - i]);
+        return;
+    case Orientation::Portrait:
+    case Orientation::PortraitFlipped:
+        break;
+    }
+    // In blocks of 4 x 4 pixels: panel rows py..py+3 show one byte column of the frame, so four
+    // frame bytes make four panel bytes. Portrait: panel (799 - y, x) shows frame (x, y); flipped:
+    // panel (y, 479 - x).
+    const bool clockwise = orientation == Orientation::Portrait;
+    const size_t source_stride = frame.stride();
+    const size_t target_stride = panel.stride();
+    for (int py = 0; py < kPanelHeight; py += 4) {
+        const size_t column = static_cast<size_t>(clockwise ? py : kPanelHeight - 4 - py) / 4;
+        for (int px = 0; px < kPanelWidth; px += 4) {
+            uint8_t in[4];
+            for (int k = 0; k < 4; ++k) {
+                const int y = clockwise ? kPanelWidth - 1 - (px + k) : px + k;
+                in[k] = source[static_cast<size_t>(y) * source_stride + column];
+            }
+            for (int r = 0; r < 4; ++r) {
+                // Panel row py + r is frame pixel r of the byte (counted from the other end when
+                // flipped).
+                const int shift = (3 - (clockwise ? r : 3 - r)) * 2;
+                uint8_t byte = 0;
+                for (int k = 0; k < 4; ++k) {
+                    byte = static_cast<uint8_t>(byte | (((in[k] >> shift) & 3) << ((3 - k) * 2)));
+                }
+                target[static_cast<size_t>(py + r) * target_stride + static_cast<size_t>(px / 4)] =
+                    byte;
+            }
+        }
+    }
+}
+
+Gravity gravity_of(float x, float y, float z)
+{
+    // Seeed's classify_orientation in sticky_imu.cpp, on the raw reading.
+    constexpr float kThresholdG = 0.70F;
+    const float ax = std::fabs(x);
+    const float ay = std::fabs(y);
+    const float az = std::fabs(z);
+    if (az >= kThresholdG && az > ax && az > ay) return z >= 0 ? Gravity::FaceUp : Gravity::FaceDown;
+    if (ax >= kThresholdG && ax > ay) return x < 0 ? Gravity::ArrowDown : Gravity::ArrowUp;
+    if (ay >= kThresholdG && ay > ax) return y < 0 ? Gravity::ArrowRight : Gravity::ArrowLeft;
+    return Gravity::Unknown;
+}
+
+Orientation Settler::feed(const Reading &reading, int64_t ms)
+{
+    const bool moving = have_last_ && (std::fabs(reading.x - last_.x) > kMovingG ||
+                                       std::fabs(reading.y - last_.y) > kMovingG ||
+                                       std::fabs(reading.z - last_.z) > kMovingG);
+    last_ = reading;
+    have_last_ = true;
+    const Orientation wanted = orientation_for(gravity_of(reading.x, reading.y, reading.z), shown_);
+    if (wanted == shown_) {
+        pending_ = false;
+        return shown_;
+    }
+    if (!pending_ || wanted != candidate_ || moving) {
+        // A new candidate, or the device still moves: start counting again.
+        pending_ = true;
+        candidate_ = wanted;
+        since_ = ms;
+        return shown_;
+    }
+    if (ms - since_ >= kSettleMs) {
+        shown_ = candidate_;
+        pending_ = false;
+    }
+    return shown_;
+}
+
+}  // namespace hud

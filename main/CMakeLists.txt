@@ -9,6 +9,7 @@ idf_component_register(
         "core/frame.cpp"
         "core/hud_state.cpp"
         "core/message.cpp"
+        "core/orientation.cpp"
         "core/render.cpp"
         "core/text.cpp"
         # Device glue
@@ -25,6 +26,7 @@ idf_component_register(
         "seeed/sticky_buzzer.cpp"
         "seeed/sticky_charger.cpp"
         "seeed/sticky_display.cpp"
+        "seeed/sticky_imu.cpp"
         "seeed/sticky_sht40.cpp"
     INCLUDE_DIRS "." "core" "app" "seeed"
     REQUIRES

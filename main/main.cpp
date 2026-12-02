@@ -9,12 +9,14 @@
 #include "esp_log.h"
 #include "esp_pm.h"
 #include "model.h"
+#include "orientation.h"
 #include "render.h"
 #include "settings.h"
 #include "sticky_buttons.h"
 #include "sticky_buzzer.h"
 #include "sticky_charger.h"
 #include "sticky_display.h"
+#include "sticky_imu.h"
 #include "sticky_sht40.h"
 #include "usb_link.h"
 #include "wifi_link.h"
@@ -24,6 +26,8 @@ namespace {
 constexpr char kTag[] = "ahud";
 // Durations and countdowns are drawn to the minute; redraw often enough to keep them current.
 constexpr TickType_t kRedraw = pdMS_TO_TICKS(30'000);
+// How often the accelerometer's latest reading is looked at for a turn.
+constexpr TickType_t kTurnPoll = pdMS_TO_TICKS(100);
 
 void optional(const char *name, esp_err_t result)
 {
@@ -72,6 +76,10 @@ extern "C" void app_main()
     ESP_ERROR_CHECK(board_init());
     ESP_ERROR_CHECK(app::settings_init());
     optional("SHT40", sticky_sht40_init(board_sensor_i2c_bus()));
+    // Without the accelerometer the HUD stays in landscape.
+    const bool imu = sticky_imu_init(board_sensor_i2c_bus()) == ESP_OK &&
+                     sticky_imu_start_monitoring() == ESP_OK;
+    if (!imu) ESP_LOGW(kTag, "Accelerometer unavailable: landscape only");
     ESP_ERROR_CHECK(sticky_display_init());
     ESP_ERROR_CHECK(app_event_init());
     app::model_init();
@@ -87,6 +95,10 @@ extern "C" void app_main()
     const size_t frame_size = canvas->stride() * canvas->height();
     auto *shown = static_cast<uint8_t *>(heap_caps_calloc(1, frame_size, MALLOC_CAP_SPIRAM));
     ESP_ERROR_CHECK(shown != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
+    // The page is drawn upright here, 800 x 480 or 480 x 800 (the same bytes), then turned onto the
+    // panel's canvas.
+    auto *upright = static_cast<uint8_t *>(heap_caps_calloc(1, frame_size, MALLOC_CAP_SPIRAM));
+    ESP_ERROR_CHECK(upright != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
 
     // The links log little from here on: their lines share the cable with the frames.
     ESP_ERROR_CHECK(app::usb_link_start());
@@ -94,35 +106,65 @@ extern "C" void app_main()
     esp_log_level_set("*", ESP_LOG_WARN);
 
     hud::Page page = hud::Page::Sessions;
+    hud::Orientation orientation = hud::Orientation::Landscape;
+    hud::Settler settler(orientation);
     bool full = true;
+    bool draw = true;
+    TickType_t drawn = xTaskGetTickCount();
     while (true) {
-        app::model_read([&](const hud::HudState &state, hud::Transport transport) {
-            hud::render(*canvas, state, page, transport, app::now_ms());
-        });
-        if (full || std::memcmp(shown, canvas->data(), frame_size) != 0) {
-            const esp_err_t result =
-                full ? sticky_display_refresh_monochrome() : sticky_display_refresh_partial();
-            if (result == ESP_OK) std::memcpy(shown, canvas->data(), frame_size);
-            else ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));
-            optional("Display standby", sticky_display_standby());
+        if (draw) {
+            Canvas frame(static_cast<uint16_t>(hud::frame_width(orientation)),
+                         static_cast<uint16_t>(hud::frame_height(orientation)), upright,
+                         frame_size);
+            app::model_read([&](const hud::HudState &state, hud::Transport transport) {
+                hud::render(frame, state, page, transport, app::now_ms());
+            });
+            hud::rotate_into(frame, *canvas, orientation);
+            if (full || std::memcmp(shown, canvas->data(), frame_size) != 0) {
+                const esp_err_t result = full ? sticky_display_refresh_monochrome()
+                                              : sticky_display_refresh_partial();
+                if (result == ESP_OK) std::memcpy(shown, canvas->data(), frame_size);
+                else ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));
+                optional("Display standby", sticky_display_standby());
+            }
+            full = false;
+            draw = false;
+            drawn = xTaskGetTickCount();
         }
-        full = false;
         if (app::model_take_cue()) optional("Buzzer", sticky_buzzer_beep());
         power.update();
 
+        // With the accelerometer, its latest reading (Seeed's task samples it every 100 ms) is
+        // looked at as often, between events.
         AppEvent event;
-        if (!app_event_wait(event, kRedraw)) continue;
-        switch (event) {
-        case AppEvent::PreviousPage:
-        case AppEvent::NextPage:
-            page = page == hud::Page::Sessions ? hud::Page::Quota : hud::Page::Sessions;
-            break;
-        case AppEvent::RefreshPage:
-            full = true;
-            break;
-        case AppEvent::EnterDeepSleep:
-        case AppEvent::DataChanged:
-            break;
+        if (app_event_wait(event, imu ? kTurnPoll : kRedraw)) {
+            draw = true;
+            switch (event) {
+            case AppEvent::PreviousPage:
+            case AppEvent::NextPage:
+                page = page == hud::Page::Sessions ? hud::Page::Quota : hud::Page::Sessions;
+                break;
+            case AppEvent::RefreshPage:
+                full = true;
+                break;
+            case AppEvent::OrientationChanged:
+            case AppEvent::EnterDeepSleep:
+            case AppEvent::DataChanged:
+                break;
+            }
         }
+        StickyImuState reading;
+        if (imu && sticky_imu_get_state(reading) == ESP_OK && reading.valid) {
+            const hud::Orientation turned = settler.feed(
+                {reading.acceleration_x_g, reading.acceleration_y_g, reading.acceleration_z_g},
+                app::now_ms());
+            if (turned != orientation) {
+                orientation = turned;
+                // A whole new layout: a full refresh leaves no ghost of the old one.
+                full = true;
+                draw = true;
+            }
+        }
+        if (xTaskGetTickCount() - drawn >= kRedraw) draw = true;
     }
 }
