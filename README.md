@@ -18,7 +18,8 @@ run a command. The wire format is aHerald's
   `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current quota;
   and for an account billed without windows, its spend line and percentage. An aHerald before 0.21
   sends only the two windows, shown as used.
-- The status bar shows the link (USB or Wi-Fi) and **STALE** once nothing arrived for
+- The status bar shows the link the data last came over (USB or Wi-Fi; after the cable is pulled,
+  the first Wi-Fi poll turns it to Wi-Fi even when nothing changed) and **STALE** once nothing arrived for
   `stale_after` seconds. Other screens: waiting for aHerald, token refused (provision again),
   and update firmware (aHerald speaks a newer protocol).
 

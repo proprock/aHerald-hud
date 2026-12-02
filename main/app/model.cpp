@@ -4,6 +4,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "links.h"
 
 namespace app {
 
@@ -11,10 +12,7 @@ namespace {
 
 SemaphoreHandle_t s_lock = nullptr;
 hud::HudState s_state;
-Source s_source = Source::Usb;
-bool s_have_source = false;
-int64_t s_usb_ms = -1;
-uint32_t s_usb_stale_after = 60;
+hud::Links s_links;
 bool s_cue = false;
 
 struct Lock {
@@ -22,9 +20,21 @@ struct Lock {
     ~Lock() { xSemaphoreGive(s_lock); }
 };
 
-bool usb_fresh_locked(int64_t now)
+hud::Transport link(Source source)
 {
-    return s_usb_ms >= 0 && now - s_usb_ms <= static_cast<int64_t>(s_usb_stale_after) * 1000;
+    return source == Source::Usb ? hud::Transport::Usb : hud::Transport::WiFi;
+}
+
+hud::Delivery delivery(hud::Kind kind)
+{
+    switch (kind) {
+    case hud::Kind::Snapshot:
+        return hud::Delivery::Snapshot;
+    case hud::Kind::Heartbeat:
+        return hud::Delivery::Heartbeat;
+    default:
+        return hud::Delivery::Notice;
+    }
 }
 
 }  // namespace
@@ -41,25 +51,27 @@ void model_apply(const hud::Message &message, Source source)
     const int64_t now = now_ms();
     {
         Lock lock;
-        if (source == Source::WiFi && usb_fresh_locked(now)) return;
         switch (message.kind) {
         case hud::Kind::Snapshot:
-            s_cue = s_state.on_snapshot(message.snapshot, now) || s_cue;
-            if (source == Source::Usb) s_usb_stale_after = message.snapshot.stale_after;
-            break;
         case hud::Kind::Heartbeat:
-            if (s_have_source && s_source != source) return;
-            s_state.on_heartbeat(message.heartbeat_now, now);
-            break;
         case hud::Kind::UnknownVersion:
-            s_state.set_problem(hud::Problem::UpdateFirmware);
             break;
         default:
             return;
         }
-        if (source == Source::Usb) s_usb_ms = now;
-        s_source = source;
-        s_have_source = true;
+        if (!s_links.take(link(source), delivery(message.kind), now)) return;
+        switch (message.kind) {
+        case hud::Kind::Snapshot:
+            s_cue = s_state.on_snapshot(message.snapshot, now) || s_cue;
+            if (source == Source::Usb) s_links.set_usb_stale_after(message.snapshot.stale_after);
+            break;
+        case hud::Kind::Heartbeat:
+            s_state.on_heartbeat(message.heartbeat_now, now);
+            break;
+        default:
+            s_state.set_problem(hud::Problem::UpdateFirmware);
+            break;
+        }
     }
     app_event_post(AppEvent::DataChanged);
 }
@@ -68,8 +80,9 @@ void model_confirm(Source source)
 {
     {
         Lock lock;
-        if (source == Source::WiFi && usb_fresh_locked(now_ms())) return;
-        s_state.on_confirmed(now_ms());
+        const int64_t now = now_ms();
+        if (!s_links.take(link(source), hud::Delivery::Confirmed, now)) return;
+        s_state.on_confirmed(now);
     }
     app_event_post(AppEvent::DataChanged);
 }
@@ -86,7 +99,7 @@ void model_problem(hud::Problem problem)
 bool model_usb_fresh()
 {
     Lock lock;
-    return usb_fresh_locked(now_ms());
+    return s_links.usb_fresh(now_ms());
 }
 
 uint64_t model_rev()
@@ -106,10 +119,7 @@ bool model_take_cue()
 void model_read(const std::function<void(const hud::HudState &, hud::Transport)> &reader)
 {
     Lock lock;
-    const hud::Transport transport = !s_have_source ? hud::Transport::None
-                                     : s_source == Source::Usb ? hud::Transport::Usb
-                                                               : hud::Transport::WiFi;
-    reader(s_state, transport);
+    reader(s_state, s_links.shown());
 }
 
 }  // namespace app

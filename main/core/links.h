@@ -1,0 +1,39 @@
+#pragma once
+
+// Which link the HUD's data comes from. USB wins while its data is fresh; otherwise Wi-Fi is
+// taken. Pure: local time is passed in as milliseconds since boot.
+
+#include <cstdint>
+
+#include "render.h"
+
+namespace hud {
+
+// What a link delivered.
+enum class Delivery {
+    Snapshot,   // a snapshot frame or a `200` poll
+    Heartbeat,  // a heartbeat frame
+    Confirmed,  // a `204` poll: the snapshot shown is still current
+    Notice,     // anything else that is taken, such as a newer protocol version
+};
+
+class Links {
+public:
+    // Whether a delivery over `link` (Usb or WiFi) is to be taken. Wi-Fi is ignored while USB is
+    // fresh, and a heartbeat counts only on the link the data came from. A taken delivery records
+    // its link as the one shown in the status bar.
+    bool take(Transport link, Delivery delivery, int64_t local_ms);
+    // How long USB data stays fresh, from the last USB snapshot.
+    void set_usb_stale_after(uint32_t seconds) { usb_stale_after_ = seconds; }
+    // True while the last USB delivery is fresh.
+    bool usb_fresh(int64_t local_ms) const;
+    // The link shown in the status bar; None before anything was taken.
+    Transport shown() const { return shown_; }
+
+private:
+    Transport shown_ = Transport::None;
+    int64_t usb_ms_ = -1;
+    uint32_t usb_stale_after_ = 60;
+};
+
+}  // namespace hud
