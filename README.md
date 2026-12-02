@@ -26,7 +26,8 @@ UP and DOWN switch between Sessions and Quota; OK redraws the panel in full.
 
 The screen turns with the device: stand it on any edge for landscape (800 x 480) or portrait
 (480 x 800), either way up. The new layout shows once the device stands still for 0.3 s, so turning
-it over does not stop at the sideways one; lying flat keeps the last orientation. Each page lays itself out for the
+it over does not stop at the sideways one; lying flat keeps the last orientation. The turn redraws
+with a partial refresh, about 1 s; OK forces a full one if a trace of the old layout stays. Each page lays itself out for the
 space it gets, so portrait rows put the label on a second line. Without the accelerometer the HUD
 stays in landscape.
 

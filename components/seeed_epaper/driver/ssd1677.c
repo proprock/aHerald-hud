@@ -230,6 +230,13 @@ static esp_err_t ssd1677_standby(seeed_epaper_panel_t *panel)
 {
     const uint64_t start_ms = driver_log_ms();
     APP_EPAPER_DEBUG_LOGI(TAG, "standby start");
+    /* A partial refresh after standby ends with 0xFF, which already disabled the analog supply
+     * and clock. 0x03 on that powered-down controller keeps BUSY high until the wait times out
+     * (aHerald-hud change, AH-338). */
+    if (panel->active_mode == SEEED_EPAPER_REFRESH_PARTIAL && panel->partial_after_standby) {
+        APP_EPAPER_DEBUG_LOGI(TAG, "standby skip: partial refresh already powered down");
+        return ESP_OK;
+    }
     ESP_RETURN_ON_ERROR(write_reg8(panel, 0x22, 0x03), "ssd1677", "write reg failed");
     ESP_RETURN_ON_ERROR(seeed_epaper_panel_write_command(panel, 0x20), "ssd1677", "write command failed");
     esp_err_t err = seeed_epaper_panel_wait_ready(panel);
