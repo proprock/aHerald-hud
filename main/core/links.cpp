@@ -13,8 +13,8 @@ bool Links::take(Transport link, Delivery delivery, int64_t local_ms)
     if (delivery == Delivery::Heartbeat && shown_ != Transport::None && shown_ != link) {
         return false;
     }
-    if (delivery == Delivery::Confirmed) return true;
-    if (link == Transport::Usb) usb_ms_ = local_ms;
+    // A `204` confirms the data shown, which therefore now comes over this link (AH-341).
+    if (link == Transport::Usb && delivery != Delivery::Confirmed) usb_ms_ = local_ms;
     shown_ = link;
     return true;
 }
