@@ -651,6 +651,16 @@ void a_heartbeat_counts_only_on_the_link_the_data_came_from()
     CHECK(links.take(Transport::Usb, Delivery::Heartbeat, 3'000));
 }
 
+// AH-341: after the cable is pulled, a Wi-Fi `204` confirms the data the device already has, so the
+// status bar shows Wi-Fi even when nothing changed on the host.
+void a_wifi_confirmation_after_usb_went_stale_shows_wifi()
+{
+    Links links;
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
+    CHECK(links.take(Transport::WiFi, Delivery::Confirmed, 61'000));
+    CHECK(links.shown() == Transport::WiFi);
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -722,6 +732,8 @@ int main(int argc, char **argv)
          usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale},
         {"a_heartbeat_counts_only_on_the_link_the_data_came_from",
          a_heartbeat_counts_only_on_the_link_the_data_came_from},
+        {"a_wifi_confirmation_after_usb_went_stale_shows_wifi",
+         a_wifi_confirmation_after_usb_went_stale_shows_wifi},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
