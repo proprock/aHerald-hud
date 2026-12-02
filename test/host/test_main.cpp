@@ -348,8 +348,10 @@ void standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it()
     CHECK(orientation_for(Gravity::ArrowDown, Orientation::Portrait) == Orientation::Landscape);
     CHECK(orientation_for(Gravity::ArrowUp, Orientation::Landscape) ==
           Orientation::LandscapeFlipped);
-    CHECK(orientation_for(Gravity::ArrowRight, Orientation::Landscape) == Orientation::Portrait);
-    CHECK(orientation_for(Gravity::ArrowLeft, Orientation::Landscape) ==
+    // Checked on the device: standing on the ArrowLeft edge reads upright with the frame turned a
+    // quarter clockwise.
+    CHECK(orientation_for(Gravity::ArrowLeft, Orientation::Landscape) == Orientation::Portrait);
+    CHECK(orientation_for(Gravity::ArrowRight, Orientation::Landscape) ==
           Orientation::PortraitFlipped);
     for (Gravity flat : {Gravity::FaceUp, Gravity::FaceDown, Gravity::Unknown}) {
         CHECK(orientation_for(flat, Orientation::PortraitFlipped) == Orientation::PortraitFlipped);
@@ -385,6 +387,75 @@ void a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_poi
         CHECK(panel.black(c.corner_x, c.corner_y, 10, 10) == 100);
         CHECK(panel.black(c.edge_x, c.edge_y, c.edge_w, c.edge_h) == 20);
     }
+}
+
+// Standing still (1 g along the axis the arrow names); `jolt` adds movement.
+Reading standing(Gravity gravity, float jolt = 0)
+{
+    Reading r;
+    switch (gravity) {
+    case Gravity::ArrowDown: r.x = -1; break;
+    case Gravity::ArrowUp: r.x = 1; break;
+    case Gravity::ArrowRight: r.y = -1; break;
+    case Gravity::ArrowLeft: r.y = 1; break;
+    default: r.z = 1; break;
+    }
+    r.x += jolt;
+    return r;
+}
+
+// Feeds a reading every 100 ms from `from` to `to`; returns what is shown at the end.
+Orientation hold(Settler &settler, Gravity gravity, int64_t from, int64_t to, float jolt = 0)
+{
+    Orientation shown = Orientation::Landscape;
+    for (int64_t ms = from; ms <= to; ms += 100) {
+        shown = settler.feed(standing(gravity, (ms / 100) % 2 == 0 ? jolt : -jolt), ms);
+    }
+    return shown;
+}
+
+void the_side_down_follows_the_axis_that_carries_gravity()
+{
+    CHECK(gravity_of(-0.98F, 0.1F, 0.1F) == Gravity::ArrowDown);
+    CHECK(gravity_of(0.9F, 0, 0.2F) == Gravity::ArrowUp);
+    CHECK(gravity_of(0.1F, -0.95F, 0) == Gravity::ArrowRight);
+    CHECK(gravity_of(0, 0.8F, 0.3F) == Gravity::ArrowLeft);
+    CHECK(gravity_of(0.2F, 0.1F, 0.97F) == Gravity::FaceUp);
+    CHECK(gravity_of(0, 0, -1) == Gravity::FaceDown);
+    // Halfway between two sides, neither carries 0.7 g.
+    CHECK(gravity_of(-0.6F, -0.6F, 0) == Gravity::Unknown);
+}
+
+void a_new_orientation_shows_once_the_device_stood_still_in_it()
+{
+    Settler settler;
+    CHECK(hold(settler, Gravity::ArrowLeft, 0, 200) == Orientation::Landscape);
+    CHECK(settler.pending());
+    CHECK(hold(settler, Gravity::ArrowLeft, 300, 300) == Orientation::Portrait);
+    CHECK(!settler.pending());
+}
+
+void turning_the_device_over_does_not_stop_at_the_sideways_layout()
+{
+    Settler settler;
+    hold(settler, Gravity::ArrowDown, 0, 500);
+    // On the way over it passes the side for over half a second, but moving.
+    CHECK(hold(settler, Gravity::ArrowLeft, 600, 1300, 0.2F) == Orientation::Landscape);
+    CHECK(hold(settler, Gravity::ArrowUp, 1400, 1800) == Orientation::LandscapeFlipped);
+}
+
+void movement_keeps_the_new_orientation_waiting()
+{
+    Settler settler;
+    CHECK(hold(settler, Gravity::ArrowUp, 0, 3000, 0.3F) == Orientation::Landscape);
+    CHECK(hold(settler, Gravity::ArrowUp, 3100, 4100) == Orientation::LandscapeFlipped);
+}
+
+void lying_flat_keeps_what_is_shown_and_waits_for_nothing()
+{
+    Settler settler(Orientation::PortraitFlipped);
+    CHECK(hold(settler, Gravity::FaceUp, 0, 3000) == Orientation::PortraitFlipped);
+    CHECK(!settler.pending());
 }
 
 // Every page of either orientation, drawn into an area with a margin around it: the margin stays
@@ -511,6 +582,15 @@ int main(int argc, char **argv)
          standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it},
         {"a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points",
          a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points},
+        {"the_side_down_follows_the_axis_that_carries_gravity",
+         the_side_down_follows_the_axis_that_carries_gravity},
+        {"a_new_orientation_shows_once_the_device_stood_still_in_it",
+         a_new_orientation_shows_once_the_device_stood_still_in_it},
+        {"turning_the_device_over_does_not_stop_at_the_sideways_layout",
+         turning_the_device_over_does_not_stop_at_the_sideways_layout},
+        {"movement_keeps_the_new_orientation_waiting", movement_keeps_the_new_orientation_waiting},
+        {"lying_flat_keeps_what_is_shown_and_waits_for_nothing",
+         lying_flat_keeps_what_is_shown_and_waits_for_nothing},
         {"every_page_stays_inside_its_area_in_either_orientation",
          every_page_stays_inside_its_area_in_either_orientation},
         {"the_portrait_sessions_page_puts_each_label_under_its_session",

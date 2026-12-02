@@ -82,4 +82,14 @@ void rotate_into(const Canvas &frame, Canvas &panel, Orientation orientation)
     }
 }
 
+Gravity gravity_of(float, float, float)
+{
+    return Gravity::Unknown;
+}
+
+Orientation Settler::feed(const Reading &, int64_t)
+{
+    return shown_;
+}
+
 }  // namespace hud
