@@ -88,7 +88,8 @@ esp_err_t usb_link_start()
     config.parity = UART_PARITY_DISABLE;
     config.stop_bits = UART_STOP_BITS_1;
     config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
-    config.source_clk = UART_SCLK_DEFAULT;
+    // The crystal, not APB: power management lowers APB when idle, which garbles reception.
+    config.source_clk = UART_SCLK_XTAL;
     esp_err_t result = uart_driver_install(kPort, 4096, 1024, 0, nullptr, 0);
     if (result == ESP_OK) result = uart_param_config(kPort, &config);
     if (result != ESP_OK) return result;
