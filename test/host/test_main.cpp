@@ -12,6 +12,7 @@
 #include "crc32.h"
 #include "frame.h"
 #include "hud_state.h"
+#include "links.h"
 #include "message.h"
 #include "orientation.h"
 #include "render.h"
@@ -618,6 +619,38 @@ void the_portrait_sessions_page_puts_each_label_under_its_session()
     CHECK(row(1, kNarrowRowHeight / 2, kNarrowRowHeight - 4) == 0);
 }
 
+// USB wins while its data is fresh; Wi-Fi data is taken once it is not, and shows in the status bar.
+void usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale()
+{
+    Links links;
+    CHECK(links.shown() == Transport::None);
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
+    CHECK(links.shown() == Transport::Usb);
+    CHECK(links.usb_fresh(60'000));
+    CHECK(!links.take(Transport::WiFi, Delivery::Snapshot, 30'000));
+    CHECK(!links.take(Transport::WiFi, Delivery::Confirmed, 60'000));
+    CHECK(links.shown() == Transport::Usb);
+    CHECK(!links.usb_fresh(60'001));
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 61'000));
+    CHECK(links.shown() == Transport::WiFi);
+    links.set_usb_stale_after(10);
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 70'000));
+    CHECK(links.usb_fresh(80'000) && !links.usb_fresh(80'001));
+}
+
+// A heartbeat confirms only the data of its own link; a snapshot on the other link takes over.
+void a_heartbeat_counts_only_on_the_link_the_data_came_from()
+{
+    Links links;
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 0));
+    CHECK(!links.take(Transport::Usb, Delivery::Heartbeat, 1'000));
+    CHECK(links.shown() == Transport::WiFi);
+    CHECK(!links.usb_fresh(1'000));
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 2'000));
+    CHECK(links.shown() == Transport::Usb);
+    CHECK(links.take(Transport::Usb, Delivery::Heartbeat, 3'000));
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -685,6 +718,10 @@ int main(int argc, char **argv)
          every_page_stays_inside_its_area_in_either_orientation},
         {"the_portrait_sessions_page_puts_each_label_under_its_session",
          the_portrait_sessions_page_puts_each_label_under_its_session},
+        {"usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale",
+         usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale},
+        {"a_heartbeat_counts_only_on_the_link_the_data_came_from",
+         a_heartbeat_counts_only_on_the_link_the_data_came_from},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

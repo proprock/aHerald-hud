@@ -8,6 +8,7 @@ idf_component_register(
         "core/crc32.cpp"
         "core/frame.cpp"
         "core/hud_state.cpp"
+        "core/links.cpp"
         "core/message.cpp"
         "core/orientation.cpp"
         "core/render.cpp"
