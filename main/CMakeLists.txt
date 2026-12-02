@@ -1,0 +1,48 @@
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../version.txt" AHUD_VERSION)
+string(STRIP "${AHUD_VERSION}" AHUD_VERSION)
+
+idf_component_register(
+    SRCS
+        "main.cpp"
+        # Pure core, also built and tested on the host (test/host)
+        "core/crc32.cpp"
+        "core/frame.cpp"
+        "core/hud_state.cpp"
+        "core/message.cpp"
+        "core/render.cpp"
+        "core/text.cpp"
+        # Device glue
+        "app/app_event.cpp"
+        "app/model.cpp"
+        "app/settings.cpp"
+        "app/usb_link.cpp"
+        "app/wifi_link.cpp"
+        # From Seeed's OSHW-reTerminal-Sticky dashboard example (MIT, see NOTICE.md)
+        "seeed/board.cpp"
+        "seeed/canvas.cpp"
+        "seeed/font.cpp"
+        "seeed/sticky_buttons.cpp"
+        "seeed/sticky_buzzer.cpp"
+        "seeed/sticky_charger.cpp"
+        "seeed/sticky_display.cpp"
+        "seeed/sticky_sht40.cpp"
+    INCLUDE_DIRS "." "core" "app" "seeed"
+    REQUIRES
+        button
+        driver
+        esp_driver_gpio
+        esp_driver_i2c
+        esp_driver_ledc
+        esp_driver_spi
+        esp_driver_uart
+        esp_event
+        esp_http_client
+        esp_netif
+        esp_pm
+        esp_timer
+        esp_wifi
+        json
+        nvs_flash
+        seeed_epaper
+)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_FIRMWARE_VERSION="${AHUD_VERSION}")

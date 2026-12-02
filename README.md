@@ -1,2 +1,72 @@
 # aHerald-hud
-reTerminal Sticky-based HUD for the aHerald project
+
+Firmware for the [reTerminal Sticky](https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html) that
+turns it into a desk HUD for [aHerald](https://github.com/proprock/aHerald): which coding-agent
+sessions are working, waiting for you or done, and how much of the Claude and Codex quota is used.
+
+The device only reads. It shows aHerald's snapshot and can never answer an agent, dismiss a card or
+run a command. The wire format is aHerald's
+[HUD protocol v1](https://github.com/proprock/aHerald/blob/master/docs/hud-protocol.md).
+
+## Pages
+
+- **Needs you**: shown whenever a session waits for a permission or input, with a short beep
+  when a new wait starts.
+- **Sessions**: one row per session (harness, optional label, state, for how long).
+- **Quota**: five-hour and seven-day bars per agent, with a countdown to the reset.
+- The status bar shows the link (USB or Wi-Fi) and **STALE** once nothing arrived for
+  `stale_after` seconds. Other screens: waiting for aHerald, token refused (provision again),
+  and update firmware (aHerald speaks a newer protocol).
+
+UP and DOWN switch between Sessions and Quota; OK redraws the panel in full.
+
+## Links
+
+- **USB**: the USB-C port is a CH343P USB-serial bridge on UART0 (115200 8N1). Set
+  `[hud] enabled = true` and `serial_port` in aHerald's `config.toml`.
+- **Wi-Fi**: with the cable connected and aHerald stopped (`aherald --quit`), run
+  `aherald --hud-provision`. The device stores the network, the address and the HUD token in NVS,
+  restarts, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery. There is
+  no light sleep yet: on battery it cut e-paper refreshes short, so it is off until it holds the
+  panel's power and pins. aHerald needs `[hud]` and `[remote]` enabled with `bind` on an address
+  the device can reach. While USB data is fresh, Wi-Fi polling pauses.
+- A provisioning record is accepted only over USB.
+
+## Build
+
+ESP-IDF v5.4 for `esp32s3`:
+
+```sh
+. ~/esp/esp-idf/export.sh
+idf.py set-target esp32s3
+idf.py build
+idf.py -p /dev/ttyACM0 flash
+```
+
+Host tests of the pure core (framing, records, state and every page, rendered against aHerald's
+fixtures into `test/host/build/*.pgm`):
+
+```sh
+make -C test/host test        # needs IDF_PATH for cJSON
+scripts/sync-fixtures.sh      # refresh test/fixtures from ../aHerald
+```
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `main/core/` | Pure C++: framing, records, state, text and rendering; built on the host too |
+| `main/app/` | Device glue: event queue, shared model, NVS settings, USB and Wi-Fi links |
+| `main/seeed/`, `components/` | Board, display, buttons and buzzer code from Seeed (see [NOTICE.md](NOTICE.md)) |
+| `test/` | Host tests and the protocol fixtures |
+
+## Status
+
+Builds and passes its host tests. It has not been tried on hardware yet: that check is aHerald's
+AH-331 (and AH-330 for USB through RDP COM-port redirection). Publishing to the
+[Sticky Playground registry](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry)
+needs a physical-device test record first.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Third-party code: [NOTICE.md](NOTICE.md).

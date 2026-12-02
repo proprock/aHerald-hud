@@ -1,0 +1,59 @@
+#include "settings.h"
+
+#include "nvs.h"
+#include "nvs_flash.h"
+
+namespace app {
+
+namespace {
+
+constexpr char kNamespace[] = "ahud";
+
+bool read(nvs_handle_t handle, const char *key, std::string &out)
+{
+    size_t size = 0;
+    if (nvs_get_str(handle, key, nullptr, &size) != ESP_OK || size == 0) return false;
+    out.resize(size);
+    if (nvs_get_str(handle, key, out.data(), &size) != ESP_OK) return false;
+    out.resize(size - 1);  // Drop the stored NUL.
+    return true;
+}
+
+}  // namespace
+
+esp_err_t settings_init()
+{
+    esp_err_t result = nvs_flash_init();
+    if (result == ESP_ERR_NVS_NO_FREE_PAGES || result == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        result = nvs_flash_init();
+    }
+    return result;
+}
+
+bool settings_load(hud::Provision &p)
+{
+    nvs_handle_t handle;
+    if (nvs_open(kNamespace, NVS_READONLY, &handle) != ESP_OK) return false;
+    const bool ok = read(handle, "ssid", p.ssid) && read(handle, "psk", p.psk) &&
+                    read(handle, "url", p.url) && read(handle, "token", p.token);
+    nvs_close(handle);
+    return ok && hud::check_provision(p).empty();
+}
+
+esp_err_t settings_save(const hud::Provision &p)
+{
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(kNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    const char *keys[] = {"ssid", "psk", "url", "token"};
+    const std::string *values[] = {&p.ssid, &p.psk, &p.url, &p.token};
+    for (int i = 0; i < 4 && result == ESP_OK; ++i) {
+        result = nvs_set_str(handle, keys[i], values[i]->c_str());
+    }
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
+}  // namespace app
