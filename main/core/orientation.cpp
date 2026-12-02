@@ -1,6 +1,7 @@
 #include "orientation.h"
 
 #include <cmath>
+#include <cstring>
 
 namespace hud {
 
@@ -8,19 +9,6 @@ namespace {
 
 constexpr int kPanelWidth = 800;
 constexpr int kPanelHeight = 480;
-
-int pixel(const Canvas &canvas, int x, int y)
-{
-    const uint8_t byte = canvas.data()[static_cast<size_t>(y) * canvas.stride() + x / 4];
-    return (byte >> ((3 - (x & 3)) * 2)) & 3;
-}
-
-void put(Canvas &canvas, int x, int y, int value)
-{
-    uint8_t &byte = canvas.data()[static_cast<size_t>(y) * canvas.stride() + x / 4];
-    const int shift = (3 - (x & 3)) * 2;
-    byte = static_cast<uint8_t>((byte & ~(3 << shift)) | (value << shift));
-}
 
 }  // namespace
 
@@ -52,6 +40,19 @@ int frame_height(Orientation orientation)
     return frame_width(orientation) == kPanelWidth ? kPanelHeight : kPanelWidth;
 }
 
+namespace {
+
+// A byte of four pixels in the opposite order.
+uint8_t reversed(uint8_t byte)
+{
+    return static_cast<uint8_t>(((byte & 0x03) << 6) | ((byte & 0x0C) << 2) |
+                                ((byte & 0x30) >> 2) | ((byte & 0xC0) >> 6));
+}
+
+}  // namespace
+
+// Writes whole panel bytes, four pixels at a time, so no byte is read back and patched; the panel
+// is 800 wide, a multiple of four.
 void rotate_into(const Canvas &frame, Canvas &panel, Orientation orientation)
 {
     const int w = frame_width(orientation);
@@ -60,26 +61,45 @@ void rotate_into(const Canvas &frame, Canvas &panel, Orientation orientation)
         panel.height() != kPanelHeight || frame.data() == nullptr || panel.data() == nullptr) {
         return;
     }
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            int px = x;
-            int py = y;
-            switch (orientation) {
-            case Orientation::Landscape: break;
-            case Orientation::LandscapeFlipped:
-                px = kPanelWidth - 1 - x;
-                py = kPanelHeight - 1 - y;
-                break;
-            case Orientation::Portrait:  // Turned a quarter clockwise.
-                px = kPanelWidth - 1 - y;
-                py = x;
-                break;
-            case Orientation::PortraitFlipped:
-                px = y;
-                py = kPanelHeight - 1 - x;
-                break;
+    const uint8_t *source = frame.data();
+    uint8_t *target = panel.data();
+    const size_t bytes = panel.stride() * kPanelHeight;
+    switch (orientation) {
+    case Orientation::Landscape:
+        std::memcpy(target, source, bytes);
+        return;
+    case Orientation::LandscapeFlipped:
+        for (size_t i = 0; i < bytes; ++i) target[i] = reversed(source[bytes - 1 - i]);
+        return;
+    case Orientation::Portrait:
+    case Orientation::PortraitFlipped:
+        break;
+    }
+    // In blocks of 4 x 4 pixels: panel rows py..py+3 show one byte column of the frame, so four
+    // frame bytes make four panel bytes. Portrait: panel (799 - y, x) shows frame (x, y); flipped:
+    // panel (y, 479 - x).
+    const bool clockwise = orientation == Orientation::Portrait;
+    const size_t source_stride = frame.stride();
+    const size_t target_stride = panel.stride();
+    for (int py = 0; py < kPanelHeight; py += 4) {
+        const size_t column = static_cast<size_t>(clockwise ? py : kPanelHeight - 4 - py) / 4;
+        for (int px = 0; px < kPanelWidth; px += 4) {
+            uint8_t in[4];
+            for (int k = 0; k < 4; ++k) {
+                const int y = clockwise ? kPanelWidth - 1 - (px + k) : px + k;
+                in[k] = source[static_cast<size_t>(y) * source_stride + column];
             }
-            put(panel, px, py, pixel(frame, x, y));
+            for (int r = 0; r < 4; ++r) {
+                // Panel row py + r is frame pixel r of the byte (counted from the other end when
+                // flipped).
+                const int shift = (3 - (clockwise ? r : 3 - r)) * 2;
+                uint8_t byte = 0;
+                for (int k = 0; k < 4; ++k) {
+                    byte = static_cast<uint8_t>(byte | (((in[k] >> shift) & 3) << ((3 - k) * 2)));
+                }
+                target[static_cast<size_t>(py + r) * target_stride + static_cast<size_t>(px / 4)] =
+                    byte;
+            }
         }
     }
 }

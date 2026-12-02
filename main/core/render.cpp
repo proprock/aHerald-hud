@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <initializer_list>
 #include <string>
 
@@ -71,6 +72,30 @@ int paragraph(Canvas &canvas, const Rect &area, int y, const std::string &value,
     return y;
 }
 
+// fill_rect, but whole bytes (four pixels) at a time: Seeed's fill_rect sets pixel by pixel, which
+// on the device made a page take a third of a second.
+void fill(Canvas &canvas, const Rect &rect, GrayLevel color)
+{
+    const int x0 = std::max(0, rect.x);
+    const int y0 = std::max(0, rect.y);
+    const int x1 = std::min<int>(canvas.width(), rect.x + rect.w);
+    const int y1 = std::min<int>(canvas.height(), rect.y + rect.h);
+    if (x0 >= x1 || y0 >= y1 || canvas.data() == nullptr) return;
+    const int first = (x0 + 3) / 4;  // First whole byte.
+    const int last = x1 / 4;         // One past the last whole byte.
+    const uint8_t packed = static_cast<uint8_t>((static_cast<uint8_t>(color) & 3) * 0x55);
+    for (int y = y0; y < y1; ++y) {
+        if (first >= last) {
+            for (int x = x0; x < x1; ++x) canvas.draw_pixel(x, y, color);
+            continue;
+        }
+        for (int x = x0; x < first * 4; ++x) canvas.draw_pixel(x, y, color);
+        std::memset(canvas.data() + static_cast<size_t>(y) * canvas.stride() + first, packed,
+                    static_cast<size_t>(last - first));
+        for (int x = last * 4; x < x1; ++x) canvas.draw_pixel(x, y, color);
+    }
+}
+
 std::string upper(std::string value)
 {
     for (char &c : value) {
@@ -93,7 +118,7 @@ const char *state_word(State state)
 void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transport transport,
                 int64_t local_ms)
 {
-    canvas.fill_rect(area.x, area.y, area.w, kStatusBarHeight, GrayLevel::Black);
+    fill(canvas, Rect{area.x, area.y, area.w, kStatusBarHeight}, GrayLevel::Black);
     const std::string name = "aHerald";
     text(canvas, area.x + kMargin, area.y + 13, name, 3, GrayLevel::White);
     std::string right = transport == Transport::Usb    ? "USB"
@@ -192,7 +217,7 @@ void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_
 
 void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now)
 {
-    canvas.fill_rect(body.x, body.y, body.w, body.h, GrayLevel::Black);
+    fill(canvas, body, GrayLevel::Black);
     centered(canvas, body, body.y + 24, "NEEDS YOU", 8, GrayLevel::White);
     const int height = row_height(body);
     const int top = body.y + 110;
@@ -222,7 +247,7 @@ void quota_bar(Canvas &canvas, const Rect &area, int y, const char *name, const 
         return;
     }
     canvas.draw_rect(bar_x, y, bar_w, 36);
-    canvas.fill_rect(bar_x + 2, y + 2, (bar_w - 4) * window.used / 100, 32, GrayLevel::Black);
+    fill(canvas, Rect{bar_x + 2, y + 2, (bar_w - 4) * window.used / 100, 32}, GrayLevel::Black);
     char percent[8];
     std::snprintf(percent, sizeof percent, "%d%%", window.used);
     text(canvas, bar_x + bar_w + 16, y + 8, percent, 3);
@@ -271,7 +296,7 @@ Screen screen_for(const HudState &state, Page page)
 void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transport transport,
             int64_t local_ms)
 {
-    canvas.fill_rect(area.x, area.y, area.w, area.h, GrayLevel::White);
+    fill(canvas, area, GrayLevel::White);
     status_bar(canvas, area, state, transport, local_ms);
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
     const int64_t now = state.host_now(local_ms);
