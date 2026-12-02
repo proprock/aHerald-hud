@@ -1,9 +1,23 @@
 name: CI
 
+# Changes that cannot affect the firmware or the host tests skip the build. The workflow itself is
+# not in the list, so a change to it is always run.
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - '**/*.md'
+      - '**/.gitignore'
+      - LICENSE
+      - 'components/**/license.txt'
+      - 'scripts/**'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - '**/.gitignore'
+      - LICENSE
+      - 'components/**/license.txt'
+      - 'scripts/**'
 
 permissions:
   contents: read
