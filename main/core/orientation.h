@@ -46,7 +46,7 @@ public:
     // How long the device must stay still in a new orientation.
     static constexpr int64_t kSettleMs = 300;
     // A change of acceleration between readings that counts as movement, in g.
-    static constexpr float kMovingG = 0.1F;
+    static constexpr float kMovingG = 0.2F;
 
     explicit Settler(Orientation shown = Orientation::Landscape) : shown_(shown) {}
 
