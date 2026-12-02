@@ -160,8 +160,8 @@ extern "C" void app_main()
                 app::now_ms());
             if (turned != orientation) {
                 orientation = turned;
-                // A whole new layout: a full refresh leaves no ghost of the old one.
-                full = true;
+                // A partial refresh: about 1 s instead of 2 s, and no ghost of the old layout was
+                // seen on the Sticky (AH-338). Every 20th is full anyway, and OK forces one.
                 draw = true;
             }
         }
