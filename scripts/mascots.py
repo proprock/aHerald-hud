@@ -3,7 +3,8 @@
 
 Each source is `assets/mascots/<harness>.pgm`: a square 8-bit greyscale PGM (P5), as large as the
 artist likes. It is scaled down by averaging to half and a quarter of the screen height in each
-orientation (landscape 480, portrait 800: 240, 120, 400 and 200 pixels) and reduced to the panel's
+orientation (landscape 480, portrait 800: 240, 120, 400 and 200 pixels), and to 96 and 64 pixels for
+the Dashboard's blocks and the Sessions rows (HUD-016), and reduced to the panel's
 four grey levels, packed like the canvas: four pixels a byte, the first in the high bits, 0 black
 to 3 white.
 

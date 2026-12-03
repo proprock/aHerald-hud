@@ -33,4 +33,12 @@ void disc(Canvas &canvas, int cx, int cy, int r, GrayLevel ink = GrayLevel::Blac
 // A line three pixels wide.
 void stroke(Canvas &canvas, int x0, int y0, int x1, int y1, GrayLevel ink = GrayLevel::Black);
 
+// A ring between radii `inner` and `outer` around (cx, cy).
+void ring(Canvas &canvas, int cx, int cy, int outer, int inner, GrayLevel ink);
+// A weather symbol `size` pixels across at (x, y) for a WMO code: a sun, a cloud, and drops, flakes,
+// fog lines or a bolt.
+void weather_icon(Canvas &canvas, int x, int y, int size, int code);
+// A temperature ("6C") written large with a degree ring before its C.
+void big_temperature(Canvas &canvas, int x, int y, const std::string &value, int scale);
+
 }  // namespace hud

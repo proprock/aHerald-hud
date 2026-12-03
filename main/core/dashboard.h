@@ -1,13 +1,14 @@
 #pragma once
 
-// The Dashboard (HUD-005): sessions and quota on one screen, the session block beside the quota
-// block in landscape and above it in portrait. Pure.
+// The Dashboard (HUD-005, redesigned in HUD-016): four blocks, Claude and Codex over Clock and
+// Weather in landscape, a row per agent over Clock beside Weather in portrait. The blocks are those
+// of the single pages (blocks.h), laid out smaller.
 
-#include <string>
+#include <cstdint>
 #include <string_view>
-#include <vector>
 
-#include "message.h"
+#include "hud_state.h"
+#include "prefs.h"
 #include "render.h"
 
 namespace hud {
@@ -26,22 +27,9 @@ DashboardLayout dashboard_layout(const Rect &area);
 Rect block_mascot(const Rect &block, std::string_view harness);
 Rect block_bars(const Rect &block);
 
-// The text the first Dashboard wrote (HUD-005); goes with the redesign (HUD-016).
-struct DashboardText {
-    std::string counts;
-    std::vector<std::string> rows;
-    std::string not_shown;
-    std::string not_sent;
-    std::vector<std::string> quota;
-    std::vector<bool> quota_heading;
-};
-DashboardText dashboard_text(const Snapshot &snapshot, int64_t now, size_t rows, size_t chars);
-
-// Draws the Dashboard below the status bar of `area`; `brief` leaves out the session rows.
-void draw_dashboard(Canvas &canvas, const Rect &area, const Snapshot &snapshot, int64_t now,
-                    bool brief = false);
-
-// The Quota page's second view: each agent's lines as the Dashboard writes them, larger, in `body`.
-void draw_quota_figures(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now);
+// Draws the Dashboard below the status bar of `area`. The first view draws an agent as its mascot,
+// the session name and state, the folder and the quota bars; the second writes it as lines.
+void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, const Device &device,
+                    int64_t local_ms);
 
 }  // namespace hud

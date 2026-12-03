@@ -36,8 +36,6 @@ enum class Screen {
 constexpr int kWidth = 800;
 constexpr int kHeight = 480;
 constexpr int kStatusBarHeight = 48;
-constexpr int kQuotaBarX = 140;
-constexpr int kQuotaBarWidth = 480;
 
 // The device's own power, shown at the right of the status bar.
 struct Power {

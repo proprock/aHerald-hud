@@ -296,7 +296,8 @@ Image draw(const HudState &state, const View &view, Transport transport, int64_t
     Image image;
     render(image.canvas, state, view, transport, at, power);
     image.save(name);
-    CHECK(image.only_black_and_white());
+    // Quota draws the mascots in grey (HUD-016); every other page drawn here is black and white.
+    if (view.page != Page::Quota) CHECK(image.only_black_and_white());
     return image;
 }
 

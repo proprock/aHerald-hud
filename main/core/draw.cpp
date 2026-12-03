@@ -112,4 +112,80 @@ void stroke(Canvas &canvas, int x0, int y0, int x1, int y1, GrayLevel ink)
     }
 }
 
+void ring(Canvas &canvas, int cx, int cy, int outer, int inner, GrayLevel ink)
+{
+    for (int dy = -outer; dy <= outer; ++dy)
+        for (int dx = -outer; dx <= outer; ++dx) {
+            const int d2 = dx * dx + dy * dy;
+            if (d2 <= outer * outer && d2 >= inner * inner) canvas.draw_pixel(cx + dx, cy + dy, ink);
+        }
+}
+
+// A weather symbol `size` pixels across at (x, y) for a WMO code: a sun, a cloud, and drops, flakes,
+// fog lines or a bolt.
+void weather_icon(Canvas &canvas, int x, int y, int size, int code)
+{
+    const int u = size / 12;  // one unit of the 12 x 12 design
+    const bool sun = code >= 0 && code <= 2;
+    const bool cloud = code != 0;
+    if (sun) {
+        const int cx = cloud ? x + 8 * u : x + 6 * u;
+        const int cy = cloud ? y + 4 * u : y + 6 * u;
+        const int r = cloud ? 2 * u + u / 2 : 3 * u;
+        disc(canvas, cx, cy, r);
+        const int ray = r + u + u / 2;
+        for (const int k : {0, 1, 2, 3, 4, 5, 6, 7}) {
+            static const int dx[] = {0, 7, 10, 7, 0, -7, -10, -7};
+            static const int dy[] = {-10, -7, 0, 7, 10, 7, 0, -7};
+            disc(canvas, cx + dx[k] * ray / 10, cy + dy[k] * ray / 10, u / 2 + 1);
+        }
+    }
+    if (cloud) {
+        const int base = y + 7 * u;
+        // A white edge first, so a sun behind stays apart from the cloud.
+        if (sun) {
+            disc(canvas, x + 4 * u, base, 2 * u + u / 2, GrayLevel::White);
+            disc(canvas, x + 6 * u + u / 2, base - u, 3 * u + u / 2, GrayLevel::White);
+            disc(canvas, x + 9 * u, base, 2 * u + u / 2, GrayLevel::White);
+        }
+        disc(canvas, x + 4 * u, base, 2 * u);
+        disc(canvas, x + 6 * u + u / 2, base - u, 3 * u);
+        disc(canvas, x + 9 * u, base, 2 * u);
+        fill(canvas, Rect{x + 4 * u, base, 5 * u, 2 * u}, GrayLevel::Black);
+    }
+    const int below = y + 10 * u;
+    const bool fog = code == 45 || code == 48;
+    const bool snow = (code >= 71 && code <= 77) || code == 85 || code == 86;
+    const bool storm = code >= 95;
+    const bool wet = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
+    for (const int k : {0, 1, 2}) {
+        const int px = x + (3 + 3 * k) * u;
+        if (fog) fill(canvas, Rect{x + 2 * u, below + k * u - u / 2, 8 * u, u / 2 + 1}, GrayLevel::Black);
+        if (snow) disc(canvas, px, below + u / 2 + (k % 2) * u, u * 3 / 4 + 1);
+        if (wet) {
+            // Slanted drops: three short steps down and to the left.
+            for (const int step : {0, 1, 2}) {
+                fill(canvas, Rect{px - step * u / 3, below + (k % 2) * u / 2 + step * u * 2 / 3, u * 2 / 3 + 1, u * 2 / 3 + 1},
+                     GrayLevel::Black);
+            }
+        }
+    }
+    if (storm) {
+        // A bolt: down, a step to the left, down again.
+        fill(canvas, Rect{x + 6 * u, below - u, u + u / 2, 2 * u}, GrayLevel::Black);
+        fill(canvas, Rect{x + 4 * u + u / 2, below + u / 2, 3 * u, u}, GrayLevel::Black);
+        fill(canvas, Rect{x + 4 * u + u / 2, below + u / 2, u + u / 2, 2 * u + u / 2}, GrayLevel::Black);
+    }
+}
+
+// A temperature written large with a degree ring before its C.
+void big_temperature(Canvas &canvas, int x, int y, const std::string &value, int scale)
+{
+    const std::string number = value.substr(0, value.size() - 1);  // "6C" without the "C"
+    text(canvas, x, y, number, scale);
+    const int ring_x = x + text_width(number, scale) + scale;
+    ring(canvas, ring_x + scale, y + scale + scale / 2, scale + scale / 2, scale / 2 + 1, GrayLevel::Black);
+    text(canvas, ring_x + 3 * scale, y, "C", scale);
+}
+
 }  // namespace hud

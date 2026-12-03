@@ -11,6 +11,7 @@
 
 #include "canvas.h"
 #include "message.h"
+#include "prefs.h"
 #include "render.h"
 
 namespace hud {
@@ -66,5 +67,21 @@ Rect window_bar(const Rect &area, int index, int scale);
 // status while it is not current.
 void quota_bars(Canvas &canvas, const Rect &area, const Quota &quota, bool remaining, int64_t now,
                 int scale);
+// One band of the Quota page: the mascot (or the agent's name), what the figures mean or the
+// quota's status at the top right, and the bar rows.
+void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool remaining, int64_t now,
+                 bool mascots);
+
+// --- the clock and the weather, on their pages and in the Dashboard
+
+// The time as large as fits `area`, the date and the zone under it, all centred.
+void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines);
+// The weather symbol and the temperature side by side, centred in `area` at `y`; returns their
+// height.
+int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::string &temperature,
+                int scale);
+// The Dashboard's weather: the city, the symbol and temperature, the word; or what to do without a
+// city or forecast.
+void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_t local_ms);
 
 }  // namespace hud

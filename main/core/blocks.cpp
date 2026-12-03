@@ -7,6 +7,7 @@
 #include "font.h"
 #include "mascot.h"
 #include "text.h"
+#include "weather.h"
 
 namespace hud {
 
@@ -140,12 +141,215 @@ void agent_half_card(Canvas &canvas, const Rect &half, std::string_view harness,
     }
 }
 
-std::string quota_heading(const Quota &) { return {}; }
-std::vector<std::string> quota_lines(const Quota &, bool, int64_t) { return {}; }
-Rect quota_band(const Rect &, size_t, size_t) { return {}; }
-Rect quota_mascot(const Rect &, std::string_view) { return {}; }
-Rect quota_bars_area(const Rect &, std::string_view, bool) { return {}; }
-Rect window_bar(const Rect &, int, int) { return {}; }
-void quota_bars(Canvas &, const Rect &, const Quota &, bool, int64_t, int) {}
+namespace {
+
+int char_width(int scale) { return (kFontWidth + kFontSpacing) * scale; }
+
+// From the top of one bar row to the next.
+int row_pitch(int scale) { return (kFontHeight + 5) * scale; }
+
+// The left side of a bar row: its name ("5H") and room for a space.
+constexpr int kNameChars = 3;
+// The right side: " 100% 23h59m".
+constexpr int kFigureChars = 11;
+
+std::string percent_of(int used, bool remaining)
+{
+    return std::to_string(remaining ? 100 - used : used) + "%";
+}
+
+std::string spend_line(const Spend &spend)
+{
+    std::string line = upper(spend.kind) + " " + spend.used + " / " + spend.limit;
+    if (!spend.currency.empty()) line += " " + spend.currency;
+    return line;
+}
+
+bool has_windows(const Quota &q) { return q.five_hour.present || q.seven_day.present; }
+
+// A row: its name, the bar filled to `percent`, the figures after it.
+void bar_row(Canvas &canvas, const Rect &area, int index, int scale, const std::string &name,
+             double percent, const std::string &figures)
+{
+    const Rect bar = window_bar(area, index, scale);
+    text(canvas, area.x, bar.y + 2, name, scale);
+    canvas.draw_rect(bar.x, bar.y, bar.w, bar.h);
+    const double clamped = std::min(100.0, std::max(0.0, percent));
+    fill(canvas, Rect{bar.x + 2, bar.y + 2, static_cast<int>((bar.w - 4) * clamped / 100), bar.h - 4},
+         GrayLevel::Black);
+    text(canvas, bar.x + bar.w + char_width(scale), bar.y + 2, figures, scale);
+}
+
+void window_row(Canvas &canvas, const Rect &area, int index, int scale, const char *name,
+                const Window &window, bool remaining, int64_t now)
+{
+    if (!window.present) {
+        const Rect bar = window_bar(area, index, scale);
+        text(canvas, area.x, bar.y + 2, name, scale);
+        text(canvas, bar.x + bar.w + char_width(scale), bar.y + 2, "-", scale);
+        return;
+    }
+    std::string figures = percent_of(window.used, remaining);
+    if (window.has_resets) figures += " " + format_duration(window.resets - now);
+    bar_row(canvas, area, index, scale, name, remaining ? 100 - window.used : window.used, figures);
+}
+
+}  // namespace
+
+std::string quota_heading(const Quota &quota)
+{
+    std::string heading = upper(ascii_fold(quota.agent, 12));
+    if (!quota.status.empty()) heading += " " + upper(ascii_fold(quota.status, 12));
+    return heading;
+}
+
+std::vector<std::string> quota_lines(const Quota &quota, bool remaining, int64_t now)
+{
+    std::vector<std::string> lines;
+    if (quota.spend.present && !has_windows(quota)) {
+        std::string line = spend_line(quota.spend);
+        if (quota.spend.has_percent) line += ", " + format_percent(quota.spend.percent) + "%";
+        lines.push_back(ascii_fold(line, 60));
+        return lines;
+    }
+    for (const auto &[name, window] : {std::pair<const char *, const Window *>{"5H", &quota.five_hour},
+                                       std::pair<const char *, const Window *>{"7D", &quota.seven_day}}) {
+        if (!window->present) continue;
+        std::string line = std::string(name) + " " + percent_of(window->used, remaining) +
+                           (remaining ? " LEFT" : " USED");
+        if (window->has_resets) line += " " + format_duration(window->resets - now);
+        lines.push_back(line);
+    }
+    return lines;
+}
+
+Rect quota_band(const Rect &body, size_t index, size_t count)
+{
+    const int n = static_cast<int>(std::max<size_t>(count, 1));
+    const int h = body.h / n;
+    return Rect{body.x, body.y + static_cast<int>(index) * h, body.w, h};
+}
+
+Rect quota_mascot(const Rect &band, std::string_view agent)
+{
+    const bool wide = band.w >= 600;
+    const int room = wide ? std::min(band.h - 2 * kMargin, band.w / 4)
+                          : std::min(band.h / 2 - kMargin, band.w / 3);
+    const Mascot mascot = mascot_for(agent, room);
+    if (!mascot) return {};
+    const int y = wide ? band.y + (band.h - mascot.size) / 2 : band.y + kMargin;
+    return Rect{band.x + kMargin, y, mascot.size, mascot.size};
+}
+
+Rect quota_bars_area(const Rect &band, std::string_view agent, bool mascots)
+{
+    const int rows = 2 * row_pitch(kQuotaScale);
+    const Rect spot = mascots ? quota_mascot(band, agent) : Rect{};
+    if (spot.w > 0 && band.w >= 600) {
+        const int x = spot.x + spot.w + 2 * kMargin;
+        return Rect{x, band.y + (band.h - rows) / 2, band.x + band.w - kMargin - x, rows};
+    }
+    // Under the mascot, or under the agent's name written at scale 4.
+    const int top = spot.w > 0 ? spot.y + spot.h + kMargin : band.y + kMargin + kFontHeight * 4 + kMargin;
+    return Rect{band.x + kMargin, top, band.w - 2 * kMargin, rows};
+}
+
+Rect window_bar(const Rect &area, int index, int scale)
+{
+    const int x = area.x + kNameChars * char_width(scale);
+    const int w = std::max(0, area.x + area.w - kFigureChars * char_width(scale) - x);
+    return Rect{x, area.y + index * row_pitch(scale), w, kFontHeight * scale + 4};
+}
+
+void quota_bars(Canvas &canvas, const Rect &area, const Quota &quota, bool remaining, int64_t now,
+                int scale)
+{
+    if (quota.spend.present && !has_windows(quota)) {
+        const Spend &spend = quota.spend;
+        std::string line = spend_line(spend);
+        if (!spend.plan.empty()) line = spend.plan + ": " + line;
+        line = ascii_fold(line, 80);
+        const int fitted = fit(line, scale, area.w);
+        text(canvas, area.x, area.y + 2, line.substr(0, static_cast<size_t>(chars_in(area.w, fitted))), fitted);
+        if (spend.has_percent) {
+            bar_row(canvas, area, 1, scale, "%", spend.percent, format_percent(spend.percent) + "%");
+        }
+        return;
+    }
+    if (!quota.status.empty() && !has_windows(quota)) {
+        const std::string status = upper(ascii_fold(quota.status, 20));
+        text(canvas, area.x, area.y + 2, status, fit(status, scale, area.w));
+        return;
+    }
+    window_row(canvas, area, 0, scale, "5H", quota.five_hour, remaining, now);
+    window_row(canvas, area, 1, scale, "7D", quota.seven_day, remaining, now);
+}
+
+void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool remaining, int64_t now,
+                 bool mascots)
+{
+    const Rect spot = mascots ? quota_mascot(band, quota.agent) : Rect{};
+    if (spot.w > 0) {
+        draw_mascot(canvas, spot.x, spot.y, mascot_for(quota.agent, spot.w));
+    } else {
+        text(canvas, band.x + kMargin, band.y + kMargin, upper(ascii_fold(quota.agent, 12)), 4);
+    }
+    // What the figures mean, or why the quota is not current, at the top right.
+    std::string right;
+    if (!quota.status.empty()) right = upper(ascii_fold(quota.status, 12));
+    else if (has_windows(quota)) right = remaining ? "% LEFT" : "% USED";
+    if (!right.empty() && has_windows(quota)) {
+        text(canvas, band.x + band.w - kMargin - text_width(right, 2), band.y + kMargin, right, 2);
+    }
+    quota_bars(canvas, quota_bars_area(band, quota.agent, mascots), quota, remaining, now, kQuotaScale);
+}
+
+void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines)
+{
+    if (lines.empty()) return;
+    const int sub = std::min(4, std::max(2, area.h / 100));
+    const int gap = std::min(30, area.h / 14);
+    const int small_gap = std::min(20, area.h / 20);
+    const int under = lines.size() > 2 ? kFontHeight * sub + small_gap + kFontHeight * std::max(2, sub - 1)
+                                       : kFontHeight * sub;
+    int big = fit(lines[0], 16, area.w - 2 * kMargin);
+    while (big > 1 && kFontHeight * big + gap + under > area.h - kMargin) --big;
+    int y = area.y + (area.h - kFontHeight * big - gap - under) / 2;
+    centered(canvas, area, y, lines[0], big);
+    y += kFontHeight * big + gap;
+    if (lines.size() > 1) centered(canvas, area, y, lines[1], sub);
+    if (lines.size() > 2) centered(canvas, area, y + kFontHeight * sub + small_gap, lines[2], std::max(2, sub - 1));
+}
+
+int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::string &temperature, int scale)
+{
+    const int icon = kFontHeight * scale * 8 / 5;
+    const int width = icon + kMargin + text_width(temperature, scale) + 3 * scale;
+    const int x = area.x + (area.w - width) / 2;
+    weather_icon(canvas, x, y, icon, code);
+    big_temperature(canvas, x + icon + kMargin, y + (icon - kFontHeight * scale) / 2, temperature, scale);
+    return icon;
+}
+
+void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_t local_ms)
+{
+    const WeatherState &state = device.weather;
+    const std::vector<std::string> lines = weather_lines(state, device.provisioned, local_ms, 0);
+    int y = area.y + kMargin;
+    if (device.provisioned && state.city && state.weather && lines.size() > 2) {
+        centered(canvas, area, y, lines[0], 3);
+        y += kFontHeight * 3 + kMargin;
+        const int scale = std::max(2, std::min(6, (area.h - 2 * kFontHeight * 3 - 4 * kMargin) * 5 / (kFontHeight * 8)));
+        y += weather_now(canvas, area, y, state.weather->code, lines[1], scale) + kMargin;
+        centered(canvas, area, y, lines[2], 2);
+        return;
+    }
+    // What to do: the lines wrapped small, without the source.
+    for (const std::string &line : lines) {
+        if (line == "OPEN-METEO.COM") continue;
+        if (y + kFontHeight * 2 > area.y + area.h) break;
+        y = paragraph(canvas, area, y, line, 2) + 8;
+    }
+}
 
 }  // namespace hud
