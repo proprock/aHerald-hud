@@ -1439,6 +1439,40 @@ void the_settings_page_draws_its_lines()
     }
 }
 
+// --- drawing speed (HUD-008) ------------------------------------------------------------------
+
+// A mascot draws the same pixels wherever it lands: on a byte boundary (the fast path), off it, and
+// cut by the canvas edge or a short buffer.
+void a_mascot_draws_the_same_pixels_wherever_it_lands()
+{
+    const Mascot mascot = mascot_for("codex", 120);
+    CHECK(mascot);
+    const int places[][2] = {{0, 0}, {16, 50}, {17, 50}, {18, 51}, {19, 52}, {740, 400}, {-30, -10}};
+    for (const auto &place : places) {
+        Image fast;
+        fast.canvas.clear(GrayLevel::LightGray);
+        draw_mascot(fast.canvas, place[0], place[1], mascot);
+        for (int y = 0; y < kHeight; ++y) {
+            for (int x = 0; x < kWidth; ++x) {
+                const int i = x - place[0];
+                const int j = y - place[1];
+                int expected = 2;  // untouched
+                if (i >= 0 && j >= 0 && i < mascot.size && j < mascot.size) {
+                    expected = mascot_pixel(mascot, i, j) <= 1 ? 0 : 3;
+                }
+                if (fast.pixel(x, y) != expected) {
+                    CHECK(fast.pixel(x, y) == expected);
+                    y = kHeight;
+                    break;
+                }
+            }
+        }
+    }
+    Short frame(kWidth, kHeight, static_cast<size_t>(kWidth / 4 * 60 + 7));
+    draw_mascot(frame.canvas, 16, 0, mascot);
+    CHECK(frame.beyond_untouched());
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -1553,6 +1587,7 @@ int main(int argc, char **argv)
         {"with_the_sound_off_a_new_wait_takes_over_without_a_beep", with_the_sound_off_a_new_wait_takes_over_without_a_beep},
         {"with_mascots_off_home_draws_none", with_mascots_off_home_draws_none},
         {"the_settings_page_draws_its_lines", the_settings_page_draws_its_lines},
+        {"a_mascot_draws_the_same_pixels_wherever_it_lands", a_mascot_draws_the_same_pixels_wherever_it_lands},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
