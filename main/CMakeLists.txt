@@ -16,6 +16,7 @@ idf_component_register(
         "core/nav.cpp"
         "core/orientation.cpp"
         "core/prefs.cpp"
+        "core/refresh.cpp"
         "core/render.cpp"
         "core/text.cpp"
         "core/weather.cpp"

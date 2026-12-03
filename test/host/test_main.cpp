@@ -21,6 +21,7 @@
 #include "nav.h"
 #include "orientation.h"
 #include "prefs.h"
+#include "refresh.h"
 #include "render.h"
 #include "text.h"
 #include "touch.h"
@@ -2259,6 +2260,113 @@ void the_chosen_city_is_kept_and_read_back()
     }
 }
 
+// --- grey mascots and how a frame is refreshed (HUD-010) -------------------------------------------
+
+// A mascot is drawn with its four grey levels, whether its rows start on a canvas byte or not.
+void a_mascot_keeps_its_grey_levels()
+{
+    // Each row black, dark grey, light grey, white.
+    static const uint8_t data[] = {0x1B, 0x1B, 0x1B, 0x1B};
+    const Mascot mascot{4, data};
+    for (int x : {8, 9}) {
+        Image image(32, 8);
+        image.canvas.fill_rect(0, 0, 32, 8, GrayLevel::White);
+        draw_mascot(image.canvas, x, 2, mascot);
+        for (int j = 0; j < 4; ++j)
+            for (int i = 0; i < 4; ++i) CHECK(image.pixel(x + i, 2 + j) == i);
+    }
+}
+
+// A frame and the one shown before it, white, for the refresh tests.
+struct FramePair {
+    Image shown{800, 480};
+    Image next{800, 480};
+    FramePair()
+    {
+        shown.canvas.fill_rect(0, 0, 800, 480, GrayLevel::White);
+        next.canvas.fill_rect(0, 0, 800, 480, GrayLevel::White);
+    }
+    RefreshPlan plan(bool force_full = false) const
+    {
+        return plan_refresh(shown.buffer.data(), next.buffer.data(), 800, 480, 200, force_full);
+    }
+    // The same grey block, like a mascot, in both frames.
+    void grey_mascot_in_both()
+    {
+        for (Image *image : {const_cast<Image *>(&shown), &next}) {
+            image->canvas.fill_rect(40, 120, 240, 240, GrayLevel::LightGray);
+            image->canvas.fill_rect(100, 180, 40, 40, GrayLevel::DarkGray);
+        }
+    }
+};
+
+// The same frame again needs no refresh.
+void an_unchanged_frame_is_not_refreshed()
+{
+    FramePair frames;
+    frames.grey_mascot_in_both();
+    CHECK(frames.plan().kind == Refresh::None);
+}
+
+// Black-and-white frames refresh partly over the whole frame, as before grey mascots.
+void a_black_and_white_change_refreshes_partly_over_the_whole_frame()
+{
+    FramePair frames;
+    frames.next.canvas.fill_rect(300, 200, 50, 20, GrayLevel::Black);
+    const RefreshPlan plan = frames.plan();
+    CHECK(plan.kind == Refresh::Partial && !plan.grey);
+    CHECK(plan.area.x == 0 && plan.area.y == 0 && plan.area.w == 800 && plan.area.h == 480);
+}
+
+// A label changing beside a grey mascot refreshes only its rectangle, widened to whole bytes, and
+// leaves the mascot alone: no greyscale refresh.
+void a_label_changing_beside_a_grey_mascot_refreshes_only_its_rectangle()
+{
+    FramePair frames;
+    frames.grey_mascot_in_both();
+    frames.next.canvas.fill_rect(291, 250, 30, 24, GrayLevel::Black);
+    const RefreshPlan plan = frames.plan();
+    CHECK(plan.kind == Refresh::Partial && plan.grey);
+    CHECK(plan.area.x == 288 && plan.area.y == 250 && plan.area.w == 40 && plan.area.h == 24);
+}
+
+// A change whose rectangle takes in a grey pixel, a changed mascot or a label beside it, needs the
+// full greyscale refresh.
+void a_change_over_greys_is_a_full_grey_refresh()
+{
+    FramePair frames;
+    frames.grey_mascot_in_both();
+    frames.next.canvas.fill_rect(150, 190, 10, 10, GrayLevel::Black);
+    RefreshPlan plan = frames.plan();
+    CHECK(plan.kind == Refresh::Full && plan.grey);
+    // Two changes apart whose common rectangle spans the mascot.
+    FramePair apart;
+    apart.grey_mascot_in_both();
+    apart.next.canvas.fill_rect(0, 20, 16, 16, GrayLevel::Black);
+    apart.next.canvas.fill_rect(400, 420, 16, 16, GrayLevel::Black);
+    plan = apart.plan();
+    CHECK(plan.kind == Refresh::Full && plan.grey);
+}
+
+// Leaving a page with greys refreshes it fully in black and white, so no grey is left behind.
+void leaving_a_grey_page_is_a_full_refresh()
+{
+    FramePair frames;
+    frames.grey_mascot_in_both();
+    frames.next.canvas.fill_rect(0, 0, 800, 480, GrayLevel::White);
+    const RefreshPlan plan = frames.plan();
+    CHECK(plan.kind == Refresh::Full && !plan.grey);
+}
+
+// A forced refresh is full, in grey when the frame has greys.
+void a_forced_refresh_is_full_and_grey_with_greys()
+{
+    FramePair frames;
+    CHECK(frames.plan(true).kind == Refresh::Full && !frames.plan(true).grey);
+    frames.grey_mascot_in_both();
+    CHECK(frames.plan(true).kind == Refresh::Full && frames.plan(true).grey);
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -2406,6 +2514,13 @@ int main(int argc, char **argv)
         {"taps_hit_the_picker_keys_and_cities", taps_hit_the_picker_keys_and_cities},
         {"the_picker_draws_keys_and_cities", the_picker_draws_keys_and_cities},
         {"the_chosen_city_is_kept_and_read_back", the_chosen_city_is_kept_and_read_back},
+        {"a_mascot_keeps_its_grey_levels", a_mascot_keeps_its_grey_levels},
+        {"an_unchanged_frame_is_not_refreshed", an_unchanged_frame_is_not_refreshed},
+        {"a_black_and_white_change_refreshes_partly_over_the_whole_frame", a_black_and_white_change_refreshes_partly_over_the_whole_frame},
+        {"a_label_changing_beside_a_grey_mascot_refreshes_only_its_rectangle", a_label_changing_beside_a_grey_mascot_refreshes_only_its_rectangle},
+        {"a_change_over_greys_is_a_full_grey_refresh", a_change_over_greys_is_a_full_grey_refresh},
+        {"leaving_a_grey_page_is_a_full_refresh", leaving_a_grey_page_is_a_full_refresh},
+        {"a_forced_refresh_is_full_and_grey_with_greys", a_forced_refresh_is_full_and_grey_with_greys},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
