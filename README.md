@@ -17,7 +17,8 @@ run a command. The wire format is aHerald's
   long, its label, and how many other sessions wait. Claude and Codex sessions show their mascot,
   half the screen high, or a quarter in the second view, in four grey levels (draft art for now,
   `assets/mascots/`). The mascot appears with a full greyscale refresh, about 2–3 s with a flash;
-  text changing beside it is refreshed partly around itself, so the greys stay. A change that
+  text changing beside it gets a partial refresh, which drives only the changed pixels, so the
+  greys stay. A change that
   touches the mascot, a turn or OK redraws the page in full.
 - **Dashboard**: everything on one screen. The sessions block counts them by state and lists one
   row per session it has room for; `+N MORE` counts sessions without room and `+N NOT SENT` those

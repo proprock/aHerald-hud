@@ -271,12 +271,12 @@ esp_err_t sticky_display_refresh()
         s_panel, &full_screen, SEEED_EPAPER_REFRESH_GRAY4), false, true);
 }
 
-esp_err_t sticky_display_refresh_partial()
+esp_err_t sticky_display_refresh_partial(bool grey)
 {
     if (s_refresh_failed || s_partial_refresh_count >= kPartialRefreshLimit) {
-        ESP_LOGI("sticky_display", "Promote partial to full: recovery=%d count=%u",
-                 s_refresh_failed, s_partial_refresh_count);
-        return sticky_display_refresh_monochrome();
+        ESP_LOGI("sticky_display", "Promote partial to full: recovery=%d count=%u grey=%d",
+                 s_refresh_failed, s_partial_refresh_count, grey);
+        return grey ? sticky_display_refresh() : sticky_display_refresh_monochrome();
     }
     if (s_panel == nullptr || s_canvas == nullptr ||
         s_rotated_framebuffer == nullptr) {
@@ -301,38 +301,6 @@ esp_err_t sticky_display_refresh_partial()
         kMonochromeStride,
         SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
         SEEED_EPAPER_REFRESH_PARTIAL), true);
-}
-
-esp_err_t sticky_display_refresh_partial_area(int x, int y, int width, int height, bool grey)
-{
-    if (s_refresh_failed || s_partial_refresh_count >= kPartialRefreshLimit) {
-        ESP_LOGI("sticky_display", "Promote partial to full: recovery=%d count=%u grey=%d",
-                 s_refresh_failed, s_partial_refresh_count, grey);
-        return grey ? sticky_display_refresh() : sticky_display_refresh_monochrome();
-    }
-    if (s_panel == nullptr || s_canvas == nullptr || s_rotated_framebuffer == nullptr) {
-        return ESP_ERR_INVALID_STATE;
-    }
-    if (x < 0 || y < 0 || width <= 0 || height <= 0 || x % 8 != 0 || width % 8 != 0 ||
-        x + width > kStickyDisplayWidth || y + height > kStickyDisplayHeight) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    rotate_framebuffer_180(s_canvas->data(), s_rotated_framebuffer);
-    convert_gray4_to_monochrome_in_place(s_rotated_framebuffer);
-    // The canvas is turned half round on its way to the panel, and the rectangle with it.
-    const seeed_epaper_area_t area = {
-        static_cast<uint16_t>(kStickyDisplayWidth - x - width),
-        static_cast<uint16_t>(kStickyDisplayHeight - y - height),
-        static_cast<uint16_t>(width),
-        static_cast<uint16_t>(height),
-    };
-    const uint8_t *origin = s_rotated_framebuffer + static_cast<size_t>(area.y) * kMonochromeStride + area.x / 8;
-    ESP_LOGD("sticky_display", "Refresh: monochrome partial %ux%u at %u,%u (%u/%u)", area.width,
-             area.height, area.x, area.y, s_partial_refresh_count + 1U, kPartialRefreshLimit);
-    return finish_refresh(seeed_epaper_panel_refresh_area(s_panel, &area, origin, kMonochromeStride,
-                                                          SEEED_EPAPER_PIXEL_FORMAT_MONO1_MSB,
-                                                          SEEED_EPAPER_REFRESH_PARTIAL),
-                          true);
 }
 
 esp_err_t sticky_display_refresh_monochrome()

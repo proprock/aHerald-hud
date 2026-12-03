@@ -313,8 +313,8 @@ extern "C" void app_main()
             int64_t t_standby = t_rotated;
             const char *mode = "same";
 #endif
-            // A grey mascot gets a Gray4 full refresh; text beside it is refreshed partly around
-            // itself only, so the greys are not driven (HUD-010).
+            // A grey mascot gets a Gray4 full refresh; text beside it a partial one, which drives
+            // only the changed pixels, so the greys stay (HUD-010).
             const hud::RefreshPlan plan =
                 unchanged ? hud::RefreshPlan{}
                           : hud::plan_refresh(shown, canvas->data(), canvas->width(), canvas->height(),
@@ -323,11 +323,8 @@ extern "C" void app_main()
                 esp_err_t result = ESP_OK;
                 if (plan.kind == hud::Refresh::Full) {
                     result = plan.grey ? sticky_display_refresh() : sticky_display_refresh_monochrome();
-                } else if (plan.area.w == canvas->width() && plan.area.h == canvas->height()) {
-                    result = sticky_display_refresh_partial();
                 } else {
-                    result = sticky_display_refresh_partial_area(plan.area.x, plan.area.y, plan.area.w,
-                                                                 plan.area.h, plan.grey);
+                    result = sticky_display_refresh_partial(plan.grey);
                 }
                 if (result == ESP_OK) {
                     std::memcpy(shown, canvas->data(), frame_size);

@@ -57,10 +57,12 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
 
 - [ ] **HUD-010 — Show the mascots' grey levels.**
   The owner's choice (2026-12-03): a Gray4 full refresh when greys change, and a black-and-white
-  partial refresh limited to the changed rectangle for text beside the mascot. Implemented:
-  `core/refresh.h` (`plan_refresh`, seven host tests), mascots drawn in four levels,
-  `sticky_display_refresh_partial_area()`, and the Seeed driver keeping its monochrome shadow after
-  an SSD1677 Gray4 refresh (`NOTICE.md`). Remains, on the Sticky in both orientations: Agent with a
+  partial refresh for text beside the mascot. A partial refresh windowed to the changed rectangle
+  was tried first and spoiled the whole panel on the owner's Sticky (SSD1677, firmware `db8848c`):
+  the window does not confine the drive. Implemented: `core/refresh.h` (`plan_refresh`: full when a
+  changed pixel is or turns grey; seven host tests), mascots drawn in four levels, whole-frame
+  partial refreshes promoted to Gray4 when the frame has greys, and the Seeed driver keeping its
+  monochrome shadow after an SSD1677 Gray4 refresh (`NOTICE.md`). Remains, on the Sticky in both orientations: Agent with a
   waiting session for an hour (the WAITS minute label updates beside the mascot) keeps clean greys,
   without a flash per minute; Gray4 and partial refresh times taken from the measure build; text
   changes leave no ghosts; leaving Agent leaves no grey behind.
