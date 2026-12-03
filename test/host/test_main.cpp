@@ -1677,22 +1677,23 @@ void a_touch_maps_back_to_the_upright_page_in_every_orientation()
     }
 }
 
-// A short stroke is a tap where it ended; a long one from the bottom up goes Home; a long one left
-// or right goes back; anything else does nothing.
-void strokes_are_taps_home_back_or_nothing()
+// A short stroke is a tap where it ended; a long one from the bottom up goes Home; a long one to the
+// left is the next page (as DOWN), to the right the previous one (as UP); anything else does nothing.
+void strokes_are_taps_home_next_previous_or_nothing()
 {
     const Gesture tap = classify({200, 300}, {210, 290});
     CHECK(tap.kind == GestureKind::Tap && tap.at.x == 210 && tap.at.y == 290);
     CHECK(classify({200, 600}, {210, 300}).kind == GestureKind::Home);
-    CHECK(classify({100, 200}, {400, 230}).kind == GestureKind::Back);
-    CHECK(classify({400, 200}, {100, 170}).kind == GestureKind::Back);
+    CHECK(classify({100, 200}, {400, 230}).kind == GestureKind::Previous);
+    CHECK(classify({400, 200}, {100, 170}).kind == GestureKind::Next);
     // Top to bottom, a diagonal, and a move too long for a tap but too short for a swipe.
     CHECK(classify({200, 300}, {205, 600}).kind == GestureKind::None);
     CHECK(classify({100, 500}, {300, 300}).kind == GestureKind::None);
     CHECK(classify({200, 300}, {280, 300}).kind == GestureKind::None);
     // At the limits.
     CHECK(classify({0, 0}, {kTapRadius, 0}).kind == GestureKind::Tap);
-    CHECK(classify({0, 0}, {kSwipeDistance, 0}).kind == GestureKind::Back);
+    CHECK(classify({0, 0}, {kSwipeDistance, 0}).kind == GestureKind::Previous);
+    CHECK(classify({kSwipeDistance, 0}, {0, 0}).kind == GestureKind::Next);
     CHECK(classify({0, 0}, {kSwipeDistance - 1, 0}).kind == GestureKind::None);
 }
 
@@ -1753,31 +1754,6 @@ void a_swipe_up_goes_home()
     CHECK(nav.page() == Page::Dashboard);
 }
 
-// A sideways swipe goes to the page shown before, step by step, whatever moved there (a tile, the
-// ring, Home); with nothing before it goes Home, and on Home with nothing before it stays.
-void a_sideways_swipe_goes_back_page_by_page()
-{
-    const HudState state = with_data();
-    Nav nav;
-    nav.back(state);
-    CHECK(nav.page() == Page::Home);
-    nav.tap(2, state, kSettingItems);                 // Sessions
-    nav.press(Button::Down, state, kSettingItems);    // Quota
-    nav.press(Button::Down, state, kSettingItems);    // Clock
-    nav.press(Button::LongOk, state, kSettingItems);  // Home
-    nav.tap(kTileCount - 1, state, kSettingItems);    // Settings
-    const Page expected[] = {Page::Home, Page::Clock, Page::Quota, Page::Sessions, Page::Home, Page::Home};
-    for (Page page : expected) {
-        nav.back(state);
-        CHECK(nav.page() == page);
-    }
-    // Back from a page with no history goes Home.
-    Nav fresh;
-    open_from_home(fresh, state, Page::Agent);
-    fresh.back(state);
-    fresh.back(state);
-    CHECK(fresh.page() == Page::Home);
-}
 
 }  // namespace
 
@@ -1902,11 +1878,10 @@ int main(int argc, char **argv)
         {"each_ring_page_has_a_second_view", each_ring_page_has_a_second_view},
         {"clock_and_weather_are_placeholders_on_the_ring", clock_and_weather_are_placeholders_on_the_ring},
         {"a_touch_maps_back_to_the_upright_page_in_every_orientation", a_touch_maps_back_to_the_upright_page_in_every_orientation},
-        {"strokes_are_taps_home_back_or_nothing", strokes_are_taps_home_back_or_nothing},
+        {"strokes_are_taps_home_next_previous_or_nothing", strokes_are_taps_home_next_previous_or_nothing},
         {"a_touch_finds_the_home_tile_it_lands_on", a_touch_finds_the_home_tile_it_lands_on},
         {"a_tap_opens_a_tile_on_home_and_is_ok_elsewhere", a_tap_opens_a_tile_on_home_and_is_ok_elsewhere},
         {"a_swipe_up_goes_home", a_swipe_up_goes_home},
-        {"a_sideways_swipe_goes_back_page_by_page", a_sideways_swipe_goes_back_page_by_page},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
