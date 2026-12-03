@@ -20,6 +20,18 @@ bytes, 23 % of the app partition free (0xfd2c0 before the branch; the mascot ima
   commit and pass; the existing full-frame pixel tests pass unchanged. Commits `f859e9c` (red),
   `ef5a305` (green).
 
+- [x] **HUD-012 — Home as a launcher; a ring of six pages; OK switches the page's view.**
+  Asked by the owner on 2026-12-03 after trying the first ring on the Sticky: the ring was hard to
+  follow and Settings broke it. Home draws a tile per page (icon, name, live hint) and UP/DOWN/OK pick
+  and open one; the ring is Agent, Dashboard, Sessions, Quota, Clock, Weather; OK held goes Home with
+  the page's tile selected; OK on a ring page switches its second view, kept in NVS
+  (`ahud_prefs/views`). Clock and Weather are placeholders (HUD-013, HUD-014). Host tests: twelve
+  failed on the red commit `738fb6d` and pass on `6b10265` (84 tests, 968 checks, 0 failed). Hand
+  check by the owner on 2026-12-03, firmware `6b10265` flashed over USB on the Sticky (SSD1677),
+  aHerald 0.20.0 on Ubuntu 22.04: every tile opens and OK held returns to it, the ring goes both
+  ways, the views switch and stay after unplugging, Home reads in both orientations. App image
+  0x1228a0 bytes, 23 % of the app partition free.
+
 ## Progress on tasks still open (see `TODO.md`)
 
 - HUD-001: commits `ced16d8` (red) and `722a9e7` (green): the first poll after USB asks with `rev=0`, a `204` counts only for data of its own

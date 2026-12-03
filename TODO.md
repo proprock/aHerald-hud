@@ -44,13 +44,6 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   refused token; heartbeats over a longer wait bring nothing back. The button scheme itself moved
   to HUD-012.
 
-- [ ] **HUD-012 — Home as a launcher; a ring of six pages; OK switches the page's view.**
-  Implemented (agreed decisions above): `nav.h` table, Home tiles with icons and live hints, second
-  views for Agent (small mascot), Dashboard (no session rows), Sessions (no labels) and Quota
-  (figures), kept in NVS (`ahud_prefs/views`). Remains: on the Sticky, pick every tile and come back
-  with OK held; go round the ring both ways; switch each view, unplug, and find it kept; Home
-  readable in both orientations.
-
 - [ ] **HUD-004 — The first session with the harness mascot (now the Agent page).**
   Remains: Agent readable on the panel in both orientations with a Claude and a Codex session first;
   no redraws while nothing changes (the measurement build logs every draw with its cause).
