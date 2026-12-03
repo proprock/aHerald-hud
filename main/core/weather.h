@@ -47,6 +47,11 @@ std::optional<Weather> parse_weather(std::string_view json);
 // too large, an error or not JSON. Entries without coordinates are left out.
 std::optional<std::vector<City>> parse_cities(std::string_view json);
 
+// The chosen city as kept in NVS: "NAME|REGION|CC|latitude|longitude"; a stored text that is not
+// one reads as no city.
+std::string encode_city(const City &city);
+std::optional<City> decode_city(std::string_view stored);
+
 // The request URLs. `name` is what was typed (A-Z, digits, spaces).
 std::string search_url(std::string_view name);
 std::string forecast_url(const City &city);

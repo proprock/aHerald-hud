@@ -2242,6 +2242,23 @@ void the_picker_draws_keys_and_cities()
     }
 }
 
+// The chosen city is kept in NVS as text and read back the same; a damaged text is no city.
+void the_chosen_city_is_kept_and_read_back()
+{
+    const City warsaw{"WARSAW", "MAZOVIA", "PL", 52.22977, 21.01178};
+    const std::string stored = encode_city(warsaw);
+    CHECK(stored == "WARSAW|MAZOVIA|PL|52.22977|21.01178");
+    const auto back = decode_city(stored);
+    CHECK(back && back->name == "WARSAW" && back->region == "MAZOVIA" && back->country == "PL");
+    CHECK(back && back->latitude == 52.22977 && back->longitude == 21.01178);
+    const auto lima = decode_city(encode_city(City{"LIMA", "", "PE", -12.04318, -77.02824}));
+    CHECK(lima && lima->region.empty() && lima->latitude == -12.04318 && lima->longitude == -77.02824);
+    for (const char *bad : {"", "WARSAW", "WARSAW|MAZOVIA|PL|52.2", "WARSAW|MAZOVIA|PL|x|21",
+                            "WARSAW|MAZOVIA|PL|91|21", "WARSAW|MAZOVIA|PL|52|181", "|MAZOVIA|PL|52|21"}) {
+        CHECK(!decode_city(bad));
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -2388,6 +2405,7 @@ int main(int argc, char **argv)
         {"the_picker_clears_the_city_or_goes_back", the_picker_clears_the_city_or_goes_back},
         {"taps_hit_the_picker_keys_and_cities", taps_hit_the_picker_keys_and_cities},
         {"the_picker_draws_keys_and_cities", the_picker_draws_keys_and_cities},
+        {"the_chosen_city_is_kept_and_read_back", the_chosen_city_is_kept_and_read_back},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

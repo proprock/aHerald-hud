@@ -159,6 +159,10 @@ std::optional<std::vector<City>> parse_cities(std::string_view json)
     return cities;
 }
 
+std::string encode_city(const City &) { return {}; }
+
+std::optional<City> decode_city(std::string_view) { return std::nullopt; }
+
 std::string search_url(std::string_view name)
 {
     return "https://geocoding-api.open-meteo.com/v1/search?name=" + encode(name) +
