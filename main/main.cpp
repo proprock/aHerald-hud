@@ -1,6 +1,7 @@
 // aHerald HUD firmware for the reTerminal Sticky: shows aHerald's read-only snapshot of agent
 // sessions and quota, received over USB or polled over Wi-Fi (aHerald docs/hud-protocol.md).
 #include <cstring>
+#include <optional>
 
 #include "app_event.h"
 #include "board.h"
@@ -8,7 +9,9 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_pm.h"
+#include "esp_timer.h"
 #include "model.h"
+#include "nav.h"
 #include "orientation.h"
 #include "render.h"
 #include "settings.h"
@@ -19,6 +22,8 @@
 #include "sticky_display.h"
 #include "sticky_imu.h"
 #include "sticky_sht40.h"
+#include "touch.h"
+#include "touch_panel.h"
 #include "usb_link.h"
 #include "wifi_link.h"
 
@@ -69,6 +74,36 @@ private:
 #endif
 };
 
+// The button an event stands for. Seeed's button code posts its own names: a long OK press is
+// EnterDeepSleep, which here goes Home.
+std::optional<hud::Button> button_of(AppEvent event)
+{
+    switch (event) {
+    case AppEvent::PreviousPage: return hud::Button::Up;
+    case AppEvent::NextPage: return hud::Button::Down;
+    case AppEvent::RefreshPage: return hud::Button::Ok;
+    case AppEvent::EnterDeepSleep: return hud::Button::LongOk;
+    case AppEvent::DataChanged:
+    case AppEvent::OrientationChanged:
+    case AppEvent::Touched: break;
+    }
+    return std::nullopt;
+}
+
+const char *event_name(AppEvent event)
+{
+    switch (event) {
+    case AppEvent::PreviousPage: return "up";
+    case AppEvent::NextPage: return "down";
+    case AppEvent::RefreshPage: return "ok";
+    case AppEvent::EnterDeepSleep: return "long-ok";
+    case AppEvent::DataChanged: return "data";
+    case AppEvent::OrientationChanged: return "imu-event";
+    case AppEvent::Touched: return "touch";
+    }
+    return "?";
+}
+
 }  // namespace
 
 extern "C" void app_main()
@@ -88,6 +123,7 @@ extern "C" void app_main()
     optional("Buttons", sticky_buttons_init());
     optional("Buzzer", sticky_buzzer_init());
     optional("Power detection", sticky_charger_init());
+    optional("Touch", app::touch_start());
     PowerPolicy power;
     power.init();
     power.update();
@@ -101,21 +137,40 @@ extern "C" void app_main()
     // panel's canvas.
     auto *upright = static_cast<uint8_t *>(heap_caps_calloc(1, frame_size, MALLOC_CAP_SPIRAM));
     ESP_ERROR_CHECK(upright != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
+    // The upright frame last sent to the panel: an unchanged page is neither turned nor compared
+    // again (HUD-008).
+    auto *upright_shown = static_cast<uint8_t *>(heap_caps_calloc(1, frame_size, MALLOC_CAP_SPIRAM));
+    ESP_ERROR_CHECK(upright_shown != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
+    hud::Orientation orientation_shown = hud::Orientation::Landscape;
 
     // The links log little from here on: their lines share the cable with the frames.
     ESP_ERROR_CHECK(app::usb_link_start());
     optional("Wi-Fi", app::wifi_link_start());
     esp_log_level_set("*", ESP_LOG_WARN);
 
-    hud::Page page = hud::Page::Sessions;
+    hud::Nav nav;
+    hud::Device device;
+    device.prefs = app::prefs_load();
+    {
+        hud::Provision provision;
+        device.provisioned = app::settings_load(provision);
+    }
+    device.wifi_problem = app::wifi_link_problem();
     hud::Orientation orientation = hud::Orientation::Landscape;
     hud::Settler settler(orientation);
     bool full = true;
     bool draw = true;
     hud::Power power_shown;
     TickType_t drawn = xTaskGetTickCount();
+    // Why the next draw happens, for the measurement build (HUD-008).
+    const char *cause = "boot";
     while (true) {
         if (draw) {
+#if AHUD_MEASURE
+            const int64_t t_start = esp_timer_get_time();
+            int64_t t_locked = 0;
+            int64_t t_rendered = 0;
+#endif
             Canvas frame(static_cast<uint16_t>(hud::frame_width(orientation)),
                          static_cast<uint16_t>(hud::frame_height(orientation)), upright,
                          frame_size);
@@ -123,21 +178,67 @@ extern "C" void app_main()
             bool external = false;
             if (sticky_charger_read(external) == ESP_OK) power_shown.external = external;
             app::model_read([&](const hud::HudState &state, hud::Transport transport) {
-                hud::render(frame, state, page, transport, app::now_ms(), power_shown);
+#if AHUD_MEASURE
+                t_locked = esp_timer_get_time();
+#endif
+                hud::render(frame, state, nav.view(state), transport, app::now_ms(), power_shown,
+                            device);
+#if AHUD_MEASURE
+                t_rendered = esp_timer_get_time();
+#endif
             });
-            hud::rotate_into(frame, *canvas, orientation);
-            if (full || std::memcmp(shown, canvas->data(), frame_size) != 0) {
+#if AHUD_MEASURE
+            const int64_t t_unlocked = esp_timer_get_time();
+#endif
+            const bool unchanged = !full && orientation == orientation_shown &&
+                                   std::memcmp(upright_shown, upright, frame_size) == 0;
+            if (!unchanged) hud::rotate_into(frame, *canvas, orientation);
+#if AHUD_MEASURE
+            const int64_t t_rotated = esp_timer_get_time();
+            int64_t t_refreshed = t_rotated;
+            int64_t t_standby = t_rotated;
+            const char *mode = "same";
+#endif
+            if (!unchanged && (full || std::memcmp(shown, canvas->data(), frame_size) != 0)) {
                 const esp_err_t result = full ? sticky_display_refresh_monochrome()
                                               : sticky_display_refresh_partial();
-                if (result == ESP_OK) std::memcpy(shown, canvas->data(), frame_size);
-                else ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));
+                if (result == ESP_OK) {
+                    std::memcpy(shown, canvas->data(), frame_size);
+                    std::memcpy(upright_shown, upright, frame_size);
+                    orientation_shown = orientation;
+                } else {
+                    ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));
+                }
+#if AHUD_MEASURE
+                t_refreshed = esp_timer_get_time();
+                mode = sticky_display_last_refresh_mode();
+#endif
                 optional("Display standby", sticky_display_standby());
+#if AHUD_MEASURE
+                t_standby = esp_timer_get_time();
+#endif
             }
+#if AHUD_MEASURE
+            // Times in microseconds: waiting for the model's lock, holding it (render), turning,
+            // the panel refresh and its standby.
+            ESP_LOGW("measure", "cause=%s wait=%lld hold=%lld render=%lld rotate=%lld refresh=%lld(%s) standby=%lld",
+                     cause, t_locked - t_start, t_unlocked - t_locked, t_rendered - t_locked,
+                     t_rotated - t_unlocked, t_refreshed - t_rotated, mode,
+                     t_standby - t_refreshed);
+#else
+            (void)cause;
+#endif
             full = false;
             draw = false;
             drawn = xTaskGetTickCount();
         }
-        if (app::model_take_cue()) optional("Buzzer", sticky_buzzer_beep());
+        if (app::model_take_cue()) {
+            // A new wait: the screen shows it until a button is pressed, with one beep unless the
+            // sound is off.
+            draw = true;
+            cause = "wait";
+            if (nav.on_new_wait(device.prefs)) optional("Buzzer", sticky_buzzer_beep());
+        }
         power.update();
 
         // With the accelerometer, its latest reading (Seeed's task samples it every 100 ms) is
@@ -145,18 +246,54 @@ extern "C" void app_main()
         AppEvent event;
         if (app_event_wait(event, imu ? kTurnPoll : kRedraw)) {
             draw = true;
-            switch (event) {
-            case AppEvent::PreviousPage:
-            case AppEvent::NextPage:
-                page = page == hud::Page::Sessions ? hud::Page::Quota : hud::Page::Sessions;
-                break;
-            case AppEvent::RefreshPage:
+            cause = event_name(event);
+            if (event == AppEvent::DataChanged) app_event_drop_data_changes();
+            // What a press or a stroke asks besides redrawing; `selected` is the Settings item.
+            hud::Action action = hud::Action::None;
+            int selected = 0;
+            if (const auto button = button_of(event)) {
+                app::model_read([&](const hud::HudState &state, hud::Transport) {
+                    action = nav.press(*button, state, hud::kSettingItems);
+                    selected = nav.view(state).setting;
+                });
+            }
+            app::Stroke stroke;
+            while (event == AppEvent::Touched && action == hud::Action::None &&
+                   app::touch_take(stroke)) {
+                // What the stroke means on the page as it stands now.
+                const hud::Gesture gesture =
+                    hud::classify(hud::upright_point(stroke.from, orientation),
+                                  hud::upright_point(stroke.to, orientation));
+                const hud::Rect page{0, 0, hud::frame_width(orientation),
+                                     hud::frame_height(orientation)};
+                app::model_read([&](const hud::HudState &state, hud::Transport) {
+                    switch (gesture.kind) {
+                    case hud::GestureKind::Tap:
+                        action = nav.tap(hud::home_tile_at(page, gesture.at.x, gesture.at.y),
+                                         state, hud::kSettingItems);
+                        break;
+                    case hud::GestureKind::Home: nav.go_home(state); break;
+                    case hud::GestureKind::Next:
+                        action = nav.press(hud::Button::Down, state, hud::kSettingItems);
+                        break;
+                    case hud::GestureKind::Previous:
+                        action = nav.press(hud::Button::Up, state, hud::kSettingItems);
+                        break;
+                    case hud::GestureKind::None: break;
+                    }
+                    selected = nav.view(state).setting;
+                });
+            }
+            if (action == hud::Action::ChangeSetting) {
+                device.prefs = hud::change_setting(device.prefs, selected);
+                optional("Saving the settings", app::prefs_save(device.prefs));
+            }
+            if (action == hud::Action::ChangeView) {
+                // The page's other view, drawn with a full refresh, which also clears any trace of
+                // earlier partial ones; the choice is the page's default from now on.
+                device.prefs = hud::change_view(device.prefs, nav.page());
+                optional("Saving the view", app::prefs_save(device.prefs));
                 full = true;
-                break;
-            case AppEvent::OrientationChanged:
-            case AppEvent::EnterDeepSleep:
-            case AppEvent::DataChanged:
-                break;
             }
         }
         StickyImuState reading;
@@ -169,11 +306,18 @@ extern "C" void app_main()
                 // A partial refresh: about 1 s instead of 2 s, and no ghost of the old layout was
                 // seen on the Sticky (AH-338). Every 20th is full anyway, and OK forces one.
                 draw = true;
+                cause = "turn";
             }
         }
-        if (xTaskGetTickCount() - drawn >= kRedraw) draw = true;
+        if (xTaskGetTickCount() - drawn >= kRedraw) {
+            draw = true;
+            cause = "timer";
+        }
         // The bolt follows the cable at once; the charge itself changes slowly and waits for kRedraw.
         bool external = power_shown.external;
-        if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) draw = true;
+        if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) {
+            draw = true;
+            cause = "power";
+        }
     }
 }

@@ -1,7 +1,8 @@
 name: CI
 
 # Changes that cannot affect the firmware or the host tests skip the build. The workflow itself is
-# not in the list, so a change to it is always run.
+# not in the list, so a change to it is always run; neither is scripts/mascots.py, which the build
+# runs.
 on:
   push:
     branches: [master]
@@ -10,14 +11,14 @@ on:
       - '**/.gitignore'
       - LICENSE
       - 'components/**/license.txt'
-      - 'scripts/**'
+      - scripts/sync-fixtures.sh
   pull_request:
     paths-ignore:
       - '**/*.md'
       - '**/.gitignore'
       - LICENSE
       - 'components/**/license.txt'
-      - 'scripts/**'
+      - scripts/sync-fixtures.sh
 
 permissions:
   contents: read

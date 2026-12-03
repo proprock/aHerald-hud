@@ -36,10 +36,24 @@ bool Links::take(Transport link, Delivery delivery, int64_t local_ms)
     if (delivery == Delivery::Heartbeat && shown_ != Transport::None && shown_ != link) {
         return false;
     }
-    // A `204` confirms the data shown, which therefore now comes over this link (AH-341).
+    // A `204` confirms only a snapshot of its own host (HUD-001).
+    if (delivery == Delivery::Confirmed && data_ != link) return false;
+    if (delivery == Delivery::Refused) {
+        refused_ = true;
+        return true;
+    }
     if (link == Transport::Usb && delivery != Delivery::Confirmed) usb_ms_ = local_ms;
+    if (delivery == Delivery::Snapshot) data_ = link;
     shown_ = link;
     return true;
+}
+
+int64_t reconnect_delay_ms(int failures)
+{
+    constexpr int64_t kFirstMs = 1'000;
+    constexpr int64_t kLongestMs = 60'000;
+    const int doublings = std::clamp(failures, 0, 6);
+    return std::min(kLongestMs, kFirstMs << doublings);
 }
 
 }  // namespace hud

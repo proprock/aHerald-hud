@@ -76,22 +76,25 @@ void model_apply(const hud::Message &message, Source source)
     app_event_post(AppEvent::DataChanged);
 }
 
-void model_confirm(Source source)
+void model_confirm(Source source, uint64_t asked_rev)
 {
     {
         Lock lock;
         const int64_t now = now_ms();
+        // The snapshot changed while the poll was out: the next poll asks again.
+        if (asked_rev == 0 || asked_rev != s_state.rev()) return;
         if (!s_links.take(link(source), hud::Delivery::Confirmed, now)) return;
         s_state.on_confirmed(now);
     }
     app_event_post(AppEvent::DataChanged);
 }
 
-void model_problem(hud::Problem problem)
+void model_refused(Source source)
 {
     {
         Lock lock;
-        s_state.set_problem(problem);
+        if (!s_links.take(link(source), hud::Delivery::Refused, now_ms())) return;
+        s_state.set_problem(hud::Problem::Reprovision);
     }
     app_event_post(AppEvent::DataChanged);
 }
@@ -102,10 +105,16 @@ int64_t model_usb_fresh_left_ms()
     return s_links.usb_fresh_left_ms(now_ms());
 }
 
-uint64_t model_rev()
+uint64_t model_poll_rev()
 {
     Lock lock;
-    return s_state.rev();
+    return s_links.poll_rev(s_state.rev());
+}
+
+bool model_polling_stopped()
+{
+    Lock lock;
+    return s_links.polling_stopped();
 }
 
 bool model_take_cue()

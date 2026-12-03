@@ -23,3 +23,12 @@ bool app_event_wait(AppEvent &event, TickType_t timeout)
 {
     return s_queue != nullptr && xQueueReceive(s_queue, &event, timeout) == pdTRUE;
 }
+
+void app_event_drop_data_changes()
+{
+    AppEvent next;
+    while (s_queue != nullptr && xQueuePeek(s_queue, &next, 0) == pdTRUE &&
+           next == AppEvent::DataChanged) {
+        xQueueReceive(s_queue, &next, 0);
+    }
+}

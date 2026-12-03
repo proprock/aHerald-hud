@@ -6,18 +6,24 @@ idf_component_register(
         "main.cpp"
         # Pure core, also built and tested on the host (test/host)
         "core/crc32.cpp"
+        "core/dashboard.cpp"
         "core/frame.cpp"
         "core/hud_state.cpp"
         "core/links.cpp"
+        "core/mascot.cpp"
         "core/message.cpp"
+        "core/nav.cpp"
         "core/orientation.cpp"
+        "core/prefs.cpp"
         "core/render.cpp"
         "core/text.cpp"
+        "core/touch.cpp"
         # Device glue
         "app/app_event.cpp"
         "app/battery.cpp"
         "app/model.cpp"
         "app/settings.cpp"
+        "app/touch_panel.cpp"
         "app/usb_link.cpp"
         "app/wifi_link.cpp"
         # From Seeed's OSHW-reTerminal-Sticky dashboard example (MIT, see NOTICE.md)
@@ -45,8 +51,30 @@ idf_component_register(
         esp_pm
         esp_timer
         esp_wifi
+        gt911
         json
         nvs_flash
         seeed_epaper
 )
 target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_FIRMWARE_VERSION="${AHUD_VERSION}")
+# `idf.py -DAHUD_MEASURE=ON build` logs the time of each draw's steps (HUD-008).
+option(AHUD_MEASURE "Log draw timings" OFF)
+if(AHUD_MEASURE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_MEASURE=1)
+else()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_MEASURE=0)
+endif()
+
+# The mascot images (HUD-004): made at build time from their high-resolution sources.
+set(AHUD_MASCOT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/mascots_data.h")
+file(GLOB AHUD_MASCOT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../assets/mascots/*.pgm")
+add_custom_command(
+    OUTPUT "${AHUD_MASCOT_HEADER}"
+    COMMAND ${PYTHON} "${CMAKE_CURRENT_LIST_DIR}/../scripts/mascots.py"
+            "${CMAKE_CURRENT_LIST_DIR}/../assets/mascots" "${AHUD_MASCOT_HEADER}"
+    DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../scripts/mascots.py" ${AHUD_MASCOT_SOURCES}
+    COMMENT "Scaling the mascot images"
+    VERBATIM)
+add_custom_target(ahud_mascots DEPENDS "${AHUD_MASCOT_HEADER}")
+add_dependencies(${COMPONENT_LIB} ahud_mascots)
+target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")

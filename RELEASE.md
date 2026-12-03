@@ -1,0 +1,31 @@
+# Releasing the firmware
+
+Only with the owner's explicit go-ahead: tagging, publishing the draft and the Sticky Playground
+registry pull request (aHerald's AH-332) each need it.
+
+1. On a `chore/release-X.Y.Z` branch from an up-to-date `master`: set `version.txt` to `X.Y.Z` (the
+   firmware reports it in its hello) and turn `## [Unreleased]` in `CHANGELOG.md` into
+   `## [X.Y.Z] - YYYY-MM-DD` with the aHerald version it needs; add a fresh `## [Unreleased]` and the
+   compare links. Run the checks in `AGENTS.md`, open a pull request and merge it after CI passes.
+2. Tag the merge commit on `master` and push the tag:
+
+   ```sh
+   git switch master && git pull --ff-only
+   git tag -a vX.Y.Z -m "aHerald HUD vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+
+3. The `Release` workflow checks that the tag is on `master` and matches `version.txt` and a
+   `CHANGELOG.md` section, runs the host tests, builds the firmware and drafts a GitHub release with
+   `aherald-hud-vX.Y.Z.bin` (bootloader, partition table and app merged at their offsets) and its
+   `.sha256`, with the changelog section as notes.
+4. Flash the draft's image on a Sticky and check it boots, shows data over USB and answers buttons
+   and touch:
+
+   ```sh
+   sha256sum -c aherald-hud-vX.Y.Z.bin.sha256
+   esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin
+   ```
+
+5. Publish the draft. Record the release in `DONE.md` (version, date, image size, the check of
+   step 4) and, if aHerald needs to know, in aHerald's `DONE.md`.

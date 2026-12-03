@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "dashboard.h"
 #include "font.h"
+#include "mascot.h"
 #include "text.h"
 
 namespace hud {
@@ -96,34 +98,17 @@ void fill(Canvas &canvas, const Rect &rect, GrayLevel color)
     const int last = x1 / 4;         // One past the last whole byte.
     const uint8_t packed = static_cast<uint8_t>((static_cast<uint8_t>(color) & 3) * 0x55);
     for (int y = y0; y < y1; ++y) {
-        if (first >= last) {
+        const size_t row = static_cast<size_t>(y) * canvas.stride();
+        // A row the buffer does not hold in full goes pixel by pixel, which stops at its end.
+        if (first >= last || row + static_cast<size_t>(last) > canvas.capacity()) {
             for (int x = x0; x < x1; ++x) canvas.draw_pixel(x, y, color);
             continue;
         }
         for (int x = x0; x < first * 4; ++x) canvas.draw_pixel(x, y, color);
-        std::memset(canvas.data() + static_cast<size_t>(y) * canvas.stride() + first, packed,
+        std::memset(canvas.data() + row + first, packed,
                     static_cast<size_t>(last - first));
         for (int x = last * 4; x < x1; ++x) canvas.draw_pixel(x, y, color);
     }
-}
-
-std::string upper(std::string value)
-{
-    for (char &c : value) {
-        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-    }
-    return value;
-}
-
-const char *state_word(State state)
-{
-    switch (state) {
-    case State::NeedsYou: return "WAITS";
-    case State::Working: return "WORKS";
-    case State::Done: return "DONE";
-    case State::Idle: return "IDLE";
-    }
-    return "";
 }
 
 // --- status bar: like the stock firmware, white, the link at the left and the battery at the right
@@ -139,11 +124,11 @@ void disc(Canvas &canvas, int cx, int cy, int r, GrayLevel ink = GrayLevel::Blac
 }
 
 // A line three pixels wide.
-void stroke(Canvas &canvas, int x0, int y0, int x1, int y1)
+void stroke(Canvas &canvas, int x0, int y0, int x1, int y1, GrayLevel ink = GrayLevel::Black)
 {
     for (int d = -1; d <= 1; ++d) {
-        canvas.draw_line(x0 + d, y0, x1 + d, y1);
-        canvas.draw_line(x0, y0 + d, x1, y1 + d);
+        canvas.draw_line(x0 + d, y0, x1 + d, y1, ink);
+        canvas.draw_line(x0, y0 + d, x1, y1 + d, ink);
     }
 }
 
@@ -274,7 +259,7 @@ int row_height(const Rect &area)
 // One session in `row`: badge, agent and state on the first line; the label beside them when
 // there is room, else on a second line.
 void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_t now,
-                 GrayLevel ink)
+                 GrayLevel ink, bool labels = true)
 {
     constexpr int kChar = (kFontWidth + kFontSpacing) * 3;
     badge(canvas, row.x + kMargin, row.y + 14, session.state, ink);
@@ -284,7 +269,7 @@ void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_
         std::string(state_word(session.state)) + " " + format_duration(now - session.since);
     const int right_x = row.x + row.w - kMargin - text_width(right, 3);
     text(canvas, right_x, row.y + 20, right, 3, ink);
-    if (session.label.empty()) return;
+    if (session.label.empty() || !labels) return;
     if (narrow(row)) {
         const int chars = (row.w - 64 - kMargin) / kChar;
         text(canvas, row.x + 64, row.y + 56, ascii_fold(session.label, chars), 3, ink);
@@ -303,7 +288,7 @@ void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLev
     text(canvas, area.x + kMargin, y, line, 3, ink);
 }
 
-void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now)
+void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool labels)
 {
     if (snapshot.sessions.empty() && snapshot.more == 0) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO SESSIONS", 5);
@@ -314,7 +299,7 @@ void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_
     const size_t shown = std::min(snapshot.sessions.size(), rows);
     for (size_t i = 0; i < shown; ++i) {
         const Rect row{body.x, body.y + static_cast<int>(i) * height, body.w, height};
-        session_row(canvas, row, snapshot.sessions[i], now, GrayLevel::Black);
+        session_row(canvas, row, snapshot.sessions[i], now, GrayLevel::Black, labels);
         canvas.draw_line(row.x + kMargin, row.y + height - 1, row.x + row.w - kMargin,
                          row.y + height - 1);
     }
@@ -388,13 +373,7 @@ void spend_lines(Canvas &canvas, const Rect &area, int y, const Spend &spend)
         text(canvas, x, y + static_cast<int>(i) * 30, lines[i], 3);
     }
     if (spend.has_percent) {
-        // As the tray writes it: at most two decimals, none when whole ("0.74", "12.5", "100").
-        char number[24];
-        std::snprintf(number, sizeof number, "%.2f", std::min(spend.percent, 9999.0));
-        std::string figure = number;
-        while (figure.back() == '0') figure.pop_back();
-        if (figure.back() == '.') figure.pop_back();
-        quota_row(canvas, area, y + 68, "%", spend.percent, figure + "%");
+        quota_row(canvas, area, y + 68, "%", spend.percent, format_percent(spend.percent) + "%");
     }
 }
 
@@ -444,25 +423,336 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
     for (const char *line : lines) y = paragraph(canvas, body, y, line, 2) + 8;
 }
 
-}  // namespace
-
-Screen screen_for(const HudState &state, Page page)
+// The first session (waiting ones come first) with its mascot, what it does and for how long, and
+// how many others wait.
+void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
+           bool mascots, int view)
 {
-    if (state.problem() == Problem::UpdateFirmware) return Screen::UpdateFirmware;
-    if (state.problem() == Problem::Reprovision) return Screen::Reprovision;
-    if (state.snapshot() == nullptr) return Screen::Waiting;
-    if (state.any_needs_you()) return Screen::NeedsYou;
-    return page == Page::Quota ? Screen::Quota : Screen::Sessions;
+    if (snapshot.sessions.empty()) {
+        centered(canvas, body, body.y + body.h / 2 - 20, "NO SESSIONS", 5);
+        if (snapshot.more > 0) {
+            centered(canvas, body, body.y + body.h / 2 + 40,
+                     "+" + std::to_string(snapshot.more) + " NOT SENT", 3);
+        }
+        return;
+    }
+    const Session &first = snapshot.sessions.front();
+    const Rect spot = mascots ? agent_mascot(area, first.harness, view) : Rect{};
+    if (spot.w > 0) draw_mascot(canvas, spot.x, spot.y, mascot_for(first.harness, spot.w));
+    Rect words = body;
+    if (spot.w > 0 && narrow(area)) {
+        words.y = spot.y + spot.h;
+        words.h = body.y + body.h - words.y;
+    } else if (spot.w > 0) {
+        words.x = spot.x + spot.w;
+        words.w = body.x + body.w - words.x;
+    }
+    size_t others = 0;
+    for (size_t i = 1; i < snapshot.sessions.size(); ++i) {
+        others += snapshot.sessions[i].state == State::NeedsYou;
+    }
+    std::vector<std::pair<std::string, int>> lines = {
+        {upper(ascii_fold(first.harness, 12)), 6},
+        {std::string(state_word(first.state)) + " " + format_duration(now - first.since), 4},
+    };
+    if (!first.label.empty()) lines.emplace_back(ascii_fold(first.label, 24), 3);
+    if (others > 0) lines.emplace_back("+" + std::to_string(others) + " MORE WAITING", 3);
+    int height = 0;
+    for (const auto &[line, scale] : lines) height += kFontHeight * scale + 20;
+    int y = words.y + std::max(kMargin, (words.h - height) / 2);
+    const int x = words.x + 2 * kMargin;
+    for (const auto &[line, scale] : lines) {
+        const int fitted = fit(line, scale, words.x + words.w - kMargin - x);
+        text(canvas, x, y, line, fitted);
+        y += kFontHeight * scale + 20;
+    }
 }
 
-void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transport transport,
-            int64_t local_ms, const Power &power)
+// --- Home, the launcher (HUD-012): 48 x 48 icons drawn in `ink` -------------------------------
+
+constexpr int kIcon = 48;
+
+void icon_agent(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    for (int k = 0; k < 3; ++k) canvas.draw_rect(x + 6 + k, y + 14 + k, 36 - 2 * k, 30 - 2 * k, ink);
+    disc(canvas, x + 17, y + 27, 4, ink);
+    disc(canvas, x + 31, y + 27, 4, ink);
+    stroke(canvas, x + 18, y + 37, x + 30, y + 37, ink);
+    stroke(canvas, x + 24, y + 4, x + 24, y + 13, ink);
+    disc(canvas, x + 24, y + 4, 4, ink);
+}
+
+void icon_dashboard(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    fill(canvas, Rect{x + 4, y + 4, 18, 18}, ink);
+    fill(canvas, Rect{x + 26, y + 4, 18, 18}, ink);
+    fill(canvas, Rect{x + 4, y + 26, 18, 18}, ink);
+    for (int k = 0; k < 3; ++k) canvas.draw_rect(x + 26 + k, y + 26 + k, 18 - 2 * k, 18 - 2 * k, ink);
+}
+
+void icon_sessions(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    for (int row = 0; row < 3; ++row) {
+        const int top = y + 6 + row * 14;
+        fill(canvas, Rect{x + 4, top, 8, 8}, ink);
+        fill(canvas, Rect{x + 18, top + 2, 26, 4}, ink);
+    }
+}
+
+void icon_quota(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    fill(canvas, Rect{x + 6, y + 30, 9, 14}, ink);
+    fill(canvas, Rect{x + 20, y + 18, 9, 26}, ink);
+    fill(canvas, Rect{x + 34, y + 4, 9, 40}, ink);
+}
+
+void ring(Canvas &canvas, int cx, int cy, int outer, int inner, GrayLevel ink)
+{
+    for (int dy = -outer; dy <= outer; ++dy)
+        for (int dx = -outer; dx <= outer; ++dx) {
+            const int d2 = dx * dx + dy * dy;
+            if (d2 <= outer * outer && d2 >= inner * inner) canvas.draw_pixel(cx + dx, cy + dy, ink);
+        }
+}
+
+void icon_clock(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    ring(canvas, x + 24, y + 24, 21, 17, ink);
+    stroke(canvas, x + 24, y + 24, x + 24, y + 11, ink);
+    stroke(canvas, x + 24, y + 24, x + 33, y + 29, ink);
+}
+
+void icon_weather(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    ring(canvas, x + 30, y + 16, 9, 6, ink);
+    for (const int k : {0, 1, 2, 3}) {
+        const int dx[] = {0, 14, 0, -14};
+        const int dy[] = {-14, 0, 14, 0};
+        disc(canvas, x + 30 + dx[k], y + 16 + dy[k], 2, ink);
+    }
+    disc(canvas, x + 14, y + 34, 9, ink);
+    disc(canvas, x + 26, y + 30, 11, ink);
+    fill(canvas, Rect{x + 6, y + 34, 34, 10}, ink);
+}
+
+void icon_settings(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    ring(canvas, x + 24, y + 24, 15, 7, ink);
+    const int teeth[][2] = {{0, -19}, {0, 19}, {-19, 0}, {19, 0}, {-13, -13}, {13, -13}, {-13, 13}, {13, 13}};
+    for (const auto &tooth : teeth) disc(canvas, x + 24 + tooth[0], y + 24 + tooth[1], 4, ink);
+}
+
+const char *tile_name(Page page)
+{
+    switch (page) {
+    case Page::Agent: return "AGENT";
+    case Page::Dashboard: return "DASHBOARD";
+    case Page::Sessions: return "SESSIONS";
+    case Page::Quota: return "QUOTA";
+    case Page::Clock: return "CLOCK";
+    case Page::Weather: return "WEATHER";
+    case Page::Settings: return "SETTINGS";
+    case Page::Home: break;
+    }
+    return "";
+}
+
+void tile_icon(Canvas &canvas, Page page, int x, int y, GrayLevel ink)
+{
+    switch (page) {
+    case Page::Agent: icon_agent(canvas, x, y, ink); break;
+    case Page::Dashboard: icon_dashboard(canvas, x, y, ink); break;
+    case Page::Sessions: icon_sessions(canvas, x, y, ink); break;
+    case Page::Quota: icon_quota(canvas, x, y, ink); break;
+    case Page::Clock: icon_clock(canvas, x, y, ink); break;
+    case Page::Weather: icon_weather(canvas, x, y, ink); break;
+    case Page::Settings: icon_settings(canvas, x, y, ink); break;
+    case Page::Home: break;
+    }
+}
+
+int across(const Rect &area) { return area.w > area.h ? 4 : 2; }
+
+constexpr int kTileGap = 12;
+
+// What is wrong, in one line for Settings; empty when nothing is.
+const char *problem_line(const HudState &state)
+{
+    switch (state.problem()) {
+    case Problem::UpdateFirmware: return "UPDATE FIRMWARE: aHerald speaks a newer protocol";
+    case Problem::Reprovision: return "TOKEN REFUSED: run aherald --hud-provision over USB";
+    case Problem::None: break;
+    }
+    return state.snapshot() == nullptr ? "NO DATA YET: waiting for aHerald" : "";
+}
+
+void settings_page(Canvas &canvas, const Rect &body, const HudState &state,
+                   const std::vector<std::string> &lines)
+{
+    int y = body.y + 16;
+    text(canvas, body.x + kMargin, y, "SETTINGS", 4);
+    y += kFontHeight * 4 + 24;
+    const std::string problem = problem_line(state);
+    if (!problem.empty()) {
+        const Rect box{body.x + kMargin, y, body.w - 2 * kMargin, 0};
+        const int bottom = paragraph(canvas, Rect{box.x, y + 12, box.w, 0}, y + 12, problem, 2);
+        canvas.draw_rect(box.x, y, box.w, bottom - y + 4);
+        canvas.draw_rect(box.x + 1, y + 1, box.w - 2, bottom - y + 2);
+        y = bottom + 24;
+    }
+    // The items first, then a gap, then what Settings tells about the links.
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (i == static_cast<size_t>(kSettingItems)) y += 16;
+        const int scale = fit(lines[i], 3, body.w - 2 * kMargin);
+        text(canvas, body.x + kMargin, y, lines[i], scale);
+        y += kFontHeight * 3 + 16;
+    }
+}
+
+}  // namespace
+
+Rect home_tile(const Rect &area, int index)
+{
+    const int columns = across(area);
+    const int rows = (kTileCount + columns - 1) / columns;
+    const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    const int w = (body.w - (columns + 1) * kTileGap) / columns;
+    const int h = (body.h - (rows + 1) * kTileGap) / rows;
+    return Rect{body.x + kTileGap + (index % columns) * (w + kTileGap),
+                body.y + kTileGap + (index / columns) * (h + kTileGap), w, h};
+}
+
+int home_tile_at(const Rect &area, int x, int y)
+{
+    for (int i = 0; i < kTileCount; ++i) {
+        const Rect t = home_tile(area, i);
+        if (x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h) return i;
+    }
+    return -1;
+}
+
+std::vector<std::string> home_hints(const HudState &state, Transport transport)
+{
+    std::vector<std::string> hints(kTileCount);
+    hints[kTileCount - 1] = transport == Transport::Usb    ? "USB"
+                            : transport == Transport::WiFi ? "WI-FI"
+                                                           : "NO LINK";
+    const Snapshot *snapshot = state.snapshot();
+    if (snapshot == nullptr) return hints;
+    if (!snapshot->sessions.empty()) {
+        const Session &first = snapshot->sessions.front();
+        hints[0] = upper(ascii_fold(first.harness, 8)) + " " + state_word(first.state);
+    }
+    const size_t total = snapshot->sessions.size() + snapshot->more;
+    hints[1] = std::to_string(total) + (total == 1 ? " SESSION" : " SESSIONS");
+    const auto waiting = std::count_if(snapshot->sessions.begin(), snapshot->sessions.end(),
+                                       [](const Session &s) { return s.state == State::NeedsYou; });
+    hints[2] = std::to_string(waiting) + " WAITS";
+    if (!snapshot->usage.empty()) {
+        const Quota &q = snapshot->usage.front();
+        std::string hint = upper(ascii_fold(q.agent, 8)) + " ";
+        const Window &window = q.five_hour.present ? q.five_hour : q.seven_day;
+        if (window.present) {
+            const bool left = snapshot->show_remaining;
+            hint += std::to_string(left ? 100 - window.used : window.used) + (left ? "% LEFT" : "% USED");
+        } else if (!q.status.empty()) {
+            hint += upper(ascii_fold(q.status, 12));
+        } else if (q.spend.present && q.spend.has_percent) {
+            hint += format_percent(q.spend.percent) + "%";
+        }
+        hints[3] = hint;
+    }
+    return hints;
+}
+
+Rect agent_mascot(const Rect &area, std::string_view harness, int view)
+{
+    const int size = view == 1 ? area.h / 4 : area.h / 2;
+    const Mascot mascot = mascot_for(harness, size);
+    if (!mascot) return {};
+    const int body_y = area.y + kStatusBarHeight;
+    if (narrow(area)) {
+        return Rect{area.x + (area.w - mascot.size) / 2, body_y + kMargin, mascot.size, mascot.size};
+    }
+    const int body_h = area.h - kStatusBarHeight;
+    return Rect{area.x + kMargin, body_y + (body_h - mascot.size) / 2, mascot.size, mascot.size};
+}
+
+namespace {
+
+void home(Canvas &canvas, const Rect &area, const HudState &state, Transport transport, int selected)
+{
+    constexpr int char_width = kFontWidth + kFontSpacing;
+    const std::vector<std::string> hints = home_hints(state, transport);
+    for (int i = 0; i < kTileCount; ++i) {
+        const Rect t = home_tile(area, i);
+        const bool chosen = i == selected;
+        const GrayLevel ink = chosen ? GrayLevel::White : GrayLevel::Black;
+        if (chosen) {
+            fill(canvas, t, GrayLevel::Black);
+        } else {
+            for (int k = 0; k < 3; ++k) canvas.draw_rect(t.x + k, t.y + k, t.w - 2 * k, t.h - 2 * k);
+        }
+        constexpr int kPad = 10;
+        tile_icon(canvas, kTiles[i], t.x + kPad + 4, t.y + kPad + 4, ink);
+        const int room = t.w - 2 * kPad;
+        // The name, then the hint under it on up to two lines (room for two is always kept, so the
+        // names line up).
+        const std::string &hint = hints[static_cast<size_t>(i)];
+        const std::vector<std::string> lines =
+            hint.empty() ? std::vector<std::string>{} : lines_of(hint, room / (char_width * 2));
+        constexpr int kHintLine = kFontHeight * 2 + 6;
+        const std::string name = tile_name(kTiles[i]);
+        const int name_scale = fit(name, 3, room);
+        int y = t.y + t.h - kPad - 2 * kHintLine - 6 - kFontHeight * name_scale;
+        text(canvas, t.x + kPad, y, name, name_scale, ink);
+        y += kFontHeight * name_scale + 12;
+        for (size_t line = 0; line < lines.size() && line < 2; ++line) {
+            text(canvas, t.x + kPad, y, lines[line], 2, ink);
+            y += kHintLine;
+        }
+    }
+    // The free slot after the last tile names a problem, if there is one.
+    const char *problem = state.problem() == Problem::UpdateFirmware ? "UPDATE FIRMWARE"
+                          : state.problem() == Problem::Reprovision  ? "TOKEN REFUSED"
+                          : state.snapshot() == nullptr               ? "NO DATA YET"
+                                                                      : "";
+    if (*problem != '\0') {
+        const Rect slot = home_tile(area, kTileCount);
+        const int scale = fit(problem, 3, slot.w - 28);
+        text(canvas, slot.x + 14, slot.y + slot.h / 2 - kFontHeight * scale / 2, problem, scale);
+    }
+}
+
+}  // namespace
+
+Screen screen_for(const HudState &state, const View &view)
+{
+    const Problem problem = state.problem();
+    if (view.takeover && problem == Problem::None && state.any_needs_you()) return Screen::NeedsYou;
+    if (view.page == Page::Settings) return Screen::Settings;
+    if (view.page == Page::Home) return Screen::Home;
+    if (problem == Problem::UpdateFirmware) return Screen::UpdateFirmware;
+    if (problem == Problem::Reprovision) return Screen::Reprovision;
+    if (state.snapshot() == nullptr) return Screen::Waiting;
+    switch (view.page) {
+    case Page::Agent: return Screen::Agent;
+    case Page::Dashboard: return Screen::Dashboard;
+    case Page::Quota: return Screen::Quota;
+    case Page::Clock: return Screen::Clock;
+    case Page::Weather: return Screen::Weather;
+    default: return Screen::Sessions;
+    }
+}
+
+void render(Canvas &canvas, Rect area, const HudState &state, const View &view, Transport transport,
+            int64_t local_ms, const Power &power, const Device &device)
 {
     fill(canvas, area, GrayLevel::White);
     status_bar(canvas, area, state, transport, local_ms, power);
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
     const int64_t now = state.host_now(local_ms);
-    switch (screen_for(state, page)) {
+    switch (screen_for(state, view)) {
     case Screen::UpdateFirmware:
         notice(canvas, body, "UPDATE FIRMWARE", 5, {"aHerald speaks a newer HUD protocol"});
         break;
@@ -475,23 +765,44 @@ void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transpo
                {"USB: set [hud] serial_port and connect the cable",
                 "Wi-Fi: run aherald --hud-provision once over USB"});
         break;
+    case Screen::Home:
+        home(canvas, area, state, transport, view.tile);
+        break;
+    case Screen::Clock:
+        notice(canvas, body, "CLOCK", 5, {"Not available yet"});
+        break;
+    case Screen::Weather:
+        notice(canvas, body, "WEATHER", 5, {"Not available yet"});
+        break;
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now);
         break;
+    case Screen::Settings:
+        settings_page(canvas, body, state, settings_lines(state, transport, local_ms, device,
+                                                          view.setting));
+        break;
+    case Screen::Agent:
+        agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots,
+              device.prefs.view(Page::Agent));
+        break;
+    case Screen::Dashboard:
+        draw_dashboard(canvas, area, *state.snapshot(), now, device.prefs.view(Page::Dashboard) == 1);
+        break;
     case Screen::Sessions:
-        sessions(canvas, body, *state.snapshot(), now);
+        sessions(canvas, body, *state.snapshot(), now, device.prefs.view(Page::Sessions) == 0);
         break;
     case Screen::Quota:
-        quota(canvas, body, *state.snapshot(), now);
+        if (device.prefs.view(Page::Quota) == 1) draw_quota_figures(canvas, body, *state.snapshot(), now);
+        else quota(canvas, body, *state.snapshot(), now);
         break;
     }
 }
 
-void render(Canvas &canvas, const HudState &state, Page page, Transport transport,
-            int64_t local_ms, const Power &power)
+void render(Canvas &canvas, const HudState &state, const View &view, Transport transport,
+            int64_t local_ms, const Power &power, const Device &device)
 {
-    render(canvas, Rect{0, 0, canvas.width(), canvas.height()}, state, page, transport,
-           local_ms, power);
+    render(canvas, Rect{0, 0, canvas.width(), canvas.height()}, state, view, transport,
+           local_ms, power, device);
 }
 
 }  // namespace hud

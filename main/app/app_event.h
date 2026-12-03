@@ -13,8 +13,13 @@ enum class AppEvent {
     DataChanged,
     // Posted by Seeed's accelerometer driver when the device stands a new way.
     OrientationChanged,
+    // A touch stroke finished; app::touch_take() has it.
+    Touched,
 };
 
 esp_err_t app_event_init();
 bool app_event_post(AppEvent event);
 bool app_event_wait(AppEvent &event, TickType_t timeout);
+// Drops the DataChanged events at the head of the queue, up to the first other one: the draw that
+// follows reads the newest data anyway. Button presses keep their order.
+void app_event_drop_data_changes();

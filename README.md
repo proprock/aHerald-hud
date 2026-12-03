@@ -10,14 +10,35 @@ run a command. The wire format is aHerald's
 
 ## Pages
 
-- **Needs you**: shown whenever a session waits for a permission or input, with a short beep
-  when a new wait starts.
-- **Sessions**: one row per session (harness, optional label, state, for how long).
+- **Home**: a launcher, like the stock firmware's, with a tile per page: its icon, its name and a
+  live hint (the first session, how many sessions, how many wait, the first quota, the link). The
+  free slot names a problem: no data yet, token refused, update firmware.
+- **Agent**: the first session (waiting ones come first) with the harness, what it does and for how
+  long, its label, and how many other sessions wait. Claude and Codex sessions show their mascot,
+  half the screen high, or a quarter in the second view (placeholder frames for now,
+  `assets/mascots/`).
+- **Dashboard**: everything on one screen. The sessions block counts them by state and lists one
+  row per session it has room for; `+N MORE` counts sessions without room and `+N NOT SENT` those
+  aHerald left out of the snapshot. The quota block gives each agent's windows as a figure with the
+  reset, its spend line, or its status. The second view leaves out the session rows.
+- **Sessions**: one row per session (harness, optional label, state, for how long); the second view
+  leaves out the labels.
 - **Quota**: what aHerald's tray menu shows for each agent: five-hour and seven-day bars with a
   countdown to the reset, as the part left or the part used (`[codex.usage] display`, marked
   `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current quota;
   and for an account billed without windows, its spend line and percentage. An aHerald before 0.21
-  sends only the two windows, shown as used.
+  sends only the two windows, shown as used. The second view writes the figures large instead of
+  bars.
+- **Clock** and **Weather**: placeholders for now (HUD-013, HUD-014).
+- **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
+  refused or aHerald needs newer firmware, and says which of those it is. Two items: the wait sound
+  (off keeps the Needs-you page, only without the beep) and the mascots on Agent, both on by default
+  and kept in NVS apart from the Wi-Fi settings, so provisioning again keeps them. Below them: the
+  link, how old the data is, and whether Wi-Fi is provisioned or why it is off. The Wi-Fi password
+  and the token are never shown.
+- **Needs you**: when a session starts to wait for a permission or input, a short beep and this
+  page over whatever was on. Any button acknowledges it and brings that page back; the same wait
+  going on does not cover the screen or beep again.
 - The status bar is white, like the stock firmware's. At its left, an icon shows the link the data
   last came over (Wi-Fi or USB; after the cable is pulled, the first Wi-Fi poll turns it to Wi-Fi even
   when nothing changed), or `NO LINK`, and **STALE** follows once nothing arrived for `stale_after`
@@ -25,12 +46,34 @@ run a command. The wire format is aHerald's
   be read), with a bolt while external power is in. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
 
-UP and DOWN switch between Sessions and Quota; OK redraws the panel in full.
+UP and DOWN go round the ring Agent, Dashboard, Sessions, Quota, Clock, Weather; Home and Settings
+are not on it.
+
+| Where | UP | DOWN | OK | OK held 2 s |
+| --- | --- | --- | --- | --- |
+| Home | previous tile | next tile | open the tile | - |
+| Agent to Weather | previous page | next page | the page's other view, kept as its default | Home |
+| Settings | previous item | next item | change the item | Home |
+| Needs you | back to the page | back to the page | back to the page | back to the page |
+
+Switching the view redraws with a full refresh, which also clears traces of partial ones.
+
+The touch panel works on the page as it stands, in every orientation:
+
+| Gesture | Does |
+| --- | --- |
+| Tap a tile on Home | opens it |
+| Tap anywhere on another page | a short OK (other view, or change the Settings item) |
+| Swipe from the bottom up | Home |
+| Swipe left / right | as DOWN / UP: next / previous page, tile or Settings item |
+
+While Needs you covers the screen, any gesture only acknowledges it, like a button.
 
 The screen turns with the device: stand it on any edge for landscape (800 x 480) or portrait
 (480 x 800), either way up. The new layout shows once the device stands still for 0.3 s, so turning
 it over does not stop at the sideways one; lying flat keeps the last orientation. The turn redraws
-with a partial refresh, about 1 s; OK forces a full one if a trace of the old layout stays. Each page lays itself out for the
+with a partial refresh, about 1 s; OK on a page redraws it in full if a trace of the old layout
+stays. Each page lays itself out for the
 space it gets, so portrait rows put the label on a second line. Without the accelerometer the HUD
 stays in landscape.
 
@@ -45,8 +88,27 @@ stays in landscape.
   panel's power and pins. aHerald needs `[hud]` and `[remote]` enabled with `bind` on an address
   the device can reach. While USB data arrives, Wi-Fi polling pauses; once USB was silent for half
   of `stale_after` (30 s by default), the next poll goes out at once, so after the cable is pulled the
-  device moves to Wi-Fi before its data goes stale.
+  device moves to Wi-Fi before its data goes stale. That first poll asks for a full snapshot: each
+  aHerald numbers its snapshots on its own, so a `204` only confirms data that came over Wi-Fi. A
+  refused token (`401`) stops polling until the device is provisioned again; one that arrives while
+  USB data is fresh is ignored.
+- When the network drops, the device joins again after 1 s, then waits twice as long after each
+  failed attempt, up to once a minute. If Wi-Fi cannot start at all, the device logs the stage that
+  failed and keeps running on USB.
 - A provisioning record is accepted only over USB.
+
+## Install
+
+Each [release](https://github.com/proprock/aHerald-hud/releases) has one image to flash at offset 0
+(its `CHANGELOG.md` section names the aHerald version it needs). With the Sticky on USB:
+
+```sh
+sha256sum -c aherald-hud-vX.Y.Z.bin.sha256
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin
+```
+
+Free the port first: quit aHerald or, from aHerald 0.21, switch the HUD off in the tray. Settings
+in NVS stay; run `esptool.py erase_flash` first for a clean start.
 
 ## Build
 
@@ -78,10 +140,12 @@ scripts/sync-fixtures.sh      # refresh test/fixtures from ../aHerald
 
 ## Status
 
-Builds and passes its host tests. It has not been tried on hardware yet: that check is aHerald's
-AH-331 (and AH-330 for USB through RDP COM-port redirection). Publishing to the
+Released as 0.1.0 (see [CHANGELOG.md](CHANGELOG.md)). Pages, buttons and touch were checked by hand
+on the owner's Sticky over USB on Linux (aHerald's AH-331). Wi-Fi is not checked on hardware yet and
+the remaining hand checks are open in [TODO.md](TODO.md); the checks per OS are aHerald's AH-330 and
+AH-331. Publishing to the
 [Sticky Playground registry](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry)
-needs a physical-device test record first.
+needs a physical-device test record first. Releasing: [RELEASE.md](RELEASE.md).
 
 ## License
 

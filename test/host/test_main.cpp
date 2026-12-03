@@ -1,5 +1,6 @@
 // Host tests of the firmware core against aHerald's HUD fixtures. Every page is rendered to a PGM
 // image in the build directory for a person to look at, and checked by its pixels here.
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -10,13 +11,18 @@
 
 #include "canvas.h"
 #include "crc32.h"
+#include "dashboard.h"
 #include "frame.h"
 #include "hud_state.h"
 #include "links.h"
+#include "mascot.h"
 #include "message.h"
+#include "nav.h"
 #include "orientation.h"
+#include "prefs.h"
 #include "render.h"
 #include "text.h"
+#include "touch.h"
 
 using namespace hud;
 
@@ -271,11 +277,11 @@ void text_is_folded_to_ascii_and_durations_are_compact()
 
 // --- pages -----------------------------------------------------------------------------------
 
-Image draw(const HudState &state, Page page, Transport transport, int64_t at,
+Image draw(const HudState &state, const View &view, Transport transport, int64_t at,
            const char *name, const Power &power = {})
 {
     Image image;
-    render(image.canvas, state, page, transport, at, power);
+    render(image.canvas, state, view, transport, at, power);
     image.save(name);
     CHECK(image.only_black_and_white());
     return image;
@@ -298,8 +304,8 @@ void the_needs_you_page_takes_over_and_lists_the_waiting_session()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    CHECK(screen_for(state, Page::Quota) == Screen::NeedsYou);
-    const Image image = draw(state, Page::Sessions, Transport::Usb, kNow, "needs-you");
+    CHECK(screen_for(state, View{Page::Quota, true}) == Screen::NeedsYou);
+    const Image image = draw(state, View{Page::Sessions, true}, Transport::Usb, kNow, "needs-you");
     const int body = kWidth * (kHeight - kStatusBarHeight);
     // A dark page with white writing on it.
     CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > body * 8 / 10);
@@ -610,17 +616,21 @@ void every_page_stays_inside_its_area_in_either_orientation()
     struct Page_ {
         const char *name;
         std::function<void(HudState &)> setup;
-        Page page;
+        View page;
         int64_t at;
     };
     const Page_ pages[] = {
         {"waiting", [](HudState &) {}, Page::Sessions, kNow},
         {"needs-you", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
-         Page::Sessions, kNow},
+         View{Page::Sessions, true}, kNow},
         {"sessions", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Sessions, kNow},
         {"truncated", [](HudState &s) { s.on_snapshot(fixture("truncated.json"), kNow); },
          Page::Sessions, kNow},
         {"quota", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Quota, kNow},
+        {"agent", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
+         Page::Agent, kNow},
+        {"dashboard", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
+         Page::Dashboard, kNow},
         {"quota-spend", [](HudState &s) { s.on_snapshot(fixture("spend-and-status.json"), kNow); },
          Page::Quota, kNow},
         {"stale", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Sessions,
@@ -714,13 +724,14 @@ void a_heartbeat_counts_only_on_the_link_the_data_came_from()
     CHECK(links.take(Transport::Usb, Delivery::Heartbeat, 3'000));
 }
 
-// AH-341: after the cable is pulled, a Wi-Fi `204` confirms the data the device already has, so the
-// status bar shows Wi-Fi even when nothing changed on the host.
-void a_wifi_confirmation_after_usb_went_stale_shows_wifi()
+// AH-341: after the cable is pulled, the status bar shows Wi-Fi even when nothing changed on the
+// host: the first poll asks for a full snapshot (HUD-001), which the host always answers.
+void a_wifi_poll_after_usb_went_stale_shows_wifi()
 {
     Links links;
     CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
-    CHECK(links.take(Transport::WiFi, Delivery::Confirmed, 61'000));
+    CHECK(links.poll_rev(3) == 0);
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 61'000));
     CHECK(links.shown() == Transport::WiFi);
 }
 
@@ -739,9 +750,10 @@ void wifi_takes_over_before_the_data_goes_stale()
     CHECK(left == 20'000);
     const int64_t wake = 10'000 + next_poll_in_ms(left, 60'000);
     CHECK(!links.usb_fresh(wake));
-    CHECK(links.take(Transport::WiFi, Delivery::Confirmed, wake));
+    CHECK(links.poll_rev(state.rev()) == 0);
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, wake));
     CHECK(state.freshness(wake) == Freshness::Fresh);
-    state.on_confirmed(wake);
+    state.on_snapshot(parse_message(json).snapshot, wake);
     CHECK(links.shown() == Transport::WiFi);
     // Without USB the task keeps its own interval.
     CHECK(links.usb_fresh_left_ms(wake) == 0);
@@ -749,6 +761,999 @@ void wifi_takes_over_before_the_data_goes_stale()
     CHECK(next_poll_in_ms(0, 15'000) == 15'000);
     CHECK(next_poll_in_ms(90'000, 15'000) == 15'000);
 }
+
+// --- canvas capacity (HUD-007) ----------------------------------------------------------------
+
+// A canvas whose buffer is shorter than its frame. The bytes behind it belong to someone else: they
+// hold a pattern (grey pixels) that drawing must neither change nor show.
+struct Short {
+    static constexpr uint8_t kPattern = 0xA5;
+    std::vector<uint8_t> bytes;
+    size_t capacity;
+    Canvas canvas;
+
+    Short(int w, int h, size_t capacity_)
+        : bytes(static_cast<size_t>((w + 3) / 4 * h) + 64, kPattern),
+          capacity(capacity_),
+          canvas(static_cast<uint16_t>(w), static_cast<uint16_t>(h), bytes.data(), capacity_)
+    {
+    }
+    bool beyond_untouched() const
+    {
+        return std::all_of(bytes.begin() + static_cast<std::ptrdiff_t>(capacity), bytes.end(),
+                           [](uint8_t b) { return b == kPattern; });
+    }
+};
+
+// Capacities that end mid-row, after a few rows and one byte short of the frame.
+std::vector<size_t> short_capacities(int w, int h)
+{
+    const size_t stride = static_cast<size_t>((w + 3) / 4);
+    return {stride * 10 + 37, stride * static_cast<size_t>(h) / 2,
+            stride * static_cast<size_t>(h) - 1};
+}
+
+void drawing_never_writes_past_a_short_canvas()
+{
+    Snapshot working = fixture("sessions-and-quota.json");
+    working.sessions[0].state = State::Working;
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        for (size_t capacity : short_capacities(w, h)) {
+            for (Page page : {Page::Sessions, Page::Quota}) {
+                for (bool waiting : {false, true}) {
+                    HudState state;
+                    state.on_snapshot(waiting ? fixture("sessions-and-quota.json") : working, kNow);
+                    Short frame(w, h, capacity);
+                    render(frame.canvas, state, page, Transport::Usb, kNow, Power{50, true});
+                    CHECK(frame.beyond_untouched());
+                }
+            }
+            Short frame(w, h, capacity);
+            render(frame.canvas, HudState{}, Page::Sessions, Transport::None, kNow);
+            CHECK(frame.beyond_untouched());
+        }
+    }
+}
+
+void turning_a_frame_never_reads_or_writes_past_a_short_buffer()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait,
+                                    Orientation::LandscapeFlipped, Orientation::PortraitFlipped}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        // A short frame: what lies behind it never reaches the panel.
+        for (size_t capacity : short_capacities(w, h)) {
+            Short frame(w, h, capacity);
+            std::fill(frame.bytes.begin(), frame.bytes.begin() + static_cast<std::ptrdiff_t>(capacity),
+                      0xFF);
+            Image panel;
+            panel.canvas.clear(GrayLevel::White);
+            rotate_into(frame.canvas, panel.canvas, orientation);
+            CHECK(panel.only_black_and_white());
+        }
+        // A short panel: nothing is written behind it.
+        for (size_t capacity : short_capacities(kWidth, kHeight)) {
+            Image frame(w, h);
+            frame.canvas.clear(GrayLevel::Black);
+            Short panel(kWidth, kHeight, capacity);
+            rotate_into(frame.canvas, panel.canvas, orientation);
+            CHECK(panel.beyond_untouched());
+        }
+    }
+}
+
+// --- link handover (HUD-001) ------------------------------------------------------------------
+
+// Two residents number their snapshots on their own, so a rev the device got over USB says nothing
+// about the Wi-Fi host's: the first poll after USB asks for a full snapshot.
+void a_wifi_poll_after_usb_asks_for_a_full_snapshot()
+{
+    Links links;
+    CHECK(links.poll_rev(0) == 0);
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
+    CHECK(links.poll_rev(5) == 0);
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 31'000));
+    CHECK(links.poll_rev(7) == 7);
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 40'000));
+    CHECK(links.poll_rev(9) == 0);
+}
+
+// The same rev on both links with different content: a `204` from the Wi-Fi host does not confirm
+// the USB host's snapshot.
+void a_wifi_204_does_not_confirm_usb_data_with_the_same_rev()
+{
+    HudState state;
+    Links links;
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
+    state.on_snapshot(fixture("sessions-and-quota.json"), 0);
+    CHECK(!links.take(Transport::WiFi, Delivery::Confirmed, 31'000));
+    CHECK(links.shown() == Transport::Usb);
+    CHECK(state.freshness(61'000) == Freshness::Stale);
+}
+
+// After the handover Wi-Fi shows, and its own `204`s keep its snapshot fresh.
+void after_the_handover_wifi_shows_and_its_204_keeps_the_data_fresh()
+{
+    HudState state;
+    Links links;
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
+    state.on_snapshot(fixture("sessions-and-quota.json"), 0);
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 31'000));
+    state.on_snapshot(fixture("sessions-and-quota.json"), 31'000);
+    CHECK(links.shown() == Transport::WiFi);
+    CHECK(links.take(Transport::WiFi, Delivery::Confirmed, 80'000));
+    state.on_confirmed(80'000);
+    CHECK(state.freshness(130'000) == Freshness::Fresh);
+}
+
+// A `401` to a poll that left before fresh USB data arrived does not turn a working USB HUD into
+// "provision again", and Wi-Fi keeps polling.
+void a_late_401_while_usb_is_fresh_is_ignored()
+{
+    Links links;
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 1'000));
+    CHECK(!links.take(Transport::WiFi, Delivery::Refused, 1'500));
+    CHECK(!links.polling_stopped());
+    CHECK(links.shown() == Transport::Usb);
+}
+
+// A current `401` stops polling (the protocol says to stop until provisioned again); USB still
+// delivers, and provisioning restarts the device with polling on.
+void a_current_401_stops_polling_until_provisioned_again()
+{
+    Links links;
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 0));
+    CHECK(links.take(Transport::WiFi, Delivery::Refused, 15'000));
+    CHECK(links.polling_stopped());
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 20'000));
+    CHECK(links.polling_stopped());
+    const Links restarted;
+    CHECK(!restarted.polling_stopped());
+}
+
+// --- Wi-Fi reconnection (HUD-002) -------------------------------------------------------------
+
+// After the connection drops the device tries again soon, then less and less often while the access
+// point stays away, never more than once a minute after a while; a large count does not overflow.
+void reconnecting_backs_off_to_once_a_minute()
+{
+    CHECK(reconnect_delay_ms(0) == 1'000);
+    CHECK(reconnect_delay_ms(1) == 2'000);
+    CHECK(reconnect_delay_ms(2) == 4'000);
+    int64_t previous = 0;
+    for (int failures = 0; failures < 100; ++failures) {
+        const int64_t delay = reconnect_delay_ms(failures);
+        CHECK(delay >= previous);
+        CHECK(delay <= 60'000);
+        previous = delay;
+    }
+    CHECK(reconnect_delay_ms(6) == 60'000);
+    CHECK(reconnect_delay_ms(1'000'000) == 60'000);
+    CHECK(reconnect_delay_ms(-1) == 1'000);
+}
+
+bool overlaps(const Rect &a, const Rect &b);
+bool inside(const Rect &inner, const Rect &outer);
+
+// --- navigation (HUD-003, reworked by HUD-012) ------------------------------------------------
+
+HudState with_data(const char *name = "sessions-and-quota.json", bool working = true)
+{
+    Snapshot snapshot = fixture(name);
+    if (working) {
+        for (Session &session : snapshot.sessions) session.state = State::Working;
+    }
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    return state;
+}
+
+// Opens `page` from Home through its tile.
+void open_from_home(Nav &nav, const HudState &state, Page page)
+{
+    // Bounded, so a broken Nav fails the checks instead of hanging the run.
+    for (int i = 0; i < 3 && nav.page() != Page::Home; ++i) {
+        nav.press(Button::LongOk, state, kSettingItems);
+    }
+    for (int i = 0; i < kTileCount && kTiles[nav.view(state).tile] != page; ++i) {
+        nav.press(Button::Down, state, kSettingItems);
+    }
+    nav.press(Button::Ok, state, kSettingItems);
+}
+
+// Home is a launcher: UP and DOWN move over the tiles, wrapping, and OK opens the one selected.
+void on_home_the_buttons_pick_a_tile_and_ok_opens_it()
+{
+    const HudState state = with_data();
+    Nav nav;
+    CHECK(nav.page() == Page::Home);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Home);
+    CHECK(nav.view(state).tile == 0);
+    CHECK(nav.press(Button::Down, state, kSettingItems) == Action::None);
+    CHECK(nav.page() == Page::Home && nav.view(state).tile == 1);
+    nav.press(Button::Up, state, kSettingItems);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.view(state).tile == kTileCount - 1);
+    CHECK(kTiles[kTileCount - 1] == Page::Settings);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.page() == Page::Settings);
+    // OK held on Home stays there.
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(nav.page() == Page::Home);
+    CHECK(nav.press(Button::LongOk, state, kSettingItems) == Action::None);
+    CHECK(nav.page() == Page::Home);
+}
+
+// The ring is Agent, Dashboard, Sessions, Quota, Clock, Weather: neither Home nor Settings is on it.
+// OK held goes Home with the tile of the page left selected.
+void the_ring_goes_round_the_four_pages_without_home_or_settings()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_from_home(nav, state, Page::Agent);
+    CHECK(nav.page() == Page::Agent);
+    const Page forward[] = {Page::Dashboard, Page::Sessions, Page::Quota,
+                            Page::Clock,     Page::Weather,  Page::Agent};
+    for (Page page : forward) {
+        CHECK(nav.press(Button::Down, state, kSettingItems) == Action::None);
+        CHECK(nav.page() == page);
+    }
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.page() == Page::Weather);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Weather);
+    nav.press(Button::Up, state, kSettingItems);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.page() == Page::Quota);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Quota);
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(nav.page() == Page::Home);
+    CHECK(kTiles[nav.view(state).tile] == Page::Quota);
+}
+
+// On a ring page OK switches the page to its other view; the choice is kept per page, also across
+// a restart (it is stored), and a device that never stored one shows the first view.
+void ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_from_home(nav, state, Page::Sessions);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::ChangeView);
+    CHECK(nav.page() == Page::Sessions);
+    Prefs prefs;
+    CHECK(prefs.view(Page::Sessions) == 0);
+    prefs = change_view(prefs, Page::Sessions);
+    CHECK(prefs.view(Page::Sessions) == 1 && prefs.view(Page::Agent) == 0);
+    for (Page page : {Page::Agent, Page::Dashboard, Page::Quota}) {
+        CHECK(view_count(page) == 2);
+        CHECK(change_view(change_view(prefs, page), page).view(page) == prefs.view(page));
+    }
+    CHECK(change_view(prefs, Page::Sessions).view(Page::Sessions) == 0);
+    Prefs back;
+    decode_views(back, encode_views(prefs));
+    CHECK(back.view(Page::Sessions) == 1 && back.view(Page::Quota) == 0);
+    Prefs fresh;
+    decode_views(fresh, std::nullopt);
+    CHECK(fresh.view(Page::Sessions) == 0);
+    // A stored view the firmware no longer has reads as the first one.
+    Prefs odd;
+    decode_views(odd, 0xFFFFFFFFu);
+    CHECK(odd.view(Page::Agent) == 0 && odd.view(Page::Quota) == 0);
+}
+
+// On Settings UP and DOWN pick an item, wrapping; OK changes it; OK held goes back Home.
+void on_settings_the_buttons_pick_and_change_items()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_from_home(nav, state, Page::Settings);
+    CHECK(nav.view(state).setting == 0);
+    nav.press(Button::Down, state, 3);
+    nav.press(Button::Down, state, 3);
+    CHECK(nav.page() == Page::Settings && nav.view(state).setting == 2);
+    nav.press(Button::Down, state, 3);
+    CHECK(nav.view(state).setting == 0);
+    nav.press(Button::Up, state, 3);
+    CHECK(nav.view(state).setting == 2);
+    CHECK(nav.press(Button::Ok, state, 3) == Action::ChangeSetting);
+    nav.press(Button::LongOk, state, 3);
+    CHECK(nav.page() == Page::Home);
+    CHECK(kTiles[nav.view(state).tile] == Page::Settings);
+    nav.press(Button::Ok, state, 0);
+    CHECK(nav.page() == Page::Settings && nav.view(state).setting == 0);
+    nav.press(Button::Down, state, 0);
+    CHECK(nav.view(state).setting == 0);
+}
+
+// Waiting for data, a refused token and a newer protocol cover the ring pages, but Home and Settings
+// show over each of them and Settings states the problem.
+void home_and_settings_open_over_every_problem()
+{
+    HudState waiting;
+    HudState refused = with_data();
+    refused.set_problem(Problem::Reprovision);
+    HudState newer = with_data();
+    newer.set_problem(Problem::UpdateFirmware);
+    const std::pair<HudState *, Screen> cases[] = {
+        {&waiting, Screen::Waiting}, {&refused, Screen::Reprovision}, {&newer, Screen::UpdateFirmware}};
+    Image calm;
+    const HudState fine = with_data();
+    render(calm.canvas, fine, View{Page::Settings}, Transport::Usb, kNow);
+    for (const auto &[state, problem] : cases) {
+        Nav nav;
+        CHECK(screen_for(*state, nav.view(*state)) == Screen::Home);
+        open_from_home(nav, *state, Page::Dashboard);
+        CHECK(screen_for(*state, nav.view(*state)) == problem);
+        open_from_home(nav, *state, Page::Settings);
+        CHECK(screen_for(*state, nav.view(*state)) == Screen::Settings);
+        Image image;
+        render(image.canvas, *state, nav.view(*state), Transport::Usb, kNow);
+        CHECK(image.buffer != calm.buffer);
+    }
+}
+
+// A new wait covers the page once; any button acknowledges it and the page that was on comes back,
+// for as long as the same wait goes on.
+void a_new_wait_takes_over_once_and_any_button_returns()
+{
+    for (Button button : {Button::Up, Button::Down, Button::Ok, Button::LongOk}) {
+        HudState state = with_data();
+        Nav nav;
+        open_from_home(nav, state, Page::Quota);
+        CHECK(nav.page() == Page::Quota);
+        const Snapshot waiting = fixture("sessions-and-quota.json");
+        if (state.on_snapshot(waiting, kNow + 1'000)) nav.on_new_wait();
+        CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
+        CHECK(nav.press(button, state, kSettingItems) == Action::None);
+        CHECK(nav.page() == Page::Quota);
+        CHECK(screen_for(state, nav.view(state)) == Screen::Quota);
+        state.on_heartbeat(waiting.now + 20, kNow + 21'000);
+        if (state.on_snapshot(waiting, kNow + 40'000)) nav.on_new_wait();
+        CHECK(screen_for(state, nav.view(state)) == Screen::Quota);
+    }
+}
+
+// A takeover whose wait ended before any button does not swallow the next press.
+void a_takeover_whose_wait_ended_does_not_swallow_a_press()
+{
+    HudState state = with_data();
+    Nav nav;
+    if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
+    CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
+    state = with_data();
+    CHECK(screen_for(state, nav.view(state)) == Screen::Home);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).tile == 1);
+}
+
+// --- Home, the launcher (HUD-012) -------------------------------------------------------------
+
+// One tile per page, in order, all inside the body and apart: four across in landscape, two in
+// portrait.
+void home_lays_out_a_tile_per_page()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        const Rect body{0, kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+        for (int i = 0; i < kTileCount; ++i) {
+            const Rect tile = home_tile(area, i);
+            CHECK(inside(tile, body) && tile.w >= 170 && tile.h >= 150);
+            for (int j = 0; j < i; ++j) CHECK(!overlaps(tile, home_tile(area, j)));
+        }
+        const int across = area.w > area.h ? 4 : 2;
+        CHECK(home_tile(area, across - 1).y == home_tile(area, 0).y);
+        CHECK(home_tile(area, across).y > home_tile(area, 0).y);
+    }
+}
+
+// Each tile carries a live hint: the first session, how many sessions, how many wait, the first
+// quota as the tray shows it, the link. Clock and Weather have none until HUD-013 and HUD-014.
+void home_tiles_carry_live_hints()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    const std::vector<std::string> hints = home_hints(state, Transport::Usb);
+    const std::vector<std::string> expected = {"CLAUDE WAITS", "4 SESSIONS", "1 WAITS",
+                                               "CLAUDE 23% USED", "", "", "USB"};
+    CHECK(hints == expected);
+    Snapshot remain = fixture("sessions-and-quota.json");
+    remain.show_remaining = true;
+    state.on_snapshot(remain, kNow);
+    const std::vector<std::string> wifi = home_hints(state, Transport::WiFi);
+    CHECK(wifi.size() == kTileCount && wifi[3] == "CLAUDE 77% LEFT");
+    CHECK(wifi.size() == kTileCount && wifi[6] == "WI-FI");
+    const std::vector<std::string> nothing = {"", "", "", "", "", "", "NO LINK"};
+    CHECK(home_hints(HudState{}, Transport::None) == nothing);
+}
+
+// The selected tile is drawn dark, the others light, in either orientation.
+void home_marks_the_selected_tile()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        View view{Page::Home};
+        view.tile = 2;
+        Image image(w, h);
+        render(image.canvas, state, view, Transport::Usb, kNow);
+        image.save(w > h ? "home" : "home-portrait");
+        CHECK(image.only_black_and_white());
+        for (int i = 0; i < kTileCount; ++i) {
+            const Rect t = home_tile(Rect{0, 0, w, h}, i);
+            const int ink = image.black(t.x, t.y, t.w, t.h);
+            if (i == 2) CHECK(ink > t.w * t.h / 2);
+            else CHECK(ink < t.w * t.h / 4 && ink > 300);
+        }
+    }
+}
+
+// Clock and Weather are placeholders on the ring until HUD-013 and HUD-014: a title and what is to
+// come, in either orientation; OK has no second view to switch to.
+void clock_and_weather_are_placeholders_on_the_ring()
+{
+    const HudState state = with_data();
+    for (Page page : {Page::Clock, Page::Weather}) {
+        CHECK(view_count(page) == 1);
+        CHECK(change_view(Prefs{}, page).view(page) == 0);
+        CHECK(screen_for(state, View{page}) == (page == Page::Clock ? Screen::Clock : Screen::Weather));
+        for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+            Image image(frame_width(orientation), frame_height(orientation));
+            render(image.canvas, state, View{page}, Transport::Usb, kNow);
+            CHECK(image.only_black_and_white());
+            CHECK(image.black(0, kStatusBarHeight, image.w, image.h - kStatusBarHeight) > 500);
+        }
+    }
+}
+
+// The pages' second views: a small mascot, sessions without labels, quota as figures, a Dashboard
+// without the session rows.
+void each_ring_page_has_a_second_view()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    CHECK(agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude", 1).h == kHeight / 4);
+    CHECK(agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude", 0).h == kHeight / 2);
+    for (Page page : {Page::Agent, Page::Dashboard, Page::Sessions, Page::Quota}) {
+        Device first;
+        Device second;
+        second.prefs = change_view(second.prefs, page);
+        Image a;
+        Image b;
+        render(a.canvas, state, View{page}, Transport::Usb, kNow, Power{}, first);
+        render(b.canvas, state, View{page}, Transport::Usb, kNow, Power{}, second);
+        b.save(std::string("view-") + std::to_string(static_cast<int>(page)));
+        CHECK(a.buffer != b.buffer);
+        CHECK(b.only_black_and_white());
+        CHECK(b.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 1000);
+    }
+    // Sessions without labels: the label is gone.
+    Device plain;
+    plain.prefs = change_view(plain.prefs, Page::Sessions);
+    Snapshot unlabelled = fixture("sessions-and-quota.json");
+    unlabelled.sessions[0].label.clear();
+    HudState without;
+    without.on_snapshot(unlabelled, kNow);
+    Image labelled_hidden;
+    Image no_label;
+    render(labelled_hidden.canvas, state, View{Page::Sessions}, Transport::Usb, kNow, Power{}, plain);
+    render(no_label.canvas, without, View{Page::Sessions}, Transport::Usb, kNow, Power{}, plain);
+    CHECK(labelled_hidden.buffer == no_label.buffer);
+}
+
+// --- Agent and the mascots (HUD-004) -----------------------------------------------------------
+
+// Only harnesses with usage have a mascot; the largest image that fits is taken.
+void each_harness_with_usage_gets_its_mascot_and_the_others_none()
+{
+    for (const char *harness : {"claude", "codex"}) {
+        CHECK(mascot_for(harness, 400).size == 400);
+        CHECK(mascot_for(harness, 399).size == 240);
+        CHECK(mascot_for(harness, 240).size == 240);
+        CHECK(mascot_for(harness, 200).size == 200);
+        CHECK(mascot_for(harness, 120).size == 120);
+        CHECK(!mascot_for(harness, 119));
+    }
+    for (const char *harness : {"opencode", "pi", "goose", "crush", "other", "", "Claude", "claudex"}) {
+        CHECK(!mascot_for(harness, 400));
+    }
+}
+
+// The images come from the sources: Claude's placeholder has one frame, Codex's a second inside it,
+// and the scaled copies keep them where they were.
+void the_mascot_images_are_scaled_from_their_sources()
+{
+    for (int size : {120, 200, 240, 400}) {
+        const Mascot claude = mascot_for("claude", size);
+        const Mascot codex = mascot_for("codex", size);
+        CHECK(claude.size == size && codex.size == size);
+        const int at = [&](int source) { return source * size / 400; }(20);
+        const int inner = 92 * size / 400;
+        const int middle = size / 2;
+        CHECK(mascot_pixel(claude, at, middle) == 0);
+        CHECK(mascot_pixel(codex, at, middle) == 0);
+        CHECK(mascot_pixel(claude, middle, middle) == 3);
+        CHECK(mascot_pixel(claude, inner, middle) == 3);
+        CHECK(mascot_pixel(codex, inner, middle) == 0);
+        CHECK(mascot_pixel(claude, 0, 0) == 3);
+    }
+}
+
+// A column through the left side of the mascot's frame: black along it when the mascot is drawn.
+int mascot_frame_ink(const Image &image, const Rect &spot)
+{
+    const int x = spot.x + 20 * spot.w / 400;
+    return image.black(x, spot.y + spot.h / 4, 1, spot.h / 2);
+}
+
+// Agent shows the first session (the host orders waiting ones first) with its mascot: half the
+// screen height, 240 in landscape and 400 in portrait.
+void agent_shows_the_first_session_with_its_mascot()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    CHECK(screen_for(state, View{Page::Agent}) == Screen::Agent);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Image image(w, h);
+        render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+        image.save(w > h ? "agent" : "agent-portrait");
+        const Rect spot = agent_mascot(Rect{0, 0, w, h}, "claude");
+        CHECK(spot.w == h / 2 && spot.h == h / 2);
+        CHECK(spot.x >= 0 && spot.y >= kStatusBarHeight && spot.x + spot.w <= w && spot.y + spot.h <= h);
+        CHECK(mascot_frame_ink(image, spot) == spot.h / 2);
+        CHECK(image.only_black_and_white());
+        // Text beside or under the mascot: the harness, the state and how long.
+        const int outside_mascot = image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) -
+                                   image.black(spot.x, spot.y, spot.w, spot.h);
+        CHECK(outside_mascot > 2000);
+    }
+}
+
+// A harness without usage has no mascot; Agent still names it and its state.
+void agent_names_a_harness_without_a_mascot()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions[0].harness = "goose";
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    Image image;
+    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+    image.save("agent-no-mascot");
+    CHECK(agent_mascot(Rect{0, 0, kWidth, kHeight}, "goose").w == 0);
+    const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
+    CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 2000);
+}
+
+// With nothing to show, Agent says so and draws no mascot.
+void agent_with_no_sessions_says_so()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions.clear();
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    Image image;
+    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+    image.save("agent-empty");
+    const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
+    CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 500);
+}
+
+// With more sessions waiting, Agent counts the others; with one it does not.
+void agent_counts_the_other_waiting_sessions()
+{
+    Snapshot one = fixture("sessions-and-quota.json");
+    Snapshot three = one;
+    three.sessions[1].state = State::NeedsYou;
+    three.sessions[2].state = State::NeedsYou;
+    HudState a;
+    a.on_snapshot(one, kNow);
+    HudState b;
+    b.on_snapshot(three, kNow);
+    Image first;
+    Image second;
+    render(first.canvas, a, View{Page::Agent}, Transport::Usb, kNow);
+    render(second.canvas, b, View{Page::Agent}, Transport::Usb, kNow);
+    second.save("agent-three-waiting");
+    // The same session and mascot, and a count line added under the text.
+    const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    CHECK(first.black(spot.x, spot.y, spot.w, spot.h) == second.black(spot.x, spot.y, spot.w, spot.h));
+    CHECK(second.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) >
+          first.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) + 300);
+}
+
+// Stale data: Agent keeps showing the session, and the status bar says STALE.
+void agent_keeps_the_session_when_the_data_is_stale()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    Image fresh;
+    Image stale;
+    render(fresh.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+    render(stale.canvas, state, View{Page::Agent}, Transport::Usb, kNow + 120'000);
+    CHECK(screen_for(state, View{Page::Agent}) == Screen::Agent);
+    const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    CHECK(mascot_frame_ink(stale, spot) == spot.h / 2);
+    CHECK(stale.black(0, 0, kWidth, kStatusBarHeight) > fresh.black(0, 0, kWidth, kStatusBarHeight));
+}
+
+// --- Dashboard (HUD-005) ----------------------------------------------------------------------
+
+bool overlaps(const Rect &a, const Rect &b)
+{
+    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+bool inside(const Rect &inner, const Rect &outer)
+{
+    return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w &&
+           inner.y + inner.h <= outer.y + outer.h;
+}
+
+// The session block beside the quota block in landscape, above it in portrait, both under the
+// status bar and apart.
+void the_dashboard_blocks_sit_side_by_side_or_stacked()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        const Rect body{0, kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+        const DashboardLayout layout = dashboard_layout(area);
+        CHECK(inside(layout.sessions, body) && inside(layout.quota, body));
+        CHECK(!overlaps(layout.sessions, layout.quota));
+        CHECK(layout.sessions.w > 0 && layout.sessions.h > 0 && layout.quota.w > 0 && layout.quota.h > 0);
+        if (orientation == Orientation::Landscape) {
+            CHECK(layout.sessions.x + layout.sessions.w <= layout.quota.x);
+        } else {
+            CHECK(layout.sessions.y + layout.sessions.h <= layout.quota.y);
+        }
+    }
+}
+
+const int64_t kHostNow = 1764672000;  // `now` in the fixtures
+
+void the_dashboard_counts_lists_and_sums_up_sessions_and_quota()
+{
+    const DashboardText text = dashboard_text(fixture("sessions-and-quota.json"), kHostNow, 6, 40);
+    CHECK(text.counts == "1 WAITS 1 WORKS 1 DONE 1 IDLE");
+    CHECK(text.rows.size() == 4);
+    CHECK(text.rows.size() > 1 && text.rows[0] == "CLAUDE WAITS 50s aHerald");
+    CHECK(text.rows.size() > 1 && text.rows[1] == "CODEX WORKS 3m");
+    CHECK(text.not_shown.empty() && text.not_sent.empty());
+    const std::vector<std::string> quota = {"CLAUDE", "5H 23% USED, RESET IN 2h13m",
+                                            "7D 41% USED, RESET IN 3d19h", "CODEX", "5H 7% USED"};
+    CHECK(text.quota == quota);
+}
+
+void the_dashboard_shows_quota_as_left_when_the_host_says_so()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.show_remaining = true;
+    const DashboardText text = dashboard_text(snapshot, kHostNow, 6, 40);
+    const std::vector<std::string> quota = {"CLAUDE", "5H 77% LEFT, RESET IN 2h13m",
+                                            "7D 59% LEFT, RESET IN 3d19h", "CODEX", "5H 93% LEFT"};
+    CHECK(text.quota == quota);
+}
+
+// A spend line for an account billed without windows, and the status of a quota not current.
+void the_dashboard_shows_spend_and_a_quota_status()
+{
+    const DashboardText text = dashboard_text(fixture("spend-and-status.json"), kHostNow, 6, 40);
+    const std::vector<std::string> quota = {"CLAUDE", "SPEND 0.74 / 100.00 USD, 0.74%",
+                                            "CODEX LOADING"};
+    CHECK(text.quota == quota);
+}
+
+// Sessions without room and sessions the host did not send are counted apart.
+void the_dashboard_tells_sessions_without_room_from_those_not_sent()
+{
+    const DashboardText truncated = dashboard_text(fixture("truncated.json"), kHostNow, 6, 40);
+    CHECK(truncated.rows.size() == 1);
+    CHECK(truncated.not_shown.empty());
+    CHECK(truncated.not_sent == "+12 NOT SENT");
+    CHECK(truncated.counts == "1 WORKS");
+    const DashboardText crowded = dashboard_text(fixture("sessions-and-quota.json"), kHostNow, 2, 40);
+    CHECK(crowded.rows.size() == 2);
+    CHECK(crowded.not_shown == "+2 MORE");
+    CHECK(crowded.not_sent.empty());
+}
+
+void the_dashboard_says_when_there_is_nothing()
+{
+    const DashboardText text = dashboard_text(fixture("empty.json"), kHostNow, 6, 40);
+    CHECK(text.counts == "NO SESSIONS");
+    CHECK(text.rows.empty());
+    CHECK(text.quota == std::vector<std::string>{"NO QUOTA YET"});
+}
+
+// A long label is cut to the room there is.
+void dashboard_rows_are_cut_to_their_room()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions[0].label = std::string(200, 'x');
+    const DashboardText text = dashboard_text(snapshot, kHostNow, 6, 30);
+    for (const std::string &row : text.rows) CHECK(row.size() <= 30);
+    CHECK(!text.rows.empty() && text.rows[0].rfind("CLAUDE WAITS 50s x", 0) == 0);
+}
+
+// On the screen, in either orientation, both blocks carry writing, nothing crosses from one into
+// the other, and the link stays in the status bar.
+void the_dashboard_draws_both_blocks_apart_in_either_orientation()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions[0].label = std::string(200, 'x');
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    CHECK(screen_for(state, View{Page::Dashboard}) == Screen::Dashboard);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Image image(w, h);
+        render(image.canvas, state, View{Page::Dashboard}, Transport::WiFi, kNow);
+        image.save(w > h ? "dashboard" : "dashboard-portrait");
+        CHECK(image.only_black_and_white());
+        const DashboardLayout layout = dashboard_layout(Rect{0, 0, w, h});
+        const Rect &s = layout.sessions;
+        const Rect &q = layout.quota;
+        CHECK(image.black(s.x, s.y, s.w, s.h) > 1000);
+        CHECK(image.black(q.x, q.y, q.w, q.h) > 1000);
+        // Between the blocks only the divider line.
+        if (w > h) {
+            CHECK(image.black(s.x + s.w, s.y, q.x - (s.x + s.w), s.h) <= s.h * 2);
+        } else {
+            CHECK(image.black(s.x, s.y + s.h, s.w, q.y - (s.y + s.h)) <= s.w * 2);
+        }
+        CHECK(image.black(0, 0, 60, kStatusBarHeight - 2) > 50);
+    }
+}
+
+// --- Settings (HUD-006) -----------------------------------------------------------------------
+
+// A device that never stored preferences beeps and shows mascots; stored ones read back as they
+// were.
+void preferences_default_on_and_read_back_as_stored()
+{
+    const Prefs defaults = decode_prefs(std::nullopt);
+    CHECK(defaults.sound && defaults.mascots);
+    for (bool sound : {false, true}) {
+        for (bool mascots : {false, true}) {
+            const Prefs back = decode_prefs(encode_prefs(Prefs{sound, mascots}));
+            CHECK(back.sound == sound && back.mascots == mascots);
+        }
+    }
+}
+
+void ok_on_settings_switches_the_selected_item_only()
+{
+    const Prefs on;
+    const Prefs quiet = change_setting(on, 0);
+    CHECK(!quiet.sound && quiet.mascots);
+    const Prefs plain = change_setting(on, 1);
+    CHECK(plain.sound && !plain.mascots);
+    CHECK(change_setting(quiet, 0).sound);
+    const Prefs same = change_setting(on, kSettingItems);
+    CHECK(same.sound && same.mascots);
+}
+
+void settings_lists_the_items_and_the_link()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    const Device device{Prefs{false, true}, true, ""};
+    const std::vector<std::string> usb = settings_lines(state, Transport::Usb, kNow + 12'000, device, 1);
+    const std::vector<std::string> expected = {"  WAIT SOUND: OFF", "> MASCOTS: ON", "LINK: USB",
+                                               "DATA: 12s AGO", "WI-FI: PROVISIONED"};
+    CHECK(usb == expected);
+    const std::vector<std::string> stale =
+        settings_lines(state, Transport::WiFi, kNow + 120'000, Device{}, 0);
+    const std::vector<std::string> expected_stale = {"> WAIT SOUND: ON", "  MASCOTS: ON",
+                                                     "LINK: WI-FI", "DATA: STALE, 2m AGO",
+                                                     "WI-FI: NOT PROVISIONED"};
+    CHECK(stale == expected_stale);
+}
+
+// Without provisioning or data Settings still works; a Wi-Fi that failed to start says why.
+void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
+{
+    const HudState nothing;
+    const std::vector<std::string> lines =
+        settings_lines(nothing, Transport::None, kNow, Device{Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM"}, 0);
+    CHECK(lines.size() == 5);
+    CHECK(lines.size() == 5 && lines[2] == "LINK: NONE");
+    CHECK(lines.size() == 5 && lines[3] == "DATA: NONE YET");
+    CHECK(lines.size() == 5 && lines[4] == "WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+}
+
+// With the sound off a new wait still takes the screen over; it only does not beep.
+void with_the_sound_off_a_new_wait_takes_over_without_a_beep()
+{
+    const HudState state = with_data("sessions-and-quota.json", false);
+    Nav quiet;
+    CHECK(!quiet.on_new_wait(Prefs{false, true}));
+    CHECK(screen_for(state, quiet.view(state)) == Screen::NeedsYou);
+    Nav loud;
+    CHECK(loud.on_new_wait(Prefs{}));
+}
+
+// With mascots off Agent draws none and still names the session.
+void with_mascots_off_agent_draws_none()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    Image image;
+    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{},
+           Device{Prefs{true, false}, false, ""});
+    image.save("agent-mascots-off");
+    const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
+    CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 2000);
+}
+
+// The Settings page draws its lines, the selected item marked, in either orientation.
+void the_settings_page_draws_its_lines()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Image first(w, h);
+        Image second(w, h);
+        render(first.canvas, state, View{Page::Settings, false, 0}, Transport::Usb, kNow);
+        render(second.canvas, state, View{Page::Settings, false, 1}, Transport::Usb, kNow);
+        first.save(w > h ? "settings" : "settings-portrait");
+        CHECK(first.only_black_and_white());
+        // Title, two items and three lines about the links.
+        CHECK(first.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 3000);
+        CHECK(first.buffer != second.buffer);
+    }
+}
+
+// --- drawing speed (HUD-008) ------------------------------------------------------------------
+
+// A mascot draws the same pixels wherever it lands: on a byte boundary (the fast path), off it, and
+// cut by the canvas edge or a short buffer.
+void a_mascot_draws_the_same_pixels_wherever_it_lands()
+{
+    const Mascot mascot = mascot_for("codex", 120);
+    CHECK(mascot);
+    const int places[][2] = {{0, 0}, {16, 50}, {17, 50}, {18, 51}, {19, 52}, {740, 400}, {-30, -10}};
+    for (const auto &place : places) {
+        Image fast;
+        fast.canvas.clear(GrayLevel::LightGray);
+        draw_mascot(fast.canvas, place[0], place[1], mascot);
+        for (int y = 0; y < kHeight; ++y) {
+            for (int x = 0; x < kWidth; ++x) {
+                const int i = x - place[0];
+                const int j = y - place[1];
+                int expected = 2;  // untouched
+                if (i >= 0 && j >= 0 && i < mascot.size && j < mascot.size) {
+                    expected = mascot_pixel(mascot, i, j) <= 1 ? 0 : 3;
+                }
+                if (fast.pixel(x, y) != expected) {
+                    CHECK(fast.pixel(x, y) == expected);
+                    y = kHeight;
+                    break;
+                }
+            }
+        }
+    }
+    Short frame(kWidth, kHeight, static_cast<size_t>(kWidth / 4 * 60 + 7));
+    draw_mascot(frame.canvas, 16, 0, mascot);
+    CHECK(frame.beyond_untouched());
+}
+
+// --- touch (HUD-009) --------------------------------------------------------------------------
+
+// A touch lands where the page drew: the panel pixel a frame pixel was turned onto maps back to it,
+// in every orientation.
+void a_touch_maps_back_to_the_upright_page_in_every_orientation()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait,
+                                    Orientation::LandscapeFlipped, Orientation::PortraitFlipped}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Point spots[] = {{0, 0}, {w - 1, 0}, {0, h - 1}, {w - 1, h - 1}, {123, 321}, {w / 2, h / 3}};
+        for (const Point &spot : spots) {
+            Image frame(w, h);
+            frame.canvas.clear(GrayLevel::White);
+            frame.canvas.draw_pixel(spot.x, spot.y, GrayLevel::Black);
+            Image panel;
+            rotate_into(frame.canvas, panel.canvas, orientation);
+            Point found{-1, -1};
+            for (int y = 0; y < kHeight && found.x < 0; ++y)
+                for (int x = 0; x < kWidth; ++x)
+                    if (panel.pixel(x, y) == 0) {
+                        found = {x, y};
+                        break;
+                    }
+            const Point back = upright_point(found, orientation);
+            CHECK(back.x == spot.x && back.y == spot.y);
+        }
+    }
+}
+
+// A short stroke is a tap where it ended; a long one from the bottom up goes Home; a long one to the
+// left is the next page (as DOWN), to the right the previous one (as UP); anything else does nothing.
+void strokes_are_taps_home_next_previous_or_nothing()
+{
+    const Gesture tap = classify({200, 300}, {210, 290});
+    CHECK(tap.kind == GestureKind::Tap && tap.at.x == 210 && tap.at.y == 290);
+    CHECK(classify({200, 600}, {210, 300}).kind == GestureKind::Home);
+    CHECK(classify({100, 200}, {400, 230}).kind == GestureKind::Previous);
+    CHECK(classify({400, 200}, {100, 170}).kind == GestureKind::Next);
+    // Top to bottom, a diagonal, and a move too long for a tap but too short for a swipe.
+    CHECK(classify({200, 300}, {205, 600}).kind == GestureKind::None);
+    CHECK(classify({100, 500}, {300, 300}).kind == GestureKind::None);
+    CHECK(classify({200, 300}, {280, 300}).kind == GestureKind::None);
+    // At the limits.
+    CHECK(classify({0, 0}, {kTapRadius, 0}).kind == GestureKind::Tap);
+    CHECK(classify({0, 0}, {kSwipeDistance, 0}).kind == GestureKind::Previous);
+    CHECK(classify({kSwipeDistance, 0}, {0, 0}).kind == GestureKind::Next);
+    CHECK(classify({0, 0}, {kSwipeDistance - 1, 0}).kind == GestureKind::None);
+}
+
+// A touch inside a Home tile names it; one in a gap or the status bar names none.
+void a_touch_finds_the_home_tile_it_lands_on()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        for (int i = 0; i < kTileCount; ++i) {
+            const Rect t = home_tile(area, i);
+            CHECK(home_tile_at(area, t.x + t.w / 2, t.y + t.h / 2) == i);
+            CHECK(home_tile_at(area, t.x, t.y) == i);
+            CHECK(home_tile_at(area, t.x - 2, t.y + t.h / 2) != i);
+        }
+        CHECK(home_tile_at(area, 5, 5) == -1);
+        const Rect last = home_tile(area, kTileCount);  // the free slot
+        CHECK(home_tile_at(area, last.x + last.w / 2, last.y + last.h / 2) == -1);
+    }
+}
+
+// A tap opens the tile it lands on from Home, and elsewhere is a short OK; during a takeover it only
+// acknowledges the wait.
+void a_tap_opens_a_tile_on_home_and_is_ok_elsewhere()
+{
+    HudState state = with_data();
+    Nav nav;
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
+    CHECK(nav.page() == Page::Home);
+    CHECK(nav.tap(3, state, kSettingItems) == Action::None);
+    CHECK(nav.page() == Page::Quota);
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::ChangeView);
+    nav.go_home(state);
+    CHECK(nav.page() == Page::Home && kTiles[nav.view(state).tile] == Page::Quota);
+    nav.tap(kTileCount - 1, state, kSettingItems);
+    CHECK(nav.page() == Page::Settings);
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::ChangeSetting);
+    if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
+    CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Settings);
+}
+
+// A swipe up goes Home from anywhere; during a takeover it only acknowledges the wait.
+void a_swipe_up_goes_home()
+{
+    HudState state = with_data();
+    for (Page page : {Page::Agent, Page::Weather, Page::Settings}) {
+        Nav nav;
+        open_from_home(nav, state, page);
+        CHECK(nav.page() == page);
+        nav.go_home(state);
+        CHECK(nav.page() == Page::Home && kTiles[nav.view(state).tile] == page);
+    }
+    Nav nav;
+    open_from_home(nav, state, Page::Dashboard);
+    if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
+    nav.go_home(state);
+    CHECK(nav.page() == Page::Dashboard);
+}
+
 
 }  // namespace
 
@@ -827,9 +1832,56 @@ int main(int argc, char **argv)
          usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale},
         {"a_heartbeat_counts_only_on_the_link_the_data_came_from",
          a_heartbeat_counts_only_on_the_link_the_data_came_from},
-        {"a_wifi_confirmation_after_usb_went_stale_shows_wifi",
-         a_wifi_confirmation_after_usb_went_stale_shows_wifi},
+        {"a_wifi_poll_after_usb_went_stale_shows_wifi", a_wifi_poll_after_usb_went_stale_shows_wifi},
         {"wifi_takes_over_before_the_data_goes_stale", wifi_takes_over_before_the_data_goes_stale},
+        {"drawing_never_writes_past_a_short_canvas", drawing_never_writes_past_a_short_canvas},
+        {"turning_a_frame_never_reads_or_writes_past_a_short_buffer", turning_a_frame_never_reads_or_writes_past_a_short_buffer},
+        {"a_wifi_poll_after_usb_asks_for_a_full_snapshot", a_wifi_poll_after_usb_asks_for_a_full_snapshot},
+        {"a_wifi_204_does_not_confirm_usb_data_with_the_same_rev", a_wifi_204_does_not_confirm_usb_data_with_the_same_rev},
+        {"after_the_handover_wifi_shows_and_its_204_keeps_the_data_fresh", after_the_handover_wifi_shows_and_its_204_keeps_the_data_fresh},
+        {"a_late_401_while_usb_is_fresh_is_ignored", a_late_401_while_usb_is_fresh_is_ignored},
+        {"a_current_401_stops_polling_until_provisioned_again", a_current_401_stops_polling_until_provisioned_again},
+        {"reconnecting_backs_off_to_once_a_minute", reconnecting_backs_off_to_once_a_minute},
+        {"on_settings_the_buttons_pick_and_change_items", on_settings_the_buttons_pick_and_change_items},
+        {"a_new_wait_takes_over_once_and_any_button_returns", a_new_wait_takes_over_once_and_any_button_returns},
+        {"a_takeover_whose_wait_ended_does_not_swallow_a_press", a_takeover_whose_wait_ended_does_not_swallow_a_press},
+        {"each_harness_with_usage_gets_its_mascot_and_the_others_none", each_harness_with_usage_gets_its_mascot_and_the_others_none},
+        {"the_mascot_images_are_scaled_from_their_sources", the_mascot_images_are_scaled_from_their_sources},
+        {"agent_shows_the_first_session_with_its_mascot", agent_shows_the_first_session_with_its_mascot},
+        {"agent_names_a_harness_without_a_mascot", agent_names_a_harness_without_a_mascot},
+        {"agent_with_no_sessions_says_so", agent_with_no_sessions_says_so},
+        {"agent_counts_the_other_waiting_sessions", agent_counts_the_other_waiting_sessions},
+        {"agent_keeps_the_session_when_the_data_is_stale", agent_keeps_the_session_when_the_data_is_stale},
+        {"the_dashboard_blocks_sit_side_by_side_or_stacked", the_dashboard_blocks_sit_side_by_side_or_stacked},
+        {"the_dashboard_counts_lists_and_sums_up_sessions_and_quota", the_dashboard_counts_lists_and_sums_up_sessions_and_quota},
+        {"the_dashboard_shows_quota_as_left_when_the_host_says_so", the_dashboard_shows_quota_as_left_when_the_host_says_so},
+        {"the_dashboard_shows_spend_and_a_quota_status", the_dashboard_shows_spend_and_a_quota_status},
+        {"the_dashboard_tells_sessions_without_room_from_those_not_sent", the_dashboard_tells_sessions_without_room_from_those_not_sent},
+        {"the_dashboard_says_when_there_is_nothing", the_dashboard_says_when_there_is_nothing},
+        {"dashboard_rows_are_cut_to_their_room", dashboard_rows_are_cut_to_their_room},
+        {"the_dashboard_draws_both_blocks_apart_in_either_orientation", the_dashboard_draws_both_blocks_apart_in_either_orientation},
+        {"preferences_default_on_and_read_back_as_stored", preferences_default_on_and_read_back_as_stored},
+        {"ok_on_settings_switches_the_selected_item_only", ok_on_settings_switches_the_selected_item_only},
+        {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
+        {"settings_tells_why_wifi_is_off_and_when_there_is_no_data", settings_tells_why_wifi_is_off_and_when_there_is_no_data},
+        {"with_the_sound_off_a_new_wait_takes_over_without_a_beep", with_the_sound_off_a_new_wait_takes_over_without_a_beep},
+        {"with_mascots_off_agent_draws_none", with_mascots_off_agent_draws_none},
+        {"the_settings_page_draws_its_lines", the_settings_page_draws_its_lines},
+        {"a_mascot_draws_the_same_pixels_wherever_it_lands", a_mascot_draws_the_same_pixels_wherever_it_lands},
+        {"on_home_the_buttons_pick_a_tile_and_ok_opens_it", on_home_the_buttons_pick_a_tile_and_ok_opens_it},
+        {"the_ring_goes_round_the_four_pages_without_home_or_settings", the_ring_goes_round_the_four_pages_without_home_or_settings},
+        {"ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept", ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept},
+        {"home_and_settings_open_over_every_problem", home_and_settings_open_over_every_problem},
+        {"home_lays_out_a_tile_per_page", home_lays_out_a_tile_per_page},
+        {"home_tiles_carry_live_hints", home_tiles_carry_live_hints},
+        {"home_marks_the_selected_tile", home_marks_the_selected_tile},
+        {"each_ring_page_has_a_second_view", each_ring_page_has_a_second_view},
+        {"clock_and_weather_are_placeholders_on_the_ring", clock_and_weather_are_placeholders_on_the_ring},
+        {"a_touch_maps_back_to_the_upright_page_in_every_orientation", a_touch_maps_back_to_the_upright_page_in_every_orientation},
+        {"strokes_are_taps_home_next_previous_or_nothing", strokes_are_taps_home_next_previous_or_nothing},
+        {"a_touch_finds_the_home_tile_it_lands_on", a_touch_finds_the_home_tile_it_lands_on},
+        {"a_tap_opens_a_tile_on_home_and_is_ok_elsewhere", a_tap_opens_a_tile_on_home_and_is_ok_elsewhere},
+        {"a_swipe_up_goes_home", a_swipe_up_goes_home},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

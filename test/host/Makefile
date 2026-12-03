@@ -5,7 +5,7 @@ CJSON := $(IDF_PATH)/components/json/cJSON
 ROOT := ../..
 BUILD := build
 CXXFLAGS := -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
-	-I$(ROOT)/main/core -I$(ROOT)/main/seeed -I$(CJSON)
+	-I$(ROOT)/main/core -I$(ROOT)/main/seeed -I$(CJSON) -I$(BUILD)
 CFLAGS := -O1 -g -fsanitize=address,undefined -I$(CJSON)
 SOURCES := $(wildcard $(ROOT)/main/core/*.cpp) $(ROOT)/main/seeed/canvas.cpp \
 	$(ROOT)/main/seeed/font.cpp test_main.cpp
@@ -17,7 +17,11 @@ test: $(BUILD)/host_tests
 $(BUILD)/cJSON.o: $(CJSON)/cJSON.c | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/host_tests: $(SOURCES) $(wildcard $(ROOT)/main/core/*.h) $(BUILD)/cJSON.o | $(BUILD)
+# The mascot images, made from their sources as the firmware build makes them.
+$(BUILD)/mascots_data.h: $(ROOT)/scripts/mascots.py $(wildcard $(ROOT)/assets/mascots/*.pgm) | $(BUILD)
+	python3 $(ROOT)/scripts/mascots.py $(ROOT)/assets/mascots $@
+
+$(BUILD)/host_tests: $(SOURCES) $(wildcard $(ROOT)/main/core/*.h) $(BUILD)/cJSON.o $(BUILD)/mascots_data.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(SOURCES) $(BUILD)/cJSON.o -o $@
 
 $(BUILD):

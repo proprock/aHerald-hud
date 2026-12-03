@@ -1,0 +1,87 @@
+# aHerald HUD — finished tasks
+
+Tasks move here from `TODO.md` once every acceptance criterion passed, with the commands, results
+and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its `AH-NNN` IDs.
+
+## 2026-12-03 — branch `feature/HUD-001-008`
+
+Host tests: `make -C test/host test` (g++ 11, ASan + UBSan, `-Werror`): 77 tests, 831 checks, 0
+failed. Firmware: `idf.py build` with ESP-IDF v5.4 for `esp32s3`, no warnings; app image 0x121690
+bytes, 23 % of the app partition free (0xfd2c0 before the branch; the mascot images are about
+137 KiB of the growth).
+
+- [x] **HUD-007 — Fast fills and turns respect the canvas capacity.**
+  `fill()` writes a row byte-wise only when the buffer holds the whole row and falls back to the
+  clipped pixel path otherwise; `rotate_into()` does nothing unless both buffers hold a whole frame.
+  `Canvas::capacity()` was added to the imported `canvas.h` (recorded in `NOTICE.md`). Tests:
+  `drawing_never_writes_past_a_short_canvas` and
+  `turning_a_frame_never_reads_or_writes_past_a_short_buffer` (buffers ending mid-row, after a few
+  rows and one byte short, all four orientations, guard bytes behind the buffer) failed on the red
+  commit and pass; the existing full-frame pixel tests pass unchanged. Commits `f859e9c` (red),
+  `ef5a305` (green).
+
+- [x] **HUD-012 — Home as a launcher; a ring of six pages; OK switches the page's view.**
+  Asked by the owner on 2026-12-03 after trying the first ring on the Sticky: the ring was hard to
+  follow and Settings broke it. Home draws a tile per page (icon, name, live hint) and UP/DOWN/OK pick
+  and open one; the ring is Agent, Dashboard, Sessions, Quota, Clock, Weather; OK held goes Home with
+  the page's tile selected; OK on a ring page switches its second view, kept in NVS
+  (`ahud_prefs/views`). Clock and Weather are placeholders (HUD-013, HUD-014). Host tests: twelve
+  failed on the red commit `738fb6d` and pass on `6b10265` (84 tests, 968 checks, 0 failed). Hand
+  check by the owner on 2026-12-03, firmware `6b10265` flashed over USB on the Sticky (SSD1677),
+  aHerald 0.20.0 on Ubuntu 22.04: every tile opens and OK held returns to it, the ring goes both
+  ways, the views switch and stay after unplugging, Home reads in both orientations. App image
+  0x1228a0 bytes, 23 % of the app partition free.
+
+- [x] **HUD-004 — The first session with the harness mascot (the Agent page since HUD-012).**
+  Host tests: seven (selection of each image, scaling from the source, the page in both
+  orientations, a harness without a mascot, an empty list, other waits, stale data), red `93e4be7`,
+  green `184b15d`. Images built at 120/200/240/400 pixels by `scripts/mascots.py`; about 137 KiB of
+  the image (0xfd2c0 to 0x11f730 bytes at the time). The page is static and adds no redraws (HUD-008
+  measurements). Hand check by the owner on 2026-12-03, firmware `6b10265`: Agent reads right in
+  both orientations. Placeholder art; the real art is HUD-011, its grey levels HUD-010.
+
+- [x] **HUD-005 — Dashboard with sessions, waits and quota on one screen.**
+  Host tests: eight on all four fixtures (layout, counts and rows, used and left, spend and status,
+  sessions without room apart from those not sent, empty, labels cut to their room, both blocks apart
+  in either orientation), red `b2e9221`, green `aef73c0`. Hand check by the owner on 2026-12-03,
+  firmware `6b10265`: the Dashboard reads right in both orientations.
+
+- [x] **HUD-009 — Touch: taps act as short OK, swipe up goes Home, sideways acts as UP and DOWN.**
+  The owner's meaning (2026-12-03): a tap on a Home tile opens it and a tap elsewhere is a short OK;
+  a swipe from the bottom up goes Home; a swipe left is DOWN and right is UP (chosen over a back
+  history to keep it simple); during Needs you any gesture only acknowledges it. Seeed's MIT GT911
+  driver imported unchanged (`components/gt911`) and their polling adapted in
+  `main/app/touch_panel.cpp` (`NOTICE.md`); strokes are mapped to the upright page and classified in
+  `main/core/touch.h`. Host tests: six failed on `a505c1f` and pass on `cd7276c`; the sideways
+  contract changed with `df6e2cc` (red, one test) and `70a323d` (green): 89 tests, 1071 checks, 0
+  failed. Firmware `idf.py build` without warnings, app image 0x123820 bytes, 22 % of the partition
+  free. Hand check by the owner on 2026-12-03, firmware `70a323d` over USB on the Sticky (SSD1677,
+  GT911 at 0x14), aHerald 0.20.0 on Ubuntu 22.04: taps on tile centres and edges open the right
+  tile, taps act as OK elsewhere, swipes go Home and step like UP/DOWN, in both orientations.
+
+## Progress on tasks still open (see `TODO.md`)
+
+- HUD-001: commits `ced16d8` (red) and `722a9e7` (green): the first poll after USB asks with `rev=0`, a `204` counts only for data of its own
+  link and unchanged rev, a `401` while USB is fresh is ignored, a current one stops polling. The
+  AH-341/AH-342 tests now expect the full snapshot instead of a `204` for USB data.
+- HUD-002: reconnect delay 1 s doubling to 60 s (`reconnecting_backs_off_to_once_a_minute`);
+  `wifi_link_start()` returns each stage's error, releases what it created and names the stage in
+  `wifi_link_problem()`.
+- HUD-003: `nav.h` holds the agreed button table; five host tests cover both directions, Settings
+  items, Settings over waiting / refused token / newer protocol, the one-time takeover and a takeover
+  whose wait ended.
+- HUD-006: preferences in NVS namespace `ahud_prefs` (default on), Settings lines, seven host tests.
+- HUD-008, measured on the owner's Sticky (SSD1677, USB power, portrait) with
+  `idf.py -B build-measure -DAHUD_MEASURE=ON build` and `scripts/manual/measure-draws.py`:
+
+  | Step | Before | After | Decision |
+  | --- | --- | --- | --- |
+  | Render, under the model's lock | 116 ms | 12.5 ms | Mascot drawn byte-wise through a table |
+  | Draw that changes nothing | ~195 ms | ~18 ms | Upright frame compared before turning |
+  | Turning a changed frame | 78–81 ms | unchanged | Kept: the refresh (~975 ms) dominates |
+  | Burst of 6 snapshots 200 ms apart | 3 refreshes + 3 idle draws | 3 refreshes | Queued DataChanged merged |
+  | Standby after a partial refresh | ~35 µs | unchanged | Kept immediate |
+  | Full refresh / its standby | 1.77 s / 139 ms | unchanged | Only every 20th or on OK |
+
+  After the merge, with no further data, the 30 s timer still redrew the minute label (at 31 s) and
+  STALE (at 63 s).
