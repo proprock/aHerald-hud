@@ -5,6 +5,7 @@ idf_component_register(
     SRCS
         "main.cpp"
         # Pure core, also built and tested on the host (test/host)
+        "core/clock.cpp"
         "core/crc32.cpp"
         "core/dashboard.cpp"
         "core/frame.cpp"
