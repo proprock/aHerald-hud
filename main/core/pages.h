@@ -7,8 +7,9 @@ namespace hud {
 enum class Page { Home, Agent, Dashboard, Sessions, Quota, Clock, Weather, Settings };
 
 // The tiles on Home, in order: every page but Home.
-constexpr Page kTiles[] = {Page::Agent, Page::Dashboard, Page::Sessions, Page::Quota,
-                           Page::Clock, Page::Weather,   Page::Settings};
+// The owner's order (HUD-015); the ring (nav.cpp) follows it.
+constexpr Page kTiles[] = {Page::Dashboard, Page::Agent,   Page::Quota,   Page::Sessions,
+                           Page::Clock,     Page::Weather, Page::Settings};
 constexpr int kTileCount = 7;
 
 }  // namespace hud

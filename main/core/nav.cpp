@@ -4,8 +4,8 @@ namespace hud {
 
 namespace {
 
-constexpr Page kRing[] = {Page::Agent, Page::Dashboard, Page::Sessions,
-                          Page::Quota, Page::Clock,     Page::Weather};
+constexpr Page kRing[] = {Page::Dashboard, Page::Agent,   Page::Quota,
+                          Page::Sessions,  Page::Clock,   Page::Weather};
 constexpr int kRingSize = 6;
 
 int ring_index(Page page)

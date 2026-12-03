@@ -11,8 +11,10 @@ run a command. The wire format is aHerald's
 ## Pages
 
 - **Home**: a launcher, like the stock firmware's, with a tile per page: its icon, its name and a
-  live hint (the first session, how many sessions, how many wait, the first quota, the link). The
-  free slot names a problem: no data yet, token refused, update firmware.
+  live hint (how many sessions, the first session, the first quota, how many wait, the link), in
+  the order Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings. The selected tile has a
+  thick bar down its right side. The free slot names a problem: no data yet, token refused, update
+  firmware.
 - **Agent**: the first session (waiting ones come first) with the harness, what it does and for how
   long, its label, and how many other sessions wait. Claude and Codex sessions show their mascot,
   half the screen high, or a quarter in the second view, in four grey levels (draft art for now,
@@ -61,7 +63,7 @@ run a command. The wire format is aHerald's
   be read), with a bolt while external power is in. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
 
-UP and DOWN go round the ring Agent, Dashboard, Sessions, Quota, Clock, Weather; Home and Settings
+UP and DOWN go round the ring Dashboard, Agent, Quota, Sessions, Clock, Weather; Home and Settings
 are not on it.
 
 | Where | UP | DOWN | OK | OK held 2 s |

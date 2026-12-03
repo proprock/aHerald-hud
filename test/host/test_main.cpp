@@ -1182,14 +1182,15 @@ void home_tiles_carry_live_hints()
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     const std::vector<std::string> hints = home_hints(state, Transport::Usb);
-    const std::vector<std::string> expected = {"CLAUDE WAITS", "4 SESSIONS", "1 WAITS",
-                                               "CLAUDE 23% USED", "", "", "USB"};
+    // In the tiles' order: Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings.
+    const std::vector<std::string> expected = {"4 SESSIONS", "CLAUDE WAITS", "CLAUDE 23% USED",
+                                               "1 WAITS", "", "", "USB"};
     CHECK(hints == expected);
     Snapshot remain = fixture("sessions-and-quota.json");
     remain.show_remaining = true;
     state.on_snapshot(remain, kNow);
     const std::vector<std::string> wifi = home_hints(state, Transport::WiFi);
-    CHECK(wifi.size() == kTileCount && wifi[3] == "CLAUDE 77% LEFT");
+    CHECK(wifi.size() == kTileCount && wifi[2] == "CLAUDE 77% LEFT");
     CHECK(wifi.size() == kTileCount && wifi[6] == "WI-FI");
     const std::vector<std::string> nothing = {"", "", "", "", "", "", "NO LINK"};
     CHECK(home_hints(HudState{}, Transport::None) == nothing);
@@ -1737,7 +1738,7 @@ void a_tap_opens_a_tile_on_home_and_is_ok_elsewhere()
     Nav nav;
     CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
     CHECK(nav.page() == Page::Home);
-    CHECK(nav.tap(3, state, kSettingItems) == Action::None);
+    CHECK(nav.tap(2, state, kSettingItems) == Action::None);
     CHECK(nav.page() == Page::Quota);
     CHECK(nav.tap(-1, state, kSettingItems) == Action::ChangeView);
     nav.go_home(state);

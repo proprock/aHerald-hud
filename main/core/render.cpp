@@ -685,33 +685,40 @@ int home_tile_at(const Rect &area, int x, int y)
 std::vector<std::string> home_hints(const HudState &state, Transport transport)
 {
     std::vector<std::string> hints(kTileCount);
-    hints[kTileCount - 1] = transport == Transport::Usb    ? "USB"
+    // Each hint goes to its page's tile, wherever the order puts it.
+    const auto hint = [&](Page page) -> std::string & {
+        for (int i = 0; i < kTileCount; ++i) {
+            if (kTiles[i] == page) return hints[static_cast<size_t>(i)];
+        }
+        return hints[0];
+    };
+    hint(Page::Settings) = transport == Transport::Usb    ? "USB"
                             : transport == Transport::WiFi ? "WI-FI"
                                                            : "NO LINK";
     const Snapshot *snapshot = state.snapshot();
     if (snapshot == nullptr) return hints;
     if (!snapshot->sessions.empty()) {
         const Session &first = snapshot->sessions.front();
-        hints[0] = upper(ascii_fold(first.harness, 8)) + " " + state_word(first.state);
+        hint(Page::Agent) = upper(ascii_fold(first.harness, 8)) + " " + state_word(first.state);
     }
     const size_t total = snapshot->sessions.size() + snapshot->more;
-    hints[1] = std::to_string(total) + (total == 1 ? " SESSION" : " SESSIONS");
+    hint(Page::Dashboard) = std::to_string(total) + (total == 1 ? " SESSION" : " SESSIONS");
     const auto waiting = std::count_if(snapshot->sessions.begin(), snapshot->sessions.end(),
                                        [](const Session &s) { return s.state == State::NeedsYou; });
-    hints[2] = std::to_string(waiting) + " WAITS";
+    hint(Page::Sessions) = std::to_string(waiting) + " WAITS";
     if (!snapshot->usage.empty()) {
         const Quota &q = snapshot->usage.front();
-        std::string hint = upper(ascii_fold(q.agent, 8)) + " ";
+        std::string text = upper(ascii_fold(q.agent, 8)) + " ";
         const Window &window = q.five_hour.present ? q.five_hour : q.seven_day;
         if (window.present) {
             const bool left = snapshot->show_remaining;
-            hint += std::to_string(left ? 100 - window.used : window.used) + (left ? "% LEFT" : "% USED");
+            text += std::to_string(left ? 100 - window.used : window.used) + (left ? "% LEFT" : "% USED");
         } else if (!q.status.empty()) {
-            hint += upper(ascii_fold(q.status, 12));
+            text += upper(ascii_fold(q.status, 12));
         } else if (q.spend.present && q.spend.has_percent) {
-            hint += format_percent(q.spend.percent) + "%";
+            text += format_percent(q.spend.percent) + "%";
         }
-        hints[3] = hint;
+        hint(Page::Quota) = text;
     }
     return hints;
 }
@@ -737,13 +744,10 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
     const std::vector<std::string> hints = home_hints(state, transport);
     for (int i = 0; i < kTileCount; ++i) {
         const Rect t = home_tile(area, i);
-        const bool chosen = i == selected;
-        const GrayLevel ink = chosen ? GrayLevel::White : GrayLevel::Black;
-        if (chosen) {
-            fill(canvas, t, GrayLevel::Black);
-        } else {
-            for (int k = 0; k < 3; ++k) canvas.draw_rect(t.x + k, t.y + k, t.w - 2 * k, t.h - 2 * k);
-        }
+        const GrayLevel ink = GrayLevel::Black;
+        for (int k = 0; k < 3; ++k) canvas.draw_rect(t.x + k, t.y + k, t.w - 2 * k, t.h - 2 * k);
+        // The selected tile: a bar five times the frame's width down its right side (HUD-015).
+        if (i == selected) fill(canvas, Rect{t.x + t.w - 15, t.y, 15, t.h}, GrayLevel::Black);
         constexpr int kPad = 10;
         tile_icon(canvas, kTiles[i], t.x + kPad + 4, t.y + kPad + 4, ink);
         const int room = t.w - 2 * kPad;
