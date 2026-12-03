@@ -23,6 +23,7 @@
 #include "prefs.h"
 #include "blocks.h"
 #include "draw.h"
+#include "font.h"
 #include "refresh.h"
 #include "render.h"
 #include "text.h"
@@ -2239,19 +2240,22 @@ void the_weather_page_says_what_it_knows()
 {
     using Lines = std::vector<std::string>;
     const WeatherState warsaw = warsaw_weather();
+    const std::string deg(1, kDegree);
+    const std::string dot(1, kBullet);
     CHECK((weather_lines(warsaw, true, 1000, 0) ==
-           Lines{"WARSAW", "1C", "OVERCAST", "H 2 L -5", "WIND 11 KM/H", "ROOM 22.4C 41%", "OPEN-METEO.COM"}));
+           Lines{"WARSAW", "1" + deg + "C", "OVERCAST", "High 2" + deg + " " + dot + " Low -5" + deg, "WIND 11 KM/H",
+                 "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
     CHECK((weather_lines(warsaw, true, 1000, 1) ==
            Lines{"WARSAW", "TODAY LIGHT DRIZZLE 2/-5", "FRI FOG 2/0", "SAT LIGHT DRIZZLE 4/0",
-                 "SUN LIGHT DRIZZLE 0/-1", "ROOM 22.4C 41%", "OPEN-METEO.COM"}));
+                 "SUN LIGHT DRIZZLE 0/-1", "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
     const int64_t old = kWeatherOldAfterMs + 60 * 1000;
     const Lines aged = weather_lines(warsaw, true, old, 0);
     CHECK(aged.size() == 8 && aged[6] == "UPDATED 3h01m AGO" && aged[7] == "OPEN-METEO.COM");
 
     WeatherState none;
     none.indoor = Indoor{19.04, 55.6};
-    CHECK((weather_lines(none, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS", "ROOM 19.0C 56%"}));
-    CHECK((weather_lines(none, false, 0, 0) == Lines{"NO WI-FI: RUN AHERALD --HUD-PROVISION", "ROOM 19.0C 56%"}));
+    CHECK((weather_lines(none, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS", "ROOM 19.0" + deg + "C 56%"}));
+    CHECK((weather_lines(none, false, 0, 0) == Lines{"NO WI-FI: RUN AHERALD --HUD-PROVISION", "ROOM 19.0" + deg + "C 56%"}));
     CHECK((weather_lines(WeatherState{}, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS"}));
 
     WeatherState waiting;
@@ -2259,7 +2263,54 @@ void the_weather_page_says_what_it_knows()
     CHECK((weather_lines(waiting, true, 0, 0) == Lines{"WARSAW", "NO FORECAST YET"}));
     waiting.problem = "HTTP 503";
     CHECK((weather_lines(waiting, true, 0, 0) == Lines{"WARSAW", "FORECAST FAILED: HTTP 503"}));
-    CHECK(format_temperature(-0.4) == "0C" && format_temperature(-0.6) == "-1C" && format_temperature(6.5) == "7C");
+    CHECK(format_temperature(-0.4) == "0" + deg + "C" && format_temperature(-0.6) == "-1" + deg + "C" &&
+          format_temperature(6.5) == "7" + deg + "C");
+}
+
+// Columns of `image` with ink between rows `y` and `y + h`, as runs [first, last].
+std::vector<std::pair<int, int>> ink_runs(const Image &image, int y, int h)
+{
+    std::vector<std::pair<int, int>> runs;
+    for (int x = 0; x < image.w; ++x) {
+        if (image.black(x, y, 1, h) == 0) continue;
+        if (!runs.empty() && runs.back().second == x - 1) runs.back().second = x;
+        else runs.emplace_back(x, x);
+    }
+    return runs;
+}
+
+// The degree sign is a small ring at the top of the line and the bullet a dot in its middle, not the
+// '?' the font draws for what it lacks; ascii_fold never lets either in from outside (HUD-017).
+void the_degree_sign_and_bullet_have_glyphs()
+{
+    Image degree(12, 7);
+    text(degree.canvas, 0, 0, std::string(1, kDegree), 1);
+    CHECK(degree.black(0, 4, 12, 3) == 0);  // nothing in the lower rows, where '?' has its dot
+    CHECK(degree.black(0, 0, 6, 4) >= 8);   // a ring in the upper ones
+    CHECK(degree.pixel(1, 1) == 3 || degree.pixel(2, 1) == 3);  // hollow
+    Image bullet(12, 7);
+    text(bullet.canvas, 0, 0, std::string(1, kBullet), 1);
+    CHECK(bullet.black(0, 0, 6, 2) == 0 && bullet.black(0, 5, 6, 2) == 0);
+    CHECK(bullet.black(1, 2, 3, 3) == 9);
+    CHECK(ascii_fold(std::string("A\x7f\x1f\xc2\xb0" "B"), 10) == "A?B");
+}
+
+// The large temperature keeps its ring next to the number and its C, without a gap (HUD-017).
+void the_large_temperature_keeps_its_ring_close()
+{
+    const int scale = 10;
+    for (const char *value : {"1", "-5", "20"}) {
+        Image image(400, kFontHeight * scale);
+        big_temperature(image.canvas, 0, 0, std::string(value) + kDegree + "C", scale);
+        const auto runs = ink_runs(image, 0, 3 * scale);  // the ring is in the upper rows
+        CHECK(runs.size() >= 3);
+        if (runs.size() < 3) continue;
+        // The run before the ring is the number's last digit; the ring follows within a scale.
+        const auto ring = runs[runs.size() - 2];
+        const auto digit = runs[runs.size() - 3];
+        CHECK(ring.first - digit.second - 1 <= scale);
+        CHECK(runs.back().first - ring.second - 1 <= scale);
+    }
 }
 
 // The Weather page draws in both views and orientations, needs no data from aHerald, and differs
@@ -2768,6 +2819,8 @@ int main(int argc, char **argv)
         {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
         {"the_weather_page_says_what_it_knows", the_weather_page_says_what_it_knows},
         {"the_weather_page_draws_in_both_views", the_weather_page_draws_in_both_views},
+        {"the_degree_sign_and_bullet_have_glyphs", the_degree_sign_and_bullet_have_glyphs},
+        {"the_large_temperature_keeps_its_ring_close", the_large_temperature_keeps_its_ring_close},
         {"settings_has_a_city_item_that_opens_the_picker", settings_has_a_city_item_that_opens_the_picker},
         {"the_picker_types_a_name_and_searches_it", the_picker_types_a_name_and_searches_it},
         {"the_picker_lists_the_cities_found_and_chooses_one", the_picker_lists_the_cities_found_and_chooses_one},
