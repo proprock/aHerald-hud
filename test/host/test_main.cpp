@@ -1950,11 +1950,11 @@ void the_city_search_reply_lists_the_cities()
 void the_requests_ask_for_what_the_page_shows()
 {
     CHECK(search_url("NEW YORK") ==
-          "https://geocoding-api.open-meteo.com/v1/search?name=NEW%20YORK&count=5&language=en&format=json");
+          "http://geocoding-api.open-meteo.com/v1/search?name=NEW%20YORK&count=5&language=en&format=json");
     CHECK(search_url("A&B=C") ==
-          "https://geocoding-api.open-meteo.com/v1/search?name=A%26B%3DC&count=5&language=en&format=json");
+          "http://geocoding-api.open-meteo.com/v1/search?name=A%26B%3DC&count=5&language=en&format=json");
     CHECK(forecast_url(City{"WARSAW", "", "PL", 52.22977, 21.01178}) ==
-          "https://api.open-meteo.com/v1/forecast?latitude=52.2298&longitude=21.0118"
+          "http://api.open-meteo.com/v1/forecast?latitude=52.2298&longitude=21.0118"
           "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
           "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=4&timezone=auto");
     CHECK(forecast_url(City{"LIMA", "", "PE", -12.04318, -77.02824}).find("latitude=-12.0432&longitude=-77.0282") !=
