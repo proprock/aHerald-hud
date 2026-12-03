@@ -2377,6 +2377,36 @@ void a_forced_refresh_is_full_and_grey_with_greys()
     CHECK(frames.plan(true).kind == Refresh::Full && frames.plan(true).grey);
 }
 
+// The status bar shows the time, HH:MM, in the middle of its free room on every page (HUD-015);
+// nothing there while the time is unknown.
+void the_status_bar_shows_the_time_in_the_middle()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect middle{w / 2 - 60, 0, 120, kStatusBarHeight - 4};
+        for (Page page : {Page::Home, Page::Dashboard, Page::Settings}) {
+            Image image(w, h);
+            render(image.canvas, state, View{page}, Transport::Usb, kNow, Power{}, Device{});
+            CHECK(image.black(middle.x, middle.y, middle.w, middle.h) > 50);
+        }
+        // A minute later the time reads differently there.
+        Image now(w, h);
+        Image later(w, h);
+        render(now.canvas, state, View{Page::Home}, Transport::Usb, kNow, Power{}, Device{});
+        render(later.canvas, state, View{Page::Home}, Transport::Usb, kNow + 60'000, Power{}, Device{});
+        int differ = 0;
+        for (int y = middle.y; y < middle.y + middle.h; ++y)
+            for (int x = middle.x; x < middle.x + middle.w; ++x) differ += now.pixel(x, y) != later.pixel(x, y);
+        CHECK(differ > 10);
+        Image unknown(w, h);
+        render(unknown.canvas, HudState{}, View{Page::Home}, Transport::Usb, kNow, Power{}, Device{});
+        CHECK(unknown.black(middle.x, middle.y, middle.w, middle.h) == 0);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -2531,6 +2561,7 @@ int main(int argc, char **argv)
         {"a_change_of_a_grey_pixel_is_a_full_grey_refresh", a_change_of_a_grey_pixel_is_a_full_grey_refresh},
         {"leaving_a_grey_page_is_a_full_refresh", leaving_a_grey_page_is_a_full_refresh},
         {"a_forced_refresh_is_full_and_grey_with_greys", a_forced_refresh_is_full_and_grey_with_greys},
+        {"the_status_bar_shows_the_time_in_the_middle", the_status_bar_shows_the_time_in_the_middle},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
