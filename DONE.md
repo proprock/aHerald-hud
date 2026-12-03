@@ -1,0 +1,53 @@
+# aHerald HUD — finished tasks
+
+Tasks move here from `TODO.md` once every acceptance criterion passed, with the commands, results
+and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its `AH-NNN` IDs.
+
+## 2026-12-03 — branch `feature/HUD-001-008`
+
+Host tests: `make -C test/host test` (g++ 11, ASan + UBSan, `-Werror`): 77 tests, 831 checks, 0
+failed. Firmware: `idf.py build` with ESP-IDF v5.4 for `esp32s3`, no warnings; app image 0x121690
+bytes, 23 % of the app partition free (0xfd2c0 before the branch; the mascot images are about
+137 KiB of the growth).
+
+- [x] **HUD-007 — Fast fills and turns respect the canvas capacity.**
+  `fill()` writes a row byte-wise only when the buffer holds the whole row and falls back to the
+  clipped pixel path otherwise; `rotate_into()` does nothing unless both buffers hold a whole frame.
+  `Canvas::capacity()` was added to the imported `canvas.h` (recorded in `NOTICE.md`). Tests:
+  `drawing_never_writes_past_a_short_canvas` and
+  `turning_a_frame_never_reads_or_writes_past_a_short_buffer` (buffers ending mid-row, after a few
+  rows and one byte short, all four orientations, guard bytes behind the buffer) failed on the red
+  commit and pass; the existing full-frame pixel tests pass unchanged. Commits `f859e9c` (red),
+  `ef5a305` (green).
+
+## Progress on tasks still open (see `TODO.md`)
+
+- HUD-001: commits `ced16d8` (red) and `722a9e7` (green): the first poll after USB asks with `rev=0`, a `204` counts only for data of its own
+  link and unchanged rev, a `401` while USB is fresh is ignored, a current one stops polling. The
+  AH-341/AH-342 tests now expect the full snapshot instead of a `204` for USB data.
+- HUD-002: reconnect delay 1 s doubling to 60 s (`reconnecting_backs_off_to_once_a_minute`);
+  `wifi_link_start()` returns each stage's error, releases what it created and names the stage in
+  `wifi_link_problem()`.
+- HUD-003: `nav.h` holds the agreed button table; five host tests cover both directions, Settings
+  items, Settings over waiting / refused token / newer protocol, the one-time takeover and a takeover
+  whose wait ended.
+- HUD-004: `scripts/mascots.py` makes 120/200/240/400-pixel images in four grey levels from
+  `assets/mascots/*.pgm` in both builds; placeholders for Claude and Codex; drawn black and white
+  until HUD-010. Seven host tests (selection, scaling, Home in both orientations, no mascot, empty
+  list, other waits, stale).
+- HUD-005: `dashboard_layout()` and `dashboard_text()` with eight host tests on all four fixtures.
+- HUD-006: preferences in NVS namespace `ahud_prefs` (default on), Settings lines, seven host tests.
+- HUD-008, measured on the owner's Sticky (SSD1677, USB power, portrait) with
+  `idf.py -B build-measure -DAHUD_MEASURE=ON build` and `scripts/manual/measure-draws.py`:
+
+  | Step | Before | After | Decision |
+  | --- | --- | --- | --- |
+  | Render, under the model's lock | 116 ms | 12.5 ms | Mascot drawn byte-wise through a table |
+  | Draw that changes nothing | ~195 ms | ~18 ms | Upright frame compared before turning |
+  | Turning a changed frame | 78–81 ms | unchanged | Kept: the refresh (~975 ms) dominates |
+  | Burst of 6 snapshots 200 ms apart | 3 refreshes + 3 idle draws | 3 refreshes | Queued DataChanged merged |
+  | Standby after a partial refresh | ~35 µs | unchanged | Kept immediate |
+  | Full refresh / its standby | 1.77 s / 139 ms | unchanged | Only every 20th or on OK |
+
+  After the merge, with no further data, the 30 s timer still redrew the minute label (at 31 s) and
+  STALE (at 63 s).

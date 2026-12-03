@@ -104,8 +104,9 @@ scripts/sync-fixtures.sh      # refresh test/fixtures from ../aHerald
 
 ## Status
 
-Builds and passes its host tests. It has not been tried on hardware yet: that check is aHerald's
-AH-331 (and AH-330 for USB through RDP COM-port redirection). Publishing to the
+Builds and passes its host tests. USB on Linux works on the owner's Sticky (aHerald's AH-331). Hand
+checks of the pages and buttons added on 2026-12-03 and of Wi-Fi are open in [TODO.md](TODO.md); the
+checks per OS are aHerald's AH-330 and AH-331. Publishing to the
 [Sticky Playground registry](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry)
 needs a physical-device test record first.
 
