@@ -6,6 +6,7 @@ idf_component_register(
         "main.cpp"
         # Pure core, also built and tested on the host (test/host)
         "core/crc32.cpp"
+        "core/dashboard.cpp"
         "core/frame.cpp"
         "core/hud_state.cpp"
         "core/links.cpp"

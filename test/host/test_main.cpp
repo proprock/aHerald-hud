@@ -11,6 +11,7 @@
 
 #include "canvas.h"
 #include "crc32.h"
+#include "dashboard.h"
 #include "frame.h"
 #include "hud_state.h"
 #include "links.h"
@@ -626,6 +627,8 @@ void every_page_stays_inside_its_area_in_either_orientation()
         {"quota", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Quota, kNow},
         {"home", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
          Page::Home, kNow},
+        {"dashboard", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
+         Page::Dashboard, kNow},
         {"quota-spend", [](HudState &s) { s.on_snapshot(fixture("spend-and-status.json"), kNow); },
          Page::Quota, kNow},
         {"stale", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Sessions,
@@ -1204,6 +1207,135 @@ void home_keeps_the_session_when_the_data_is_stale()
     CHECK(stale.black(0, 0, kWidth, kStatusBarHeight) > fresh.black(0, 0, kWidth, kStatusBarHeight));
 }
 
+// --- Dashboard (HUD-005) ----------------------------------------------------------------------
+
+bool overlaps(const Rect &a, const Rect &b)
+{
+    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+bool inside(const Rect &inner, const Rect &outer)
+{
+    return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w &&
+           inner.y + inner.h <= outer.y + outer.h;
+}
+
+// The session block beside the quota block in landscape, above it in portrait, both under the
+// status bar and apart.
+void the_dashboard_blocks_sit_side_by_side_or_stacked()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        const Rect body{0, kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+        const DashboardLayout layout = dashboard_layout(area);
+        CHECK(inside(layout.sessions, body) && inside(layout.quota, body));
+        CHECK(!overlaps(layout.sessions, layout.quota));
+        CHECK(layout.sessions.w > 0 && layout.sessions.h > 0 && layout.quota.w > 0 && layout.quota.h > 0);
+        if (orientation == Orientation::Landscape) {
+            CHECK(layout.sessions.x + layout.sessions.w <= layout.quota.x);
+        } else {
+            CHECK(layout.sessions.y + layout.sessions.h <= layout.quota.y);
+        }
+    }
+}
+
+const int64_t kHostNow = 1764672000;  // `now` in the fixtures
+
+void the_dashboard_counts_lists_and_sums_up_sessions_and_quota()
+{
+    const DashboardText text = dashboard_text(fixture("sessions-and-quota.json"), kHostNow, 6, 40);
+    CHECK(text.counts == "1 WAITS  1 WORKS  1 DONE  1 IDLE");
+    CHECK(text.rows.size() == 4);
+    CHECK(text.rows.size() > 1 && text.rows[0] == "CLAUDE WAITS 50s aHerald");
+    CHECK(text.rows.size() > 1 && text.rows[1] == "CODEX WORKS 3m");
+    CHECK(text.not_shown.empty() && text.not_sent.empty());
+    const std::vector<std::string> quota = {"CLAUDE", "5H 23% USED, RESET IN 2h13m",
+                                            "7D 41% USED, RESET IN 3d19h", "CODEX", "5H 7% USED"};
+    CHECK(text.quota == quota);
+}
+
+void the_dashboard_shows_quota_as_left_when_the_host_says_so()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.show_remaining = true;
+    const DashboardText text = dashboard_text(snapshot, kHostNow, 6, 40);
+    const std::vector<std::string> quota = {"CLAUDE", "5H 77% LEFT, RESET IN 2h13m",
+                                            "7D 59% LEFT, RESET IN 3d19h", "CODEX", "5H 93% LEFT"};
+    CHECK(text.quota == quota);
+}
+
+// A spend line for an account billed without windows, and the status of a quota not current.
+void the_dashboard_shows_spend_and_a_quota_status()
+{
+    const DashboardText text = dashboard_text(fixture("spend-and-status.json"), kHostNow, 6, 40);
+    const std::vector<std::string> quota = {"CLAUDE", "SPEND 0.74 / 100.00 USD, 0.74%",
+                                            "CODEX LOADING"};
+    CHECK(text.quota == quota);
+}
+
+// Sessions without room and sessions the host did not send are counted apart.
+void the_dashboard_tells_sessions_without_room_from_those_not_sent()
+{
+    const DashboardText truncated = dashboard_text(fixture("truncated.json"), kHostNow, 6, 40);
+    CHECK(truncated.rows.size() == 1);
+    CHECK(truncated.not_shown.empty());
+    CHECK(truncated.not_sent == "+12 NOT SENT");
+    CHECK(truncated.counts == "1 WORKS");
+    const DashboardText crowded = dashboard_text(fixture("sessions-and-quota.json"), kHostNow, 2, 40);
+    CHECK(crowded.rows.size() == 2);
+    CHECK(crowded.not_shown == "+2 MORE");
+    CHECK(crowded.not_sent.empty());
+}
+
+void the_dashboard_says_when_there_is_nothing()
+{
+    const DashboardText text = dashboard_text(fixture("empty.json"), kHostNow, 6, 40);
+    CHECK(text.counts == "NO SESSIONS");
+    CHECK(text.rows.empty());
+    CHECK(text.quota == std::vector<std::string>{"NO QUOTA YET"});
+}
+
+// A long label is cut to the room there is.
+void dashboard_rows_are_cut_to_their_room()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions[0].label = std::string(200, 'x');
+    const DashboardText text = dashboard_text(snapshot, kHostNow, 6, 30);
+    for (const std::string &row : text.rows) CHECK(row.size() <= 30);
+    CHECK(!text.rows.empty() && text.rows[0].rfind("CLAUDE WAITS 50s x", 0) == 0);
+}
+
+// On the screen, in either orientation, both blocks carry writing, nothing crosses from one into
+// the other, and the link stays in the status bar.
+void the_dashboard_draws_both_blocks_apart_in_either_orientation()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions[0].label = std::string(200, 'x');
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    CHECK(screen_for(state, View{Page::Dashboard}) == Screen::Dashboard);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Image image(w, h);
+        render(image.canvas, state, View{Page::Dashboard}, Transport::WiFi, kNow);
+        image.save(w > h ? "dashboard" : "dashboard-portrait");
+        CHECK(image.only_black_and_white());
+        const DashboardLayout layout = dashboard_layout(Rect{0, 0, w, h});
+        const Rect &s = layout.sessions;
+        const Rect &q = layout.quota;
+        CHECK(image.black(s.x, s.y, s.w, s.h) > 1000);
+        CHECK(image.black(q.x, q.y, q.w, q.h) > 1000);
+        // Between the blocks only the divider line.
+        if (w > h) {
+            CHECK(image.black(s.x + s.w, s.y, q.x - (s.x + s.w), s.h) <= s.h * 2);
+        } else {
+            CHECK(image.black(s.x, s.y + s.h, s.w, q.y - (s.y + s.h)) <= s.w * 2);
+        }
+        CHECK(image.black(0, 0, 60, kStatusBarHeight - 2) > 50);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -1303,6 +1435,14 @@ int main(int argc, char **argv)
         {"home_with_no_sessions_says_so", home_with_no_sessions_says_so},
         {"home_counts_the_other_waiting_sessions", home_counts_the_other_waiting_sessions},
         {"home_keeps_the_session_when_the_data_is_stale", home_keeps_the_session_when_the_data_is_stale},
+        {"the_dashboard_blocks_sit_side_by_side_or_stacked", the_dashboard_blocks_sit_side_by_side_or_stacked},
+        {"the_dashboard_counts_lists_and_sums_up_sessions_and_quota", the_dashboard_counts_lists_and_sums_up_sessions_and_quota},
+        {"the_dashboard_shows_quota_as_left_when_the_host_says_so", the_dashboard_shows_quota_as_left_when_the_host_says_so},
+        {"the_dashboard_shows_spend_and_a_quota_status", the_dashboard_shows_spend_and_a_quota_status},
+        {"the_dashboard_tells_sessions_without_room_from_those_not_sent", the_dashboard_tells_sessions_without_room_from_those_not_sent},
+        {"the_dashboard_says_when_there_is_nothing", the_dashboard_says_when_there_is_nothing},
+        {"dashboard_rows_are_cut_to_their_room", dashboard_rows_are_cut_to_their_room},
+        {"the_dashboard_draws_both_blocks_apart_in_either_orientation", the_dashboard_draws_both_blocks_apart_in_either_orientation},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
