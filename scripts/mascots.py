@@ -12,7 +12,7 @@ Usage: mascots.py SOURCE_DIR OUTPUT_HEADER
 import pathlib
 import sys
 
-SIZES = (120, 200, 240, 400)
+SIZES = (64, 96, 120, 200, 240, 400)
 
 
 def read_pgm(path):

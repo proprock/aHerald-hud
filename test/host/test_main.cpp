@@ -302,7 +302,7 @@ Image draw(const HudState &state, const View &view, Transport transport, int64_t
 
 int row_ink(const Image &image, int row)
 {
-    return image.black(0, kStatusBarHeight + row * kRowHeight, kWidth, kRowHeight - 2);
+    return image.black(0, kStatusBarHeight + row * kSessionRowHeight, kWidth, kSessionRowHeight - 2);
 }
 
 void the_waiting_page_shows_before_any_data()
@@ -324,8 +324,8 @@ void the_needs_you_page_takes_over_and_lists_the_waiting_session()
     CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > body * 8 / 10);
     // The one waiting session is listed; the row below it is empty.
     const int first = kStatusBarHeight + 110;
-    CHECK(image.black(0, first, kWidth, kRowHeight) < kWidth * kRowHeight);
-    CHECK(image.black(0, first + kRowHeight, kWidth, kRowHeight) == kWidth * kRowHeight);
+    CHECK(image.black(0, first, kWidth, kSessionRowHeight) < kWidth * kSessionRowHeight);
+    CHECK(image.black(0, first + kSessionRowHeight, kWidth, kSessionRowHeight) == kWidth * kSessionRowHeight);
 }
 
 void the_sessions_page_draws_one_row_per_session()
@@ -347,7 +347,7 @@ void the_sessions_page_says_how_many_more_there_are()
     const Image image = draw(state, Page::Sessions, Transport::Usb, kNow, "sessions-truncated");
     CHECK(row_ink(image, 0) > 300);
     CHECK(row_ink(image, 1) == 0);
-    CHECK(image.black(0, kStatusBarHeight + kMaxRows * kRowHeight, kWidth, 60) > 100);
+    CHECK(image.black(0, kStatusBarHeight + (kHeight - kStatusBarHeight - 60) / kSessionRowHeight * kSessionRowHeight, kWidth, 60) > 100);
 }
 
 void the_quota_page_fills_each_bar_to_its_percentage()

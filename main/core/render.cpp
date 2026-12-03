@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "clock.h"
+#include "blocks.h"
 #include "dashboard.h"
 #include "draw.h"
 #include "font.h"
@@ -128,59 +129,9 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     if (power.external) bolt_icon(canvas, right - 6 - 12, middle - 11);
 }
 
-void badge(Canvas &canvas, int x, int y, State state, GrayLevel ink)
-{
-    constexpr int kSize = 32;
-    switch (state) {
-    case State::NeedsYou:
-        canvas.fill_rect(x, y, kSize, kSize, ink);
-        break;
-    case State::Working:
-        canvas.draw_rect(x, y, kSize, kSize, ink);
-        canvas.fill_rect(x + 8, y + 8, kSize - 16, kSize - 16, ink);
-        break;
-    case State::Done:
-        canvas.draw_rect(x, y, kSize, kSize, ink);
-        canvas.draw_rect(x + 1, y + 1, kSize - 2, kSize - 2, ink);
-        break;
-    case State::Idle:
-        canvas.draw_rect(x, y, kSize, kSize, ink);
-        break;
-    }
-}
-
 bool narrow(const Rect &area)
 {
     return area.w < kNarrowBelow;
-}
-
-int row_height(const Rect &area)
-{
-    return narrow(area) ? kNarrowRowHeight : kRowHeight;
-}
-
-// One session in `row`: badge, agent and state on the first line; the label beside them when
-// there is room, else on a second line.
-void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_t now,
-                 GrayLevel ink, bool labels = true)
-{
-    constexpr int kChar = (kFontWidth + kFontSpacing) * 3;
-    badge(canvas, row.x + kMargin, row.y + 14, session.state, ink);
-    const std::string agent = upper(ascii_fold(session.harness, 8));
-    text(canvas, row.x + 64, row.y + 20, agent, 3, ink);
-    const std::string right =
-        std::string(state_word(session.state)) + " " + format_duration(now - session.since);
-    const int right_x = row.x + row.w - kMargin - text_width(right, 3);
-    text(canvas, right_x, row.y + 20, right, 3, ink);
-    if (session_label(session).empty() || !labels) return;
-    if (narrow(row)) {
-        const int chars = (row.w - 64 - kMargin) / kChar;
-        text(canvas, row.x + 64, row.y + 56, ascii_fold(session_label(session), chars), 3, ink);
-    } else {
-        const int label_x = row.x + 230;
-        const int chars = std::min(20, (right_x - kMargin - label_x) / kChar);
-        if (chars > 0) text(canvas, label_x, row.y + 20, ascii_fold(session_label(session), chars), 3, ink);
-    }
 }
 
 void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLevel ink)
@@ -191,22 +142,22 @@ void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLev
     text(canvas, area.x + kMargin, y, line, 3, ink);
 }
 
-void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool labels)
+// One row per session that has room (HUD-016: the name and folder on a second line; the second
+// view draws mascots instead of the agents' names), then how many more there are.
+void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool mascots)
 {
     if (snapshot.sessions.empty() && snapshot.more == 0) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO SESSIONS", 5);
         return;
     }
-    const int height = row_height(body);
-    const size_t rows = static_cast<size_t>(std::max(0, (body.h - kFooter) / height));
+    const size_t rows = static_cast<size_t>(std::max(0, (body.h - kFooter) / kSessionRowHeight));
     const size_t shown = std::min(snapshot.sessions.size(), rows);
     for (size_t i = 0; i < shown; ++i) {
-        const Rect row{body.x, body.y + static_cast<int>(i) * height, body.w, height};
-        session_row(canvas, row, snapshot.sessions[i], now, GrayLevel::Black, labels);
-        canvas.draw_line(row.x + kMargin, row.y + height - 1, row.x + row.w - kMargin,
-                         row.y + height - 1);
+        const Rect row{body.x, body.y + static_cast<int>(i) * kSessionRowHeight, body.w, kSessionRowHeight};
+        session_row(canvas, row, snapshot.sessions[i], now, GrayLevel::Black, mascots);
+        canvas.draw_line(row.x + kMargin, row.y + row.h - 1, row.x + row.w - kMargin, row.y + row.h - 1);
     }
-    footer_more(canvas, body, body.y + static_cast<int>(rows) * height + 20,
+    footer_more(canvas, body, body.y + static_cast<int>(rows) * kSessionRowHeight + 20,
                 snapshot.sessions.size() - shown + snapshot.more, GrayLevel::Black);
 }
 
@@ -214,7 +165,7 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
 {
     fill(canvas, body, GrayLevel::Black);
     centered(canvas, body, body.y + 24, "NEEDS YOU", 8, GrayLevel::White);
-    const int height = row_height(body);
+    const int height = kSessionRowHeight;
     const int top = body.y + 110;
     const int rows = std::max(0, (body.y + body.h - kFooter - top) / height);
     int row = 0;
@@ -224,7 +175,7 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
         ++waiting;
         if (row >= rows) continue;
         session_row(canvas, Rect{body.x, top + row * height, body.w, height}, session, now,
-                    GrayLevel::White);
+                    GrayLevel::White, false);
         ++row;
     }
     footer_more(canvas, body, top + rows * height + 20, waiting - static_cast<size_t>(row),
@@ -326,8 +277,9 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
     for (const char *line : lines) y = paragraph(canvas, body, y, line, 2) + 8;
 }
 
-// The first session (waiting ones come first) with its mascot, what it does and for how long, and
-// how many others wait.
+// The first session (waiting ones come first) with its mascot, what it does and for how long, its
+// name and folder, and how many others wait; the second view halves the page between Claude's and
+// Codex's first sessions (HUD-016).
 void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
            bool mascots, int view)
 {
@@ -336,6 +288,20 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
         if (snapshot.more > 0) {
             centered(canvas, body, body.y + body.h / 2 + 40,
                      "+" + std::to_string(snapshot.more) + " NOT SENT", 3);
+        }
+        return;
+    }
+    if (view == 1) {
+        const Rect first = agent_half(area, 0);
+        const Rect second = agent_half(area, 1);
+        agent_half_card(canvas, first, "claude", first_session(snapshot, "claude"), now, mascots);
+        agent_half_card(canvas, second, "codex", first_session(snapshot, "codex"), now, mascots);
+        if (second.x > first.x) {
+            const int x = (first.x + first.w + second.x) / 2;
+            canvas.draw_line(x, first.y + kMargin, x, first.y + first.h - kMargin);
+        } else {
+            const int y = (first.y + first.h + second.y) / 2;
+            canvas.draw_line(first.x + kMargin, y, first.x + first.w - kMargin, y);
         }
         return;
     }
@@ -358,7 +324,8 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
         {upper(ascii_fold(first.harness, 12)), 6},
         {std::string(state_word(first.state)) + " " + format_duration(now - first.since), 4},
     };
-    if (!session_label(first).empty()) lines.emplace_back(ascii_fold(session_label(first), 24), 3);
+    if (!first.name.empty()) lines.emplace_back(ascii_fold(first.name, 40), 3);
+    if (!first.folder.empty()) lines.emplace_back(ascii_fold(first.folder, 40), 3);
     if (others > 0) lines.emplace_back("+" + std::to_string(others) + " MORE WAITING", 3);
     int height = 0;
     for (const auto &[line, scale] : lines) height += kFontHeight * scale + 20;
@@ -947,7 +914,8 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         draw_dashboard(canvas, area, *state.snapshot(), now, device.prefs.view(Page::Dashboard) == 1);
         break;
     case Screen::Sessions:
-        sessions(canvas, body, *state.snapshot(), now, device.prefs.view(Page::Sessions) == 0);
+        sessions(canvas, body, *state.snapshot(), now,
+                 device.prefs.mascots && device.prefs.view(Page::Sessions) == 1);
         break;
     case Screen::Quota:
         if (device.prefs.view(Page::Quota) == 1) draw_quota_figures(canvas, body, *state.snapshot(), now);

@@ -36,10 +36,6 @@ enum class Screen {
 constexpr int kWidth = 800;
 constexpr int kHeight = 480;
 constexpr int kStatusBarHeight = 48;
-constexpr int kRowHeight = 60;
-constexpr int kMaxRows = 6;
-// A session row on a narrow (portrait) page: the label goes on a second line.
-constexpr int kNarrowRowHeight = 96;
 constexpr int kQuotaBarX = 140;
 constexpr int kQuotaBarWidth = 480;
 

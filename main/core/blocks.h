@@ -29,4 +29,15 @@ constexpr int kSessionRowHeight = 84;
 // Where a row of the second view draws `harness`'s mascot; empty without one.
 Rect row_mascot(const Rect &row, std::string_view harness);
 
+// One session in `row`: its state's badge and its agent's name, or with `mascot` the agent's
+// mascot where it has one, and the state and how long on the first line; "name / folder" under
+// them.
+void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_t now, GrayLevel ink,
+                 bool mascot);
+
+// Half of Agent's second view: `harness`'s mascot (its name without one), what `session` does and
+// for how long beside it, and its name and folder under it; nothing without a session.
+void agent_half_card(Canvas &canvas, const Rect &half, std::string_view harness, const Session *session,
+                     int64_t now, bool mascots);
+
 }  // namespace hud
