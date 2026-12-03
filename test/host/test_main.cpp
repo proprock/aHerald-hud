@@ -847,6 +847,9 @@ void agent_shows_the_name_and_folder()
             return image;
         };
         const Image all = drawn(full);
+        Snapshot long_name = full;
+        long_name.sessions[0].name = "hud-snapshot-session-name";
+        drawn(long_name).save("agent-long-name-" + std::to_string(w));
         CHECK(!same(all, drawn(no_name), 0, kStatusBarHeight, w, h - kStatusBarHeight));
         CHECK(!same(all, drawn(no_folder), 0, kStatusBarHeight, w, h - kStatusBarHeight));
     }

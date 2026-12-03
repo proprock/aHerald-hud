@@ -84,7 +84,16 @@ std::vector<std::string> wrap(const std::string &value, size_t per_line, size_t 
     return lines;
 }
 
-Fitted fit_lines(const std::string &, int, int, int, size_t) { return {}; }
+Fitted fit_lines(const std::string &value, int scale, int min_scale, int width, size_t max_lines)
+{
+    min_scale = std::max(1, std::min(min_scale, scale));
+    for (int s = scale; s > min_scale; --s) {
+        // One line more than allowed tells whether the text would need it.
+        std::vector<std::string> lines = wrap(value, static_cast<size_t>(chars_in(width, s)), max_lines + 1);
+        if (lines.size() <= max_lines) return Fitted{s, std::move(lines)};
+    }
+    return Fitted{min_scale, wrap(value, static_cast<size_t>(chars_in(width, min_scale)), max_lines)};
+}
 
 int chars_in(int width, int scale)
 {

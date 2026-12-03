@@ -131,13 +131,14 @@ void agent_half_card(Canvas &canvas, const Rect &half, std::string_view harness,
         below += kFontHeight * 4 + kMargin;
     }
     const int width = half.w - 2 * kMargin;
-    for (const std::string *line : {&session->name, &session->folder}) {
-        if (line->empty()) continue;
-        if (below + kFontHeight * 2 > half.y + half.h) break;
-        const std::string folded = ascii_fold(*line, 40);
-        const int scale = fit(folded, 3, width);
-        text(canvas, half.x + kMargin, below, folded, scale);
-        below += kFontHeight * scale + 12;
+    for (const std::string *label : {&session->name, &session->folder}) {
+        if (label->empty()) continue;
+        const Fitted fitted = fit_lines(ascii_fold(*label, 80), 3, 2, width, 2);
+        for (const std::string &line : fitted.lines) {
+            if (below + kFontHeight * fitted.scale > half.y + half.h) return;
+            text(canvas, half.x + kMargin, below, line, fitted.scale);
+            below += kFontHeight * fitted.scale + 12;
+        }
     }
 }
 

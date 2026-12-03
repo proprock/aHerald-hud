@@ -274,8 +274,13 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
         {upper(ascii_fold(first.harness, 12)), 6},
         {std::string(state_word(first.state)) + " " + format_duration(now - first.since), 4},
     };
-    if (!first.name.empty()) lines.emplace_back(ascii_fold(first.name, 40), 3);
-    if (!first.folder.empty()) lines.emplace_back(ascii_fold(first.folder, 40), 3);
+    // The name and the folder as large as two lines each allow.
+    const int room = words.w - 3 * kMargin;
+    for (const std::string *label : {&first.name, &first.folder}) {
+        if (label->empty()) continue;
+        const Fitted fitted = fit_lines(ascii_fold(*label, 80), 3, 2, room, 2);
+        for (const std::string &line : fitted.lines) lines.emplace_back(line, fitted.scale);
+    }
     if (others > 0) lines.emplace_back("+" + std::to_string(others) + " MORE WAITING", 3);
     int height = 0;
     for (const auto &[line, scale] : lines) height += kFontHeight * scale + 20;
