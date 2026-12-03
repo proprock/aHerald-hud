@@ -21,6 +21,7 @@
 #include "nav.h"
 #include "orientation.h"
 #include "prefs.h"
+#include "blocks.h"
 #include "refresh.h"
 #include "render.h"
 #include "text.h"
@@ -685,24 +686,138 @@ void every_page_stays_inside_its_area_in_either_orientation()
     }
 }
 
-// Upright, rows are narrower: the label goes on a second line under the agent and the state.
-void the_portrait_sessions_page_puts_each_label_under_its_session()
+bool overlaps(const Rect &a, const Rect &b);
+bool inside(const Rect &inner, const Rect &outer);
+
+// Each Sessions row has the agent and its state on the first line and the session name and folder
+// under them, in either orientation and either view (HUD-016).
+void sessions_rows_show_the_name_and_folder()
+{
+    Snapshot full = fixture("sessions-and-quota.json");
+    full.sessions[0].state = State::Working;
+    Snapshot no_name = full;
+    no_name.sessions[0].name.clear();
+    Snapshot no_folder = full;
+    no_folder.sessions[0].folder.clear();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        for (int view : {0, 1}) {
+            Device device;
+            if (view == 1) device.prefs = change_view(device.prefs, Page::Sessions);
+            const auto drawn = [&](const Snapshot &snapshot) {
+                HudState state;
+                state.on_snapshot(snapshot, kNow);
+                Image image(w, h);
+                render(image.canvas, state, View{Page::Sessions}, Transport::Usb, kNow, Power{}, device);
+                return image;
+            };
+            const Image all = drawn(full);
+            all.save("sessions-" + std::to_string(w) + "-" + std::to_string(view));
+            const Image nameless = drawn(no_name);
+            const Image folderless = drawn(no_folder);
+            const Rect second_line{0, kStatusBarHeight + kSessionRowHeight / 2, w, kSessionRowHeight / 2 - 2};
+            CHECK(all.black(0, kStatusBarHeight, w, kSessionRowHeight / 2) > 200);
+            CHECK(all.black(second_line.x, second_line.y, second_line.w, second_line.h) > 100);
+            CHECK(!same(all, nameless, second_line.x, second_line.y, second_line.w, second_line.h));
+            CHECK(!same(all, folderless, second_line.x, second_line.y, second_line.w, second_line.h));
+            // The Codex session has neither: nothing under its first line (right of its mascot).
+            CHECK(all.black(100, kStatusBarHeight + kSessionRowHeight + kSessionRowHeight / 2, w - 100,
+                            kSessionRowHeight / 2 - 2) == 0);
+        }
+    }
+}
+
+// The second view of Sessions draws the mascot instead of the agent's name where there is one.
+void the_second_sessions_view_draws_mascots()
 {
     Snapshot snapshot = fixture("sessions-and-quota.json");
     snapshot.sessions[0].state = State::Working;
     HudState state;
     state.on_snapshot(snapshot, kNow);
-    Image image(480, 800);
-    render(image.canvas, state, Page::Sessions, Transport::Usb, kNow);
-    image.save("portrait-sessions");
-    const auto row = [&](int i, int from, int to) {
-        return image.black(0, kStatusBarHeight + i * kNarrowRowHeight + from, 480, to - from);
-    };
-    for (int i = 0; i < 4; ++i) CHECK(row(i, 0, kNarrowRowHeight / 2) > 300);
-    CHECK(row(4, 0, kNarrowRowHeight) == 0);
-    // Only the first session has a label: ink in its lower half, none in the second's.
-    CHECK(row(0, kNarrowRowHeight / 2, kNarrowRowHeight - 4) > 100);
-    CHECK(row(1, kNarrowRowHeight / 2, kNarrowRowHeight - 4) == 0);
+    Device device;
+    device.prefs = change_view(device.prefs, Page::Sessions);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Image image(w, h);
+        render(image.canvas, state, View{Page::Sessions}, Transport::Usb, kNow, Power{}, device);
+        for (int i = 0; i < 2; ++i) {
+            const Rect row{0, kStatusBarHeight + i * kSessionRowHeight, w, kSessionRowHeight};
+            const Rect spot = row_mascot(row, snapshot.sessions[static_cast<size_t>(i)].harness);
+            CHECK(spot.w == 64 && spot.h == 64 && spot.y >= row.y && spot.y + spot.h <= row.y + row.h);
+            // The fixture frame's left side, black down its middle.
+            CHECK(image.black(spot.x + 20 * spot.w / 400, spot.y + spot.h / 4, 1, spot.h / 2) == spot.h / 2);
+        }
+        // Goose has no mascot: its name is written there instead.
+        const Rect goose{0, kStatusBarHeight + 2 * kSessionRowHeight, w, kSessionRowHeight};
+        CHECK(row_mascot(goose, "goose").w == 0);
+        CHECK(image.black(goose.x, goose.y, 200, kSessionRowHeight / 2) > 100);
+    }
+}
+
+// Agent's first view writes the session name and the folder under what the agent does.
+void agent_shows_the_name_and_folder()
+{
+    Snapshot full = fixture("sessions-and-quota.json");
+    Snapshot no_name = full;
+    no_name.sessions[0].name.clear();
+    Snapshot no_folder = full;
+    no_folder.sessions[0].folder.clear();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const auto drawn = [&](const Snapshot &snapshot) {
+            HudState state;
+            state.on_snapshot(snapshot, kNow);
+            Image image(w, h);
+            render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+            return image;
+        };
+        const Image all = drawn(full);
+        CHECK(!same(all, drawn(no_name), 0, kStatusBarHeight, w, h - kStatusBarHeight));
+        CHECK(!same(all, drawn(no_folder), 0, kStatusBarHeight, w, h - kStatusBarHeight));
+    }
+}
+
+// Agent's second view halves the page: Claude's first session in one half, Codex's in the other,
+// each with its mascot; a half without a session of its agent stays empty.
+void agent_second_view_halves_claude_and_codex()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    Snapshot claude_only = fixture("sessions-and-quota.json");
+    claude_only.sessions.erase(claude_only.sessions.begin() + 1);
+    HudState alone;
+    alone.on_snapshot(claude_only, kNow);
+    Device device;
+    device.prefs = change_view(device.prefs, Page::Agent);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect area{0, 0, w, h};
+        const Rect claude = agent_half(area, 0);
+        const Rect codex = agent_half(area, 1);
+        CHECK(claude.y >= kStatusBarHeight && codex.y >= kStatusBarHeight);
+        CHECK(!overlaps(claude, codex) && inside(claude, area) && inside(codex, area));
+        CHECK(claude.w * claude.h > w * (h - kStatusBarHeight) / 3);
+        CHECK(w > h ? codex.x > claude.x : codex.y > claude.y);
+        Image image(w, h);
+        render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{}, device);
+        image.save("agent-halves-" + std::to_string(w));
+        for (const auto &[half, harness] : {std::pair{claude, "claude"}, std::pair{codex, "codex"}}) {
+            const Rect spot = half_mascot(half, harness);
+            CHECK(spot.w > 0 && inside(spot, half) && spot.h <= h / 4);
+            CHECK(image.black(spot.x + 20 * spot.w / 400, spot.y + spot.h / 4, 1, spot.h / 2) == spot.h / 2);
+            // The state, the name and the folder beside or under the mascot.
+            CHECK(image.black(half.x, half.y, half.w, half.h) -
+                      image.black(spot.x, spot.y, spot.w, spot.h) > 300);
+        }
+        Image only(w, h);
+        render(only.canvas, alone, View{Page::Agent}, Transport::Usb, kNow, Power{}, device);
+        CHECK(only.black(codex.x + 8, codex.y + 8, codex.w - 16, codex.h - 16) == 0);
+        CHECK(only.black(claude.x, claude.y, claude.w, claude.h) > 300);
+    }
 }
 
 // USB wins while its data is fresh; Wi-Fi data is taken once it is not, and shows in the status bar.
@@ -948,8 +1063,6 @@ void reconnecting_backs_off_to_once_a_minute()
     CHECK(reconnect_delay_ms(-1) == 1'000);
 }
 
-bool overlaps(const Rect &a, const Rect &b);
-bool inside(const Rect &inner, const Rect &outer);
 
 // A device with these preferences, provisioning and Wi-Fi problem; the rest default.
 Device device_with(const Prefs &prefs, bool provisioned, const std::string &wifi_problem)
@@ -1231,7 +1344,6 @@ void each_ring_page_has_a_second_view()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    CHECK(agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude", 1).h == kHeight / 4);
     CHECK(agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude", 0).h == kHeight / 2);
     for (Page page : {Page::Agent, Page::Dashboard, Page::Sessions, Page::Quota}) {
         Device first;
@@ -1243,23 +1355,8 @@ void each_ring_page_has_a_second_view()
         render(b.canvas, state, View{page}, Transport::Usb, kNow, Power{}, second);
         b.save(std::string("view-") + std::to_string(static_cast<int>(page)));
         CHECK(a.buffer != b.buffer);
-        const Rect spot = page == Page::Agent ? agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude", 1) : Rect{};
-        CHECK(b.only_black_and_white_outside(spot));
         CHECK(b.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 1000);
     }
-    // Sessions without labels: the label is gone.
-    Device plain;
-    plain.prefs = change_view(plain.prefs, Page::Sessions);
-    Snapshot unlabelled = fixture("sessions-and-quota.json");
-    unlabelled.sessions[0].name.clear();
-    unlabelled.sessions[0].folder.clear();
-    HudState without;
-    without.on_snapshot(unlabelled, kNow);
-    Image labelled_hidden;
-    Image no_label;
-    render(labelled_hidden.canvas, state, View{Page::Sessions}, Transport::Usb, kNow, Power{}, plain);
-    render(no_label.canvas, without, View{Page::Sessions}, Transport::Usb, kNow, Power{}, plain);
-    CHECK(labelled_hidden.buffer == no_label.buffer);
 }
 
 // --- Agent and the mascots (HUD-004) -----------------------------------------------------------
@@ -1273,7 +1370,10 @@ void each_harness_with_usage_gets_its_mascot_and_the_others_none()
         CHECK(mascot_for(harness, 240).size == 240);
         CHECK(mascot_for(harness, 200).size == 200);
         CHECK(mascot_for(harness, 120).size == 120);
-        CHECK(!mascot_for(harness, 119));
+        // Smaller ones for Sessions rows and Dashboard blocks (HUD-016).
+        CHECK(mascot_for(harness, 119).size == 96);
+        CHECK(mascot_for(harness, 95).size == 64);
+        CHECK(!mascot_for(harness, 63));
     }
     for (const char *harness : {"opencode", "pi", "goose", "crush", "other", "", "Claude", "claudex"}) {
         CHECK(!mascot_for(harness, 400));
@@ -2481,8 +2581,10 @@ int main(int argc, char **argv)
          lying_flat_keeps_what_is_shown_and_waits_for_nothing},
         {"every_page_stays_inside_its_area_in_either_orientation",
          every_page_stays_inside_its_area_in_either_orientation},
-        {"the_portrait_sessions_page_puts_each_label_under_its_session",
-         the_portrait_sessions_page_puts_each_label_under_its_session},
+        {"sessions_rows_show_the_name_and_folder", sessions_rows_show_the_name_and_folder},
+        {"the_second_sessions_view_draws_mascots", the_second_sessions_view_draws_mascots},
+        {"agent_shows_the_name_and_folder", agent_shows_the_name_and_folder},
+        {"agent_second_view_halves_claude_and_codex", agent_second_view_halves_claude_and_codex},
         {"usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale",
          usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale},
         {"a_heartbeat_counts_only_on_the_link_the_data_came_from",
