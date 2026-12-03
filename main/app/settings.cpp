@@ -8,6 +8,7 @@ namespace app {
 namespace {
 
 constexpr char kNamespace[] = "ahud";
+constexpr char kPrefsNamespace[] = "ahud_prefs";
 
 bool read(nvs_handle_t handle, const char *key, std::string &out)
 {
@@ -51,6 +52,27 @@ esp_err_t settings_save(const hud::Provision &p)
     for (int i = 0; i < 4 && result == ESP_OK; ++i) {
         result = nvs_set_str(handle, keys[i], values[i]->c_str());
     }
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
+hud::Prefs prefs_load()
+{
+    nvs_handle_t handle;
+    if (nvs_open(kPrefsNamespace, NVS_READONLY, &handle) != ESP_OK) return hud::decode_prefs({});
+    uint8_t stored = 0;
+    const bool found = nvs_get_u8(handle, "prefs", &stored) == ESP_OK;
+    nvs_close(handle);
+    return hud::decode_prefs(found ? std::optional<uint8_t>(stored) : std::nullopt);
+}
+
+esp_err_t prefs_save(const hud::Prefs &prefs)
+{
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(kPrefsNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    result = nvs_set_u8(handle, "prefs", hud::encode_prefs(prefs));
     if (result == ESP_OK) result = nvs_commit(handle);
     nvs_close(handle);
     return result;

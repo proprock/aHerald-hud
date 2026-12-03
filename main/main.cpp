@@ -71,9 +71,6 @@ private:
 #endif
 };
 
-// Items on the Settings page.
-constexpr int kSettings = 0;
-
 // The button an event stands for. Seeed's button code posts its own names: a long OK press is
 // EnterDeepSleep, which here goes Home.
 std::optional<hud::Button> button_of(AppEvent event)
@@ -128,6 +125,13 @@ extern "C" void app_main()
     esp_log_level_set("*", ESP_LOG_WARN);
 
     hud::Nav nav;
+    hud::Device device;
+    device.prefs = app::prefs_load();
+    {
+        hud::Provision provision;
+        device.provisioned = app::settings_load(provision);
+    }
+    device.wifi_problem = app::wifi_link_problem();
     hud::Orientation orientation = hud::Orientation::Landscape;
     hud::Settler settler(orientation);
     bool full = true;
@@ -143,7 +147,8 @@ extern "C" void app_main()
             bool external = false;
             if (sticky_charger_read(external) == ESP_OK) power_shown.external = external;
             app::model_read([&](const hud::HudState &state, hud::Transport transport) {
-                hud::render(frame, state, nav.view(state), transport, app::now_ms(), power_shown);
+                hud::render(frame, state, nav.view(state), transport, app::now_ms(), power_shown,
+                            device);
             });
             hud::rotate_into(frame, *canvas, orientation);
             if (full || std::memcmp(shown, canvas->data(), frame_size) != 0) {
@@ -158,10 +163,10 @@ extern "C" void app_main()
             drawn = xTaskGetTickCount();
         }
         if (app::model_take_cue()) {
-            // A new wait: one beep, and the screen shows it until a button is pressed.
-            nav.on_new_wait();
+            // A new wait: the screen shows it until a button is pressed, with one beep unless the
+            // sound is off.
             draw = true;
-            optional("Buzzer", sticky_buzzer_beep());
+            if (nav.on_new_wait(device.prefs)) optional("Buzzer", sticky_buzzer_beep());
         }
         power.update();
 
@@ -173,10 +178,16 @@ extern "C" void app_main()
             const auto button = button_of(event);
             if (button) {
                 hud::Action action = hud::Action::None;
+                int selected = 0;
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
-                    action = nav.press(*button, state, kSettings);
+                    action = nav.press(*button, state, hud::kSettingItems);
+                    selected = nav.view(state).setting;
                 });
                 if (action == hud::Action::FullRefresh) full = true;
+                if (action == hud::Action::ChangeSetting) {
+                    device.prefs = hud::change_setting(device.prefs, selected);
+                    optional("Saving the settings", app::prefs_save(device.prefs));
+                }
             }
         }
         StickyImuState reading;

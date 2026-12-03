@@ -425,7 +425,8 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
 
 // The first session (waiting ones come first) with its mascot, what it does and for how long, and
 // how many others wait.
-void home(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now)
+void home(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
+          bool mascots)
 {
     if (snapshot.sessions.empty()) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO SESSIONS", 5);
@@ -436,7 +437,7 @@ void home(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &sn
         return;
     }
     const Session &first = snapshot.sessions.front();
-    const Rect spot = home_mascot(area, first.harness);
+    const Rect spot = mascots ? home_mascot(area, first.harness) : Rect{};
     if (spot.w > 0) draw_mascot(canvas, spot.x, spot.y, mascot_for(first.harness, spot.w));
     Rect words = body;
     if (spot.w > 0 && narrow(area)) {
@@ -478,7 +479,8 @@ const char *problem_line(const HudState &state)
     return state.snapshot() == nullptr ? "NO DATA YET: waiting for aHerald" : "";
 }
 
-void settings_page(Canvas &canvas, const Rect &body, const HudState &state)
+void settings_page(Canvas &canvas, const Rect &body, const HudState &state,
+                   const std::vector<std::string> &lines)
 {
     int y = body.y + 16;
     text(canvas, body.x + kMargin, y, "SETTINGS", 4);
@@ -489,6 +491,14 @@ void settings_page(Canvas &canvas, const Rect &body, const HudState &state)
         const int bottom = paragraph(canvas, Rect{box.x, y + 12, box.w, 0}, y + 12, problem, 2);
         canvas.draw_rect(box.x, y, box.w, bottom - y + 4);
         canvas.draw_rect(box.x + 1, y + 1, box.w - 2, bottom - y + 2);
+        y = bottom + 24;
+    }
+    // The items first, then a gap, then what Settings tells about the links.
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (i == static_cast<size_t>(kSettingItems)) y += 16;
+        const int scale = fit(lines[i], 3, body.w - 2 * kMargin);
+        text(canvas, body.x + kMargin, y, lines[i], scale);
+        y += kFontHeight * 3 + 16;
     }
 }
 
@@ -526,7 +536,6 @@ Screen screen_for(const HudState &state, const View &view)
 void render(Canvas &canvas, Rect area, const HudState &state, const View &view, Transport transport,
             int64_t local_ms, const Power &power, const Device &device)
 {
-    (void)device;
     fill(canvas, area, GrayLevel::White);
     status_bar(canvas, area, state, transport, local_ms, power);
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
@@ -548,10 +557,11 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         needs_you(canvas, body, *state.snapshot(), now);
         break;
     case Screen::Settings:
-        settings_page(canvas, body, state);
+        settings_page(canvas, body, state, settings_lines(state, transport, local_ms, device,
+                                                          view.setting));
         break;
     case Screen::Home:
-        home(canvas, area, body, *state.snapshot(), now);
+        home(canvas, area, body, *state.snapshot(), now, device.prefs.mascots);
         break;
     case Screen::Dashboard:
         draw_dashboard(canvas, area, *state.snapshot(), now);

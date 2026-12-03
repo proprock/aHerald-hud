@@ -41,7 +41,7 @@ public:
     bool on_new_wait(const Prefs &prefs = {})
     {
         takeover_ = true;
-        return true || prefs.sound;
+        return prefs.sound;
     }
     // A press of `button`; `settings` is the number of items on Settings. A press while a wait
     // covers the screen only acknowledges it.

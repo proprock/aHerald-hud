@@ -21,7 +21,11 @@ run a command. The wire format is aHerald's
   aHerald left out of the snapshot. The quota block gives each agent's windows as a figure with the
   reset, its spend line, or its status. Sessions and Quota have the details.
 - **Settings**: reachable even while the HUD waits for data, the token was refused or aHerald needs
-  newer firmware, and says which of those it is.
+  newer firmware, and says which of those it is. Two items: the wait sound (off keeps the Needs-you
+  page, only without the beep) and the mascots on Home, both on by default and kept in NVS apart
+  from the Wi-Fi settings, so provisioning again keeps them. Below them: the link, how old the data
+  is, and whether Wi-Fi is provisioned or why it is off. The Wi-Fi password and the token are never
+  shown.
 - **Sessions**: one row per session (harness, optional label, state, for how long).
 - **Quota**: what aHerald's tray menu shows for each agent: five-hour and seven-day bars with a
   countdown to the reset, as the part left or the part used (`[codex.usage] display`, marked
