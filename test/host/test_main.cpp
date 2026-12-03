@@ -1666,8 +1666,19 @@ void the_dashboard_agent_block_shows_session_folder_and_bars()
         CHECK(!same(image, drawn(no_name), left.x, left.y, left.w, left.h));
         const Rect bars = block_bars(l.claude);
         CHECK(inside(bars, l.claude) && bars.y >= spot.y + spot.h);
-        const Rect under{l.claude.x, spot.y + spot.h, l.claude.w, bars.y - spot.y - spot.h};
-        CHECK(!same(image, drawn(no_folder), under.x, under.y, under.w, under.h));
+        // A long name wraps beside the mascot instead of shrinking (seen on the Sticky, 2026-12-03).
+        Snapshot long_name = full;
+        long_name.sessions[0].name = "hud-snapshot-session-name";
+        const Image wrapped = drawn(long_name);
+        wrapped.save(w > h ? "dashboard-long-name" : "dashboard-long-name-portrait");
+        const Fitted fitted = fit_lines("hud-snapshot-session-name", 3, 2, left.w - 16, 2);
+        CHECK(fitted.scale == 3);
+        CHECK(wrapped.black(left.x, l.claude.y + 8 + 8 + 21 + 8, left.w, 21) > 100);
+        // The folder right under the state, beside the mascot (the owner's change, 2026-12-03): the
+        // only difference it makes is left of the mascot.
+        const Image folderless = drawn(no_folder);
+        CHECK(!same(image, folderless, left.x, left.y, left.w, left.h));
+        CHECK(same(image, folderless, l.claude.x, spot.y + spot.h, l.claude.w, bars.y - spot.y - spot.h));
         const Rect bar = window_bar(bars, 0, kBlockScale);
         CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 23 / 100);
         // Codex has a session without a name or folder, and its quota.
