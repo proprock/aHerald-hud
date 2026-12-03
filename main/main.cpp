@@ -22,6 +22,8 @@
 #include "sticky_display.h"
 #include "sticky_imu.h"
 #include "sticky_sht40.h"
+#include "touch.h"
+#include "touch_panel.h"
 #include "usb_link.h"
 #include "wifi_link.h"
 
@@ -82,7 +84,8 @@ std::optional<hud::Button> button_of(AppEvent event)
     case AppEvent::RefreshPage: return hud::Button::Ok;
     case AppEvent::EnterDeepSleep: return hud::Button::LongOk;
     case AppEvent::DataChanged:
-    case AppEvent::OrientationChanged: break;
+    case AppEvent::OrientationChanged:
+    case AppEvent::Touched: break;
     }
     return std::nullopt;
 }
@@ -96,6 +99,7 @@ const char *event_name(AppEvent event)
     case AppEvent::EnterDeepSleep: return "long-ok";
     case AppEvent::DataChanged: return "data";
     case AppEvent::OrientationChanged: return "imu-event";
+    case AppEvent::Touched: return "touch";
     }
     return "?";
 }
@@ -119,6 +123,7 @@ extern "C" void app_main()
     optional("Buttons", sticky_buttons_init());
     optional("Buzzer", sticky_buzzer_init());
     optional("Power detection", sticky_charger_init());
+    optional("Touch", app::touch_start());
     PowerPolicy power;
     power.init();
     power.update();
@@ -243,25 +248,47 @@ extern "C" void app_main()
             draw = true;
             cause = event_name(event);
             if (event == AppEvent::DataChanged) app_event_drop_data_changes();
-            const auto button = button_of(event);
-            if (button) {
-                hud::Action action = hud::Action::None;
-                int selected = 0;
+            // What a press or a stroke asks besides redrawing; `selected` is the Settings item.
+            hud::Action action = hud::Action::None;
+            int selected = 0;
+            if (const auto button = button_of(event)) {
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
                     action = nav.press(*button, state, hud::kSettingItems);
                     selected = nav.view(state).setting;
                 });
-                if (action == hud::Action::ChangeSetting) {
-                    device.prefs = hud::change_setting(device.prefs, selected);
-                    optional("Saving the settings", app::prefs_save(device.prefs));
-                }
-                if (action == hud::Action::ChangeView) {
-                    // The page's other view, drawn with a full refresh, which also clears any
-                    // trace of earlier partial ones; the choice is the page's default from now on.
-                    device.prefs = hud::change_view(device.prefs, nav.page());
-                    optional("Saving the view", app::prefs_save(device.prefs));
-                    full = true;
-                }
+            }
+            app::Stroke stroke;
+            while (event == AppEvent::Touched && action == hud::Action::None &&
+                   app::touch_take(stroke)) {
+                // What the stroke means on the page as it stands now.
+                const hud::Gesture gesture =
+                    hud::classify(hud::upright_point(stroke.from, orientation),
+                                  hud::upright_point(stroke.to, orientation));
+                const hud::Rect page{0, 0, hud::frame_width(orientation),
+                                     hud::frame_height(orientation)};
+                app::model_read([&](const hud::HudState &state, hud::Transport) {
+                    switch (gesture.kind) {
+                    case hud::GestureKind::Tap:
+                        action = nav.tap(hud::home_tile_at(page, gesture.at.x, gesture.at.y),
+                                         state, hud::kSettingItems);
+                        break;
+                    case hud::GestureKind::Home: nav.go_home(state); break;
+                    case hud::GestureKind::Back: nav.back(state); break;
+                    case hud::GestureKind::None: break;
+                    }
+                    selected = nav.view(state).setting;
+                });
+            }
+            if (action == hud::Action::ChangeSetting) {
+                device.prefs = hud::change_setting(device.prefs, selected);
+                optional("Saving the settings", app::prefs_save(device.prefs));
+            }
+            if (action == hud::Action::ChangeView) {
+                // The page's other view, drawn with a full refresh, which also clears any trace of
+                // earlier partial ones; the choice is the page's default from now on.
+                device.prefs = hud::change_view(device.prefs, nav.page());
+                optional("Saving the view", app::prefs_save(device.prefs));
+                full = true;
             }
         }
         StickyImuState reading;

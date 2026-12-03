@@ -60,6 +60,14 @@ public:
     Page page() const { return page_; }
 
 private:
+    // True when the press only acknowledged a wait that covered the screen.
+    bool acknowledged(const HudState &state);
+    // Shows `page`, remembering the one left for back().
+    void move_to(Page page);
+
+    static constexpr int kHistory = 8;
+    Page history_[kHistory] = {};
+    int remembered_ = 0;
     Page page_ = Page::Home;
     int setting_ = 0;
     int tile_ = 0;

@@ -13,6 +13,8 @@ enum class AppEvent {
     DataChanged,
     // Posted by Seeed's accelerometer driver when the device stands a new way.
     OrientationChanged,
+    // A touch stroke finished; app::touch_take() has it.
+    Touched,
 };
 
 esp_err_t app_event_init();

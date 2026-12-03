@@ -55,14 +55,12 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
 
 ## Input
 
-- [ ] **HUD-009 — Swipes: bottom to top goes Home, horizontal (either way) goes back.**
-  Depends on HUD-003. First find what senses a swipe on the Sticky (Seeed's dashboard switches pages
-  with buttons and swipes) and whether Seeed's MIT code provides the driver; record it in `NOTICE.md`
-  if it is imported. "Back" returns to the page shown before the current one, and from a takeover it
-  acknowledges the wait like a button; confirm that meaning with the owner before implementing.
-  Acceptance: the gesture-to-action table and the back history in pure code with host tests (Home
-  from every page, back after each kind of move, back with no history, a takeover, Settings); on the
-  Sticky, each gesture works in both orientations and does not fire on a press or while turning it.
+- [ ] **HUD-009 — Touch: taps act as short OK, swipe up goes Home, sideways goes back.**
+  Implemented (owner's meaning of back and taps, 2026-12-03): Seeed's MIT GT911 driver imported
+  (`components/gt911`, `NOTICE.md`), strokes classified in `touch.h`, back history and taps in
+  `nav.h`, six host tests. Remains, on the Sticky in both orientations: a tap opens each Home tile and
+  acts as OK elsewhere; swipe up goes Home; swipes both ways go back step by step; a gesture during
+  Needs you only acknowledges it; nothing fires on a button press or while turning the device.
 
 ## Mascots
 

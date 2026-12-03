@@ -58,6 +58,17 @@ are not on it.
 
 Switching the view redraws with a full refresh, which also clears traces of partial ones.
 
+The touch panel works on the page as it stands, in every orientation:
+
+| Gesture | Does |
+| --- | --- |
+| Tap a tile on Home | opens it |
+| Tap anywhere on another page | a short OK (other view, or change the Settings item) |
+| Swipe from the bottom up | Home |
+| Swipe left or right | back to the page shown before; Home when there is none |
+
+While Needs you covers the screen, any gesture only acknowledges it, like a button.
+
 The screen turns with the device: stand it on any edge for landscape (800 x 480) or portrait
 (480 x 800), either way up. The new layout shows once the device stands still for 0.3 s, so turning
 it over does not stop at the sideways one; lying flat keeps the last orientation. The turn redraws

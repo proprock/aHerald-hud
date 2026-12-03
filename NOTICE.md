@@ -6,6 +6,10 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
 - `components/seeed_epaper`: unchanged, except that `driver/ssd1677.c` skips the standby command
   after a partial refresh that already powered the controller down (it timed out after 8 s).
 - `components/debug_logging`: unchanged.
+- `components/gt911` (GT911 touch controller driver): unchanged.
+- `main/app/touch_panel.cpp`: adapted from `examples/esp-idf/dashboard/main/devices/sticky_touch.cpp`
+  (power-up, bus, 30 ms polling and the coordinate transform); finished strokes go to a queue for
+  the display loop instead of being classified there.
 - `components/button` (Espressif's button component as shipped there; Apache-2.0, see its
   `license.txt`): unchanged.
 - `main/seeed/`: `board`, `canvas`, `font`, `pin_config.h`, `sticky_buttons`, `sticky_buzzer`,

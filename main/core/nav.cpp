@@ -28,19 +28,35 @@ int wrap(int value, int size) { return (value % size + size) % size; }
 
 }  // namespace
 
+bool Nav::acknowledged(const HudState &state)
+{
+    if (!takeover_) return false;
+    takeover_ = false;
+    // A wait that ended before the press no longer covers anything to acknowledge.
+    return state.any_needs_you();
+}
+
+void Nav::move_to(Page page)
+{
+    if (page == page_) return;
+    if (remembered_ == kHistory) {
+        for (int i = 1; i < kHistory; ++i) history_[i - 1] = history_[i];
+        --remembered_;
+    }
+    history_[remembered_++] = page_;
+    if (page == Page::Home) tile_ = tile_index(page_);
+    if (page == Page::Settings) setting_ = 0;
+    page_ = page;
+}
+
 Action Nav::press(Button button, const HudState &state, int settings)
 {
-    if (takeover_) {
-        takeover_ = false;
-        // A wait that ended before the press no longer covers anything to acknowledge.
-        if (state.any_needs_you()) return Action::None;
-    }
+    if (acknowledged(state)) return Action::None;
     const int step = button == Button::Down ? 1 : -1;
     switch (page_) {
     case Page::Home:
         if (button == Button::Ok) {
-            page_ = kTiles[tile_];
-            setting_ = 0;
+            move_to(kTiles[tile_]);
         } else if (button != Button::LongOk) {
             tile_ = wrap(tile_ + step, kTileCount);
         }
@@ -48,8 +64,7 @@ Action Nav::press(Button button, const HudState &state, int settings)
     case Page::Settings:
         if (button == Button::Ok) return Action::ChangeSetting;
         if (button == Button::LongOk) {
-            tile_ = tile_index(page_);
-            page_ = Page::Home;
+            move_to(Page::Home);
         } else if (settings > 0) {
             setting_ = wrap(setting_ + step, settings);
         }
@@ -57,20 +72,44 @@ Action Nav::press(Button button, const HudState &state, int settings)
     default:
         if (button == Button::Ok) return Action::ChangeView;
         if (button == Button::LongOk) {
-            tile_ = tile_index(page_);
-            page_ = Page::Home;
+            move_to(Page::Home);
         } else {
-            page_ = kRing[wrap(ring_index(page_) + step, kRingSize)];
+            move_to(kRing[wrap(ring_index(page_) + step, kRingSize)]);
         }
         return Action::None;
     }
 }
 
-Action Nav::tap(int, const HudState &, int) { return Action::None; }
+Action Nav::tap(int tile, const HudState &state, int settings)
+{
+    if (page_ != Page::Home) return press(Button::Ok, state, settings);
+    if (acknowledged(state)) return Action::None;
+    if (tile >= 0 && tile < kTileCount) {
+        tile_ = tile;
+        move_to(kTiles[tile]);
+    }
+    return Action::None;
+}
 
-void Nav::go_home(const HudState &) {}
+void Nav::go_home(const HudState &state)
+{
+    if (acknowledged(state)) return;
+    move_to(Page::Home);
+}
 
-void Nav::back(const HudState &) {}
+void Nav::back(const HudState &state)
+{
+    if (acknowledged(state)) return;
+    if (remembered_ == 0) {
+        move_to(Page::Home);
+        remembered_ = 0;
+        return;
+    }
+    const Page left = page_;
+    page_ = history_[--remembered_];
+    if (page_ == Page::Home) tile_ = tile_index(left);
+    if (page_ == Page::Settings) setting_ = 0;
+}
 
 View Nav::view(const HudState &state) const
 {

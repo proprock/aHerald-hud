@@ -622,7 +622,14 @@ Rect home_tile(const Rect &area, int index)
                 body.y + kTileGap + (index / columns) * (h + kTileGap), w, h};
 }
 
-int home_tile_at(const Rect &, int, int) { return -1; }
+int home_tile_at(const Rect &area, int x, int y)
+{
+    for (int i = 0; i < kTileCount; ++i) {
+        const Rect t = home_tile(area, i);
+        if (x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h) return i;
+    }
+    return -1;
+}
 
 std::vector<std::string> home_hints(const HudState &state, Transport transport)
 {

@@ -23,6 +23,7 @@ idf_component_register(
         "app/battery.cpp"
         "app/model.cpp"
         "app/settings.cpp"
+        "app/touch_panel.cpp"
         "app/usb_link.cpp"
         "app/wifi_link.cpp"
         # From Seeed's OSHW-reTerminal-Sticky dashboard example (MIT, see NOTICE.md)
@@ -50,6 +51,7 @@ idf_component_register(
         esp_pm
         esp_timer
         esp_wifi
+        gt911
         json
         nvs_flash
         seeed_epaper
