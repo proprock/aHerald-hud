@@ -83,4 +83,26 @@ esp_err_t prefs_save(const hud::Prefs &prefs)
     return result;
 }
 
+std::optional<int> utc_offset_load()
+{
+    nvs_handle_t handle;
+    if (nvs_open(kPrefsNamespace, NVS_READONLY, &handle) != ESP_OK) return std::nullopt;
+    int32_t stored = 0;
+    const bool found = nvs_get_i32(handle, "utc_offset", &stored) == ESP_OK;
+    nvs_close(handle);
+    if (!found || !hud::valid_utc_offset(stored)) return std::nullopt;
+    return static_cast<int>(stored);
+}
+
+esp_err_t utc_offset_save(int minutes)
+{
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(kPrefsNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    result = nvs_set_i32(handle, "utc_offset", minutes);
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
 }  // namespace app

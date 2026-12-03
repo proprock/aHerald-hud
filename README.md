@@ -29,7 +29,12 @@ run a command. The wire format is aHerald's
   and for an account billed without windows, its spend line and percentage. An aHerald before 0.21
   sends only the two windows, shown as used. The second view writes the figures large instead of
   bars.
-- **Clock** and **Weather**: placeholders for now (HUD-013, HUD-014).
+- **Clock**: the time large, the date and the zone, from the computer's clock and its offset from
+  UTC (aHerald 0.21 and later send the offset; before that the clock shows UTC). Between snapshots
+  and without data it runs on the board's real-time clock, which aHerald's time sets, so it shows the
+  time after a restart too; over a problem it still shows. The second view lists when each quota
+  window resets. The page redraws at each new minute with a partial refresh.
+- **Weather**: a placeholder for now (HUD-014).
 - **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
   refused or aHerald needs newer firmware, and says which of those it is. Two items: the wait sound
   (off keeps the Needs-you page, only without the beep) and the mascots on Agent, both on by default

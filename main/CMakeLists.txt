@@ -23,6 +23,7 @@ idf_component_register(
         "app/app_event.cpp"
         "app/battery.cpp"
         "app/model.cpp"
+        "app/rtc.cpp"
         "app/settings.cpp"
         "app/touch_panel.cpp"
         "app/usb_link.cpp"
@@ -53,6 +54,7 @@ idf_component_register(
         esp_timer
         esp_wifi
         gt911
+        pcf8563
         json
         nvs_flash
         seeed_epaper
