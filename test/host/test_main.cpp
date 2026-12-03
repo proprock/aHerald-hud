@@ -173,8 +173,8 @@ void the_sessions_and_quota_fixture_is_read_field_by_field()
     CHECK(s.stale_after == 60);
     CHECK(s.sessions.size() == 4);
     CHECK(s.sessions[0].state == State::NeedsYou);
-    CHECK(s.sessions[0].label == "aHerald");
-    CHECK(s.sessions[1].label.empty());
+    CHECK(s.sessions[0].name == "Fix the build" && s.sessions[0].folder == "aHerald");
+    CHECK(s.sessions[1].name.empty() && s.sessions[1].folder.empty());
     CHECK(s.usage.size() == 2);
     CHECK(s.usage[0].agent == "claude");
     CHECK(s.usage[0].seven_day.used == 41);
