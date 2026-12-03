@@ -1,13 +1,11 @@
 #pragma once
 
 // How a drawn frame reaches the panel (HUD-010). The panel shows four grey levels only after a full
-// greyscale refresh; a black-and-white partial refresh is quicker and does not flash, but it would
-// spoil greys it passes over. So a frame with greys is refreshed partly only inside the rectangle
-// that changed, and only when no grey lies in it; anything else is a full refresh.
+// greyscale refresh. A black-and-white partial refresh is quicker and does not flash; it drives only
+// the pixels that differ from the frame shown, all over the panel (a window does not confine it on
+// the SSD1677, seen on the Sticky), so greys survive it as long as none of them changes.
 
 #include <cstdint>
-
-#include "render.h"
 
 namespace hud {
 
@@ -17,9 +15,6 @@ struct RefreshPlan {
     Refresh kind = Refresh::None;
     // The frame to show has grey pixels: a full refresh is a greyscale one.
     bool grey = false;
-    // For Partial: the canvas rectangle to refresh, its left edge and width multiples of 8 (whole
-    // bytes of the panel's 1-bit rows). The whole frame when neither frame has greys.
-    Rect area;
 };
 
 // Compares the frame on the panel (`shown`) with the next one, both canvases of `width` x `height`

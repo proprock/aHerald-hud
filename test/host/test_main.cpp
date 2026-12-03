@@ -2313,43 +2313,39 @@ void an_unchanged_frame_is_not_refreshed()
     CHECK(frames.plan().kind == Refresh::None);
 }
 
-// Black-and-white frames refresh partly over the whole frame, as before grey mascots.
-void a_black_and_white_change_refreshes_partly_over_the_whole_frame()
+// Black-and-white frames refresh partly, as before grey mascots.
+void a_black_and_white_change_refreshes_partly()
 {
     FramePair frames;
     frames.next.canvas.fill_rect(300, 200, 50, 20, GrayLevel::Black);
     const RefreshPlan plan = frames.plan();
     CHECK(plan.kind == Refresh::Partial && !plan.grey);
-    CHECK(plan.area.x == 0 && plan.area.y == 0 && plan.area.w == 800 && plan.area.h == 480);
 }
 
-// A label changing beside a grey mascot refreshes only its rectangle, widened to whole bytes, and
-// leaves the mascot alone: no greyscale refresh.
-void a_label_changing_beside_a_grey_mascot_refreshes_only_its_rectangle()
+// A label changing beside a grey mascot is a black-and-white partial refresh: the panel drives only
+// the pixels that changed, so the mascot's greys stay.
+void a_label_changing_beside_a_grey_mascot_refreshes_partly()
 {
     FramePair frames;
     frames.grey_mascot_in_both();
     frames.next.canvas.fill_rect(291, 250, 30, 24, GrayLevel::Black);
+    // A second change on the other side of the mascot does not matter either.
+    frames.next.canvas.fill_rect(0, 20, 16, 16, GrayLevel::Black);
     const RefreshPlan plan = frames.plan();
     CHECK(plan.kind == Refresh::Partial && plan.grey);
-    CHECK(plan.area.x == 288 && plan.area.y == 250 && plan.area.w == 40 && plan.area.h == 24);
 }
 
-// A change whose rectangle takes in a grey pixel, a changed mascot or a label beside it, needs the
-// full greyscale refresh.
-void a_change_over_greys_is_a_full_grey_refresh()
+// A pixel that is grey or turns grey, a changed or new mascot, needs the full greyscale refresh.
+void a_change_of_a_grey_pixel_is_a_full_grey_refresh()
 {
     FramePair frames;
     frames.grey_mascot_in_both();
     frames.next.canvas.fill_rect(150, 190, 10, 10, GrayLevel::Black);
     RefreshPlan plan = frames.plan();
     CHECK(plan.kind == Refresh::Full && plan.grey);
-    // Two changes apart whose common rectangle spans the mascot.
-    FramePair apart;
-    apart.grey_mascot_in_both();
-    apart.next.canvas.fill_rect(0, 20, 16, 16, GrayLevel::Black);
-    apart.next.canvas.fill_rect(400, 420, 16, 16, GrayLevel::Black);
-    plan = apart.plan();
+    FramePair appears;
+    appears.next.canvas.fill_rect(400, 300, 8, 8, GrayLevel::DarkGray);
+    plan = appears.plan();
     CHECK(plan.kind == Refresh::Full && plan.grey);
 }
 
@@ -2521,9 +2517,9 @@ int main(int argc, char **argv)
         {"the_chosen_city_is_kept_and_read_back", the_chosen_city_is_kept_and_read_back},
         {"a_mascot_keeps_its_grey_levels", a_mascot_keeps_its_grey_levels},
         {"an_unchanged_frame_is_not_refreshed", an_unchanged_frame_is_not_refreshed},
-        {"a_black_and_white_change_refreshes_partly_over_the_whole_frame", a_black_and_white_change_refreshes_partly_over_the_whole_frame},
-        {"a_label_changing_beside_a_grey_mascot_refreshes_only_its_rectangle", a_label_changing_beside_a_grey_mascot_refreshes_only_its_rectangle},
-        {"a_change_over_greys_is_a_full_grey_refresh", a_change_over_greys_is_a_full_grey_refresh},
+        {"a_black_and_white_change_refreshes_partly", a_black_and_white_change_refreshes_partly},
+        {"a_label_changing_beside_a_grey_mascot_refreshes_partly", a_label_changing_beside_a_grey_mascot_refreshes_partly},
+        {"a_change_of_a_grey_pixel_is_a_full_grey_refresh", a_change_of_a_grey_pixel_is_a_full_grey_refresh},
         {"leaving_a_grey_page_is_a_full_refresh", leaving_a_grey_page_is_a_full_refresh},
         {"a_forced_refresh_is_full_and_grey_with_greys", a_forced_refresh_is_full_and_grey_with_greys},
     };

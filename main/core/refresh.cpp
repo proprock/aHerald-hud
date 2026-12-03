@@ -1,5 +1,7 @@
 #include "refresh.h"
 
+#include "render.h"
+
 namespace hud {
 
 namespace {
@@ -65,7 +67,6 @@ RefreshPlan plan_refresh(const uint8_t *shown, const uint8_t *next, int width, i
     if (right < 0) return plan;
     if (!plan.grey && !any_grey(shown, stride, whole)) {
         plan.kind = Refresh::Partial;
-        plan.area = whole;
         return plan;
     }
     const int x0 = left / 8 * 8;
@@ -76,7 +77,6 @@ RefreshPlan plan_refresh(const uint8_t *shown, const uint8_t *next, int width, i
         return plan;
     }
     plan.kind = Refresh::Partial;
-    plan.area = changed;
     return plan;
 }
 
