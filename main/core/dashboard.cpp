@@ -56,14 +56,20 @@ void agent_block(Canvas &canvas, const Rect &block, std::string_view harness, co
     if (session == nullptr) {
         write(canvas, left, y, "NO SESSION", 3, width);
     } else {
-        if (!session->name.empty()) {
-            y += write(canvas, left, y, ascii_fold(session->name, 40), 3, width) + 16;
-        }
-        write(canvas, left, y, doing(*session, now), 3, width);
-        if (!session->folder.empty()) {
-            const int folder_y = (spot.w > 0 ? spot.y + spot.h : y + kFontHeight * 3) + kInset;
-            write(canvas, left, folder_y, ascii_fold(session->folder, 60), 2, block.w - 2 * kInset);
-        }
+        // The name as large as two lines allow, the state, then the folder right under it; each
+        // beside the mascot while level with it, across the block below it.
+        const auto room = [&](int at) { return spot.w > 0 && at < spot.y + spot.h ? width : block.w - 2 * kInset; };
+        const auto lines = [&](const std::string &value, int scale, int min_scale) {
+            const Fitted fitted = fit_lines(ascii_fold(value, 80), scale, min_scale, room(y), 2);
+            for (const std::string &line : fitted.lines) {
+                text(canvas, left, y, line, fitted.scale);
+                y += kFontHeight * fitted.scale + 8;
+            }
+            y += 4;
+        };
+        if (!session->name.empty()) lines(session->name, 3, 2);
+        y += write(canvas, left, y, doing(*session, now), 3, room(y)) + 12;
+        if (!session->folder.empty()) lines(session->folder, 3, 2);
     }
     if (quota != nullptr) quota_bars(canvas, block_bars(block), *quota, remaining, now, kBlockScale);
 }
