@@ -998,7 +998,10 @@ void on_home_the_buttons_pick_a_tile_and_ok_opens_it()
     nav.press(Button::Up, state, kSettingItems);
     nav.press(Button::Up, state, kSettingItems);
     CHECK(nav.view(state).tile == kTileCount - 1);
-    CHECK(kTiles[kTileCount - 1] == Page::Settings);
+    // The owner's order (2026-12-03, HUD-015).
+    const Page order[] = {Page::Dashboard, Page::Agent,   Page::Quota,   Page::Sessions,
+                          Page::Clock,     Page::Weather, Page::Settings};
+    for (int i = 0; i < kTileCount; ++i) CHECK(kTiles[i] == order[i]);
     CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
     CHECK(nav.page() == Page::Settings);
     // OK held on Home stays there.
@@ -1008,16 +1011,16 @@ void on_home_the_buttons_pick_a_tile_and_ok_opens_it()
     CHECK(nav.page() == Page::Home);
 }
 
-// The ring is Agent, Dashboard, Sessions, Quota, Clock, Weather: neither Home nor Settings is on it.
-// OK held goes Home with the tile of the page left selected.
+// The ring is Dashboard, Agent, Quota, Sessions, Clock, Weather, as on Home (HUD-015): neither Home
+// nor Settings is on it. OK held goes Home with the tile of the page left selected.
 void the_ring_goes_round_the_four_pages_without_home_or_settings()
 {
     const HudState state = with_data();
     Nav nav;
-    open_from_home(nav, state, Page::Agent);
-    CHECK(nav.page() == Page::Agent);
-    const Page forward[] = {Page::Dashboard, Page::Sessions, Page::Quota,
-                            Page::Clock,     Page::Weather,  Page::Agent};
+    open_from_home(nav, state, Page::Dashboard);
+    CHECK(nav.page() == Page::Dashboard);
+    const Page forward[] = {Page::Agent, Page::Quota,   Page::Sessions,
+                            Page::Clock, Page::Weather, Page::Dashboard};
     for (Page page : forward) {
         CHECK(nav.press(Button::Down, state, kSettingItems) == Action::None);
         CHECK(nav.page() == page);
@@ -1025,6 +1028,7 @@ void the_ring_goes_round_the_four_pages_without_home_or_settings()
     nav.press(Button::Up, state, kSettingItems);
     CHECK(nav.page() == Page::Weather);
     CHECK(screen_for(state, nav.view(state)) == Screen::Weather);
+    nav.press(Button::Up, state, kSettingItems);
     nav.press(Button::Up, state, kSettingItems);
     nav.press(Button::Up, state, kSettingItems);
     CHECK(nav.page() == Page::Quota);
@@ -1191,7 +1195,8 @@ void home_tiles_carry_live_hints()
     CHECK(home_hints(HudState{}, Transport::None) == nothing);
 }
 
-// The selected tile is drawn dark, the others light, in either orientation.
+// The selected tile carries a thick bar down its right side instead of being drawn dark (HUD-015);
+// all tiles stay light, in either orientation.
 void home_marks_the_selected_tile()
 {
     HudState state;
@@ -1208,8 +1213,11 @@ void home_marks_the_selected_tile()
         for (int i = 0; i < kTileCount; ++i) {
             const Rect t = home_tile(Rect{0, 0, w, h}, i);
             const int ink = image.black(t.x, t.y, t.w, t.h);
-            if (i == 2) CHECK(ink > t.w * t.h / 2);
-            else CHECK(ink < t.w * t.h / 4 && ink > 300);
+            CHECK(ink < t.w * t.h / 4 && ink > 300);
+            // A column 10 pixels in from the right edge: solid down the selected tile only.
+            const int bar = image.black(t.x + t.w - 10, t.y + 4, 1, t.h - 8);
+            if (i == 2) CHECK(bar == t.h - 8);
+            else CHECK(bar < t.h / 2);
         }
     }
 }
