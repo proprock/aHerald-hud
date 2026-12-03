@@ -82,7 +82,11 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   Asked by the owner on 2026-12-03 (decisions: the session name and the folder are two fields and
   `label` goes, without compatibility; the Dashboard's "notification" is the session state).
   Depends on aHerald's AH-345. Implemented with host tests; the pages and the Dashboard share
-  `core/blocks.h`. Remains, on the Sticky with aHerald from AH-345 and `[hud]` labels on, in both
+  `core/blocks.h`. Long names and folders keep their scale on two wrapped lines before they get
+  smaller (`fit_lines`); on the Dashboard the folder sits right under the state (the owner's changes
+  after seeing firmware `9d36597`). Seen by the owner on 2026-12-03, firmware `99f7a12`, aHerald from
+  AH-346: the session name and folder on Agent and the Dashboard in both orientations, a rename shown
+  at once. Remains, on the Sticky with aHerald from AH-345 and `[hud]` labels on, in both
   orientations and both views: Agent shows the name and folder, and its halves; Sessions rows and
   their mascots; Quota bars on one line beside the mascot and the larger text view; the Dashboard's
   four blocks and its line view; mascots in grey on each, and the clock block changing at the minute.
