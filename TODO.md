@@ -72,16 +72,6 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
 
 ## New pages
 
-- [ ] **HUD-013 — Clock page.**
-  Decided by the owner on 2026-12-03: aHerald sends the host's offset from UTC (aHerald's AH-344,
-  optional `utc_offset`), and the clock keeps running without data on the board's PCF8563 RTC.
-  Implemented: `clock.h` (calendar, time source, lines, resets, minute timer) with six host tests;
-  the RTC set from the host's clock when off by more than 2 s; the offset kept in NVS
-  (`ahud_prefs/utc_offset`); the page wakes for each new minute. Remains, on the Sticky with an
-  aHerald built from AH-344: the local time, date and zone in both orientations and views; the
-  minute changes on time with partial refreshes only; unplugged and restarted without aHerald, the
-  clock comes back with the right local time; with aHerald 0.20.0 it shows UTC.
-
 - [ ] **HUD-014 — Weather page.**
   Depends on HUD-012. Decided by the owner on 2026-12-03: the device itself polls a weather service
   over Wi-Fi for a city chosen or typed in Settings on the device (no coordinates to enter), and the
