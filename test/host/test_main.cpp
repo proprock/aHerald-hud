@@ -445,7 +445,9 @@ void the_status_bar_is_white_with_the_link_left_and_the_battery_right()
     CHECK(image.black(0, 0, kWidth, kStatusBarHeight) < bar / 5);
     CHECK(image.black(0, 0, kCorner, kStatusBarHeight) > 40);
     CHECK(image.black(kWidth - 160, 0, 160, kStatusBarHeight) > 80);
-    CHECK(image.black(200, 0, kWidth - 400, kStatusBarHeight - 4) == 0);
+    // Between them only the time, in the middle (HUD-015).
+    CHECK(image.black(200, 0, kWidth / 2 - 60 - 200, kStatusBarHeight - 4) == 0);
+    CHECK(image.black(kWidth / 2 + 60, 0, kWidth / 2 - 60 - 200, kStatusBarHeight - 4) == 0);
 }
 
 void the_link_icon_tells_usb_from_wifi_and_says_when_there_is_none()

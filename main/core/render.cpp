@@ -191,7 +191,7 @@ void battery_icon(Canvas &canvas, int x, int y, int percent)
 }
 
 void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transport transport,
-                int64_t local_ms, const Power &power)
+                int64_t local_ms, const Power &power, const Device &device)
 {
     fill(canvas, Rect{area.x, area.y, area.w, kStatusBarHeight}, GrayLevel::White);
     fill(canvas, Rect{area.x, area.y + kStatusBarHeight - 2, area.w, 2}, GrayLevel::Black);
@@ -215,6 +215,12 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     }
     if (state.freshness(local_ms) == Freshness::Stale) {
         text(canvas, x, text_y, "STALE " + format_duration(state.silent_ms(local_ms) / 1000), kScale);
+    }
+
+    // Middle: the time, HH:MM, when it is known (HUD-015).
+    if (const auto time = wall_time(state, device.clock, device.utc_offset, local_ms)) {
+        const std::string hhmm = clock_lines(time).front();
+        text(canvas, area.x + (area.w - text_width(hhmm, kScale)) / 2, text_y, hhmm, kScale);
     }
 
     // Right: the charge, the battery before it, and a bolt on external power.
@@ -1003,7 +1009,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
             int64_t local_ms, const Power &power, const Device &device)
 {
     fill(canvas, area, GrayLevel::White);
-    status_bar(canvas, area, state, transport, local_ms, power);
+    status_bar(canvas, area, state, transport, local_ms, power, device);
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
     const int64_t now = state.host_now(local_ms);
     switch (screen_for(state, view)) {

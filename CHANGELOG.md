@@ -10,6 +10,8 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 - Home marks the selected tile with a thick bar down its right side instead of drawing it dark,
   and Home and the ring follow the order Dashboard, Agent, Quota, Sessions, Clock, Weather (HUD-015).
+- The status bar shows the time, HH:MM, in its middle on every page, redrawn at each new minute
+  (HUD-015).
 - Mascots for Claude and Codex instead of the placeholder frames (HUD-011).
 - Mascots in four grey levels on Agent: a full greyscale refresh when the mascot appears or changes,
   and partial refreshes for the text beside it, which leave its greys alone (HUD-010, hand check

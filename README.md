@@ -59,7 +59,8 @@ run a command. The wire format is aHerald's
 - The status bar is white, like the stock firmware's. At its left, an icon shows the link the data
   last came over (Wi-Fi or USB; after the cable is pulled, the first Wi-Fi poll turns it to Wi-Fi even
   when nothing changed), or `NO LINK`, and **STALE** follows once nothing arrived for `stale_after`
-  seconds. At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
+  seconds. In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
+  every page. At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
   be read), with a bolt while external power is in. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
 
