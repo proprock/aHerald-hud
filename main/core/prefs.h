@@ -38,6 +38,8 @@ void decode_views(Prefs &prefs, std::optional<uint32_t> stored);
 
 // Items on Settings, in order: the wait sound, the mascots.
 constexpr int kSettingItems = 2;
+// The Settings item that opens the city picker (HUD-014).
+constexpr int kCityItem = 2;
 
 // `prefs` with item `item` switched; any other item leaves them as they are.
 Prefs change_setting(Prefs prefs, int item);

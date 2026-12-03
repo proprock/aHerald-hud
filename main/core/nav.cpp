@@ -92,6 +92,8 @@ void Nav::go_home(const HudState &state)
     move_to(Page::Home);
 }
 
+void Nav::on_search_result(int) {}
+
 View Nav::view(const HudState &state) const
 {
     return View{page_, takeover_ && state.any_needs_you(), setting_, tile_};

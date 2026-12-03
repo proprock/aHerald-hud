@@ -79,8 +79,14 @@ struct Indoor {
     double humidity = 0;
 };
 
+// Where the last city search stands.
+enum class SearchStatus { Idle, Searching, Found, Failed };
+
 // What the device knows for the page.
 struct WeatherState {
+    SearchStatus search = SearchStatus::Idle;
+    std::vector<City> found;     // the last search's cities
+    std::string search_problem;  // why it failed
     std::optional<City> city;
     std::optional<Weather> weather;
     int64_t fetched_ms = 0;        // when `weather` arrived (local milliseconds)

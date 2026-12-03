@@ -2058,6 +2058,188 @@ void the_weather_page_draws_in_both_views()
     }
 }
 
+// --- the city picker (HUD-014) ----------------------------------------------------------------
+
+// Opens Settings, selects CITY and presses OK.
+void open_city_picker(Nav &nav, const HudState &state)
+{
+    open_from_home(nav, state, Page::Settings);
+    for (int i = 0; i < kCityItem; ++i) nav.press(Button::Down, state, kSettingItems);
+    nav.press(Button::Ok, state, kSettingItems);
+}
+
+// Moves the picker's cursor to `key` with DOWN and presses OK.
+Action press_key(Nav &nav, const HudState &state, int key)
+{
+    for (int i = 0; i < kCityKeyCount && nav.view(state).key != key; ++i) nav.press(Button::Down, state, kSettingItems);
+    return nav.press(Button::Ok, state, kSettingItems);
+}
+
+// Settings lists the city as its third item; OK on it opens the picker, OK held closes it again.
+void settings_has_a_city_item_that_opens_the_picker()
+{
+    CHECK(kSettingItems == 3 && kCityItem == 2);
+    const HudState state = with_data();
+    Device device;
+    std::vector<std::string> lines = settings_lines(state, Transport::Usb, kNow, device, kCityItem);
+    CHECK(lines.size() > 2 && lines[2] == "> CITY: NONE");
+    device.weather.city = City{"WARSAW", "MAZOVIA", "PL", 52.22977, 21.01178};
+    lines = settings_lines(state, Transport::Usb, kNow, device, 0);
+    CHECK(lines.size() > 2 && lines[2] == "  CITY: WARSAW");
+    CHECK(change_setting(Prefs{}, kCityItem).sound == Prefs{}.sound);
+
+    Nav nav;
+    open_city_picker(nav, state);
+    CHECK(nav.view(state).city && screen_for(state, nav.view(state)) == Screen::City);
+    CHECK(nav.view(state).typed.empty() && nav.view(state).key == 0);
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(!nav.view(state).city && screen_for(state, nav.view(state)) == Screen::Settings);
+}
+
+// The keys type letters and spaces, delete, stop at the longest name, and wrap round; SEARCH
+// asks for two letters at least.
+void the_picker_types_a_name_and_searches_it()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_city_picker(nav, state);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.view(state).key == kCityKeyCount - 1);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).key == 0);
+    CHECK(press_key(nav, state, 'W' - 'A') == Action::None);
+    CHECK(press_key(nav, state, kSearchKey) == Action::None);  // one letter is too short
+    press_key(nav, state, 'A' - 'A');
+    press_key(nav, state, kSpaceKey);
+    press_key(nav, state, 'X' - 'A');
+    CHECK(nav.view(state).typed == "WA X");
+    press_key(nav, state, kDeleteKey);
+    press_key(nav, state, kDeleteKey);
+    CHECK(nav.view(state).typed == "WA");
+    CHECK(press_key(nav, state, kSearchKey) == Action::SearchCity);
+    CHECK(nav.view(state).typed == "WA" && !nav.view(state).listing);
+    for (size_t i = 0; i < kMaxTyped + 5; ++i) press_key(nav, state, 'Z' - 'A');
+    CHECK(nav.view(state).typed.size() == kMaxTyped);
+}
+
+// A search that found cities lists them: UP and DOWN pick one, OK chooses it and closes the
+// picker, OK held goes back to the keys; one that found none keeps the keys.
+void the_picker_lists_the_cities_found_and_chooses_one()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_city_picker(nav, state);
+    press_key(nav, state, 'W' - 'A');
+    press_key(nav, state, 'A' - 'A');
+    press_key(nav, state, kSearchKey);
+    nav.on_search_result(0);
+    CHECK(!nav.view(state).listing);
+    nav.on_search_result(5);
+    CHECK(nav.view(state).listing && nav.view(state).choice == 0);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.view(state).choice == 4);
+    nav.press(Button::Down, state, kSettingItems);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).choice == 1);
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(nav.view(state).city && !nav.view(state).listing && nav.view(state).typed == "WA");
+    nav.on_search_result(5);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::ChooseCity);
+    CHECK(nav.view(state).choice == 1);
+    CHECK(!nav.view(state).city && nav.page() == Page::Settings);
+    // A result that comes after the picker closed changes nothing.
+    nav.on_search_result(3);
+    CHECK(!nav.view(state).city);
+}
+
+// CLEAR turns the weather off and BACK leaves, both closing the picker.
+void the_picker_clears_the_city_or_goes_back()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_city_picker(nav, state);
+    CHECK(press_key(nav, state, kClearKey) == Action::ClearCity);
+    CHECK(!nav.view(state).city && nav.page() == Page::Settings);
+    open_city_picker(nav, state);
+    CHECK(press_key(nav, state, kBackKey) == Action::None);
+    CHECK(!nav.view(state).city && nav.page() == Page::Settings);
+    // Swiping up goes Home from the picker.
+    open_city_picker(nav, state);
+    nav.go_home(state);
+    CHECK(nav.page() == Page::Home && !nav.view(state).city);
+}
+
+// Taps hit the keys and the listed cities where they are drawn, in both orientations.
+void taps_hit_the_picker_keys_and_cities()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        Nav nav;
+        open_city_picker(nav, state);
+        View view = nav.view(state);
+        for (int i = 0; i < kCityKeyCount; ++i) {
+            const Rect k = city_key(area, i);
+            CHECK(k.w > 30 && k.h > 30 && inside(k, area) && k.y >= kStatusBarHeight);
+            CHECK(tap_target(view, area, k.x + k.w / 2, k.y + k.h / 2) == i);
+            for (int j = 0; j < i; ++j) CHECK(!overlaps(k, city_key(area, j)));
+        }
+        const Rect w = city_key(area, 'W' - 'A');
+        nav.tap(tap_target(view, area, w.x + 2, w.y + 2), state, kSettingItems);
+        const Rect a = city_key(area, 0);
+        nav.tap(tap_target(view, area, a.x + 2, a.y + 2), state, kSettingItems);
+        CHECK(nav.view(state).typed == "WA");
+        const Rect s = city_key(area, kSearchKey);
+        CHECK(nav.tap(tap_target(view, area, s.x + 2, s.y + 2), state, kSettingItems) == Action::SearchCity);
+        nav.on_search_result(5);
+        view = nav.view(state);
+        for (int i = 0; i < kCitiesListed; ++i) {
+            const Rect r = city_row(area, i);
+            CHECK(r.h > 30 && inside(r, area));
+            CHECK(tap_target(view, area, r.x + r.w / 2, r.y + r.h / 2) == i);
+        }
+        const Rect third = city_row(area, 2);
+        CHECK(nav.tap(tap_target(view, area, third.x + 4, third.y + 4), state, kSettingItems) == Action::ChooseCity);
+        CHECK(nav.view(state).choice == 2);
+        CHECK(tap_target(View{Page::Dashboard}, area, 10, 100) == -1);
+    }
+}
+
+// The picker draws its keys with what was typed and the search's state, then the cities found.
+void the_picker_draws_keys_and_cities()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Nav nav;
+        open_city_picker(nav, state);
+        Device device;
+        device.provisioned = true;
+        Image empty(w, h);
+        render(empty.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
+        press_key(nav, state, 'W' - 'A');
+        press_key(nav, state, 'A' - 'A');
+        Image typed(w, h);
+        render(typed.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
+        typed.save(std::string("city-keys-") + std::to_string(w));
+        CHECK(typed.only_black_and_white() && typed.buffer != empty.buffer);
+        device.weather.search = SearchStatus::Searching;
+        Image searching(w, h);
+        render(searching.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
+        CHECK(searching.buffer != typed.buffer);
+        device.weather.search = SearchStatus::Found;
+        device.weather.found = *parse_cities(read_fixture("weather/search-wars.json"));
+        nav.on_search_result(static_cast<int>(device.weather.found.size()));
+        Image list(w, h);
+        render(list.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
+        list.save(std::string("city-list-") + std::to_string(w));
+        CHECK(list.only_black_and_white() && list.buffer != typed.buffer);
+        CHECK(list.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -2198,6 +2380,12 @@ int main(int argc, char **argv)
         {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
         {"the_weather_page_says_what_it_knows", the_weather_page_says_what_it_knows},
         {"the_weather_page_draws_in_both_views", the_weather_page_draws_in_both_views},
+        {"settings_has_a_city_item_that_opens_the_picker", settings_has_a_city_item_that_opens_the_picker},
+        {"the_picker_types_a_name_and_searches_it", the_picker_types_a_name_and_searches_it},
+        {"the_picker_lists_the_cities_found_and_chooses_one", the_picker_lists_the_cities_found_and_chooses_one},
+        {"the_picker_clears_the_city_or_goes_back", the_picker_clears_the_city_or_goes_back},
+        {"taps_hit_the_picker_keys_and_cities", taps_hit_the_picker_keys_and_cities},
+        {"the_picker_draws_keys_and_cities", the_picker_draws_keys_and_cities},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

@@ -624,6 +624,12 @@ Rect home_tile(const Rect &area, int index)
                 body.y + kTileGap + (index / columns) * (h + kTileGap), w, h};
 }
 
+Rect city_key(const Rect &, int) { return {}; }
+
+Rect city_row(const Rect &, int) { return {}; }
+
+int tap_target(const View &, const Rect &, int, int) { return -1; }
+
 int home_tile_at(const Rect &area, int x, int y)
 {
     for (int i = 0; i < kTileCount; ++i) {
@@ -915,6 +921,8 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         break;
     case Screen::Weather:
         weather_page(canvas, body, device, local_ms);
+        break;
+    case Screen::City:
         break;
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now);
