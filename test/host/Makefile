@@ -17,9 +17,10 @@ test: $(BUILD)/host_tests
 $(BUILD)/cJSON.o: $(CJSON)/cJSON.c | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# The mascot images, made from their sources as the firmware build makes them.
-$(BUILD)/mascots_data.h: $(ROOT)/scripts/mascots.py $(wildcard $(ROOT)/assets/mascots/*.pgm) | $(BUILD)
-	python3 $(ROOT)/scripts/mascots.py $(ROOT)/assets/mascots $@
+# The mascot images, made by the firmware build's script from test frames of known shape
+# (test/fixtures/mascots), so the tests do not depend on the art in assets/mascots.
+$(BUILD)/mascots_data.h: $(ROOT)/scripts/mascots.py $(wildcard $(ROOT)/test/fixtures/mascots/*.pgm) | $(BUILD)
+	python3 $(ROOT)/scripts/mascots.py $(ROOT)/test/fixtures/mascots $@
 
 $(BUILD)/host_tests: $(SOURCES) $(wildcard $(ROOT)/main/core/*.h) $(BUILD)/cJSON.o $(BUILD)/mascots_data.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(SOURCES) $(BUILD)/cJSON.o -o $@
