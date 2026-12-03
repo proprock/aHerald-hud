@@ -637,8 +637,13 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
     }
     const bool source = lines.back() == "OPEN-METEO.COM";
     const size_t end = lines.size() - (source ? 1 : 0);
+    // The days of the second view in one size, that of the longest (HUD-017).
+    const size_t days = !now && state.weather && device.provisioned && state.city ? state.weather->days.size() : 0;
+    int days_scale = 3;
+    for (size_t i = first; i < first + days && i < end; ++i)
+        days_scale = std::min(days_scale, fit(lines[i], 3, body.w - 2 * kMargin));
     for (size_t i = first; i < end; ++i) {
-        const int scale = (now && i == 2) ? 4 : 3;
+        const int scale = (now && i == 2) ? 4 : i < first + days ? days_scale : 3;
         if (y + kFontHeight * scale > body.y + body.h - kFontHeight * 2 - kMargin) break;
         centered(canvas, body, y, lines[i], scale);
         y += kFontHeight * scale + 16;
