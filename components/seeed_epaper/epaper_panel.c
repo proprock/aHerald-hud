@@ -1770,7 +1770,14 @@ esp_err_t seeed_epaper_panel_write_bitmap_gray4(
     heap_caps_free(dtm2);
 
     // 注意：不调用 update_framebuffer_region（灰度数据格式不兼容）
-    return ESP_OK;
+    // aHerald HUD (HUD-010): keep the monochrome shadow in step with the grey frame, the two dark
+    // levels black, as the SSD2677 path does, so a later partial refresh compares against what
+    // the panel shows.
+    err = ensure_framebuffer(panel);
+    if (err == ESP_OK) {
+        err = update_framebuffer_region_from_gray4(panel, &clipped, pixels, src_stride_bytes);
+    }
+    return err;
 }
 
 esp_err_t seeed_epaper_panel_commit(seeed_epaper_panel_handle_t panel,
@@ -1891,8 +1898,8 @@ esp_err_t seeed_epaper_panel_commit(seeed_epaper_panel_handle_t panel,
             panel->previous_framebuffer_len == panel->framebuffer_len) {
             memcpy(panel->previous_framebuffer, panel->framebuffer, panel->framebuffer_len);
         }
-    } else if (effective_mode == SEEED_EPAPER_REFRESH_GRAY4 &&
-               panel->model == SEEED_EPAPER_PANEL_SSD2677) {
+    } else if (effective_mode == SEEED_EPAPER_REFRESH_GRAY4) {
+        /* aHerald HUD (HUD-010): SSD1677 too, now that its Gray4 write keeps the shadow. */
         panel->partial_ready = true;
         if (panel->previous_framebuffer != NULL &&
             panel->framebuffer != NULL &&

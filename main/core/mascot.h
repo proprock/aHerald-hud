@@ -24,9 +24,8 @@ Mascot mascot_for(std::string_view harness, int max_size);
 // The image's grey level at (x, y), 0 black to 3 white; -1 outside it or without an image.
 int mascot_pixel(const Mascot &mascot, int x, int y);
 
-// Draws the image with its top left at (x, y), white pixels too, in black and white: the two dark
-// levels black, the two light ones white. Pages stay black and white so every update can use the
-// panel's partial refresh; showing the grey levels waits for a refresh policy (HUD-010).
+// Draws the image with its top left at (x, y), white pixels too, with its four grey levels; the
+// refresh policy (refresh.h, HUD-010) keeps partial refreshes off them.
 void draw_mascot(Canvas &canvas, int x, int y, const Mascot &mascot);
 
 }  // namespace hud

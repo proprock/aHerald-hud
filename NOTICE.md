@@ -4,7 +4,9 @@ From [Seeed-Projects/OSHW-reTerminal-Sticky](https://github.com/Seeed-Projects/O
 at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
 
 - `components/seeed_epaper`: unchanged, except that `driver/ssd1677.c` skips the standby command
-  after a partial refresh that already powered the controller down (it timed out after 8 s).
+  after a partial refresh that already powered the controller down (it timed out after 8 s), and
+  that on the SSD1677 a Gray4 refresh updates the monochrome shadow and allows partial refreshes
+  after it, as the SSD2677 path already did (`epaper_panel.c`, HUD-010).
 - `components/debug_logging`: unchanged.
 - `components/gt911` (GT911 touch controller driver): unchanged.
 - `components/pcf8563` (PCF8563 real-time clock driver): unchanged. `main/app/rtc.cpp` attaches it

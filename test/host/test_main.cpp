@@ -99,11 +99,15 @@ struct Image {
             for (int i = x; i < x + w; ++i) count += pixel(i, j) == 0;
         return count;
     }
-    bool only_black_and_white() const
+    bool only_black_and_white() const { return only_black_and_white_outside(Rect{}); }
+    // Greys only inside `spot`, where a mascot keeps its grey levels (HUD-010).
+    bool only_black_and_white_outside(const Rect &spot) const
     {
         for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x)
-                if (pixel(x, y) != 0 && pixel(x, y) != 3) return false;
+            for (int x = 0; x < w; ++x) {
+                const bool in_spot = x >= spot.x && x < spot.x + spot.w && y >= spot.y && y < spot.y + spot.h;
+                if (!in_spot && pixel(x, y) != 0 && pixel(x, y) != 3) return false;
+            }
         return true;
     }
     void save(const std::string &name) const
@@ -1228,7 +1232,8 @@ void each_ring_page_has_a_second_view()
         render(b.canvas, state, View{page}, Transport::Usb, kNow, Power{}, second);
         b.save(std::string("view-") + std::to_string(static_cast<int>(page)));
         CHECK(a.buffer != b.buffer);
-        CHECK(b.only_black_and_white());
+        const Rect spot = page == Page::Agent ? agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude", 1) : Rect{};
+        CHECK(b.only_black_and_white_outside(spot));
         CHECK(b.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 1000);
     }
     // Sessions without labels: the label is gone.
@@ -1307,7 +1312,7 @@ void agent_shows_the_first_session_with_its_mascot()
         CHECK(spot.w == h / 2 && spot.h == h / 2);
         CHECK(spot.x >= 0 && spot.y >= kStatusBarHeight && spot.x + spot.w <= w && spot.y + spot.h <= h);
         CHECK(mascot_frame_ink(image, spot) == spot.h / 2);
-        CHECK(image.only_black_and_white());
+        CHECK(image.only_black_and_white_outside(spot));
         // Text beside or under the mascot: the harness, the state and how long.
         const int outside_mascot = image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) -
                                    image.black(spot.x, spot.y, spot.w, spot.h);
@@ -1634,7 +1639,7 @@ void a_mascot_draws_the_same_pixels_wherever_it_lands()
                 const int j = y - place[1];
                 int expected = 2;  // untouched
                 if (i >= 0 && j >= 0 && i < mascot.size && j < mascot.size) {
-                    expected = mascot_pixel(mascot, i, j) <= 1 ? 0 : 3;
+                    expected = mascot_pixel(mascot, i, j);
                 }
                 if (fast.pixel(x, y) != expected) {
                     CHECK(fast.pixel(x, y) == expected);
