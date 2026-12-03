@@ -68,6 +68,25 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   without a flash per minute; Gray4 and partial refresh times taken from the measure build; text
   changes leave no ghosts; leaving Agent leaves no grey behind.
 
+## Page redesign (branch `feature/HUD-015-page-redesign`)
+
+- [ ] **HUD-015 — Home selection bar, page order, the time in the status bar.**
+  Asked by the owner on 2026-12-03: the selected tile gets a thick bar down its right side instead
+  of being dark; Home and the ring follow Dashboard, Agent, Quota, Sessions, Clock, Weather; the
+  status bar shows HH:MM in its middle, redrawn every minute. Implemented with host tests. Remains,
+  on the Sticky in both orientations: the bar reads as the selection, the order is right on Home and
+  round the ring, and the time in the status bar changes at the minute on every page without a full
+  refresh.
+
+- [ ] **HUD-016 — Name and folder, Agent halves, Sessions and Quota mascots, Dashboard blocks.**
+  Asked by the owner on 2026-12-03 (decisions: the session name and the folder are two fields and
+  `label` goes, without compatibility; the Dashboard's "notification" is the session state).
+  Depends on aHerald's AH-345. Implemented with host tests; the pages and the Dashboard share
+  `core/blocks.h`. Remains, on the Sticky with aHerald from AH-345 and `[hud]` labels on, in both
+  orientations and both views: Agent shows the name and folder, and its halves; Sessions rows and
+  their mascots; Quota bars on one line beside the mascot and the larger text view; the Dashboard's
+  four blocks and its line view; mascots in grey on each, and the clock block changing at the minute.
+
 ## New pages
 
 - [ ] **HUD-014 — Weather page.**
