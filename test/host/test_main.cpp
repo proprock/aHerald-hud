@@ -2310,8 +2310,9 @@ void the_weather_page_says_what_it_knows()
            Lines{"WARSAW", "1" + deg + "C", "OVERCAST", "High 2" + deg + " " + dot + " Low -5" + deg, "WIND 11 KM/H",
                  "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
     CHECK((weather_lines(warsaw, true, 1000, 1) ==
-           Lines{"WARSAW", "TODAY LIGHT DRIZZLE 2/-5", "FRI FOG 2/0", "SAT LIGHT DRIZZLE 4/0",
-                 "SUN LIGHT DRIZZLE 0/-1", "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
+           Lines{"WARSAW", "TODAY LIGHT DRIZZLE 2" + deg + "/-5" + deg, "FRI FOG 2" + deg + "/0" + deg,
+                 "SAT LIGHT DRIZZLE 4" + deg + "/0" + deg, "SUN LIGHT DRIZZLE 0" + deg + "/-1" + deg,
+                 "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
     const int64_t old = kWeatherOldAfterMs + 60 * 1000;
     const Lines aged = weather_lines(warsaw, true, old, 0);
     CHECK(aged.size() == 8 && aged[6] == "UPDATED 3h01m AGO" && aged[7] == "OPEN-METEO.COM");
