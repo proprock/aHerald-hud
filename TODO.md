@@ -53,15 +53,6 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   and see every press act in order; the same series on battery cannot be logged over the cable, so
   measure it once Wi-Fi or another log path exists, or record it as a limit.
 
-## Input
-
-- [ ] **HUD-009 — Touch: taps act as short OK, swipe up goes Home, sideways acts as UP and DOWN.**
-  Implemented (owner's decisions, 2026-12-03: taps as OK, and sideways swipes as UP/DOWN instead of a
-  back history): Seeed's MIT GT911 driver imported (`components/gt911`, `NOTICE.md`), strokes
-  classified in `touch.h`, taps in `nav.h`, five host tests. Remains, on the Sticky in both orientations: a tap opens each Home tile and
-  acts as OK elsewhere; swipe up goes Home; a swipe left acts as DOWN and right as UP on Home, the ring and Settings; a gesture during
-  Needs you only acknowledges it; nothing fires on a button press or while turning the device.
-
 ## Mascots
 
 - [ ] **HUD-010 — Show the mascots' grey levels.**

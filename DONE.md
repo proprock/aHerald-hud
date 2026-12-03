@@ -46,6 +46,19 @@ bytes, 23 % of the app partition free (0xfd2c0 before the branch; the mascot ima
   in either orientation), red `b2e9221`, green `aef73c0`. Hand check by the owner on 2026-12-03,
   firmware `6b10265`: the Dashboard reads right in both orientations.
 
+- [x] **HUD-009 — Touch: taps act as short OK, swipe up goes Home, sideways acts as UP and DOWN.**
+  The owner's meaning (2026-12-03): a tap on a Home tile opens it and a tap elsewhere is a short OK;
+  a swipe from the bottom up goes Home; a swipe left is DOWN and right is UP (chosen over a back
+  history to keep it simple); during Needs you any gesture only acknowledges it. Seeed's MIT GT911
+  driver imported unchanged (`components/gt911`) and their polling adapted in
+  `main/app/touch_panel.cpp` (`NOTICE.md`); strokes are mapped to the upright page and classified in
+  `main/core/touch.h`. Host tests: six failed on `a505c1f` and pass on `cd7276c`; the sideways
+  contract changed with `df6e2cc` (red, one test) and `70a323d` (green): 89 tests, 1071 checks, 0
+  failed. Firmware `idf.py build` without warnings, app image 0x123820 bytes, 22 % of the partition
+  free. Hand check by the owner on 2026-12-03, firmware `70a323d` over USB on the Sticky (SSD1677,
+  GT911 at 0x14), aHerald 0.20.0 on Ubuntu 22.04: taps on tile centres and edges open the right
+  tile, taps act as OK elsewhere, swipes go Home and step like UP/DOWN, in both orientations.
+
 ## Progress on tasks still open (see `TODO.md`)
 
 - HUD-001: commits `ced16d8` (red) and `722a9e7` (green): the first poll after USB asks with `rev=0`, a `204` counts only for data of its own
