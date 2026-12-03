@@ -73,13 +73,14 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
 ## New pages
 
 - [ ] **HUD-014 — Weather page.**
-  Depends on HUD-012. Decided by the owner on 2026-12-03: the device itself polls a weather service
-  over Wi-Fi for a city chosen or typed in Settings on the device (no coordinates to enter), and the
-  page also shows the board's SHT40 room temperature and humidity. Off until a city is chosen; works
-  only with Wi-Fi provisioned. The device's read-only contract in `AGENTS.md` gains this one outbound
-  request kind, recorded in a firmware `docs/privacy.md` (what is sent: the city's coordinates and the
-  device's address to the service; how to turn it off). Then: current conditions and temperature,
-  today's high and low, and a short forecast on the second view, with an icon set. Acceptance: host
-  tests on the service's replies (missing, stale, partial, oversized) and on the city search and
-  choice; the page readable on the Sticky in both orientations; the request bounded in size and time
-  and rate-limited.
+  Decided by the owner on 2026-12-03: the device asks Open-Meteo itself over Wi-Fi for a city chosen
+  or typed in Settings, and the page shows the board's SHT40 room reading too. Implemented:
+  `weather.h` (replies, URLs, words, schedule, lines, the city in NVS), the page with symbols, the
+  city picker (keys, list, taps), `app/weather_link.cpp` (plain HTTP by the owner's choice, 10 s,
+  4 KiB), `docs/privacy.md`, the read-only contract in `AGENTS.md`. Seen by the owner on 2026-12-03 on
+  the Sticky over USB, firmware `e5bf0f9`, not provisioned: the CITY item, the picker's keys with the
+  buttons and by touch, NEEDS WI-FI on SEARCH and the room reading on the Weather page work. Remains, on the Sticky with Wi-Fi
+  provisioned: search and choose a city with the buttons and by touch; the page fills within a
+  minute, both views and orientations readable; the room reading changes when the device is warmed;
+  unplug and restart: the city is kept and the forecast comes back; CLEAR stops the requests (none in
+  half an hour); with the access point off the page says why and retries later.

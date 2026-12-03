@@ -18,6 +18,7 @@ idf_component_register(
         "core/prefs.cpp"
         "core/render.cpp"
         "core/text.cpp"
+        "core/weather.cpp"
         "core/touch.cpp"
         # Device glue
         "app/app_event.cpp"
@@ -26,6 +27,7 @@ idf_component_register(
         "app/rtc.cpp"
         "app/settings.cpp"
         "app/touch_panel.cpp"
+        "app/weather_link.cpp"
         "app/usb_link.cpp"
         "app/wifi_link.cpp"
         # From Seeed's OSHW-reTerminal-Sticky dashboard example (MIT, see NOTICE.md)

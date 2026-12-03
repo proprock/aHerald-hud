@@ -18,6 +18,7 @@ namespace hud {
 
 // What fills the screen below the status bar.
 enum class Screen {
+    City,
     Waiting,
     UpdateFirmware,
     Reprovision,
@@ -68,6 +69,13 @@ Rect agent_mascot(const Rect &area, std::string_view harness, int view = 0);
 
 // Tile `index` of Home in `area` (the whole page): four across in landscape, two in portrait.
 Rect home_tile(const Rect &area, int index);
+
+// The city picker's key `i` and listed city `i` in `area` (HUD-014).
+Rect city_key(const Rect &area, int i);
+Rect city_row(const Rect &area, int i);
+// What a tap at (x, y) of `area` hits for Nav::tap(): the Home tile, the picker's key or listed
+// city; -1 for none.
+int tap_target(const View &view, const Rect &area, int x, int y);
 
 // The Home tile at upright point (x, y) of `area`; -1 when it is on none.
 int home_tile_at(const Rect &area, int x, int y);

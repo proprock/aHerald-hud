@@ -206,4 +206,9 @@ esp_err_t wifi_link_start()
 
 const char *wifi_link_problem() { return s_problem; }
 
+bool wifi_link_connected()
+{
+    return s_events != nullptr && (xEventGroupGetBits(s_events) & kConnected) != 0;
+}
+
 }  // namespace app
