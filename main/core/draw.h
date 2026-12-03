@@ -26,6 +26,14 @@ std::vector<std::string> lines_of(const std::string &value, int per_line);
 // `value` in at most `max_lines` lines of at most `per_line` characters, broken after a space, '-',
 // '_' or '/' where one is in reach and anywhere otherwise; what does not fit the last line is cut.
 std::vector<std::string> wrap(const std::string &value, size_t per_line, size_t max_lines);
+// Text laid out to a width: its scale and its lines.
+struct Fitted {
+    int scale = 1;
+    std::vector<std::string> lines;
+};
+// `value` at the largest scale from `scale` down to `min_scale` at which it fits `width` in at most
+// `max_lines` wrapped lines; at `min_scale`, cut, when it fits at none.
+Fitted fit_lines(const std::string &value, int scale, int min_scale, int width, size_t max_lines);
 // Characters of `scale` that fit `width`, at least 1.
 int chars_in(int width, int scale);
 // Words wrapped to `area`'s width, each line centred; returns the y below the last line.

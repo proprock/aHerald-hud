@@ -811,6 +811,23 @@ void long_names_wrap_at_their_separators()
     CHECK(wrap("", 4, 2).empty());
 }
 
+// The scale is chosen by the text's length: one line at the full scale when it fits, wrapped at the
+// same scale when that fits, smaller only after that.
+void names_keep_their_scale_while_two_lines_hold_them()
+{
+    using Lines = std::vector<std::string>;
+    const int width = 24 * 18;  // 24 characters at scale 3
+    const Fitted short_name = fit_lines("Fix the build", 3, 2, width, 2);
+    CHECK(short_name.scale == 3 && (short_name.lines == Lines{"Fix the build"}));
+    const Fitted long_name = fit_lines("hud-snapshot-session-name-for-the-hud", 3, 2, width, 2);
+    CHECK(long_name.scale == 3 && (long_name.lines == Lines{"hud-snapshot-session-", "name-for-the-hud"}));
+    const std::string longer(60, 'x');
+    const Fitted smaller = fit_lines(longer, 3, 2, width, 2);
+    CHECK(smaller.scale == 2 && (smaller.lines == Lines{std::string(36, 'x'), std::string(24, 'x')}));
+    const Fitted cut = fit_lines(std::string(100, 'x'), 3, 2, width, 2);
+    CHECK(cut.scale == 2 && cut.lines.size() == 2 && cut.lines[1].size() == 36);
+}
+
 // Agent's first view writes the session name and the folder under what the agent does.
 void agent_shows_the_name_and_folder()
 {
@@ -2669,6 +2686,7 @@ int main(int argc, char **argv)
         {"sessions_rows_show_the_name_and_folder", sessions_rows_show_the_name_and_folder},
         {"the_second_sessions_view_draws_mascots", the_second_sessions_view_draws_mascots},
         {"long_names_wrap_at_their_separators", long_names_wrap_at_their_separators},
+        {"names_keep_their_scale_while_two_lines_hold_them", names_keep_their_scale_while_two_lines_hold_them},
         {"agent_shows_the_name_and_folder", agent_shows_the_name_and_folder},
         {"agent_second_view_halves_claude_and_codex", agent_second_view_halves_claude_and_codex},
         {"usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale",

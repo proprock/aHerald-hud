@@ -84,6 +84,8 @@ std::vector<std::string> wrap(const std::string &value, size_t per_line, size_t 
     return lines;
 }
 
+Fitted fit_lines(const std::string &, int, int, int, size_t) { return {}; }
+
 int chars_in(int width, int scale)
 {
     return std::max(1, width / ((kFontWidth + kFontSpacing) * scale));
