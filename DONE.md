@@ -5,6 +5,12 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
 
 ## Releases
 
+- **0.2.0 — 2026-12-03.** From pull request #17 (merge commit `d055947`), tag `v0.2.0`, published by
+  the owner's go-ahead on 2026-12-03. Needs aHerald 0.21.0 (session `name` and `folder`). The
+  `Release` workflow passed and drafted `aherald-hud-v0.2.0.bin` (1318176 bytes) with its `.sha256`
+  (SHA-256 `440310e36cd9546c…`); downloaded from the draft it passed `sha256sum -c`. The owner flashed
+  the draft's image on the Sticky from another computer and checked it before publishing. Contains
+  HUD-011 (closed), HUD-015 and HUD-016 (hand checks open in `TODO.md`).
 - **0.1.0 — 2026-12-03.** The first release, from pull request #9 (merge commit `6f11b43`), tag
   `v0.1.0`, published by the owner. Needs aHerald 0.20.0. The `Release` workflow passed its tag
   checks, the host tests and the build in `espressif/idf:v5.4.2`, and drafted the release with
