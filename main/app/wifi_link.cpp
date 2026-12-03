@@ -1,5 +1,6 @@
 #include "wifi_link.h"
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -7,6 +8,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -25,7 +27,16 @@ constexpr char kTag[] = "wifi_link";
 constexpr EventBits_t kConnected = BIT0;
 constexpr int kTimeoutMs = 5000;
 EventGroupHandle_t s_events = nullptr;
+esp_timer_handle_t s_reconnect = nullptr;
+// Attempts to join that failed in a row; touched only from the default event loop's task.
+int s_failures = 0;
 hud::Provision s_settings;
+char s_problem[64] = "";
+
+void reconnect(void *)
+{
+    esp_wifi_connect();
+}
 
 void on_event(void *, esp_event_base_t base, int32_t id, void *)
 {
@@ -33,10 +44,52 @@ void on_event(void *, esp_event_base_t base, int32_t id, void *)
         esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(s_events, kConnected);
-        esp_wifi_connect();
+        // Not at once: a missing access point is asked less and less often (HUD-002).
+        const int64_t delay = hud::reconnect_delay_ms(s_failures);
+        s_failures = s_failures < 1000 ? s_failures + 1 : s_failures;
+        esp_timer_stop(s_reconnect);
+        esp_timer_start_once(s_reconnect, static_cast<uint64_t>(delay) * 1000);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        s_failures = 0;
         xEventGroupSetBits(s_events, kConnected);
     }
+}
+
+// Everything wifi_link_start() created, released in reverse order when a later stage fails, so the
+// device keeps running on USB alone.
+struct Started {
+    esp_netif_t *netif = nullptr;
+    bool wifi = false;
+    bool wifi_handler = false;
+    bool ip_handler = false;
+    bool running = false;
+
+    void release()
+    {
+        if (running) esp_wifi_stop();
+        if (ip_handler) esp_event_handler_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event);
+        if (wifi_handler) esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event);
+        if (wifi) esp_wifi_deinit();
+        if (netif != nullptr) esp_netif_destroy_default_wifi(netif);
+        if (s_reconnect != nullptr) {
+            esp_timer_stop(s_reconnect);
+            esp_timer_delete(s_reconnect);
+            s_reconnect = nullptr;
+        }
+        if (s_events != nullptr) {
+            vEventGroupDelete(s_events);
+            s_events = nullptr;
+        }
+    }
+};
+
+// Records which stage failed and why, for the log and the diagnostics.
+esp_err_t failed(Started &started, const char *stage, esp_err_t result)
+{
+    std::snprintf(s_problem, sizeof s_problem, "%s: %s", stage, esp_err_to_name(result));
+    ESP_LOGW(kTag, "Wi-Fi off, %s", s_problem);
+    started.release();
+    return result;
 }
 
 // One poll; the body is bounded by the snapshot cap.
@@ -103,28 +156,54 @@ esp_err_t wifi_link_start()
         ESP_LOGI(kTag, "not provisioned: USB only");
         return ESP_OK;
     }
+    Started started;
     s_events = xEventGroupCreate();
-    if (s_events == nullptr) return ESP_ERR_NO_MEM;
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
+    if (s_events == nullptr) return failed(started, "event group", ESP_ERR_NO_MEM);
+    esp_timer_create_args_t timer = {};
+    timer.callback = reconnect;
+    timer.name = "wifi_reconnect";
+    esp_err_t result = esp_timer_create(&timer, &s_reconnect);
+    if (result != ESP_OK) return failed(started, "reconnect timer", result);
+    result = esp_netif_init();
+    if (result != ESP_OK) return failed(started, "esp_netif_init", result);
+    result = esp_event_loop_create_default();
+    // Someone else may have created it already; that one serves as well.
+    if (result != ESP_OK && result != ESP_ERR_INVALID_STATE) {
+        return failed(started, "event loop", result);
+    }
+    started.netif = esp_netif_create_default_wifi_sta();
+    if (started.netif == nullptr) return failed(started, "netif", ESP_FAIL);
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&init));
-    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, nullptr));
-    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, nullptr));
+    result = esp_wifi_init(&init);
+    if (result != ESP_OK) return failed(started, "esp_wifi_init", result);
+    started.wifi = true;
+    result = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, nullptr);
+    if (result != ESP_OK) return failed(started, "Wi-Fi events", result);
+    started.wifi_handler = true;
+    result = esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, nullptr);
+    if (result != ESP_OK) return failed(started, "IP events", result);
+    started.ip_handler = true;
     wifi_config_t config = {};
     std::strncpy(reinterpret_cast<char *>(config.sta.ssid), s_settings.ssid.c_str(),
                  sizeof config.sta.ssid);
     std::strncpy(reinterpret_cast<char *>(config.sta.password), s_settings.psk.c_str(),
                  sizeof config.sta.password);
     config.sta.threshold.authmode = s_settings.psk.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &config));
-    ESP_ERROR_CHECK(esp_wifi_start());
+    result = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (result != ESP_OK) return failed(started, "esp_wifi_set_mode", result);
+    result = esp_wifi_set_config(WIFI_IF_STA, &config);
+    if (result != ESP_OK) return failed(started, "esp_wifi_set_config", result);
+    result = esp_wifi_start();
+    if (result != ESP_OK) return failed(started, "esp_wifi_start", result);
+    started.running = true;
     // The radio sleeps between beacons; the poll interval sets how often it wakes for real.
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-    return xTaskCreate(task, "wifi_link", 8192, nullptr, 4, nullptr) == pdPASS ? ESP_OK
-                                                                               : ESP_ERR_NO_MEM;
+    if (xTaskCreate(task, "wifi_link", 8192, nullptr, 4, nullptr) != pdPASS) {
+        return failed(started, "poll task", ESP_ERR_NO_MEM);
+    }
+    return ESP_OK;
 }
+
+const char *wifi_link_problem() { return s_problem; }
 
 }  // namespace app

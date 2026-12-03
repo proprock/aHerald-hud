@@ -49,6 +49,9 @@ stays in landscape.
   aHerald numbers its snapshots on its own, so a `204` only confirms data that came over Wi-Fi. A
   refused token (`401`) stops polling until the device is provisioned again; one that arrives while
   USB data is fresh is ignored.
+- When the network drops, the device joins again after 1 s, then waits twice as long after each
+  failed attempt, up to once a minute. If Wi-Fi cannot start at all, the device logs the stage that
+  failed and keeps running on USB.
 - A provisioning record is accepted only over USB.
 
 ## Build

@@ -48,6 +48,12 @@ bool Links::take(Transport link, Delivery delivery, int64_t local_ms)
     return true;
 }
 
-int64_t reconnect_delay_ms(int) { return 0; }
+int64_t reconnect_delay_ms(int failures)
+{
+    constexpr int64_t kFirstMs = 1'000;
+    constexpr int64_t kLongestMs = 60'000;
+    const int doublings = std::clamp(failures, 0, 6);
+    return std::min(kLongestMs, kFirstMs << doublings);
+}
 
 }  // namespace hud
