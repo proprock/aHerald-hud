@@ -14,6 +14,7 @@ enum class Delivery {
     Snapshot,   // a snapshot frame or a `200` poll
     Heartbeat,  // a heartbeat frame
     Confirmed,  // a `204` poll: the snapshot shown is still current
+    Refused,    // a `401` poll: the HUD token was refused
     Notice,     // anything else that is taken, such as a newer protocol version
 };
 
@@ -29,6 +30,10 @@ public:
     bool usb_fresh(int64_t local_ms) const;
     // Milliseconds until USB stops being fresh; 0 when it is not.
     int64_t usb_fresh_left_ms(int64_t local_ms) const;
+    // The rev a Wi-Fi poll asks with, given the shown snapshot's.
+    uint64_t poll_rev(uint64_t shown_rev) const { return shown_rev; }
+    // True once a refusal was taken: Wi-Fi stops polling until the device is provisioned again.
+    bool polling_stopped() const { return false; }
     // The link shown in the status bar; None before anything was taken.
     Transport shown() const { return shown_; }
 

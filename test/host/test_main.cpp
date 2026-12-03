@@ -715,13 +715,14 @@ void a_heartbeat_counts_only_on_the_link_the_data_came_from()
     CHECK(links.take(Transport::Usb, Delivery::Heartbeat, 3'000));
 }
 
-// AH-341: after the cable is pulled, a Wi-Fi `204` confirms the data the device already has, so the
-// status bar shows Wi-Fi even when nothing changed on the host.
-void a_wifi_confirmation_after_usb_went_stale_shows_wifi()
+// AH-341: after the cable is pulled, the status bar shows Wi-Fi even when nothing changed on the
+// host: the first poll asks for a full snapshot (HUD-001), which the host always answers.
+void a_wifi_poll_after_usb_went_stale_shows_wifi()
 {
     Links links;
     CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
-    CHECK(links.take(Transport::WiFi, Delivery::Confirmed, 61'000));
+    CHECK(links.poll_rev(3) == 0);
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 61'000));
     CHECK(links.shown() == Transport::WiFi);
 }
 
@@ -740,9 +741,10 @@ void wifi_takes_over_before_the_data_goes_stale()
     CHECK(left == 20'000);
     const int64_t wake = 10'000 + next_poll_in_ms(left, 60'000);
     CHECK(!links.usb_fresh(wake));
-    CHECK(links.take(Transport::WiFi, Delivery::Confirmed, wake));
+    CHECK(links.poll_rev(state.rev()) == 0);
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, wake));
     CHECK(state.freshness(wake) == Freshness::Fresh);
-    state.on_confirmed(wake);
+    state.on_snapshot(parse_message(json).snapshot, wake);
     CHECK(links.shown() == Transport::WiFi);
     // Without USB the task keeps its own interval.
     CHECK(links.usb_fresh_left_ms(wake) == 0);
@@ -833,6 +835,75 @@ void turning_a_frame_never_reads_or_writes_past_a_short_buffer()
     }
 }
 
+// --- link handover (HUD-001) ------------------------------------------------------------------
+
+// Two residents number their snapshots on their own, so a rev the device got over USB says nothing
+// about the Wi-Fi host's: the first poll after USB asks for a full snapshot.
+void a_wifi_poll_after_usb_asks_for_a_full_snapshot()
+{
+    Links links;
+    CHECK(links.poll_rev(0) == 0);
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
+    CHECK(links.poll_rev(5) == 0);
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 31'000));
+    CHECK(links.poll_rev(7) == 7);
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 40'000));
+    CHECK(links.poll_rev(9) == 0);
+}
+
+// The same rev on both links with different content: a `204` from the Wi-Fi host does not confirm
+// the USB host's snapshot.
+void a_wifi_204_does_not_confirm_usb_data_with_the_same_rev()
+{
+    HudState state;
+    Links links;
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
+    state.on_snapshot(fixture("sessions-and-quota.json"), 0);
+    CHECK(!links.take(Transport::WiFi, Delivery::Confirmed, 31'000));
+    CHECK(links.shown() == Transport::Usb);
+    CHECK(state.freshness(61'000) == Freshness::Stale);
+}
+
+// After the handover Wi-Fi shows, and its own `204`s keep its snapshot fresh.
+void after_the_handover_wifi_shows_and_its_204_keeps_the_data_fresh()
+{
+    HudState state;
+    Links links;
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
+    state.on_snapshot(fixture("sessions-and-quota.json"), 0);
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 31'000));
+    state.on_snapshot(fixture("sessions-and-quota.json"), 31'000);
+    CHECK(links.shown() == Transport::WiFi);
+    CHECK(links.take(Transport::WiFi, Delivery::Confirmed, 80'000));
+    state.on_confirmed(80'000);
+    CHECK(state.freshness(130'000) == Freshness::Fresh);
+}
+
+// A `401` to a poll that left before fresh USB data arrived does not turn a working USB HUD into
+// "provision again", and Wi-Fi keeps polling.
+void a_late_401_while_usb_is_fresh_is_ignored()
+{
+    Links links;
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 1'000));
+    CHECK(!links.take(Transport::WiFi, Delivery::Refused, 1'500));
+    CHECK(!links.polling_stopped());
+    CHECK(links.shown() == Transport::Usb);
+}
+
+// A current `401` stops polling (the protocol says to stop until provisioned again); USB still
+// delivers, and provisioning restarts the device with polling on.
+void a_current_401_stops_polling_until_provisioned_again()
+{
+    Links links;
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 0));
+    CHECK(links.take(Transport::WiFi, Delivery::Refused, 15'000));
+    CHECK(links.polling_stopped());
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 20'000));
+    CHECK(links.polling_stopped());
+    const Links restarted;
+    CHECK(!restarted.polling_stopped());
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -910,11 +981,15 @@ int main(int argc, char **argv)
          usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale},
         {"a_heartbeat_counts_only_on_the_link_the_data_came_from",
          a_heartbeat_counts_only_on_the_link_the_data_came_from},
-        {"a_wifi_confirmation_after_usb_went_stale_shows_wifi",
-         a_wifi_confirmation_after_usb_went_stale_shows_wifi},
+        {"a_wifi_poll_after_usb_went_stale_shows_wifi", a_wifi_poll_after_usb_went_stale_shows_wifi},
         {"wifi_takes_over_before_the_data_goes_stale", wifi_takes_over_before_the_data_goes_stale},
         {"drawing_never_writes_past_a_short_canvas", drawing_never_writes_past_a_short_canvas},
         {"turning_a_frame_never_reads_or_writes_past_a_short_buffer", turning_a_frame_never_reads_or_writes_past_a_short_buffer},
+        {"a_wifi_poll_after_usb_asks_for_a_full_snapshot", a_wifi_poll_after_usb_asks_for_a_full_snapshot},
+        {"a_wifi_204_does_not_confirm_usb_data_with_the_same_rev", a_wifi_204_does_not_confirm_usb_data_with_the_same_rev},
+        {"after_the_handover_wifi_shows_and_its_204_keeps_the_data_fresh", after_the_handover_wifi_shows_and_its_204_keeps_the_data_fresh},
+        {"a_late_401_while_usb_is_fresh_is_ignored", a_late_401_while_usb_is_fresh_is_ignored},
+        {"a_current_401_stops_polling_until_provisioned_again", a_current_401_stops_polling_until_provisioned_again},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
