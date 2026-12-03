@@ -6,10 +6,15 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
+Needs aHerald 0.21.0 or newer: the pages read a session's `name` and `folder`, which older
+aHerald does not send.
+
 ### Changed
 
-- The firmware reads a session's `name` and `folder` instead of `label`; it needs an aHerald with
-  AH-345, which sends them (HUD-016).
+- The firmware reads a session's `name` and `folder` instead of `label`; it needs aHerald 0.21.0
+  or newer, which sends them (aHerald's AH-345, HUD-016).
 
 ### Added
 
@@ -65,5 +70,6 @@ status, the spend line and the left-or-used display, which older versions do not
   black and white (HUD-010, HUD-011).
 - Wi-Fi has not been checked on hardware yet (HUD-001, HUD-002 in `TODO.md`).
 
-[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/proprock/aHerald-hud/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/proprock/aHerald-hud/releases/tag/v0.1.0
