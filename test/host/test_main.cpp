@@ -13,6 +13,7 @@
 #include "clock.h"
 #include "crc32.h"
 #include "dashboard.h"
+#include "digits.h"
 #include "frame.h"
 #include "hud_state.h"
 #include "links.h"
@@ -2108,6 +2109,69 @@ void the_clock_page_draws_in_both_views()
     }
 }
 
+// Distinct x of the leftmost ink over the rows of `area`: a scaled bitmap has one per font column
+// at most, a smooth outline many.
+int left_edges(const Image &image, const Rect &area)
+{
+    std::vector<int> edges;
+    for (int y = area.y; y < area.y + area.h; ++y)
+        for (int x = area.x; x < area.x + area.w; ++x)
+            if (image.pixel(x, y) == 0) {
+                if (std::find(edges.begin(), edges.end(), x) == edges.end()) edges.push_back(x);
+                break;
+            }
+    return static_cast<int>(edges.size());
+}
+
+// The large time is drawn with round strokes: every digit, ':' and '-' has ink, each its own shape,
+// all within the box clock_digits_width gives; a curve has many left edges where the 5x7 font
+// scaled up has at most five (HUD-017).
+void the_clock_digits_are_drawn_smooth()
+{
+    const int height = 112;
+    std::vector<std::vector<uint8_t>> shapes;
+    for (const char c : std::string("0123456789:-")) {
+        const std::string one(1, c);
+        const int width = clock_digits_width(one, height);
+        CHECK(width > 0 && width < height);
+        Image image(width + 40, height + 40);
+        image.canvas.clear(GrayLevel::White);
+        clock_digits(image.canvas, 20, 20, one, height);
+        CHECK(image.black(20, 20, width, height) > 100);
+        CHECK(image.black(0, 0, image.w, image.h) == image.black(20, 20, width, height));
+        CHECK(image.only_black_and_white());
+        CHECK(std::find(shapes.begin(), shapes.end(), image.buffer) == shapes.end());
+        shapes.push_back(image.buffer);
+        if (c == '0' || c == '2' || c == '3' || c == '6' || c == '8' || c == '9')
+            CHECK(left_edges(image, Rect{0, 0, image.w, image.h}) >= 12);
+    }
+    CHECK(clock_digits_width("14:05", height) ==
+          clock_digits_width("1", height) + clock_digits_width("4", height) + clock_digits_width(":", height) +
+              clock_digits_width("0", height) + clock_digits_width("5", height));
+    CHECK(clock_digits_width("?", height) == 0);
+}
+
+// The Clock page writes its time with those digits, centred, not with the scaled font (HUD-017).
+void the_clock_face_uses_the_drawn_digits()
+{
+    Image image(800, 400);
+    image.canvas.clear(GrayLevel::White);
+    clock_face(image.canvas, Rect{0, 0, 800, 400}, {"10:00", "TUE 2 DEC 2025", "UTC+1"});
+    image.save("clock-face-digits");
+    // The time's rows: from the first ink down to the first blank row after it.
+    int top = 0;
+    while (top < 400 && image.black(0, top, 800, 1) == 0) ++top;
+    int bottom = top;
+    while (bottom < 400 && image.black(0, bottom, 800, 1) > 0) ++bottom;
+    CHECK(bottom - top >= 80);
+    CHECK(left_edges(image, Rect{0, top, 800, bottom - top}) >= 12);
+    int left = 0;
+    while (left < 800 && image.black(left, top, 1, bottom - top) == 0) ++left;
+    int right = 799;
+    while (right > 0 && image.black(right, top, 1, bottom - top) == 0) --right;
+    CHECK(std::abs((left + right) / 2 - 400) <= 8);
+}
+
 // --- weather (HUD-014) ------------------------------------------------------------------------
 
 WeatherState warsaw_weather()
@@ -2814,6 +2878,8 @@ int main(int argc, char **argv)
         {"the_clock_shows_local_time_date_and_zone", the_clock_shows_local_time_date_and_zone},
         {"the_clock_second_view_lists_the_quota_resets", the_clock_second_view_lists_the_quota_resets},
         {"the_clock_page_draws_in_both_views", the_clock_page_draws_in_both_views},
+        {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
+        {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},
         {"the_forecast_reply_is_read_field_by_field", the_forecast_reply_is_read_field_by_field},
         {"a_bad_forecast_reply_is_refused_and_a_partial_one_cut", a_bad_forecast_reply_is_refused_and_a_partial_one_cut},
         {"the_city_search_reply_lists_the_cities", the_city_search_reply_lists_the_cities},
