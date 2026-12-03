@@ -1,0 +1,36 @@
+#pragma once
+
+// Drawing primitives the pages and their blocks share: text sized to fit, filled rectangles, discs
+// and thick lines, in a Canvas.
+
+#include <string>
+#include <vector>
+
+#include "canvas.h"
+#include "render.h"
+
+namespace hud {
+
+constexpr int kMargin = 16;
+
+int text_width(const std::string &text, int scale);
+// The largest scale up to `scale` at which `text` fits `width`, at least 1.
+int fit(const std::string &text, int scale, int width);
+void text(Canvas &canvas, int x, int y, const std::string &value, int scale,
+          GrayLevel color = GrayLevel::Black);
+// One line centred in `area` at `y`, made smaller if it would not fit.
+void centered(Canvas &canvas, const Rect &area, int y, const std::string &value, int scale,
+              GrayLevel color = GrayLevel::Black);
+// `value` broken into lines of at most `per_line` characters, at spaces where it can.
+std::vector<std::string> lines_of(const std::string &value, int per_line);
+// Characters of `scale` that fit `width`, at least 1.
+int chars_in(int width, int scale);
+// Words wrapped to `area`'s width, each line centred; returns the y below the last line.
+int paragraph(Canvas &canvas, const Rect &area, int y, const std::string &value, int scale);
+// fill_rect, but whole bytes (four pixels) at a time.
+void fill(Canvas &canvas, const Rect &rect, GrayLevel color);
+void disc(Canvas &canvas, int cx, int cy, int r, GrayLevel ink = GrayLevel::Black);
+// A line three pixels wide.
+void stroke(Canvas &canvas, int x0, int y0, int x1, int y1, GrayLevel ink = GrayLevel::Black);
+
+}  // namespace hud
