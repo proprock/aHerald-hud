@@ -2284,11 +2284,13 @@ std::vector<std::pair<int, int>> ink_runs(const Image &image, int y, int h)
 void the_degree_sign_and_bullet_have_glyphs()
 {
     Image degree(12, 7);
+    degree.canvas.clear(GrayLevel::White);
     text(degree.canvas, 0, 0, std::string(1, kDegree), 1);
     CHECK(degree.black(0, 4, 12, 3) == 0);  // nothing in the lower rows, where '?' has its dot
     CHECK(degree.black(0, 0, 6, 4) >= 8);   // a ring in the upper ones
     CHECK(degree.pixel(1, 1) == 3 || degree.pixel(2, 1) == 3);  // hollow
     Image bullet(12, 7);
+    bullet.canvas.clear(GrayLevel::White);
     text(bullet.canvas, 0, 0, std::string(1, kBullet), 1);
     CHECK(bullet.black(0, 0, 6, 2) == 0 && bullet.black(0, 5, 6, 2) == 0);
     CHECK(bullet.black(1, 2, 3, 3) == 9);
@@ -2301,6 +2303,7 @@ void the_large_temperature_keeps_its_ring_close()
     const int scale = 10;
     for (const char *value : {"1", "-5", "20"}) {
         Image image(400, kFontHeight * scale);
+        image.canvas.clear(GrayLevel::White);
         big_temperature(image.canvas, 0, 0, std::string(value) + kDegree + "C", scale);
         const auto runs = ink_runs(image, 0, 3 * scale);  // the ring is in the upper rows
         CHECK(runs.size() >= 3);

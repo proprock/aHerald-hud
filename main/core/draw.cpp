@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "font.h"
+#include "text.h"
 
 namespace hud {
 
@@ -19,10 +20,36 @@ int fit(const std::string &text, int scale, int width)
     return scale;
 }
 
+namespace {
+
+// The glyphs the pages draw beyond Seeed's ASCII font, in its layout (five columns, bit 0 the top
+// row): the degree sign a ring in the upper rows, against the left so it sits next to the number,
+// and the bullet a dot in the middle of the line.
+constexpr FontGlyph kDegreeGlyph{{0x06, 0x09, 0x09, 0x06, 0x00}};
+constexpr FontGlyph kBulletGlyph{{0x00, 0x1C, 0x1C, 0x1C, 0x00}};
+
+const FontGlyph &glyph(char c)
+{
+    if (c == kDegree) return kDegreeGlyph;
+    if (c == kBullet) return kBulletGlyph;
+    return font_get_glyph(c);
+}
+
+}  // namespace
+
+// Canvas::draw_text, with the two glyphs of our own.
 void text(Canvas &canvas, int x, int y, const std::string &value, int scale,
           GrayLevel color)
 {
-    canvas.draw_text(x, y, value.c_str(), static_cast<uint8_t>(scale), color);
+    if (scale <= 0) return;
+    for (const char c : value) {
+        const FontGlyph &g = glyph(c);
+        for (int column = 0; column < kFontWidth; ++column)
+            for (int row = 0; row < kFontHeight; ++row)
+                if ((g.columns[column] & (1U << row)) != 0U)
+                    canvas.fill_rect(x + column * scale, y + row * scale, scale, scale, color);
+        x += (kFontWidth + kFontSpacing) * scale;
+    }
 }
 
 // One line centred in `area` at `y`, made smaller if it would not fit.
@@ -218,14 +245,51 @@ void weather_icon(Canvas &canvas, int x, int y, int size, int code)
     }
 }
 
-// A temperature written large with a degree ring before its C.
+namespace {
+
+// The large temperature's parts: the number, then a ring and the C, each `gap` from the last ink.
+struct BigTemperature {
+    std::string number;
+    std::string unit;
+    int ink = 0;    // from the left to past the number's last column inked beside the ring
+    int outer = 0;  // the ring's radius
+    int gap = 0;
+};
+
+BigTemperature big_parts(const std::string &value, int scale)
+{
+    BigTemperature parts;
+    const size_t at = value.find(kDegree);
+    parts.number = value.substr(0, at);
+    parts.unit = at == std::string::npos ? "" : value.substr(at + 1);
+    parts.outer = scale + scale / 2;
+    parts.gap = std::max(1, scale * 3 / 4);
+    int last = kFontWidth - 1;
+    if (!parts.number.empty()) {
+        const FontGlyph &g = glyph(parts.number.back());
+        // Only the rows beside the ring count: the foot of a "1" sits below it.
+        while (last > 0 && (g.columns[last] & 0x0F) == 0) --last;
+    }
+    parts.ink = parts.number.empty() ? 0 : text_width(parts.number, scale) - (kFontWidth + kFontSpacing - 1 - last) * scale;
+    return parts;
+}
+
+}  // namespace
+
+int big_temperature_width(const std::string &value, int scale)
+{
+    const BigTemperature parts = big_parts(value, scale);
+    return parts.ink + 2 * parts.gap + 2 * parts.outer + 1 + text_width(parts.unit, scale) - kFontSpacing * scale;
+}
+
+// A temperature written large with a degree ring between the number and its C.
 void big_temperature(Canvas &canvas, int x, int y, const std::string &value, int scale)
 {
-    const std::string number = value.substr(0, value.size() - 1);  // "6C" without the "C"
-    text(canvas, x, y, number, scale);
-    const int ring_x = x + text_width(number, scale) + scale;
-    ring(canvas, ring_x + scale, y + scale + scale / 2, scale + scale / 2, scale / 2 + 1, GrayLevel::Black);
-    text(canvas, ring_x + 3 * scale, y, "C", scale);
+    const BigTemperature parts = big_parts(value, scale);
+    text(canvas, x, y, parts.number, scale);
+    const int cx = x + parts.ink + parts.gap + parts.outer;
+    ring(canvas, cx, y + parts.outer, parts.outer, scale / 2 + 1, GrayLevel::Black);
+    text(canvas, cx + parts.outer + 1 + parts.gap, y, parts.unit, scale);
 }
 
 }  // namespace hud

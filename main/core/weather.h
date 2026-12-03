@@ -103,13 +103,15 @@ struct WeatherState {
 constexpr int64_t kWeatherOldAfterMs = 3 * 60 * 60 * 1000;
 
 // The page's lines below its title (tests check these; the page draws the temperature large).
-// View 0: the city, the temperature ("6C"), the word, today's high and low ("H 7 L 1"), the wind,
-// the room, the age when old, the attribution. View 1: the city, one line per day ("TODAY OVERCAST
-// 7/1", "FRI LIGHT RAIN 1/-1"), the room, the attribution. Without a city: what to do, the room.
+// View 0: the city, the temperature ("6°C"), the word, today's high and low ("High 7° • Low 1°"),
+// the wind, the room ("ROOM 21.9°C 34%"), the age when old, the attribution. View 1: the city, one
+// line per day ("TODAY OVERCAST 7/1", "FRI LIGHT RAIN 1/-1"), the room, the attribution. Without a
+// city: what to do, the room.
 // `wifi` is whether the device has Wi-Fi provisioned.
 std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int64_t local_ms, int view);
 
-// A temperature rounded to whole degrees with its unit: "6C", "-1C".
+// A temperature rounded to whole degrees with its unit: "6°C", "-1°C" (the degree sign is kDegree,
+// the bullet kBullet, both from text.h).
 std::string format_temperature(double celsius);
 
 }  // namespace hud

@@ -82,8 +82,8 @@ std::string coordinate(double value)
 std::string room(const Indoor &indoor)
 {
     char text[40];
-    std::snprintf(text, sizeof text, "ROOM %.1fC %ld%%", indoor.temperature, std::lround(indoor.humidity));
-    return text;
+    std::snprintf(text, sizeof text, "%.1f", indoor.temperature);
+    return std::string("ROOM ") + text + kDegree + "C " + std::to_string(std::lround(indoor.humidity)) + "%";
 }
 
 // "TODAY", else the day's name from its date ("2026-12-04" is "FRI").
@@ -263,7 +263,7 @@ void WeatherPoll::on_failure(int64_t local_ms)
     retry_ = std::min(retry_ * 2, kLastRetry);
 }
 
-std::string format_temperature(double celsius) { return degrees(celsius) + "C"; }
+std::string format_temperature(double celsius) { return degrees(celsius) + kDegree + "C"; }
 
 std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int64_t local_ms, int view)
 {
@@ -287,7 +287,10 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
             const Weather &w = *state.weather;
             lines.push_back(format_temperature(w.temperature));
             lines.push_back(weather_word(w.code));
-            if (!w.days.empty()) lines.push_back("H " + degrees(w.days[0].high) + " L " + degrees(w.days[0].low));
+            if (!w.days.empty()) {
+                lines.push_back("High " + degrees(w.days[0].high) + kDegree + " " + kBullet + " Low " +
+                                degrees(w.days[0].low) + kDegree);
+            }
             if (w.wind >= 0) lines.push_back("WIND " + degrees(w.wind) + " KM/H");
         }
     }

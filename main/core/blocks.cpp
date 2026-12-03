@@ -325,7 +325,7 @@ void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string>
 int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::string &temperature, int scale)
 {
     const int icon = kFontHeight * scale * 8 / 5;
-    const int width = icon + kMargin + text_width(temperature, scale) + 3 * scale;
+    const int width = icon + kMargin + big_temperature_width(temperature, scale);
     const int x = area.x + (area.w - width) / 2;
     weather_icon(canvas, x, y, icon, code);
     big_temperature(canvas, x + icon + kMargin, y + (icon - kFontHeight * scale) / 2, temperature, scale);
