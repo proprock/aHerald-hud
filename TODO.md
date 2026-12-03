@@ -105,3 +105,24 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   minute, both views and orientations readable; the room reading changes when the device is warmed;
   unplug and restart: the city is kept and the forecast comes back; CLEAR stops the requests (none in
   half an hour); with the access point off the page says why and retries later.
+
+## Diagnostics
+
+- [ ] **HUD-018 — A screenshot over USB.**
+  Driven by aHerald's AH-347 (asked by the owner on 2026-12-03, who agreed that the device sends its
+  screen back on this explicit request over the cable). Protocol: aHerald's `docs/hud-protocol.md`,
+  "Screenshot (USB only)"; fixtures in `test/fixtures/shot/` from `scripts/sync-fixtures.sh`.
+  - The hello names `"shot"` in `caps`. `{"shot":<id>}` over USB answers with the upright frame last
+    sent to the panel, in `rle1`-compressed, base64 chunks under the 4096-byte line limit, or with
+    `no_frame` / `busy`. Never over Wi-Fi.
+  - The USB task sends one chunk at a time and reads between chunks, so snapshots and heartbeats
+    keep arriving and the panel keeps refreshing. No `ESP_ERROR_CHECK` or abort on this path.
+
+  Acceptance: host tests write aHerald's fixture reply byte for byte from its fixture frame, read the
+  request and refuse a bad one, and the hello names the cap; `idf.py build` passes.
+
+  Hand check (still open): device on USB, aHerald from its `feature/AH-347-hud-screenshot` branch
+  with `[hud] serial_port` set. `aherald --hud-screenshot shot.png` in landscape and again with the
+  device turned to portrait: each PNG matches the panel, upright, in under about 5 s, while agent
+  events during the transfer still reach the panel. Record the firmware commit, aHerald version, OS
+  and times in `DONE.md` (and AH-347 in aHerald's `DONE.md`).
