@@ -17,6 +17,7 @@ idf_component_register(
         "core/prefs.cpp"
         "core/render.cpp"
         "core/text.cpp"
+        "core/touch.cpp"
         # Device glue
         "app/app_event.cpp"
         "app/battery.cpp"

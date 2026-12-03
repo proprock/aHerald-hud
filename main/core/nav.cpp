@@ -66,6 +66,12 @@ Action Nav::press(Button button, const HudState &state, int settings)
     }
 }
 
+Action Nav::tap(int, const HudState &, int) { return Action::None; }
+
+void Nav::go_home(const HudState &) {}
+
+void Nav::back(const HudState &) {}
+
 View Nav::view(const HudState &state) const
 {
     return View{page_, takeover_ && state.any_needs_you(), setting_, tile_};

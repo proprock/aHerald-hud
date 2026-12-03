@@ -622,6 +622,8 @@ Rect home_tile(const Rect &area, int index)
                 body.y + kTileGap + (index / columns) * (h + kTileGap), w, h};
 }
 
+int home_tile_at(const Rect &, int, int) { return -1; }
+
 std::vector<std::string> home_hints(const HudState &state, Transport transport)
 {
     std::vector<std::string> hints(kTileCount);

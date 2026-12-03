@@ -49,6 +49,13 @@ public:
     // A press of `button`; `settings` is the number of items on Settings. A press while a wait
     // covers the screen only acknowledges it.
     Action press(Button button, const HudState &state, int settings);
+    // A tap (HUD-009): on Home it opens tile `tile` (-1 when it missed every tile); elsewhere it is a
+    // short OK. While a wait covers the screen it only acknowledges it.
+    Action tap(int tile, const HudState &state, int settings);
+    // A swipe up: Home, as OK held.
+    void go_home(const HudState &state);
+    // A swipe sideways: the page shown before this one; Home when there is none.
+    void back(const HudState &state);
     View view(const HudState &state) const;
     Page page() const { return page_; }
 

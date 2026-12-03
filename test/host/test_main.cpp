@@ -22,6 +22,7 @@
 #include "prefs.h"
 #include "render.h"
 #include "text.h"
+#include "touch.h"
 
 using namespace hud;
 
@@ -1646,6 +1647,138 @@ void a_mascot_draws_the_same_pixels_wherever_it_lands()
     CHECK(frame.beyond_untouched());
 }
 
+// --- touch (HUD-009) --------------------------------------------------------------------------
+
+// A touch lands where the page drew: the panel pixel a frame pixel was turned onto maps back to it,
+// in every orientation.
+void a_touch_maps_back_to_the_upright_page_in_every_orientation()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait,
+                                    Orientation::LandscapeFlipped, Orientation::PortraitFlipped}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Point spots[] = {{0, 0}, {w - 1, 0}, {0, h - 1}, {w - 1, h - 1}, {123, 321}, {w / 2, h / 3}};
+        for (const Point &spot : spots) {
+            Image frame(w, h);
+            frame.canvas.clear(GrayLevel::White);
+            frame.canvas.draw_pixel(spot.x, spot.y, GrayLevel::Black);
+            Image panel;
+            rotate_into(frame.canvas, panel.canvas, orientation);
+            Point found{-1, -1};
+            for (int y = 0; y < kHeight && found.x < 0; ++y)
+                for (int x = 0; x < kWidth; ++x)
+                    if (panel.pixel(x, y) == 0) {
+                        found = {x, y};
+                        break;
+                    }
+            const Point back = upright_point(found, orientation);
+            CHECK(back.x == spot.x && back.y == spot.y);
+        }
+    }
+}
+
+// A short stroke is a tap where it ended; a long one from the bottom up goes Home; a long one left
+// or right goes back; anything else does nothing.
+void strokes_are_taps_home_back_or_nothing()
+{
+    const Gesture tap = classify({200, 300}, {210, 290});
+    CHECK(tap.kind == GestureKind::Tap && tap.at.x == 210 && tap.at.y == 290);
+    CHECK(classify({200, 600}, {210, 300}).kind == GestureKind::Home);
+    CHECK(classify({100, 200}, {400, 230}).kind == GestureKind::Back);
+    CHECK(classify({400, 200}, {100, 170}).kind == GestureKind::Back);
+    // Top to bottom, a diagonal, and a move too long for a tap but too short for a swipe.
+    CHECK(classify({200, 300}, {205, 600}).kind == GestureKind::None);
+    CHECK(classify({100, 500}, {300, 300}).kind == GestureKind::None);
+    CHECK(classify({200, 300}, {280, 300}).kind == GestureKind::None);
+    // At the limits.
+    CHECK(classify({0, 0}, {kTapRadius, 0}).kind == GestureKind::Tap);
+    CHECK(classify({0, 0}, {kSwipeDistance, 0}).kind == GestureKind::Back);
+    CHECK(classify({0, 0}, {kSwipeDistance - 1, 0}).kind == GestureKind::None);
+}
+
+// A touch inside a Home tile names it; one in a gap or the status bar names none.
+void a_touch_finds_the_home_tile_it_lands_on()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        for (int i = 0; i < kTileCount; ++i) {
+            const Rect t = home_tile(area, i);
+            CHECK(home_tile_at(area, t.x + t.w / 2, t.y + t.h / 2) == i);
+            CHECK(home_tile_at(area, t.x, t.y) == i);
+            CHECK(home_tile_at(area, t.x - 2, t.y + t.h / 2) != i);
+        }
+        CHECK(home_tile_at(area, 5, 5) == -1);
+        const Rect last = home_tile(area, kTileCount);  // the free slot
+        CHECK(home_tile_at(area, last.x + last.w / 2, last.y + last.h / 2) == -1);
+    }
+}
+
+// A tap opens the tile it lands on from Home, and elsewhere is a short OK; during a takeover it only
+// acknowledges the wait.
+void a_tap_opens_a_tile_on_home_and_is_ok_elsewhere()
+{
+    HudState state = with_data();
+    Nav nav;
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
+    CHECK(nav.page() == Page::Home);
+    CHECK(nav.tap(3, state, kSettingItems) == Action::None);
+    CHECK(nav.page() == Page::Quota);
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::ChangeView);
+    nav.go_home(state);
+    CHECK(nav.page() == Page::Home && kTiles[nav.view(state).tile] == Page::Quota);
+    nav.tap(kTileCount - 1, state, kSettingItems);
+    CHECK(nav.page() == Page::Settings);
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::ChangeSetting);
+    if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
+    CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Settings);
+}
+
+// A swipe up goes Home from anywhere; during a takeover it only acknowledges the wait.
+void a_swipe_up_goes_home()
+{
+    HudState state = with_data();
+    for (Page page : {Page::Agent, Page::Weather, Page::Settings}) {
+        Nav nav;
+        open_from_home(nav, state, page);
+        CHECK(nav.page() == page);
+        nav.go_home(state);
+        CHECK(nav.page() == Page::Home && kTiles[nav.view(state).tile] == page);
+    }
+    Nav nav;
+    open_from_home(nav, state, Page::Dashboard);
+    if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
+    nav.go_home(state);
+    CHECK(nav.page() == Page::Dashboard);
+}
+
+// A sideways swipe goes to the page shown before, step by step, whatever moved there (a tile, the
+// ring, Home); with nothing before it goes Home, and on Home with nothing before it stays.
+void a_sideways_swipe_goes_back_page_by_page()
+{
+    const HudState state = with_data();
+    Nav nav;
+    nav.back(state);
+    CHECK(nav.page() == Page::Home);
+    nav.tap(2, state, kSettingItems);                 // Sessions
+    nav.press(Button::Down, state, kSettingItems);    // Quota
+    nav.press(Button::Down, state, kSettingItems);    // Clock
+    nav.press(Button::LongOk, state, kSettingItems);  // Home
+    nav.tap(kTileCount - 1, state, kSettingItems);    // Settings
+    const Page expected[] = {Page::Home, Page::Clock, Page::Quota, Page::Sessions, Page::Home, Page::Home};
+    for (Page page : expected) {
+        nav.back(state);
+        CHECK(nav.page() == page);
+    }
+    // Back from a page with no history goes Home.
+    Nav fresh;
+    open_from_home(fresh, state, Page::Agent);
+    fresh.back(state);
+    fresh.back(state);
+    CHECK(fresh.page() == Page::Home);
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -1768,6 +1901,12 @@ int main(int argc, char **argv)
         {"home_marks_the_selected_tile", home_marks_the_selected_tile},
         {"each_ring_page_has_a_second_view", each_ring_page_has_a_second_view},
         {"clock_and_weather_are_placeholders_on_the_ring", clock_and_weather_are_placeholders_on_the_ring},
+        {"a_touch_maps_back_to_the_upright_page_in_every_orientation", a_touch_maps_back_to_the_upright_page_in_every_orientation},
+        {"strokes_are_taps_home_back_or_nothing", strokes_are_taps_home_back_or_nothing},
+        {"a_touch_finds_the_home_tile_it_lands_on", a_touch_finds_the_home_tile_it_lands_on},
+        {"a_tap_opens_a_tile_on_home_and_is_ok_elsewhere", a_tap_opens_a_tile_on_home_and_is_ok_elsewhere},
+        {"a_swipe_up_goes_home", a_swipe_up_goes_home},
+        {"a_sideways_swipe_goes_back_page_by_page", a_sideways_swipe_goes_back_page_by_page},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

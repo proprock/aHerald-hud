@@ -69,6 +69,9 @@ Rect agent_mascot(const Rect &area, std::string_view harness, int view = 0);
 // Tile `index` of Home in `area` (the whole page): four across in landscape, two in portrait.
 Rect home_tile(const Rect &area, int index);
 
+// The Home tile at upright point (x, y) of `area`; -1 when it is on none.
+int home_tile_at(const Rect &area, int x, int y);
+
 // The live hint under each Home tile, in kTiles order.
 std::vector<std::string> home_hints(const HudState &state, Transport transport);
 
