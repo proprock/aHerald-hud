@@ -24,6 +24,7 @@
 #include "render.h"
 #include "text.h"
 #include "touch.h"
+#include "weather.h"
 
 using namespace hud;
 
@@ -938,6 +939,16 @@ void reconnecting_backs_off_to_once_a_minute()
 bool overlaps(const Rect &a, const Rect &b);
 bool inside(const Rect &inner, const Rect &outer);
 
+// A device with these preferences, provisioning and Wi-Fi problem; the rest default.
+Device device_with(const Prefs &prefs, bool provisioned, const std::string &wifi_problem)
+{
+    Device device;
+    device.prefs = prefs;
+    device.provisioned = provisioned;
+    device.wifi_problem = wifi_problem;
+    return device;
+}
+
 // --- navigation (HUD-003, reworked by HUD-012) ------------------------------------------------
 
 HudState with_data(const char *name = "sessions-and-quota.json", bool working = true)
@@ -1187,24 +1198,6 @@ void home_marks_the_selected_tile()
             const int ink = image.black(t.x, t.y, t.w, t.h);
             if (i == 2) CHECK(ink > t.w * t.h / 2);
             else CHECK(ink < t.w * t.h / 4 && ink > 300);
-        }
-    }
-}
-
-// Weather is a placeholder on the ring until HUD-014: a title and what is to
-// come, in either orientation; OK has no second view to switch to.
-void weather_is_a_placeholder_on_the_ring()
-{
-    const HudState state = with_data();
-    for (Page page : {Page::Weather}) {
-        CHECK(view_count(page) == 1);
-        CHECK(change_view(Prefs{}, page).view(page) == 0);
-        CHECK(screen_for(state, View{page}) == Screen::Weather);
-        for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
-            Image image(frame_width(orientation), frame_height(orientation));
-            render(image.canvas, state, View{page}, Transport::Usb, kNow);
-            CHECK(image.only_black_and_white());
-            CHECK(image.black(0, kStatusBarHeight, image.w, image.h - kStatusBarHeight) > 500);
         }
     }
 }
@@ -1544,7 +1537,7 @@ void settings_lists_the_items_and_the_link()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    const Device device{Prefs{false, true}, true, "", {}, {}};
+    const Device device = device_with(Prefs{false, true}, true, "");
     const std::vector<std::string> usb = settings_lines(state, Transport::Usb, kNow + 12'000, device, 1);
     const std::vector<std::string> expected = {"  WAIT SOUND: OFF", "> MASCOTS: ON", "LINK: USB",
                                                "DATA: 12s AGO", "WI-FI: PROVISIONED"};
@@ -1562,7 +1555,7 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
 {
     const HudState nothing;
     const std::vector<std::string> lines =
-        settings_lines(nothing, Transport::None, kNow, Device{Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM", {}, {}}, 0);
+        settings_lines(nothing, Transport::None, kNow, device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM"), 0);
     CHECK(lines.size() == 5);
     CHECK(lines.size() == 5 && lines[2] == "LINK: NONE");
     CHECK(lines.size() == 5 && lines[3] == "DATA: NONE YET");
@@ -1587,7 +1580,7 @@ void with_mascots_off_agent_draws_none()
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Image image;
     render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{},
-           Device{Prefs{true, false}, false, "", {}, {}});
+           device_with(Prefs{true, false}, false, ""));
     image.save("agent-mascots-off");
     const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
     CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
@@ -1874,6 +1867,192 @@ void the_clock_page_draws_in_both_views()
     }
 }
 
+// --- weather (HUD-014) ------------------------------------------------------------------------
+
+WeatherState warsaw_weather()
+{
+    WeatherState state;
+    state.city = City{"WARSAW", "MAZOVIA", "PL", 52.22977, 21.01178};
+    state.weather = parse_weather(read_fixture("weather/forecast-warsaw.json"));
+    state.fetched_ms = 0;
+    state.indoor = Indoor{22.36, 41.2};
+    return state;
+}
+
+// Open-Meteo's forecast reply (a real one for Warsaw) is read field by field.
+void the_forecast_reply_is_read_field_by_field()
+{
+    const auto weather = parse_weather(read_fixture("weather/forecast-warsaw.json"));
+    CHECK(weather.has_value());
+    if (!weather) return;
+    CHECK(weather->temperature == 0.6 && weather->humidity == 99 && weather->code == 3);
+    CHECK(weather->wind == 11.2);
+    CHECK(weather->days.size() == 4);
+    if (weather->days.size() != 4) return;
+    CHECK(weather->days[0].date == "2026-12-03" && weather->days[0].code == 51);
+    CHECK(weather->days[0].high == 1.8 && weather->days[0].low == -4.7);
+    CHECK(weather->days[3].date == "2026-12-06" && weather->days[3].code == 51);
+    CHECK(weather->days[3].high == 0.4 && weather->days[3].low == -1.1);
+}
+
+// A forecast reply that is an error, too large, not JSON or without the current temperature and
+// code is refused; one with unequal daily arrays is cut to the shortest, one without them has no
+// days.
+void a_bad_forecast_reply_is_refused_and_a_partial_one_cut()
+{
+    CHECK(!parse_weather(read_fixture("weather/error.json")));
+    CHECK(!parse_weather("not json"));
+    std::string padded = read_fixture("weather/forecast-warsaw.json");
+    padded.insert(padded.size() - 1, std::string(kMaxWeatherReply, ' '));
+    CHECK(!parse_weather(padded));
+    CHECK(!parse_weather(R"({"current":{"weather_code":3}})"));
+    CHECK(!parse_weather(R"({"current":{"temperature_2m":6.4}})"));
+    const auto partial = parse_weather(
+        R"({"current":{"temperature_2m":-3.5,"weather_code":71},)"
+        R"("daily":{"time":["2026-12-03","2026-12-04"],"weather_code":[71],)"
+        R"("temperature_2m_max":[1,2],"temperature_2m_min":[-4,-5]}})");
+    CHECK(partial && partial->temperature == -3.5 && partial->humidity == -1 && partial->wind == -1);
+    CHECK(partial && partial->days.size() == 1);
+    const auto bare = parse_weather(R"({"current":{"temperature_2m":1,"weather_code":0}})");
+    CHECK(bare && bare->days.empty());
+}
+
+// The city search reply lists the cities in ASCII upper case with region, country and
+// coordinates; nothing found is an empty list, an error or too large a reply is refused.
+void the_city_search_reply_lists_the_cities()
+{
+    const auto cities = parse_cities(read_fixture("weather/search-wars.json"));
+    CHECK(cities && cities->size() == 5);
+    if (!cities || cities->size() != 5) return;
+    const City &first = (*cities)[0];
+    CHECK(first.name == "WARSAW" && first.region == "MAZOVIA" && first.country == "PL");
+    CHECK(first.latitude == 52.22977 && first.longitude == 21.01178);
+    CHECK((*cities)[1].region == "INDIANA" && (*cities)[1].country == "US");
+    const auto none = parse_cities(read_fixture("weather/search-none.json"));
+    CHECK(none && none->empty());
+    CHECK(!parse_cities(read_fixture("weather/error.json")));
+    CHECK(!parse_cities("[1,2"));
+    std::string padded = read_fixture("weather/search-wars.json");
+    padded.insert(padded.size() - 1, std::string(kMaxWeatherReply, ' '));
+    CHECK(!parse_cities(padded));
+    const auto partial = parse_cities(R"({"results":[{"name":"X"},{"name":"Krak\u00f3w","latitude":1,"longitude":2}]})");
+    CHECK(partial && partial->size() == 1 && (*partial)[0].name == "KRAKOW");
+}
+
+// The requests ask for what the page shows, with the typed name encoded.
+void the_requests_ask_for_what_the_page_shows()
+{
+    CHECK(search_url("NEW YORK") ==
+          "https://geocoding-api.open-meteo.com/v1/search?name=NEW%20YORK&count=5&language=en&format=json");
+    CHECK(search_url("A&B=C") ==
+          "https://geocoding-api.open-meteo.com/v1/search?name=A%26B%3DC&count=5&language=en&format=json");
+    CHECK(forecast_url(City{"WARSAW", "", "PL", 52.22977, 21.01178}) ==
+          "https://api.open-meteo.com/v1/forecast?latitude=52.2298&longitude=21.0118"
+          "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
+          "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=4&timezone=auto");
+    CHECK(forecast_url(City{"LIMA", "", "PE", -12.04318, -77.02824}).find("latitude=-12.0432&longitude=-77.0282") !=
+          std::string::npos);
+}
+
+// Every code Open-Meteo lists has a word; others are "?".
+void every_listed_weather_code_has_a_word()
+{
+    for (int code : {0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80,
+                     81, 82, 85, 86, 95, 96, 97, 99}) {
+        const std::string word = weather_word(code);
+        CHECK(!word.empty() && word != "?" && word.size() <= 16);
+    }
+    CHECK(weather_word(3) == "OVERCAST");
+    CHECK(weather_word(61) == "LIGHT RAIN");
+    CHECK(weather_word(4) == "?" && weather_word(-1) == "?");
+}
+
+// The forecast is asked for at once for a new city, then every 30 minutes; after a failure in
+// 1 minute, doubling to an hour; never without a city.
+void the_forecast_is_asked_for_on_a_schedule()
+{
+    constexpr int64_t kMinute = 60 * 1000;
+    WeatherPoll poll;
+    CHECK(!poll.due(false, 0));
+    CHECK(poll.due(true, 0));
+    poll.on_success(0);
+    CHECK(!poll.due(true, 30 * kMinute - 1) && poll.due(true, 30 * kMinute));
+    CHECK(!poll.due(false, 30 * kMinute));
+    int64_t t = 30 * kMinute;
+    const int64_t waits[] = {1, 2, 4, 8, 16, 32, 60, 60};
+    for (int64_t wait : waits) {
+        poll.on_failure(t);
+        CHECK(!poll.due(true, t + wait * kMinute - 1) && poll.due(true, t + wait * kMinute));
+        t += wait * kMinute;
+    }
+    poll.on_success(t);
+    poll.on_failure(t + 30 * kMinute);
+    CHECK(poll.due(true, t + 31 * kMinute));
+    poll.on_success(t);
+    poll.on_city_changed();
+    CHECK(poll.due(true, t + 1));
+}
+
+// The page writes the city, the weather, today's range, the wind, the room and the source; the
+// second view one line per day; without a city or Wi-Fi it says what to do.
+void the_weather_page_says_what_it_knows()
+{
+    using Lines = std::vector<std::string>;
+    const WeatherState warsaw = warsaw_weather();
+    CHECK((weather_lines(warsaw, true, 1000, 0) ==
+           Lines{"WARSAW", "1C", "OVERCAST", "H 2 L -5", "WIND 11 KM/H", "ROOM 22.4C 41%", "OPEN-METEO.COM"}));
+    CHECK((weather_lines(warsaw, true, 1000, 1) ==
+           Lines{"WARSAW", "TODAY LIGHT DRIZZLE 2/-5", "FRI FOG 2/0", "SAT LIGHT DRIZZLE 4/0",
+                 "SUN LIGHT DRIZZLE 0/-1", "ROOM 22.4C 41%", "OPEN-METEO.COM"}));
+    const int64_t old = kWeatherOldAfterMs + 60 * 1000;
+    const Lines aged = weather_lines(warsaw, true, old, 0);
+    CHECK(aged.size() == 8 && aged[6] == "UPDATED 3h01m AGO" && aged[7] == "OPEN-METEO.COM");
+
+    WeatherState none;
+    none.indoor = Indoor{19.04, 55.6};
+    CHECK((weather_lines(none, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS", "ROOM 19.0C 56%"}));
+    CHECK((weather_lines(none, false, 0, 0) == Lines{"NO WI-FI: RUN AHERALD --HUD-PROVISION", "ROOM 19.0C 56%"}));
+    CHECK((weather_lines(WeatherState{}, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS"}));
+
+    WeatherState waiting;
+    waiting.city = warsaw.city;
+    CHECK((weather_lines(waiting, true, 0, 0) == Lines{"WARSAW", "NO FORECAST YET"}));
+    waiting.problem = "HTTP 503";
+    CHECK((weather_lines(waiting, true, 0, 0) == Lines{"WARSAW", "FORECAST FAILED: HTTP 503"}));
+    CHECK(format_temperature(-0.4) == "0C" && format_temperature(-0.6) == "-1C" && format_temperature(6.5) == "7C");
+}
+
+// The Weather page draws in both views and orientations, needs no data from aHerald, and differs
+// without a city.
+void the_weather_page_draws_in_both_views()
+{
+    CHECK(view_count(Page::Weather) == 2);
+    CHECK(screen_for(HudState{}, View{Page::Weather}) == Screen::Weather);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device first;
+        first.provisioned = true;
+        first.weather = warsaw_weather();
+        Device second = first;
+        second.prefs = change_view(second.prefs, Page::Weather);
+        Device empty;
+        empty.provisioned = true;
+        Image a(w, h);
+        Image b(w, h);
+        Image c(w, h);
+        render(a.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, first);
+        render(b.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, second);
+        render(c.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, empty);
+        a.save(std::string("weather-") + std::to_string(w));
+        b.save(std::string("weather-days-") + std::to_string(w));
+        c.save(std::string("weather-none-") + std::to_string(w));
+        CHECK(a.only_black_and_white() && b.only_black_and_white() && c.only_black_and_white());
+        CHECK(a.buffer != b.buffer && a.buffer != c.buffer);
+        CHECK(a.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -1995,7 +2174,6 @@ int main(int argc, char **argv)
         {"home_tiles_carry_live_hints", home_tiles_carry_live_hints},
         {"home_marks_the_selected_tile", home_marks_the_selected_tile},
         {"each_ring_page_has_a_second_view", each_ring_page_has_a_second_view},
-        {"weather_is_a_placeholder_on_the_ring", weather_is_a_placeholder_on_the_ring},
         {"a_touch_maps_back_to_the_upright_page_in_every_orientation", a_touch_maps_back_to_the_upright_page_in_every_orientation},
         {"strokes_are_taps_home_next_previous_or_nothing", strokes_are_taps_home_next_previous_or_nothing},
         {"a_touch_finds_the_home_tile_it_lands_on", a_touch_finds_the_home_tile_it_lands_on},
@@ -2007,6 +2185,14 @@ int main(int argc, char **argv)
         {"the_clock_shows_local_time_date_and_zone", the_clock_shows_local_time_date_and_zone},
         {"the_clock_second_view_lists_the_quota_resets", the_clock_second_view_lists_the_quota_resets},
         {"the_clock_page_draws_in_both_views", the_clock_page_draws_in_both_views},
+        {"the_forecast_reply_is_read_field_by_field", the_forecast_reply_is_read_field_by_field},
+        {"a_bad_forecast_reply_is_refused_and_a_partial_one_cut", a_bad_forecast_reply_is_refused_and_a_partial_one_cut},
+        {"the_city_search_reply_lists_the_cities", the_city_search_reply_lists_the_cities},
+        {"the_requests_ask_for_what_the_page_shows", the_requests_ask_for_what_the_page_shows},
+        {"every_listed_weather_code_has_a_word", every_listed_weather_code_has_a_word},
+        {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
+        {"the_weather_page_says_what_it_knows", the_weather_page_says_what_it_knows},
+        {"the_weather_page_draws_in_both_views", the_weather_page_draws_in_both_views},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
