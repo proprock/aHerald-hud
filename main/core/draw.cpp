@@ -55,6 +55,8 @@ std::vector<std::string> lines_of(const std::string &value, int per_line)
     return lines;
 }
 
+std::vector<std::string> wrap(const std::string &, size_t, size_t) { return {}; }
+
 int chars_in(int width, int scale)
 {
     return std::max(1, width / ((kFontWidth + kFontSpacing) * scale));

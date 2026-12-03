@@ -22,6 +22,7 @@
 #include "orientation.h"
 #include "prefs.h"
 #include "blocks.h"
+#include "draw.h"
 #include "refresh.h"
 #include "render.h"
 #include "text.h"
@@ -795,6 +796,19 @@ void the_second_sessions_view_draws_mascots()
         CHECK(row_mascot(goose, "goose").w == 0);
         CHECK(image.black(goose.x, goose.y, 200, kSessionRowHeight / 2) > 100);
     }
+}
+
+// A long session name or folder wraps onto lines at its separators instead of shrinking to fit
+// (HUD-016, seen on the Sticky with "hud-snapshot-session-name").
+void long_names_wrap_at_their_separators()
+{
+    using Lines = std::vector<std::string>;
+    CHECK((wrap("hud-snapshot-session-name", 18, 2) == Lines{"hud-snapshot-", "session-name"}));
+    CHECK((wrap("Fix the build", 18, 2) == Lines{"Fix the build"}));
+    CHECK((wrap("Fix the long build now", 10, 3) == Lines{"Fix the", "long build", "now"}));
+    CHECK((wrap("repos/aHerald_hud", 8, 3) == Lines{"repos/", "aHerald_", "hud"}));
+    CHECK((wrap("abcdefghij", 4, 2) == Lines{"abcd", "efgh"}));
+    CHECK(wrap("", 4, 2).empty());
 }
 
 // Agent's first view writes the session name and the folder under what the agent does.
@@ -2654,6 +2668,7 @@ int main(int argc, char **argv)
          every_page_stays_inside_its_area_in_either_orientation},
         {"sessions_rows_show_the_name_and_folder", sessions_rows_show_the_name_and_folder},
         {"the_second_sessions_view_draws_mascots", the_second_sessions_view_draws_mascots},
+        {"long_names_wrap_at_their_separators", long_names_wrap_at_their_separators},
         {"agent_shows_the_name_and_folder", agent_shows_the_name_and_folder},
         {"agent_second_view_halves_claude_and_codex", agent_second_view_halves_claude_and_codex},
         {"usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale",
