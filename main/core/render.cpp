@@ -295,8 +295,6 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
 
 // --- Home, the launcher (HUD-012): 48 x 48 icons drawn in `ink` -------------------------------
 
-constexpr int kIcon = 48;
-
 void icon_agent(Canvas &canvas, int x, int y, GrayLevel ink)
 {
     for (int k = 0; k < 3; ++k) canvas.draw_rect(x + 6 + k, y + 14 + k, 36 - 2 * k, 30 - 2 * k, ink);
