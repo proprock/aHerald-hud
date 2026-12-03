@@ -267,7 +267,12 @@ void the_buzzer_cue_fires_only_for_a_new_wait()
 
 void text_is_folded_to_ascii_and_durations_are_compact()
 {
-    CHECK(ascii_fold("caf\xC3\xA9 \xF0\x9F\x98\x80!", 40) == "caf? ?!");
+    CHECK(ascii_fold("caf\xC3\xA9 \xF0\x9F\x98\x80!", 40) == "cafe ?!");
+    // Polish, German and Nordic letters lose their marks; other scripts stay '?'.
+    CHECK(ascii_fold("\xC5\x81\xC3\xB3" "d\xC5\xBA Krak\xC3\xB3w", 40) == "Lodz Krakow");
+    CHECK(ascii_fold("Stra\xC3\x9F" "e \xC3\x98ster", 40) == "Strasse Oster");
+    CHECK(ascii_fold("\xD0\x9C\xD0\xB8\xD1\x80", 40) == "???");
+    CHECK(ascii_fold("Stra\xC3\x9F" "e", 5) == "Stras");
     CHECK(ascii_fold("abcdef", 3) == "abc");
     CHECK(ascii_fold("a\tb", 10) == "ab");
     CHECK(format_duration(-5) == "now");

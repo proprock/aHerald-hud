@@ -12,6 +12,7 @@
 #include "font.h"
 #include "mascot.h"
 #include "text.h"
+#include "weather.h"
 
 namespace hud {
 
@@ -755,6 +756,114 @@ void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t
     if (lines.size() > 2) centered(canvas, body, y + kFontHeight * 4 + 20, lines[2], 3);
 }
 
+// A weather symbol `size` pixels across at (x, y) for a WMO code: a sun, a cloud, and drops, flakes,
+// fog lines or a bolt.
+void weather_icon(Canvas &canvas, int x, int y, int size, int code)
+{
+    const int u = size / 12;  // one unit of the 12 x 12 design
+    const bool sun = code >= 0 && code <= 2;
+    const bool cloud = code != 0;
+    if (sun) {
+        const int cx = cloud ? x + 8 * u : x + 6 * u;
+        const int cy = cloud ? y + 4 * u : y + 6 * u;
+        const int r = cloud ? 2 * u + u / 2 : 3 * u;
+        disc(canvas, cx, cy, r);
+        const int ray = r + u + u / 2;
+        for (const int k : {0, 1, 2, 3, 4, 5, 6, 7}) {
+            static const int dx[] = {0, 7, 10, 7, 0, -7, -10, -7};
+            static const int dy[] = {-10, -7, 0, 7, 10, 7, 0, -7};
+            disc(canvas, cx + dx[k] * ray / 10, cy + dy[k] * ray / 10, u / 2 + 1);
+        }
+    }
+    if (cloud) {
+        const int base = y + 7 * u;
+        // A white edge first, so a sun behind stays apart from the cloud.
+        if (sun) {
+            disc(canvas, x + 4 * u, base, 2 * u + u / 2, GrayLevel::White);
+            disc(canvas, x + 6 * u + u / 2, base - u, 3 * u + u / 2, GrayLevel::White);
+            disc(canvas, x + 9 * u, base, 2 * u + u / 2, GrayLevel::White);
+        }
+        disc(canvas, x + 4 * u, base, 2 * u);
+        disc(canvas, x + 6 * u + u / 2, base - u, 3 * u);
+        disc(canvas, x + 9 * u, base, 2 * u);
+        fill(canvas, Rect{x + 4 * u, base, 5 * u, 2 * u}, GrayLevel::Black);
+    }
+    const int below = y + 10 * u;
+    const bool fog = code == 45 || code == 48;
+    const bool snow = (code >= 71 && code <= 77) || code == 85 || code == 86;
+    const bool storm = code >= 95;
+    const bool wet = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
+    for (const int k : {0, 1, 2}) {
+        const int px = x + (3 + 3 * k) * u;
+        if (fog) fill(canvas, Rect{x + 2 * u, below + k * u - u / 2, 8 * u, u / 2 + 1}, GrayLevel::Black);
+        if (snow) disc(canvas, px, below + u / 2 + (k % 2) * u, u * 3 / 4 + 1);
+        if (wet) {
+            // Slanted drops: three short steps down and to the left.
+            for (const int step : {0, 1, 2}) {
+                fill(canvas, Rect{px - step * u / 3, below + (k % 2) * u / 2 + step * u * 2 / 3, u * 2 / 3 + 1, u * 2 / 3 + 1},
+                     GrayLevel::Black);
+            }
+        }
+    }
+    if (storm) {
+        // A bolt: down, a step to the left, down again.
+        fill(canvas, Rect{x + 6 * u, below - u, u + u / 2, 2 * u}, GrayLevel::Black);
+        fill(canvas, Rect{x + 4 * u + u / 2, below + u / 2, 3 * u, u}, GrayLevel::Black);
+        fill(canvas, Rect{x + 4 * u + u / 2, below + u / 2, u + u / 2, 2 * u + u / 2}, GrayLevel::Black);
+    }
+}
+
+// A temperature written large with a degree ring before its C.
+void big_temperature(Canvas &canvas, int x, int y, const std::string &value, int scale)
+{
+    const std::string number = value.substr(0, value.size() - 1);  // "6C" without the "C"
+    text(canvas, x, y, number, scale);
+    const int ring_x = x + text_width(number, scale) + scale;
+    ring(canvas, ring_x + scale, y + scale + scale / 2, scale + scale / 2, scale / 2 + 1, GrayLevel::Black);
+    text(canvas, ring_x + 3 * scale, y, "C", scale);
+}
+
+// The Weather page: the city, then now (the symbol and the temperature large, the word, today's
+// range, the wind) or the next days; the room; the age when old; the source.
+void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_t local_ms)
+{
+    const WeatherState &state = device.weather;
+    const int view = device.prefs.view(Page::Weather);
+    const std::vector<std::string> lines = weather_lines(state, device.provisioned, local_ms, view);
+    if (lines.empty()) return;
+    const bool now = device.provisioned && state.city && state.weather && view == 0;
+    int y = body.y + 2 * kMargin;
+    size_t first = 0;
+    if (device.provisioned && state.city) {
+        centered(canvas, body, y, lines[0], 4);
+        y += kFontHeight * 4 + 24;
+        first = 1;
+    }
+    if (now) {
+        // The symbol and the temperature side by side, centred.
+        const int scale = std::min(14, std::max(6, body.w / 70));
+        const int icon = kFontHeight * scale * 8 / 5;
+        const std::string &temperature = lines[1];
+        const int width = icon + kMargin + text_width(temperature, scale) + 3 * scale;
+        const int x = body.x + (body.w - width) / 2;
+        weather_icon(canvas, x, y, icon, state.weather->code);
+        big_temperature(canvas, x + icon + kMargin, y + (icon - kFontHeight * scale) / 2, temperature, scale);
+        y += icon + 16;
+        first = 2;
+    }
+    const bool source = lines.back() == "OPEN-METEO.COM";
+    const size_t end = lines.size() - (source ? 1 : 0);
+    for (size_t i = first; i < end; ++i) {
+        const int scale = (now && i == 2) ? 4 : 3;
+        if (y + kFontHeight * scale > body.y + body.h - kFontHeight * 2 - kMargin) break;
+        centered(canvas, body, y, lines[i], scale);
+        y += kFontHeight * scale + 16;
+    }
+    if (source) {
+        centered(canvas, body, body.y + body.h - kFontHeight * 2 - kMargin, "WEATHER: OPEN-METEO.COM", 2);
+    }
+}
+
 Screen screen_for(const HudState &state, const View &view)
 {
     const Problem problem = state.problem();
@@ -763,6 +872,8 @@ Screen screen_for(const HudState &state, const View &view)
     if (view.page == Page::Home) return Screen::Home;
     // The clock runs on the board's RTC without data and over a problem (HUD-013).
     if (view.page == Page::Clock) return Screen::Clock;
+    // Weather comes over Wi-Fi from Open-Meteo, not from aHerald (HUD-014).
+    if (view.page == Page::Weather) return Screen::Weather;
     if (problem == Problem::UpdateFirmware) return Screen::UpdateFirmware;
     if (problem == Problem::Reprovision) return Screen::Reprovision;
     if (state.snapshot() == nullptr) return Screen::Waiting;
@@ -803,7 +914,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         clock_page(canvas, body, state, local_ms, device);
         break;
     case Screen::Weather:
-        notice(canvas, body, "WEATHER", 5, {"Not available yet"});
+        weather_page(canvas, body, device, local_ms);
         break;
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now);
