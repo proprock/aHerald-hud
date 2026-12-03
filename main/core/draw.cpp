@@ -55,7 +55,34 @@ std::vector<std::string> lines_of(const std::string &value, int per_line)
     return lines;
 }
 
-std::vector<std::string> wrap(const std::string &, size_t, size_t) { return {}; }
+std::vector<std::string> wrap(const std::string &value, size_t per_line, size_t max_lines)
+{
+    std::vector<std::string> lines;
+    if (per_line == 0) return lines;
+    size_t start = 0;
+    while (start < value.size() && lines.size() < max_lines) {
+        if (value.size() - start <= per_line || lines.size() + 1 == max_lines) {
+            lines.push_back(value.substr(start, per_line));
+            break;
+        }
+        // The last separator in reach; the break goes after it.
+        size_t end = start + per_line;
+        const bool space_after = value[end] == ' ';
+        for (size_t i = start + per_line; i > start && !space_after; --i) {
+            const char c = value[i - 1];
+            if (c == ' ' || c == '-' || c == '_' || c == '/') {
+                end = i;
+                break;
+            }
+        }
+        std::string line = value.substr(start, end - start);
+        while (!line.empty() && line.back() == ' ') line.pop_back();
+        lines.push_back(line);
+        start = end;
+        while (start < value.size() && value[start] == ' ') ++start;
+    }
+    return lines;
+}
 
 int chars_in(int width, int scale)
 {
