@@ -10,8 +10,13 @@ run a command. The wire format is aHerald's
 
 ## Pages
 
-- **Needs you**: shown whenever a session waits for a permission or input, with a short beep
-  when a new wait starts.
+- **Needs you**: when a session starts to wait for a permission or input, a short beep and this
+  page over whatever was on. Any button acknowledges it and brings that page back; the same wait
+  going on does not cover the screen or beep again.
+- **Home** and **Dashboard**: the start page and an overview (work in progress, HUD-004 and
+  HUD-005).
+- **Settings**: reachable even while the HUD waits for data, the token was refused or aHerald needs
+  newer firmware, and says which of those it is.
 - **Sessions**: one row per session (harness, optional label, state, for how long).
 - **Quota**: what aHerald's tray menu shows for each agent: five-hour and seven-day bars with a
   countdown to the reset, as the part left or the part used (`[codex.usage] display`, marked
@@ -25,7 +30,13 @@ run a command. The wire format is aHerald's
   be read), with a bolt while external power is in. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
 
-UP and DOWN switch between Sessions and Quota; OK redraws the panel in full.
+The pages form a ring: Home, Dashboard, Sessions, Quota, Settings.
+
+| Where | UP | DOWN | OK | OK held 2 s |
+| --- | --- | --- | --- | --- |
+| Home to Quota | previous page | next page | full redraw of the panel | Home |
+| Settings | previous item | next item | change the item | Home |
+| Needs you | back to the page | back to the page | back to the page | back to the page |
 
 The screen turns with the device: stand it on any edge for landscape (800 x 480) or portrait
 (480 x 800), either way up. The new layout shows once the device stands still for 0.3 s, so turning

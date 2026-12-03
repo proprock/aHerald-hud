@@ -446,15 +446,47 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
     for (const char *line : lines) y = paragraph(canvas, body, y, line, 2) + 8;
 }
 
+// What is wrong, in one line for Settings; empty when nothing is.
+const char *problem_line(const HudState &state)
+{
+    switch (state.problem()) {
+    case Problem::UpdateFirmware: return "UPDATE FIRMWARE: aHerald speaks a newer protocol";
+    case Problem::Reprovision: return "TOKEN REFUSED: run aherald --hud-provision over USB";
+    case Problem::None: break;
+    }
+    return state.snapshot() == nullptr ? "NO DATA YET: waiting for aHerald" : "";
+}
+
+void settings_page(Canvas &canvas, const Rect &body, const HudState &state)
+{
+    int y = body.y + 16;
+    text(canvas, body.x + kMargin, y, "SETTINGS", 4);
+    y += kFontHeight * 4 + 24;
+    const std::string problem = problem_line(state);
+    if (!problem.empty()) {
+        const Rect box{body.x + kMargin, y, body.w - 2 * kMargin, 0};
+        const int bottom = paragraph(canvas, Rect{box.x, y + 12, box.w, 0}, y + 12, problem, 2);
+        canvas.draw_rect(box.x, y, box.w, bottom - y + 4);
+        canvas.draw_rect(box.x + 1, y + 1, box.w - 2, bottom - y + 2);
+    }
+}
+
 }  // namespace
 
 Screen screen_for(const HudState &state, const View &view)
 {
-    if (state.problem() == Problem::UpdateFirmware) return Screen::UpdateFirmware;
-    if (state.problem() == Problem::Reprovision) return Screen::Reprovision;
+    const Problem problem = state.problem();
+    if (view.takeover && problem == Problem::None && state.any_needs_you()) return Screen::NeedsYou;
+    if (view.page == Page::Settings) return Screen::Settings;
+    if (problem == Problem::UpdateFirmware) return Screen::UpdateFirmware;
+    if (problem == Problem::Reprovision) return Screen::Reprovision;
     if (state.snapshot() == nullptr) return Screen::Waiting;
-    if (state.any_needs_you()) return Screen::NeedsYou;
-    return view.page == Page::Quota ? Screen::Quota : Screen::Sessions;
+    switch (view.page) {
+    case Page::Home: return Screen::Home;
+    case Page::Dashboard: return Screen::Dashboard;
+    case Page::Quota: return Screen::Quota;
+    default: return Screen::Sessions;
+    }
 }
 
 void render(Canvas &canvas, Rect area, const HudState &state, const View &view, Transport transport,
@@ -480,9 +512,11 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now);
         break;
+    case Screen::Settings:
+        settings_page(canvas, body, state);
+        break;
     case Screen::Home:
     case Screen::Dashboard:
-    case Screen::Settings:
     case Screen::Sessions:
         sessions(canvas, body, *state.snapshot(), now);
         break;

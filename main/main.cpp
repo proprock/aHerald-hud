@@ -1,6 +1,7 @@
 // aHerald HUD firmware for the reTerminal Sticky: shows aHerald's read-only snapshot of agent
 // sessions and quota, received over USB or polled over Wi-Fi (aHerald docs/hud-protocol.md).
 #include <cstring>
+#include <optional>
 
 #include "app_event.h"
 #include "board.h"
@@ -9,6 +10,7 @@
 #include "esp_log.h"
 #include "esp_pm.h"
 #include "model.h"
+#include "nav.h"
 #include "orientation.h"
 #include "render.h"
 #include "settings.h"
@@ -69,6 +71,24 @@ private:
 #endif
 };
 
+// Items on the Settings page.
+constexpr int kSettings = 0;
+
+// The button an event stands for. Seeed's button code posts its own names: a long OK press is
+// EnterDeepSleep, which here goes Home.
+std::optional<hud::Button> button_of(AppEvent event)
+{
+    switch (event) {
+    case AppEvent::PreviousPage: return hud::Button::Up;
+    case AppEvent::NextPage: return hud::Button::Down;
+    case AppEvent::RefreshPage: return hud::Button::Ok;
+    case AppEvent::EnterDeepSleep: return hud::Button::LongOk;
+    case AppEvent::DataChanged:
+    case AppEvent::OrientationChanged: break;
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 extern "C" void app_main()
@@ -107,7 +127,7 @@ extern "C" void app_main()
     optional("Wi-Fi", app::wifi_link_start());
     esp_log_level_set("*", ESP_LOG_WARN);
 
-    hud::Page page = hud::Page::Sessions;
+    hud::Nav nav;
     hud::Orientation orientation = hud::Orientation::Landscape;
     hud::Settler settler(orientation);
     bool full = true;
@@ -123,7 +143,7 @@ extern "C" void app_main()
             bool external = false;
             if (sticky_charger_read(external) == ESP_OK) power_shown.external = external;
             app::model_read([&](const hud::HudState &state, hud::Transport transport) {
-                hud::render(frame, state, page, transport, app::now_ms(), power_shown);
+                hud::render(frame, state, nav.view(state), transport, app::now_ms(), power_shown);
             });
             hud::rotate_into(frame, *canvas, orientation);
             if (full || std::memcmp(shown, canvas->data(), frame_size) != 0) {
@@ -137,7 +157,12 @@ extern "C" void app_main()
             draw = false;
             drawn = xTaskGetTickCount();
         }
-        if (app::model_take_cue()) optional("Buzzer", sticky_buzzer_beep());
+        if (app::model_take_cue()) {
+            // A new wait: one beep, and the screen shows it until a button is pressed.
+            nav.on_new_wait();
+            draw = true;
+            optional("Buzzer", sticky_buzzer_beep());
+        }
         power.update();
 
         // With the accelerometer, its latest reading (Seeed's task samples it every 100 ms) is
@@ -145,18 +170,13 @@ extern "C" void app_main()
         AppEvent event;
         if (app_event_wait(event, imu ? kTurnPoll : kRedraw)) {
             draw = true;
-            switch (event) {
-            case AppEvent::PreviousPage:
-            case AppEvent::NextPage:
-                page = page == hud::Page::Sessions ? hud::Page::Quota : hud::Page::Sessions;
-                break;
-            case AppEvent::RefreshPage:
-                full = true;
-                break;
-            case AppEvent::OrientationChanged:
-            case AppEvent::EnterDeepSleep:
-            case AppEvent::DataChanged:
-                break;
+            const auto button = button_of(event);
+            if (button) {
+                hud::Action action = hud::Action::None;
+                app::model_read([&](const hud::HudState &state, hud::Transport) {
+                    action = nav.press(*button, state, kSettings);
+                });
+                if (action == hud::Action::FullRefresh) full = true;
             }
         }
         StickyImuState reading;
