@@ -14,13 +14,41 @@ const char *on_off(bool on) { return on ? "ON" : "OFF"; }
 
 }  // namespace
 
-int view_count(Page) { return 1; }
+int view_count(Page page)
+{
+    switch (page) {
+    case Page::Agent:      // a large or a small mascot
+    case Page::Dashboard:  // with or without the session rows
+    case Page::Sessions:   // with or without labels
+    case Page::Quota:      // bars or figures
+        return 2;
+    default:
+        return 1;
+    }
+}
 
-Prefs change_view(Prefs prefs, Page) { return prefs; }
+Prefs change_view(Prefs prefs, Page page)
+{
+    uint8_t &view = prefs.views[static_cast<size_t>(page)];
+    view = static_cast<uint8_t>((view + 1) % view_count(page));
+    return prefs;
+}
 
-uint32_t encode_views(const Prefs &) { return 0; }
+uint32_t encode_views(const Prefs &prefs)
+{
+    uint32_t word = 0;
+    for (size_t i = 0; i < prefs.views.size(); ++i) word |= (prefs.views[i] & 0xFu) << (i * 4);
+    return word;
+}
 
-void decode_views(Prefs &, std::optional<uint32_t>) {}
+void decode_views(Prefs &prefs, std::optional<uint32_t> stored)
+{
+    const uint32_t word = stored.value_or(0);
+    for (size_t i = 0; i < prefs.views.size(); ++i) {
+        const uint8_t view = static_cast<uint8_t>((word >> (i * 4)) & 0xFu);
+        prefs.views[i] = view < view_count(static_cast<Page>(i)) ? view : 0;
+    }
+}
 
 Prefs change_setting(Prefs prefs, int item)
 {

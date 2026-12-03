@@ -10,28 +10,35 @@ run a command. The wire format is aHerald's
 
 ## Pages
 
-- **Needs you**: when a session starts to wait for a permission or input, a short beep and this
-  page over whatever was on. Any button acknowledges it and brings that page back; the same wait
-  going on does not cover the screen or beep again.
-- **Home**: the first session (waiting ones come first) with the harness, what it does and for how
+- **Home**: a launcher, like the stock firmware's, with a tile per page: its icon, its name and a
+  live hint (the first session, how many sessions, how many wait, the first quota, the link). The
+  free slot names a problem: no data yet, token refused, update firmware.
+- **Agent**: the first session (waiting ones come first) with the harness, what it does and for how
   long, its label, and how many other sessions wait. Claude and Codex sessions show their mascot,
-  half the screen high (placeholder frames for now, `assets/mascots/`).
+  half the screen high, or a quarter in the second view (placeholder frames for now,
+  `assets/mascots/`).
 - **Dashboard**: everything on one screen. The sessions block counts them by state and lists one
   row per session it has room for; `+N MORE` counts sessions without room and `+N NOT SENT` those
   aHerald left out of the snapshot. The quota block gives each agent's windows as a figure with the
-  reset, its spend line, or its status. Sessions and Quota have the details.
-- **Settings**: reachable even while the HUD waits for data, the token was refused or aHerald needs
-  newer firmware, and says which of those it is. Two items: the wait sound (off keeps the Needs-you
-  page, only without the beep) and the mascots on Home, both on by default and kept in NVS apart
-  from the Wi-Fi settings, so provisioning again keeps them. Below them: the link, how old the data
-  is, and whether Wi-Fi is provisioned or why it is off. The Wi-Fi password and the token are never
-  shown.
-- **Sessions**: one row per session (harness, optional label, state, for how long).
+  reset, its spend line, or its status. The second view leaves out the session rows.
+- **Sessions**: one row per session (harness, optional label, state, for how long); the second view
+  leaves out the labels.
 - **Quota**: what aHerald's tray menu shows for each agent: five-hour and seven-day bars with a
   countdown to the reset, as the part left or the part used (`[codex.usage] display`, marked
   `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current quota;
   and for an account billed without windows, its spend line and percentage. An aHerald before 0.21
-  sends only the two windows, shown as used.
+  sends only the two windows, shown as used. The second view writes the figures large instead of
+  bars.
+- **Clock** and **Weather**: placeholders for now (HUD-013, HUD-014).
+- **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
+  refused or aHerald needs newer firmware, and says which of those it is. Two items: the wait sound
+  (off keeps the Needs-you page, only without the beep) and the mascots on Agent, both on by default
+  and kept in NVS apart from the Wi-Fi settings, so provisioning again keeps them. Below them: the
+  link, how old the data is, and whether Wi-Fi is provisioned or why it is off. The Wi-Fi password
+  and the token are never shown.
+- **Needs you**: when a session starts to wait for a permission or input, a short beep and this
+  page over whatever was on. Any button acknowledges it and brings that page back; the same wait
+  going on does not cover the screen or beep again.
 - The status bar is white, like the stock firmware's. At its left, an icon shows the link the data
   last came over (Wi-Fi or USB; after the cable is pulled, the first Wi-Fi poll turns it to Wi-Fi even
   when nothing changed), or `NO LINK`, and **STALE** follows once nothing arrived for `stale_after`
@@ -39,18 +46,23 @@ run a command. The wire format is aHerald's
   be read), with a bolt while external power is in. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
 
-The pages form a ring: Home, Dashboard, Sessions, Quota, Settings.
+UP and DOWN go round the ring Agent, Dashboard, Sessions, Quota, Clock, Weather; Home and Settings
+are not on it.
 
 | Where | UP | DOWN | OK | OK held 2 s |
 | --- | --- | --- | --- | --- |
-| Home to Quota | previous page | next page | full redraw of the panel | Home |
+| Home | previous tile | next tile | open the tile | - |
+| Agent to Weather | previous page | next page | the page's other view, kept as its default | Home |
 | Settings | previous item | next item | change the item | Home |
 | Needs you | back to the page | back to the page | back to the page | back to the page |
+
+Switching the view redraws with a full refresh, which also clears traces of partial ones.
 
 The screen turns with the device: stand it on any edge for landscape (800 x 480) or portrait
 (480 x 800), either way up. The new layout shows once the device stands still for 0.3 s, so turning
 it over does not stop at the sideways one; lying flat keeps the last orientation. The turn redraws
-with a partial refresh, about 1 s; OK forces a full one if a trace of the old layout stays. Each page lays itself out for the
+with a partial refresh, about 1 s; OK on a page redraws it in full if a trace of the old layout
+stays. Each page lays itself out for the
 space it gets, so portrait rows put the label on a second line. Without the accelerometer the HUD
 stays in landscape.
 

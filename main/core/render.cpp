@@ -124,11 +124,11 @@ void disc(Canvas &canvas, int cx, int cy, int r, GrayLevel ink = GrayLevel::Blac
 }
 
 // A line three pixels wide.
-void stroke(Canvas &canvas, int x0, int y0, int x1, int y1)
+void stroke(Canvas &canvas, int x0, int y0, int x1, int y1, GrayLevel ink = GrayLevel::Black)
 {
     for (int d = -1; d <= 1; ++d) {
-        canvas.draw_line(x0 + d, y0, x1 + d, y1);
-        canvas.draw_line(x0, y0 + d, x1, y1 + d);
+        canvas.draw_line(x0 + d, y0, x1 + d, y1, ink);
+        canvas.draw_line(x0, y0 + d, x1, y1 + d, ink);
     }
 }
 
@@ -259,7 +259,7 @@ int row_height(const Rect &area)
 // One session in `row`: badge, agent and state on the first line; the label beside them when
 // there is room, else on a second line.
 void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_t now,
-                 GrayLevel ink)
+                 GrayLevel ink, bool labels = true)
 {
     constexpr int kChar = (kFontWidth + kFontSpacing) * 3;
     badge(canvas, row.x + kMargin, row.y + 14, session.state, ink);
@@ -269,7 +269,7 @@ void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_
         std::string(state_word(session.state)) + " " + format_duration(now - session.since);
     const int right_x = row.x + row.w - kMargin - text_width(right, 3);
     text(canvas, right_x, row.y + 20, right, 3, ink);
-    if (session.label.empty()) return;
+    if (session.label.empty() || !labels) return;
     if (narrow(row)) {
         const int chars = (row.w - 64 - kMargin) / kChar;
         text(canvas, row.x + 64, row.y + 56, ascii_fold(session.label, chars), 3, ink);
@@ -288,7 +288,7 @@ void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLev
     text(canvas, area.x + kMargin, y, line, 3, ink);
 }
 
-void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now)
+void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool labels)
 {
     if (snapshot.sessions.empty() && snapshot.more == 0) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO SESSIONS", 5);
@@ -299,7 +299,7 @@ void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_
     const size_t shown = std::min(snapshot.sessions.size(), rows);
     for (size_t i = 0; i < shown; ++i) {
         const Rect row{body.x, body.y + static_cast<int>(i) * height, body.w, height};
-        session_row(canvas, row, snapshot.sessions[i], now, GrayLevel::Black);
+        session_row(canvas, row, snapshot.sessions[i], now, GrayLevel::Black, labels);
         canvas.draw_line(row.x + kMargin, row.y + height - 1, row.x + row.w - kMargin,
                          row.y + height - 1);
     }
@@ -426,7 +426,7 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
 // The first session (waiting ones come first) with its mascot, what it does and for how long, and
 // how many others wait.
 void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
-          bool mascots)
+           bool mascots, int view)
 {
     if (snapshot.sessions.empty()) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO SESSIONS", 5);
@@ -437,7 +437,7 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
         return;
     }
     const Session &first = snapshot.sessions.front();
-    const Rect spot = mascots ? agent_mascot(area, first.harness) : Rect{};
+    const Rect spot = mascots ? agent_mascot(area, first.harness, view) : Rect{};
     if (spot.w > 0) draw_mascot(canvas, spot.x, spot.y, mascot_for(first.harness, spot.w));
     Rect words = body;
     if (spot.w > 0 && narrow(area)) {
@@ -467,6 +467,113 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
         y += kFontHeight * scale + 20;
     }
 }
+
+// --- Home, the launcher (HUD-012): 48 x 48 icons drawn in `ink` -------------------------------
+
+constexpr int kIcon = 48;
+
+void icon_agent(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    for (int k = 0; k < 3; ++k) canvas.draw_rect(x + 6 + k, y + 14 + k, 36 - 2 * k, 30 - 2 * k, ink);
+    disc(canvas, x + 17, y + 27, 4, ink);
+    disc(canvas, x + 31, y + 27, 4, ink);
+    stroke(canvas, x + 18, y + 37, x + 30, y + 37, ink);
+    stroke(canvas, x + 24, y + 4, x + 24, y + 13, ink);
+    disc(canvas, x + 24, y + 4, 4, ink);
+}
+
+void icon_dashboard(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    fill(canvas, Rect{x + 4, y + 4, 18, 18}, ink);
+    fill(canvas, Rect{x + 26, y + 4, 18, 18}, ink);
+    fill(canvas, Rect{x + 4, y + 26, 18, 18}, ink);
+    for (int k = 0; k < 3; ++k) canvas.draw_rect(x + 26 + k, y + 26 + k, 18 - 2 * k, 18 - 2 * k, ink);
+}
+
+void icon_sessions(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    for (int row = 0; row < 3; ++row) {
+        const int top = y + 6 + row * 14;
+        fill(canvas, Rect{x + 4, top, 8, 8}, ink);
+        fill(canvas, Rect{x + 18, top + 2, 26, 4}, ink);
+    }
+}
+
+void icon_quota(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    fill(canvas, Rect{x + 6, y + 30, 9, 14}, ink);
+    fill(canvas, Rect{x + 20, y + 18, 9, 26}, ink);
+    fill(canvas, Rect{x + 34, y + 4, 9, 40}, ink);
+}
+
+void ring(Canvas &canvas, int cx, int cy, int outer, int inner, GrayLevel ink)
+{
+    for (int dy = -outer; dy <= outer; ++dy)
+        for (int dx = -outer; dx <= outer; ++dx) {
+            const int d2 = dx * dx + dy * dy;
+            if (d2 <= outer * outer && d2 >= inner * inner) canvas.draw_pixel(cx + dx, cy + dy, ink);
+        }
+}
+
+void icon_clock(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    ring(canvas, x + 24, y + 24, 21, 17, ink);
+    stroke(canvas, x + 24, y + 24, x + 24, y + 11, ink);
+    stroke(canvas, x + 24, y + 24, x + 33, y + 29, ink);
+}
+
+void icon_weather(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    ring(canvas, x + 30, y + 16, 9, 6, ink);
+    for (const int k : {0, 1, 2, 3}) {
+        const int dx[] = {0, 14, 0, -14};
+        const int dy[] = {-14, 0, 14, 0};
+        disc(canvas, x + 30 + dx[k], y + 16 + dy[k], 2, ink);
+    }
+    disc(canvas, x + 14, y + 34, 9, ink);
+    disc(canvas, x + 26, y + 30, 11, ink);
+    fill(canvas, Rect{x + 6, y + 34, 34, 10}, ink);
+}
+
+void icon_settings(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    ring(canvas, x + 24, y + 24, 15, 7, ink);
+    const int teeth[][2] = {{0, -19}, {0, 19}, {-19, 0}, {19, 0}, {-13, -13}, {13, -13}, {-13, 13}, {13, 13}};
+    for (const auto &tooth : teeth) disc(canvas, x + 24 + tooth[0], y + 24 + tooth[1], 4, ink);
+}
+
+const char *tile_name(Page page)
+{
+    switch (page) {
+    case Page::Agent: return "AGENT";
+    case Page::Dashboard: return "DASHBOARD";
+    case Page::Sessions: return "SESSIONS";
+    case Page::Quota: return "QUOTA";
+    case Page::Clock: return "CLOCK";
+    case Page::Weather: return "WEATHER";
+    case Page::Settings: return "SETTINGS";
+    case Page::Home: break;
+    }
+    return "";
+}
+
+void tile_icon(Canvas &canvas, Page page, int x, int y, GrayLevel ink)
+{
+    switch (page) {
+    case Page::Agent: icon_agent(canvas, x, y, ink); break;
+    case Page::Dashboard: icon_dashboard(canvas, x, y, ink); break;
+    case Page::Sessions: icon_sessions(canvas, x, y, ink); break;
+    case Page::Quota: icon_quota(canvas, x, y, ink); break;
+    case Page::Clock: icon_clock(canvas, x, y, ink); break;
+    case Page::Weather: icon_weather(canvas, x, y, ink); break;
+    case Page::Settings: icon_settings(canvas, x, y, ink); break;
+    case Page::Home: break;
+    }
+}
+
+int across(const Rect &area) { return area.w > area.h ? 4 : 2; }
+
+constexpr int kTileGap = 12;
 
 // What is wrong, in one line for Settings; empty when nothing is.
 const char *problem_line(const HudState &state)
@@ -504,13 +611,54 @@ void settings_page(Canvas &canvas, const Rect &body, const HudState &state,
 
 }  // namespace
 
-Rect home_tile(const Rect &, int) { return {}; }
-
-std::vector<std::string> home_hints(const HudState &, Transport) { return {}; }
-
-Rect agent_mascot(const Rect &area, std::string_view harness, int)
+Rect home_tile(const Rect &area, int index)
 {
-    const int size = area.h / 2;
+    const int columns = across(area);
+    const int rows = (kTileCount + columns - 1) / columns;
+    const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    const int w = (body.w - (columns + 1) * kTileGap) / columns;
+    const int h = (body.h - (rows + 1) * kTileGap) / rows;
+    return Rect{body.x + kTileGap + (index % columns) * (w + kTileGap),
+                body.y + kTileGap + (index / columns) * (h + kTileGap), w, h};
+}
+
+std::vector<std::string> home_hints(const HudState &state, Transport transport)
+{
+    std::vector<std::string> hints(kTileCount);
+    hints[kTileCount - 1] = transport == Transport::Usb    ? "USB"
+                            : transport == Transport::WiFi ? "WI-FI"
+                                                           : "NO LINK";
+    const Snapshot *snapshot = state.snapshot();
+    if (snapshot == nullptr) return hints;
+    if (!snapshot->sessions.empty()) {
+        const Session &first = snapshot->sessions.front();
+        hints[0] = upper(ascii_fold(first.harness, 8)) + " " + state_word(first.state);
+    }
+    const size_t total = snapshot->sessions.size() + snapshot->more;
+    hints[1] = std::to_string(total) + (total == 1 ? " SESSION" : " SESSIONS");
+    const auto waiting = std::count_if(snapshot->sessions.begin(), snapshot->sessions.end(),
+                                       [](const Session &s) { return s.state == State::NeedsYou; });
+    hints[2] = std::to_string(waiting) + " WAITS";
+    if (!snapshot->usage.empty()) {
+        const Quota &q = snapshot->usage.front();
+        std::string hint = upper(ascii_fold(q.agent, 8)) + " ";
+        const Window &window = q.five_hour.present ? q.five_hour : q.seven_day;
+        if (window.present) {
+            const bool left = snapshot->show_remaining;
+            hint += std::to_string(left ? 100 - window.used : window.used) + (left ? "% LEFT" : "% USED");
+        } else if (!q.status.empty()) {
+            hint += upper(ascii_fold(q.status, 12));
+        } else if (q.spend.present && q.spend.has_percent) {
+            hint += format_percent(q.spend.percent) + "%";
+        }
+        hints[3] = hint;
+    }
+    return hints;
+}
+
+Rect agent_mascot(const Rect &area, std::string_view harness, int view)
+{
+    const int size = view == 1 ? area.h / 4 : area.h / 2;
     const Mascot mascot = mascot_for(harness, size);
     if (!mascot) return {};
     const int body_y = area.y + kStatusBarHeight;
@@ -521,11 +669,60 @@ Rect agent_mascot(const Rect &area, std::string_view harness, int)
     return Rect{area.x + kMargin, body_y + (body_h - mascot.size) / 2, mascot.size, mascot.size};
 }
 
+namespace {
+
+void home(Canvas &canvas, const Rect &area, const HudState &state, Transport transport, int selected)
+{
+    constexpr int char_width = kFontWidth + kFontSpacing;
+    const std::vector<std::string> hints = home_hints(state, transport);
+    for (int i = 0; i < kTileCount; ++i) {
+        const Rect t = home_tile(area, i);
+        const bool chosen = i == selected;
+        const GrayLevel ink = chosen ? GrayLevel::White : GrayLevel::Black;
+        if (chosen) {
+            fill(canvas, t, GrayLevel::Black);
+        } else {
+            for (int k = 0; k < 3; ++k) canvas.draw_rect(t.x + k, t.y + k, t.w - 2 * k, t.h - 2 * k);
+        }
+        constexpr int kPad = 10;
+        tile_icon(canvas, kTiles[i], t.x + kPad + 4, t.y + kPad + 4, ink);
+        const int room = t.w - 2 * kPad;
+        // The name, then the hint under it on up to two lines (room for two is always kept, so the
+        // names line up).
+        const std::string &hint = hints[static_cast<size_t>(i)];
+        const std::vector<std::string> lines =
+            hint.empty() ? std::vector<std::string>{} : lines_of(hint, room / (char_width * 2));
+        constexpr int kHintLine = kFontHeight * 2 + 6;
+        const std::string name = tile_name(kTiles[i]);
+        const int name_scale = fit(name, 3, room);
+        int y = t.y + t.h - kPad - 2 * kHintLine - 6 - kFontHeight * name_scale;
+        text(canvas, t.x + kPad, y, name, name_scale, ink);
+        y += kFontHeight * name_scale + 12;
+        for (size_t line = 0; line < lines.size() && line < 2; ++line) {
+            text(canvas, t.x + kPad, y, lines[line], 2, ink);
+            y += kHintLine;
+        }
+    }
+    // The free slot after the last tile names a problem, if there is one.
+    const char *problem = state.problem() == Problem::UpdateFirmware ? "UPDATE FIRMWARE"
+                          : state.problem() == Problem::Reprovision  ? "TOKEN REFUSED"
+                          : state.snapshot() == nullptr               ? "NO DATA YET"
+                                                                      : "";
+    if (*problem != '\0') {
+        const Rect slot = home_tile(area, kTileCount);
+        const int scale = fit(problem, 3, slot.w - 28);
+        text(canvas, slot.x + 14, slot.y + slot.h / 2 - kFontHeight * scale / 2, problem, scale);
+    }
+}
+
+}  // namespace
+
 Screen screen_for(const HudState &state, const View &view)
 {
     const Problem problem = state.problem();
     if (view.takeover && problem == Problem::None && state.any_needs_you()) return Screen::NeedsYou;
     if (view.page == Page::Settings) return Screen::Settings;
+    if (view.page == Page::Home) return Screen::Home;
     if (problem == Problem::UpdateFirmware) return Screen::UpdateFirmware;
     if (problem == Problem::Reprovision) return Screen::Reprovision;
     if (state.snapshot() == nullptr) return Screen::Waiting;
@@ -533,6 +730,8 @@ Screen screen_for(const HudState &state, const View &view)
     case Page::Agent: return Screen::Agent;
     case Page::Dashboard: return Screen::Dashboard;
     case Page::Quota: return Screen::Quota;
+    case Page::Clock: return Screen::Clock;
+    case Page::Weather: return Screen::Weather;
     default: return Screen::Sessions;
     }
 }
@@ -558,8 +757,13 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
                 "Wi-Fi: run aherald --hud-provision once over USB"});
         break;
     case Screen::Home:
+        home(canvas, area, state, transport, view.tile);
+        break;
     case Screen::Clock:
+        notice(canvas, body, "CLOCK", 5, {"Not available yet"});
+        break;
     case Screen::Weather:
+        notice(canvas, body, "WEATHER", 5, {"Not available yet"});
         break;
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now);
@@ -569,16 +773,18 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
                                                           view.setting));
         break;
     case Screen::Agent:
-        agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots);
+        agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots,
+              device.prefs.view(Page::Agent));
         break;
     case Screen::Dashboard:
-        draw_dashboard(canvas, area, *state.snapshot(), now);
+        draw_dashboard(canvas, area, *state.snapshot(), now, device.prefs.view(Page::Dashboard) == 1);
         break;
     case Screen::Sessions:
-        sessions(canvas, body, *state.snapshot(), now);
+        sessions(canvas, body, *state.snapshot(), now, device.prefs.view(Page::Sessions) == 0);
         break;
     case Screen::Quota:
-        quota(canvas, body, *state.snapshot(), now);
+        if (device.prefs.view(Page::Quota) == 1) draw_quota_figures(canvas, body, *state.snapshot(), now);
+        else quota(canvas, body, *state.snapshot(), now);
         break;
     }
 }

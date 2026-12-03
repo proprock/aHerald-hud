@@ -40,7 +40,11 @@ struct DashboardText {
 // characters.
 DashboardText dashboard_text(const Snapshot &snapshot, int64_t now, size_t rows, size_t chars);
 
-// Draws the Dashboard below the status bar of `area`.
-void draw_dashboard(Canvas &canvas, const Rect &area, const Snapshot &snapshot, int64_t now);
+// Draws the Dashboard below the status bar of `area`; `brief` leaves out the session rows.
+void draw_dashboard(Canvas &canvas, const Rect &area, const Snapshot &snapshot, int64_t now,
+                    bool brief = false);
+
+// The Quota page's second view: each agent's lines as the Dashboard writes them, larger, in `body`.
+void draw_quota_figures(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now);
 
 }  // namespace hud

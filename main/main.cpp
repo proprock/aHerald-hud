@@ -251,10 +251,16 @@ extern "C" void app_main()
                     action = nav.press(*button, state, hud::kSettingItems);
                     selected = nav.view(state).setting;
                 });
-                if (action == hud::Action::FullRefresh) full = true;
                 if (action == hud::Action::ChangeSetting) {
                     device.prefs = hud::change_setting(device.prefs, selected);
                     optional("Saving the settings", app::prefs_save(device.prefs));
+                }
+                if (action == hud::Action::ChangeView) {
+                    // The page's other view, drawn with a full refresh, which also clears any
+                    // trace of earlier partial ones; the choice is the page's default from now on.
+                    device.prefs = hud::change_view(device.prefs, nav.page());
+                    optional("Saving the view", app::prefs_save(device.prefs));
+                    full = true;
                 }
             }
         }

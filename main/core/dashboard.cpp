@@ -112,13 +112,30 @@ DashboardText dashboard_text(const Snapshot &snapshot, int64_t now, size_t rows,
     return text;
 }
 
-void draw_dashboard(Canvas &canvas, const Rect &area, const Snapshot &snapshot, int64_t now)
+void draw_quota_figures(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now)
+{
+    const DashboardText text = dashboard_text(snapshot, now, 0, 1);
+    int y = body.y + kInset;
+    for (size_t i = 0; i < text.quota.size(); ++i) {
+        const bool heading = text.quota_heading[i];
+        const int scale = heading ? 5 : 3;
+        const int height = kFontHeight * scale + (heading ? 18 : 14);
+        if (y + height > body.y + body.h) break;
+        if (heading && i > 0) y += 14;
+        write(canvas, body, y, text.quota[i], scale);
+        y += height;
+    }
+}
+
+void draw_dashboard(Canvas &canvas, const Rect &area, const Snapshot &snapshot, int64_t now,
+                    bool brief)
 {
     const DashboardLayout layout = dashboard_layout(area);
     const Rect &s = layout.sessions;
     const Rect &q = layout.quota;
-    const DashboardText text =
-        dashboard_text(snapshot, now, rows_in(s), chars_in(s.w, kRowScale));
+    DashboardText text =
+        dashboard_text(snapshot, now, brief ? 0 : rows_in(s), chars_in(s.w, kRowScale));
+    if (brief) text.not_shown.clear();
 
     // The divider between the blocks.
     if (q.x > s.x) {

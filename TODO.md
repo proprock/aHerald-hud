@@ -7,9 +7,11 @@ AH-338. A task moves to `DONE.md` once all its acceptance criteria pass.
 
 ## Agreed decisions (2026-12-03)
 
-- Buttons: the pages form a ring Home, Dashboard, Sessions, Quota, Settings. UP and DOWN move back
-  and forward, short OK refreshes the panel in full, OK held 2 s goes Home. On Settings UP and DOWN
-  pick an item, OK changes it, OK held goes Home.
+- Buttons (revised the same day after the owner tried the ring on the Sticky; HUD-012): Home is a
+  launcher with an icon tile per page and a live hint; UP and DOWN pick a tile, OK opens it. The
+  ring is Agent, Dashboard, Sessions, Quota, Clock, Weather: UP and DOWN go round it, OK switches the
+  page to its other view (kept per page as its default), OK held goes Home. Settings is opened from
+  its tile, not from the ring; there UP and DOWN pick an item, OK changes it, OK held goes Home.
 - A new wait beeps once and takes the screen over; any button acknowledges it and shows the page
   that was on before. The same wait continuing never takes over or beeps again.
 - Mascots only for harnesses with usage (Claude and Codex). Rectangle placeholders until the art
@@ -35,13 +37,22 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   access point off, reconnect attempts back off to once a minute (log timestamps) and Wi-Fi returns
   when it is back.
 
-- [ ] **HUD-003 — Pages in a ring, Settings over problems, a wait takes over once.**
-  Remains: press through the ring both ways and OK held from each page; open Settings while waiting
-  for data and after a refused token; a real Claude Code permission prompt beeps once and takes over,
-  a button brings the page back, and the 20 s heartbeats while it waits neither beep nor take over.
+- [ ] **HUD-003 — Settings over problems, a wait takes over once.**
+  Seen on the Sticky (2026-12-03, firmware `0ec6678`, USB): a real Claude Code permission prompt
+  took over, a button brought the page back, and the second event of the same wait a few seconds
+  later neither took over nor beeped. Remains: open Settings while waiting for data and after a
+  refused token; heartbeats over a longer wait bring nothing back. The button scheme itself moved
+  to HUD-012.
 
-- [ ] **HUD-004 — Home with the harness mascot.**
-  Remains: Home readable on the panel in both orientations with a Claude and a Codex session first;
+- [ ] **HUD-012 — Home as a launcher; a ring of six pages; OK switches the page's view.**
+  Implemented (agreed decisions above): `nav.h` table, Home tiles with icons and live hints, second
+  views for Agent (small mascot), Dashboard (no session rows), Sessions (no labels) and Quota
+  (figures), kept in NVS (`ahud_prefs/views`). Remains: on the Sticky, pick every tile and come back
+  with OK held; go round the ring both ways; switch each view, unplug, and find it kept; Home
+  readable in both orientations.
+
+- [ ] **HUD-004 — The first session with the harness mascot (now the Agent page).**
+  Remains: Agent readable on the panel in both orientations with a Claude and a Codex session first;
   no redraws while nothing changes (the measurement build logs every draw with its cause).
 
 - [ ] **HUD-005 — Dashboard.**
@@ -83,3 +94,23 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   8-bit greyscale PGM, 800 x 800 or more, readable at 120 pixels. Record origin and license in
   `assets/mascots/README.md` and `NOTICE.md`. Acceptance: both read at every size on the Sticky in
   both orientations; the build size stays as recorded for HUD-004 (about 137 KiB for the images).
+
+## New pages
+
+- [ ] **HUD-013 — Clock page.**
+  Depends on HUD-012 (the placeholder is on the ring). The device has no real-time clock source of
+  its own besides the host's `now` in each snapshot and heartbeat, which is UTC. Decide with the owner
+  where the time zone comes from (a Settings item, or a field aHerald adds to the protocol, which is
+  aHerald's change first) and whether the clock keeps running without data. Show the time large, the
+  date, and on the second view the reset countdowns of the quota windows. Acceptance: host tests of
+  the time shown for a host `now` and zone, minute changes without new data, the page without any
+  data; on the Sticky, the minute changes on time with partial refreshes only, in both orientations.
+
+- [ ] **HUD-014 — Weather page.**
+  Depends on HUD-012. Weather is new data from a third party: per the agreed rules it needs the
+  owner's agreement on the source, the location and how it reaches the device (aHerald fetching and
+  adding it to the snapshot, or the device polling a service over Wi-Fi), opt-in and off by default,
+  recorded in aHerald's `docs/privacy.md` and `docs/hud-protocol.md` first. Then: current conditions
+  and temperature, today's high and low, and a short forecast on the second view, with an icon set.
+  Acceptance: the protocol fields and fixtures in aHerald, host tests on them (missing, stale and
+  partial data), and the page readable on the Sticky in both orientations.

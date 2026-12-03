@@ -1,15 +1,17 @@
 #pragma once
 
-// What the three buttons do (agreed 2026-12-03, HUD-003). Pure.
+// What the three buttons do (HUD-003, reworked on 2026-12-03 by HUD-012). Pure.
 //
-// | Where              | UP             | DOWN       | OK            | OK held 2 s  |
-// |--------------------|----------------|------------|---------------|--------------|
-// | Home ... Quota     | previous page  | next page  | full refresh  | Home         |
-// | Settings           | previous item  | next item  | change item   | Home         |
-// | Needs-you takeover | acknowledge    | acknowledge| acknowledge   | acknowledge  |
+// | Where              | UP             | DOWN        | OK               | OK held 2 s |
+// |--------------------|----------------|-------------|------------------|-------------|
+// | Home (launcher)    | previous tile  | next tile   | open the tile    | -           |
+// | Agent ... Weather  | previous page  | next page   | switch the view  | Home        |
+// | Settings           | previous item  | next item   | change the item  | Home        |
+// | Needs-you takeover | acknowledge    | acknowledge | acknowledge      | acknowledge |
 //
-// The pages form a ring: Home, Dashboard, Sessions, Quota, Settings, then Home again. A new wait
-// takes the screen over once; any button acknowledges it and shows the page that was on before.
+// The ring is Agent, Dashboard, Sessions, Quota, Clock, Weather, then Agent again; Home and
+// Settings are not on it. Going Home selects the tile of the page left. A new wait takes the screen
+// over once; any button acknowledges it and shows the page that was on before.
 
 #include "hud_state.h"
 #include "pages.h"
@@ -19,7 +21,7 @@ namespace hud {
 
 enum class Button { Up, Down, Ok, LongOk };
 // What a press asks of the device besides redrawing.
-enum class Action { None, FullRefresh, ChangeSetting, ChangeView };
+enum class Action { None, ChangeSetting, ChangeView };
 
 // What the screen shows, as the buttons left it.
 struct View {
@@ -30,8 +32,8 @@ struct View {
 
     View() = default;
     View(Page page_) : page(page_) {}  // NOLINT: a page alone is a view without takeover
-    View(Page page_, bool takeover_, int setting_ = 0)
-        : page(page_), takeover(takeover_), setting(setting_)
+    View(Page page_, bool takeover_, int setting_ = 0, int tile_ = 0)
+        : page(page_), takeover(takeover_), setting(setting_), tile(tile_)
     {
     }
 };
@@ -51,8 +53,9 @@ public:
     Page page() const { return page_; }
 
 private:
-    Page page_ = Page::Agent;
+    Page page_ = Page::Home;
     int setting_ = 0;
+    int tile_ = 0;
     bool takeover_ = false;
 };
 
