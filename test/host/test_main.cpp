@@ -1244,7 +1244,7 @@ const int64_t kHostNow = 1764672000;  // `now` in the fixtures
 void the_dashboard_counts_lists_and_sums_up_sessions_and_quota()
 {
     const DashboardText text = dashboard_text(fixture("sessions-and-quota.json"), kHostNow, 6, 40);
-    CHECK(text.counts == "1 WAITS  1 WORKS  1 DONE  1 IDLE");
+    CHECK(text.counts == "1 WAITS 1 WORKS 1 DONE 1 IDLE");
     CHECK(text.rows.size() == 4);
     CHECK(text.rows.size() > 1 && text.rows[0] == "CLAUDE WAITS 50s aHerald");
     CHECK(text.rows.size() > 1 && text.rows[1] == "CODEX WORKS 3m");

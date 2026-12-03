@@ -1,5 +1,6 @@
 #include "text.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace hud {
@@ -38,6 +39,35 @@ std::string format_duration(int64_t seconds)
                       static_cast<long long>((seconds % 86400) / 3600));
     }
     return text;
+}
+
+std::string upper(std::string value)
+{
+    for (char &c : value) {
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    }
+    return value;
+}
+
+const char *state_word(State state)
+{
+    switch (state) {
+    case State::NeedsYou: return "WAITS";
+    case State::Working: return "WORKS";
+    case State::Done: return "DONE";
+    case State::Idle: return "IDLE";
+    }
+    return "";
+}
+
+std::string format_percent(double percent)
+{
+    char number[24];
+    std::snprintf(number, sizeof number, "%.2f", std::min(percent, 9999.0));
+    std::string figure = number;
+    while (figure.back() == '0') figure.pop_back();
+    if (figure.back() == '.') figure.pop_back();
+    return figure;
 }
 
 }  // namespace hud

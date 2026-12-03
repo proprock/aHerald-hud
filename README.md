@@ -16,7 +16,10 @@ run a command. The wire format is aHerald's
 - **Home**: the first session (waiting ones come first) with the harness, what it does and for how
   long, its label, and how many other sessions wait. Claude and Codex sessions show their mascot,
   half the screen high (placeholder frames for now, `assets/mascots/`).
-- **Dashboard**: an overview (work in progress, HUD-005).
+- **Dashboard**: everything on one screen. The sessions block counts them by state and lists one
+  row per session it has room for; `+N MORE` counts sessions without room and `+N NOT SENT` those
+  aHerald left out of the snapshot. The quota block gives each agent's windows as a figure with the
+  reset, its spend line, or its status. Sessions and Quota have the details.
 - **Settings**: reachable even while the HUD waits for data, the token was refused or aHerald needs
   newer firmware, and says which of those it is.
 - **Sessions**: one row per session (harness, optional label, state, for how long).

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "dashboard.h"
 #include "font.h"
 #include "mascot.h"
 #include "text.h"
@@ -108,25 +109,6 @@ void fill(Canvas &canvas, const Rect &rect, GrayLevel color)
                     static_cast<size_t>(last - first));
         for (int x = last * 4; x < x1; ++x) canvas.draw_pixel(x, y, color);
     }
-}
-
-std::string upper(std::string value)
-{
-    for (char &c : value) {
-        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-    }
-    return value;
-}
-
-const char *state_word(State state)
-{
-    switch (state) {
-    case State::NeedsYou: return "WAITS";
-    case State::Working: return "WORKS";
-    case State::Done: return "DONE";
-    case State::Idle: return "IDLE";
-    }
-    return "";
 }
 
 // --- status bar: like the stock firmware, white, the link at the left and the battery at the right
@@ -391,13 +373,7 @@ void spend_lines(Canvas &canvas, const Rect &area, int y, const Spend &spend)
         text(canvas, x, y + static_cast<int>(i) * 30, lines[i], 3);
     }
     if (spend.has_percent) {
-        // As the tray writes it: at most two decimals, none when whole ("0.74", "12.5", "100").
-        char number[24];
-        std::snprintf(number, sizeof number, "%.2f", std::min(spend.percent, 9999.0));
-        std::string figure = number;
-        while (figure.back() == '0') figure.pop_back();
-        if (figure.back() == '.') figure.pop_back();
-        quota_row(canvas, area, y + 68, "%", spend.percent, figure + "%");
+        quota_row(canvas, area, y + 68, "%", spend.percent, format_percent(spend.percent) + "%");
     }
 }
 
@@ -577,6 +553,8 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         home(canvas, area, body, *state.snapshot(), now);
         break;
     case Screen::Dashboard:
+        draw_dashboard(canvas, area, *state.snapshot(), now);
+        break;
     case Screen::Sessions:
         sessions(canvas, body, *state.snapshot(), now);
         break;
