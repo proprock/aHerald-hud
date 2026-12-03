@@ -15,6 +15,7 @@
 #include "hud_state.h"
 #include "links.h"
 #include "message.h"
+#include "nav.h"
 #include "orientation.h"
 #include "render.h"
 #include "text.h"
@@ -272,11 +273,11 @@ void text_is_folded_to_ascii_and_durations_are_compact()
 
 // --- pages -----------------------------------------------------------------------------------
 
-Image draw(const HudState &state, Page page, Transport transport, int64_t at,
+Image draw(const HudState &state, const View &view, Transport transport, int64_t at,
            const char *name, const Power &power = {})
 {
     Image image;
-    render(image.canvas, state, page, transport, at, power);
+    render(image.canvas, state, view, transport, at, power);
     image.save(name);
     CHECK(image.only_black_and_white());
     return image;
@@ -299,8 +300,8 @@ void the_needs_you_page_takes_over_and_lists_the_waiting_session()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    CHECK(screen_for(state, Page::Quota) == Screen::NeedsYou);
-    const Image image = draw(state, Page::Sessions, Transport::Usb, kNow, "needs-you");
+    CHECK(screen_for(state, View{Page::Quota, true}) == Screen::NeedsYou);
+    const Image image = draw(state, View{Page::Sessions, true}, Transport::Usb, kNow, "needs-you");
     const int body = kWidth * (kHeight - kStatusBarHeight);
     // A dark page with white writing on it.
     CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > body * 8 / 10);
@@ -611,13 +612,13 @@ void every_page_stays_inside_its_area_in_either_orientation()
     struct Page_ {
         const char *name;
         std::function<void(HudState &)> setup;
-        Page page;
+        View page;
         int64_t at;
     };
     const Page_ pages[] = {
         {"waiting", [](HudState &) {}, Page::Sessions, kNow},
         {"needs-you", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
-         Page::Sessions, kNow},
+         View{Page::Sessions, true}, kNow},
         {"sessions", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Sessions, kNow},
         {"truncated", [](HudState &s) { s.on_snapshot(fixture("truncated.json"), kNow); },
          Page::Sessions, kNow},
@@ -925,6 +926,142 @@ void reconnecting_backs_off_to_once_a_minute()
     CHECK(reconnect_delay_ms(-1) == 1'000);
 }
 
+// --- navigation (HUD-003) ---------------------------------------------------------------------
+
+HudState with_data(const char *name = "sessions-and-quota.json", bool working = true)
+{
+    Snapshot snapshot = fixture(name);
+    if (working) {
+        for (Session &session : snapshot.sessions) session.state = State::Working;
+    }
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    return state;
+}
+
+// DOWN goes round the ring Home, Dashboard, Sessions, Quota, Settings; UP goes the other way; OK
+// refreshes in full.
+void the_buttons_go_round_the_pages_both_ways()
+{
+    const HudState state = with_data();
+    Nav nav;
+    CHECK(nav.page() == Page::Home);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Home);
+    const Page forward[] = {Page::Dashboard, Page::Sessions, Page::Quota, Page::Settings};
+    const Screen screens[] = {Screen::Dashboard, Screen::Sessions, Screen::Quota, Screen::Settings};
+    for (int i = 0; i < 4; ++i) {
+        CHECK(nav.press(Button::Down, state, 2) == Action::None);
+        CHECK(nav.page() == forward[i]);
+        CHECK(screen_for(state, nav.view(state)) == screens[i]);
+    }
+    CHECK(nav.press(Button::LongOk, state, 2) == Action::None);
+    CHECK(nav.page() == Page::Home);
+    nav.press(Button::Up, state, 2);
+    CHECK(nav.page() == Page::Settings);
+    nav.press(Button::LongOk, state, 2);
+    nav.press(Button::Down, state, 2);
+    nav.press(Button::Down, state, 2);
+    nav.press(Button::Up, state, 2);
+    CHECK(nav.page() == Page::Dashboard);
+    CHECK(nav.press(Button::Ok, state, 2) == Action::FullRefresh);
+    CHECK(nav.page() == Page::Dashboard);
+    nav.press(Button::LongOk, state, 2);
+    CHECK(nav.page() == Page::Home);
+    CHECK(nav.press(Button::LongOk, state, 2) == Action::None);
+    CHECK(nav.page() == Page::Home);
+}
+
+// On Settings UP and DOWN pick an item, wrapping; OK changes it; OK held leaves to Home.
+void on_settings_the_buttons_pick_and_change_items()
+{
+    const HudState state = with_data();
+    Nav nav;
+    nav.press(Button::Up, state, 3);
+    CHECK(nav.page() == Page::Settings);
+    CHECK(nav.view(state).setting == 0);
+    nav.press(Button::Down, state, 3);
+    nav.press(Button::Down, state, 3);
+    CHECK(nav.page() == Page::Settings);
+    CHECK(nav.view(state).setting == 2);
+    nav.press(Button::Down, state, 3);
+    CHECK(nav.view(state).setting == 0);
+    nav.press(Button::Up, state, 3);
+    CHECK(nav.view(state).setting == 2);
+    CHECK(nav.press(Button::Ok, state, 3) == Action::ChangeSetting);
+    nav.press(Button::LongOk, state, 3);
+    CHECK(nav.page() == Page::Home);
+    // Back on Settings, the selection starts at the first item; without items UP and DOWN stay.
+    nav.press(Button::Up, state, 0);
+    CHECK(nav.view(state).setting == 0);
+    nav.press(Button::Down, state, 0);
+    CHECK(nav.page() == Page::Settings);
+    CHECK(nav.view(state).setting == 0);
+}
+
+// Waiting for data, a refused token and a newer protocol cover the data pages, but Settings opens
+// over each of them and shows the problem; OK held goes back to it.
+void settings_opens_over_every_problem_and_shows_it()
+{
+    HudState waiting;
+    HudState refused = with_data();
+    refused.set_problem(Problem::Reprovision);
+    HudState newer = with_data();
+    newer.set_problem(Problem::UpdateFirmware);
+    const std::pair<HudState *, Screen> cases[] = {
+        {&waiting, Screen::Waiting}, {&refused, Screen::Reprovision}, {&newer, Screen::UpdateFirmware}};
+    Image calm;
+    const HudState fine = with_data();
+    render(calm.canvas, fine, View{Page::Settings}, Transport::Usb, kNow);
+    for (const auto &[state, problem] : cases) {
+        Nav nav;
+        CHECK(screen_for(*state, nav.view(*state)) == problem);
+        nav.press(Button::Up, *state, 2);
+        CHECK(screen_for(*state, nav.view(*state)) == Screen::Settings);
+        Image image;
+        render(image.canvas, *state, nav.view(*state), Transport::Usb, kNow);
+        // The problem is written on Settings: the page differs from Settings without one.
+        CHECK(image.buffer != calm.buffer);
+        nav.press(Button::LongOk, *state, 2);
+        CHECK(screen_for(*state, nav.view(*state)) == problem);
+    }
+}
+
+// A new wait covers the page once; any button acknowledges it and the page that was on comes back,
+// for as long as the same wait goes on (heartbeats and new snapshots of it bring nothing back).
+void a_new_wait_takes_over_once_and_any_button_returns()
+{
+    for (Button button : {Button::Up, Button::Down, Button::Ok, Button::LongOk}) {
+        HudState state = with_data();
+        Nav nav;
+        nav.press(Button::Down, state, 2);
+        nav.press(Button::Down, state, 2);
+        nav.press(Button::Down, state, 2);
+        CHECK(nav.page() == Page::Quota);
+        const Snapshot waiting = fixture("sessions-and-quota.json");
+        if (state.on_snapshot(waiting, kNow + 1'000)) nav.on_new_wait();
+        CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
+        CHECK(nav.press(button, state, 2) == Action::None);
+        CHECK(nav.page() == Page::Quota);
+        CHECK(screen_for(state, nav.view(state)) == Screen::Quota);
+        state.on_heartbeat(waiting.now + 20, kNow + 21'000);
+        if (state.on_snapshot(waiting, kNow + 40'000)) nav.on_new_wait();
+        CHECK(screen_for(state, nav.view(state)) == Screen::Quota);
+    }
+}
+
+// A takeover whose wait ended before any button does not swallow the next press.
+void a_takeover_whose_wait_ended_does_not_swallow_a_press()
+{
+    HudState state = with_data();
+    Nav nav;
+    if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
+    CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
+    state = with_data();
+    CHECK(screen_for(state, nav.view(state)) == Screen::Home);
+    nav.press(Button::Down, state, 2);
+    CHECK(nav.page() == Page::Dashboard);
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -1012,6 +1149,11 @@ int main(int argc, char **argv)
         {"a_late_401_while_usb_is_fresh_is_ignored", a_late_401_while_usb_is_fresh_is_ignored},
         {"a_current_401_stops_polling_until_provisioned_again", a_current_401_stops_polling_until_provisioned_again},
         {"reconnecting_backs_off_to_once_a_minute", reconnecting_backs_off_to_once_a_minute},
+        {"the_buttons_go_round_the_pages_both_ways", the_buttons_go_round_the_pages_both_ways},
+        {"on_settings_the_buttons_pick_and_change_items", on_settings_the_buttons_pick_and_change_items},
+        {"settings_opens_over_every_problem_and_shows_it", settings_opens_over_every_problem_and_shows_it},
+        {"a_new_wait_takes_over_once_and_any_button_returns", a_new_wait_takes_over_once_and_any_button_returns},
+        {"a_takeover_whose_wait_ended_does_not_swallow_a_press", a_takeover_whose_wait_ended_does_not_swallow_a_press},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

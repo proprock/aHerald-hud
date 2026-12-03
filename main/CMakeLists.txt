@@ -10,6 +10,7 @@ idf_component_register(
         "core/hud_state.cpp"
         "core/links.cpp"
         "core/message.cpp"
+        "core/nav.cpp"
         "core/orientation.cpp"
         "core/render.cpp"
         "core/text.cpp"

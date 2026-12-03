@@ -448,23 +448,23 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
 
 }  // namespace
 
-Screen screen_for(const HudState &state, Page page)
+Screen screen_for(const HudState &state, const View &view)
 {
     if (state.problem() == Problem::UpdateFirmware) return Screen::UpdateFirmware;
     if (state.problem() == Problem::Reprovision) return Screen::Reprovision;
     if (state.snapshot() == nullptr) return Screen::Waiting;
     if (state.any_needs_you()) return Screen::NeedsYou;
-    return page == Page::Quota ? Screen::Quota : Screen::Sessions;
+    return view.page == Page::Quota ? Screen::Quota : Screen::Sessions;
 }
 
-void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transport transport,
+void render(Canvas &canvas, Rect area, const HudState &state, const View &view, Transport transport,
             int64_t local_ms, const Power &power)
 {
     fill(canvas, area, GrayLevel::White);
     status_bar(canvas, area, state, transport, local_ms, power);
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
     const int64_t now = state.host_now(local_ms);
-    switch (screen_for(state, page)) {
+    switch (screen_for(state, view)) {
     case Screen::UpdateFirmware:
         notice(canvas, body, "UPDATE FIRMWARE", 5, {"aHerald speaks a newer HUD protocol"});
         break;
@@ -480,6 +480,9 @@ void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transpo
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now);
         break;
+    case Screen::Home:
+    case Screen::Dashboard:
+    case Screen::Settings:
     case Screen::Sessions:
         sessions(canvas, body, *state.snapshot(), now);
         break;
@@ -489,10 +492,10 @@ void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transpo
     }
 }
 
-void render(Canvas &canvas, const HudState &state, Page page, Transport transport,
+void render(Canvas &canvas, const HudState &state, const View &view, Transport transport,
             int64_t local_ms, const Power &power)
 {
-    render(canvas, Rect{0, 0, canvas.width(), canvas.height()}, state, page, transport,
+    render(canvas, Rect{0, 0, canvas.width(), canvas.height()}, state, view, transport,
            local_ms, power);
 }
 

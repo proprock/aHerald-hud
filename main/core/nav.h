@@ -1,0 +1,53 @@
+#pragma once
+
+// What the three buttons do (agreed 2026-12-03, HUD-003). Pure.
+//
+// | Where              | UP             | DOWN       | OK            | OK held 2 s  |
+// |--------------------|----------------|------------|---------------|--------------|
+// | Home ... Quota     | previous page  | next page  | full refresh  | Home         |
+// | Settings           | previous item  | next item  | change item   | Home         |
+// | Needs-you takeover | acknowledge    | acknowledge| acknowledge   | acknowledge  |
+//
+// The pages form a ring: Home, Dashboard, Sessions, Quota, Settings, then Home again. A new wait
+// takes the screen over once; any button acknowledges it and shows the page that was on before.
+
+#include "hud_state.h"
+
+namespace hud {
+
+enum class Page { Home, Dashboard, Sessions, Quota, Settings };
+enum class Button { Up, Down, Ok, LongOk };
+// What a press asks of the device besides redrawing.
+enum class Action { None, FullRefresh, ChangeSetting };
+
+// What the screen shows, as the buttons left it.
+struct View {
+    Page page = Page::Home;
+    bool takeover = false;  // a new wait covers the page until a button is pressed
+    int setting = 0;        // the selected item on Settings
+
+    View() = default;
+    View(Page page_) : page(page_) {}  // NOLINT: a page alone is a view without takeover
+    View(Page page_, bool takeover_, int setting_ = 0)
+        : page(page_), takeover(takeover_), setting(setting_)
+    {
+    }
+};
+
+class Nav {
+public:
+    // A session started to need you.
+    void on_new_wait() { takeover_ = true; }
+    // A press of `button`; `settings` is the number of items on Settings. A press while a wait
+    // covers the screen only acknowledges it.
+    Action press(Button button, const HudState &state, int settings);
+    View view(const HudState &state) const;
+    Page page() const { return page_; }
+
+private:
+    Page page_ = Page::Home;
+    int setting_ = 0;
+    bool takeover_ = false;
+};
+
+}  // namespace hud

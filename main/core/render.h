@@ -7,14 +7,24 @@
 
 #include "canvas.h"
 #include "hud_state.h"
+#include "nav.h"
 
 namespace hud {
 
-enum class Page { Sessions, Quota };
 enum class Transport { None, Usb, WiFi };
 
 // What fills the screen below the status bar.
-enum class Screen { Waiting, UpdateFirmware, Reprovision, NeedsYou, Sessions, Quota };
+enum class Screen {
+    Waiting,
+    UpdateFirmware,
+    Reprovision,
+    NeedsYou,
+    Home,
+    Dashboard,
+    Sessions,
+    Quota,
+    Settings,
+};
 
 constexpr int kWidth = 800;
 constexpr int kHeight = 480;
@@ -41,17 +51,18 @@ struct Rect {
     int h = 0;
 };
 
-// The screen for this state and the page the buttons chose: a problem first, then waiting for
-// data, then any session that needs you, then the chosen page.
-Screen screen_for(const HudState &state, Page page);
+// The screen for this state and what the buttons left: a takeover by a new wait first, then
+// Settings, which every problem leaves reachable, then a problem, then waiting for data, then the
+// chosen page.
+Screen screen_for(const HudState &state, const View &view);
 
 // Draws the page into `area`, laid out for its size (landscape 800 x 480 or portrait 480 x 800);
 // nothing is drawn outside it.
-void render(Canvas &canvas, Rect area, const HudState &state, Page page, Transport transport,
+void render(Canvas &canvas, Rect area, const HudState &state, const View &view, Transport transport,
             int64_t local_ms, const Power &power = {});
 
 // The whole canvas.
-void render(Canvas &canvas, const HudState &state, Page page, Transport transport,
+void render(Canvas &canvas, const HudState &state, const View &view, Transport transport,
             int64_t local_ms, const Power &power = {});
 
 }  // namespace hud
