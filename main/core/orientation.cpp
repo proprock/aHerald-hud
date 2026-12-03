@@ -61,6 +61,11 @@ void rotate_into(const Canvas &frame, Canvas &panel, Orientation orientation)
         panel.height() != kPanelHeight || frame.data() == nullptr || panel.data() == nullptr) {
         return;
     }
+    // Both buffers must hold a whole frame: the copy below works in whole bytes and blocks.
+    if (frame.capacity() < frame.stride() * static_cast<size_t>(h) ||
+        panel.capacity() < panel.stride() * kPanelHeight) {
+        return;
+    }
     const uint8_t *source = frame.data();
     uint8_t *target = panel.data();
     const size_t bytes = panel.stride() * kPanelHeight;

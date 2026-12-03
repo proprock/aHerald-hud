@@ -96,12 +96,14 @@ void fill(Canvas &canvas, const Rect &rect, GrayLevel color)
     const int last = x1 / 4;         // One past the last whole byte.
     const uint8_t packed = static_cast<uint8_t>((static_cast<uint8_t>(color) & 3) * 0x55);
     for (int y = y0; y < y1; ++y) {
-        if (first >= last) {
+        const size_t row = static_cast<size_t>(y) * canvas.stride();
+        // A row the buffer does not hold in full goes pixel by pixel, which stops at its end.
+        if (first >= last || row + static_cast<size_t>(last) > canvas.capacity()) {
             for (int x = x0; x < x1; ++x) canvas.draw_pixel(x, y, color);
             continue;
         }
         for (int x = x0; x < first * 4; ++x) canvas.draw_pixel(x, y, color);
-        std::memset(canvas.data() + static_cast<size_t>(y) * canvas.stride() + first, packed,
+        std::memset(canvas.data() + row + first, packed,
                     static_cast<size_t>(last - first));
         for (int x = last * 4; x < x1; ++x) canvas.draw_pixel(x, y, color);
     }

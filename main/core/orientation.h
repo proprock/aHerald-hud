@@ -25,7 +25,8 @@ int frame_width(Orientation orientation);
 int frame_height(Orientation orientation);
 
 // Copies the upright `frame` (frame_width x frame_height) into the panel's 800 x 480 `panel`,
-// turned so it reads upright on a device standing that way.
+// turned so it reads upright on a device standing that way. Does nothing when either buffer holds
+// less than a whole frame.
 void rotate_into(const Canvas &frame, Canvas &panel, Orientation orientation);
 
 // Which side points down for an acceleration in g, by Seeed's thresholds: an axis carrying at

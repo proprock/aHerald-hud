@@ -21,6 +21,7 @@ public:
     size_t stride() const { return stride_; }
     uint8_t *data() { return buffer_; }
     const uint8_t *data() const { return buffer_; }
+    size_t capacity() const { return buffer_size_; }
 
     void clear(GrayLevel color = GrayLevel::White);
     void draw_pixel(int x, int y, GrayLevel color = GrayLevel::Black);
