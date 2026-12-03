@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "font.h"
+#include "mascot.h"
 #include "text.h"
 
 namespace hud {
@@ -446,6 +447,50 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
     for (const char *line : lines) y = paragraph(canvas, body, y, line, 2) + 8;
 }
 
+// The first session (waiting ones come first) with its mascot, what it does and for how long, and
+// how many others wait.
+void home(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now)
+{
+    if (snapshot.sessions.empty()) {
+        centered(canvas, body, body.y + body.h / 2 - 20, "NO SESSIONS", 5);
+        if (snapshot.more > 0) {
+            centered(canvas, body, body.y + body.h / 2 + 40,
+                     "+" + std::to_string(snapshot.more) + " NOT SENT", 3);
+        }
+        return;
+    }
+    const Session &first = snapshot.sessions.front();
+    const Rect spot = home_mascot(area, first.harness);
+    if (spot.w > 0) draw_mascot(canvas, spot.x, spot.y, mascot_for(first.harness, spot.w));
+    Rect words = body;
+    if (spot.w > 0 && narrow(area)) {
+        words.y = spot.y + spot.h;
+        words.h = body.y + body.h - words.y;
+    } else if (spot.w > 0) {
+        words.x = spot.x + spot.w;
+        words.w = body.x + body.w - words.x;
+    }
+    size_t others = 0;
+    for (size_t i = 1; i < snapshot.sessions.size(); ++i) {
+        others += snapshot.sessions[i].state == State::NeedsYou;
+    }
+    std::vector<std::pair<std::string, int>> lines = {
+        {upper(ascii_fold(first.harness, 12)), 6},
+        {std::string(state_word(first.state)) + " " + format_duration(now - first.since), 4},
+    };
+    if (!first.label.empty()) lines.emplace_back(ascii_fold(first.label, 24), 3);
+    if (others > 0) lines.emplace_back("+" + std::to_string(others) + " MORE WAITING", 3);
+    int height = 0;
+    for (const auto &[line, scale] : lines) height += kFontHeight * scale + 20;
+    int y = words.y + std::max(kMargin, (words.h - height) / 2);
+    const int x = words.x + 2 * kMargin;
+    for (const auto &[line, scale] : lines) {
+        const int fitted = fit(line, scale, words.x + words.w - kMargin - x);
+        text(canvas, x, y, line, fitted);
+        y += kFontHeight * scale + 20;
+    }
+}
+
 // What is wrong, in one line for Settings; empty when nothing is.
 const char *problem_line(const HudState &state)
 {
@@ -473,7 +518,18 @@ void settings_page(Canvas &canvas, const Rect &body, const HudState &state)
 
 }  // namespace
 
-Rect home_mascot(const Rect &, std::string_view) { return {}; }
+Rect home_mascot(const Rect &area, std::string_view harness)
+{
+    const int size = area.h / 2;
+    const Mascot mascot = mascot_for(harness, size);
+    if (!mascot) return {};
+    const int body_y = area.y + kStatusBarHeight;
+    if (narrow(area)) {
+        return Rect{area.x + (area.w - mascot.size) / 2, body_y + kMargin, mascot.size, mascot.size};
+    }
+    const int body_h = area.h - kStatusBarHeight;
+    return Rect{area.x + kMargin, body_y + (body_h - mascot.size) / 2, mascot.size, mascot.size};
+}
 
 Screen screen_for(const HudState &state, const View &view)
 {
@@ -518,6 +574,8 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         settings_page(canvas, body, state);
         break;
     case Screen::Home:
+        home(canvas, area, body, *state.snapshot(), now);
+        break;
     case Screen::Dashboard:
     case Screen::Sessions:
         sessions(canvas, body, *state.snapshot(), now);

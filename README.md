@@ -13,8 +13,10 @@ run a command. The wire format is aHerald's
 - **Needs you**: when a session starts to wait for a permission or input, a short beep and this
   page over whatever was on. Any button acknowledges it and brings that page back; the same wait
   going on does not cover the screen or beep again.
-- **Home** and **Dashboard**: the start page and an overview (work in progress, HUD-004 and
-  HUD-005).
+- **Home**: the first session (waiting ones come first) with the harness, what it does and for how
+  long, its label, and how many other sessions wait. Claude and Codex sessions show their mascot,
+  half the screen high (placeholder frames for now, `assets/mascots/`).
+- **Dashboard**: an overview (work in progress, HUD-005).
 - **Settings**: reachable even while the HUD waits for data, the token was refused or aHerald needs
   newer firmware, and says which of those it is.
 - **Sessions**: one row per session (harness, optional label, state, for how long).
