@@ -1,0 +1,39 @@
+# Changelog
+
+Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/). Each release names the aHerald version it needs.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-03
+
+The first release. Needs aHerald 0.20.0 or newer (HUD protocol v1); aHerald 0.21 adds the quota
+status, the spend line and the left-or-used display, which older versions do not send.
+
+### Added
+
+- Shows aHerald's HUD snapshot over USB (115200 baud) or, once provisioned with
+  `aherald --hud-provision`, by polling aHerald over Wi-Fi; USB wins while its data is fresh and a
+  Wi-Fi failure never stops it (HUD-001, HUD-002).
+- Home is a launcher with a tile per page (icon, name, live hint). The ring Agent, Dashboard,
+  Sessions, Quota, Clock, Weather goes round with UP and DOWN; OK switches a page to its second
+  view and keeps it; OK held goes Home (HUD-012).
+- Agent: the first session with the Claude or Codex mascot (placeholder art) (HUD-004).
+- Dashboard: sessions, waits and quota on one screen (HUD-005).
+- Settings: the wait sound and the mascots, kept across restarts and provisioning, with the link,
+  the data's age and the Wi-Fi state (HUD-006).
+- Needs you: a new wait beeps once and takes the screen over; any button or gesture acknowledges it
+  (HUD-003).
+- Touch: a tap opens a Home tile or acts as OK, a swipe up goes Home, a swipe left or right acts as
+  DOWN or UP (HUD-009).
+- Landscape and portrait follow the device; the status bar shows the link, STALE and the battery.
+
+### Known limits
+
+- Clock and Weather are placeholders (HUD-013, HUD-014); the mascots are placeholder frames drawn in
+  black and white (HUD-010, HUD-011).
+- Wi-Fi has not been checked on hardware yet (HUD-001, HUD-002 in `TODO.md`).
+
+[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/proprock/aHerald-hud/releases/tag/v0.1.0

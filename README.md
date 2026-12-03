@@ -97,6 +97,19 @@ stays in landscape.
   failed and keeps running on USB.
 - A provisioning record is accepted only over USB.
 
+## Install
+
+Each [release](https://github.com/proprock/aHerald-hud/releases) has one image to flash at offset 0
+(its `CHANGELOG.md` section names the aHerald version it needs). With the Sticky on USB:
+
+```sh
+sha256sum -c aherald-hud-vX.Y.Z.bin.sha256
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin
+```
+
+Free the port first: quit aHerald or, from aHerald 0.21, switch the HUD off in the tray. Settings
+in NVS stay; run `esptool.py erase_flash` first for a clean start.
+
 ## Build
 
 ESP-IDF v5.4 for `esp32s3`:
@@ -127,11 +140,12 @@ scripts/sync-fixtures.sh      # refresh test/fixtures from ../aHerald
 
 ## Status
 
-Builds and passes its host tests. USB on Linux works on the owner's Sticky (aHerald's AH-331). Hand
-checks of the pages and buttons added on 2026-12-03 and of Wi-Fi are open in [TODO.md](TODO.md); the
-checks per OS are aHerald's AH-330 and AH-331. Publishing to the
+Released as 0.1.0 (see [CHANGELOG.md](CHANGELOG.md)). Pages, buttons and touch were checked by hand
+on the owner's Sticky over USB on Linux (aHerald's AH-331). Wi-Fi is not checked on hardware yet and
+the remaining hand checks are open in [TODO.md](TODO.md); the checks per OS are aHerald's AH-330 and
+AH-331. Publishing to the
 [Sticky Playground registry](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry)
-needs a physical-device test record first.
+needs a physical-device test record first. Releasing: [RELEASE.md](RELEASE.md).
 
 ## License
 
