@@ -4,6 +4,7 @@
 // block in landscape and above it in portrait. Pure.
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "message.h"
@@ -12,32 +13,28 @@
 namespace hud {
 
 struct DashboardLayout {
-    Rect sessions;
-    Rect quota;
+    Rect claude;
+    Rect codex;
+    Rect clock;
+    Rect weather;
 };
 
-// The two blocks in `area` (the whole page, status bar included).
+// The four blocks in `area` (the whole page, status bar included).
 DashboardLayout dashboard_layout(const Rect &area);
 
-// What the Dashboard writes.
+// Where an agent's block draws its mascot (top right) and its quota bars (at the bottom).
+Rect block_mascot(const Rect &block, std::string_view harness);
+Rect block_bars(const Rect &block);
+
+// The text the first Dashboard wrote (HUD-005); goes with the redesign (HUD-016).
 struct DashboardText {
-    // How many sessions are in each state, "1 WAITS 2 WORKS"; "NO SESSIONS" without any.
     std::string counts;
-    // One line per session that has room: harness, state, how long, label; at most `chars` long.
     std::vector<std::string> rows;
-    // Sessions received without room on the screen ("+2 MORE"), and sessions the host left out of
-    // the snapshot (`more`, "+12 NOT SENT"), whose harness and state are unknown; empty when none.
     std::string not_shown;
     std::string not_sent;
-    // Per agent a name line (with its status while the quota is not current), then a line per
-    // window ("5H 77% LEFT, RESET IN 2h13m") or its spend line; "NO QUOTA YET" without any.
     std::vector<std::string> quota;
-    // Which quota lines name an agent.
     std::vector<bool> quota_heading;
 };
-
-// The text for `snapshot` at the host's time `now`, with room for `rows` sessions of `chars`
-// characters.
 DashboardText dashboard_text(const Snapshot &snapshot, int64_t now, size_t rows, size_t chars);
 
 // Draws the Dashboard below the status bar of `area`; `brief` leaves out the session rows.

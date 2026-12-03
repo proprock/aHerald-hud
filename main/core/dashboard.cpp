@@ -55,12 +55,15 @@ DashboardLayout dashboard_layout(const Rect &area)
     if (body.w >= body.h) {
         const int half = (body.w - kGap) / 2;
         return {Rect{body.x, body.y, half, body.h},
-                Rect{body.x + half + kGap, body.y, body.w - half - kGap, body.h}};
+                Rect{body.x + half + kGap, body.y, body.w - half - kGap, body.h}, {}, {}};
     }
     const int half = (body.h - kGap) / 2;
     return {Rect{body.x, body.y, body.w, half},
-            Rect{body.x, body.y + half + kGap, body.w, body.h - half - kGap}};
+            Rect{body.x, body.y + half + kGap, body.w, body.h - half - kGap}, {}, {}};
 }
+
+Rect block_mascot(const Rect &, std::string_view) { return {}; }
+Rect block_bars(const Rect &) { return {}; }
 
 DashboardText dashboard_text(const Snapshot &snapshot, int64_t now, size_t rows, size_t chars)
 {
@@ -131,8 +134,8 @@ void draw_dashboard(Canvas &canvas, const Rect &area, const Snapshot &snapshot, 
                     bool brief)
 {
     const DashboardLayout layout = dashboard_layout(area);
-    const Rect &s = layout.sessions;
-    const Rect &q = layout.quota;
+    const Rect &s = layout.claude;
+    const Rect &q = layout.codex;
     DashboardText text =
         dashboard_text(snapshot, now, brief ? 0 : rows_in(s), chars_in(s.w, kRowScale));
     if (brief) text.not_shown.clear();

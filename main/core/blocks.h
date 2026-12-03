@@ -5,7 +5,9 @@
 // Dashboard lays the same blocks out side by side.
 
 #include <cstdint>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "canvas.h"
 #include "message.h"
@@ -39,5 +41,30 @@ void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_
 // for how long beside it, and its name and folder under it; nothing without a session.
 void agent_half_card(Canvas &canvas, const Rect &half, std::string_view harness, const Session *session,
                      int64_t now, bool mascots);
+
+// --- quota, on the Quota page and in the Dashboard's agent blocks
+
+// The scale of the Quota page's bar rows and of the Dashboard's.
+constexpr int kQuotaScale = 3;
+constexpr int kBlockScale = 2;
+
+// The agent's name and, while its quota is not current, its status: "CODEX LOADING".
+std::string quota_heading(const Quota &quota);
+// A line per window, "5H 23% USED 2h13m" (the reset without "RESET IN"), or the spend line of an
+// account billed without windows; none while the quota is not current.
+std::vector<std::string> quota_lines(const Quota &quota, bool remaining, int64_t now);
+
+// Agent `index` of `count`'s band on the Quota page's `body`.
+Rect quota_band(const Rect &body, size_t index, size_t count);
+// Where a band draws `agent`'s mascot: at its left, as tall as fits; empty without one.
+Rect quota_mascot(const Rect &band, std::string_view agent);
+// Where a band draws its bar rows: right of the mascot, or under the agent's name without one.
+Rect quota_bars_area(const Rect &band, std::string_view agent, bool mascots);
+// The bar of row `index` of `area` at `scale`, between the window's name and its figures.
+Rect window_bar(const Rect &area, int index, int scale);
+// The rows of `quota` in `area`: "5H [bar] 23% 2h13m" per window, the spend line and its bar, or the
+// status while it is not current.
+void quota_bars(Canvas &canvas, const Rect &area, const Quota &quota, bool remaining, int64_t now,
+                int scale);
 
 }  // namespace hud

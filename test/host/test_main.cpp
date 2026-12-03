@@ -350,27 +350,44 @@ void the_sessions_page_says_how_many_more_there_are()
     CHECK(image.black(0, kStatusBarHeight + (kHeight - kStatusBarHeight - 60) / kSessionRowHeight * kSessionRowHeight, kWidth, 60) > 100);
 }
 
+bool overlaps(const Rect &a, const Rect &b);
+bool inside(const Rect &inner, const Rect &outer);
+
+// The Quota page (HUD-016): a band per agent with its mascot and a line per window,
+// "5H [bar] 23% 2h13m", the bar filled to the percentage.
 void the_quota_page_fills_each_bar_to_its_percentage()
 {
     Snapshot snapshot = fixture("sessions-and-quota.json");
     snapshot.sessions.clear();
     HudState state;
     state.on_snapshot(snapshot, kNow);
-    const Image image = draw(state, Page::Quota, Transport::Usb, kNow, "quota");
-    // Claude's five-hour bar: 23 % of the inner width is filled.
-    const int bar_y = kStatusBarHeight + 16 + 44;
-    const int inner = kQuotaBarWidth - 4;
-    const int filled = image.black(kQuotaBarX + 2, bar_y + 10, inner, 1);
-    CHECK(filled == inner * 23 / 100);
-    // Codex has no seven-day window: no bar is drawn for it.
-    const int codex_7d = kStatusBarHeight + 16 + 200 + 112;
-    CHECK(image.black(kQuotaBarX + 2, codex_7d + 10, inner, 1) == 0);
-}
-
-// The top of the n-th agent's block on the quota page, and its rows as quota_bar draws them.
-constexpr int quota_top(int n)
-{
-    return kStatusBarHeight + 16 + n * 200;
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect body{0, kStatusBarHeight, w, h - kStatusBarHeight};
+        Image image(w, h);
+        render(image.canvas, state, View{Page::Quota}, Transport::Usb, kNow);
+        image.save("quota-" + std::to_string(w));
+        const Rect claude = quota_band(body, 0, 2);
+        const Rect codex = quota_band(body, 1, 2);
+        CHECK(inside(claude, body) && inside(codex, body) && !overlaps(claude, codex));
+        // The mascot instead of the name.
+        const Rect spot = quota_mascot(claude, "claude");
+        CHECK(spot.w >= 96 && inside(spot, claude));
+        CHECK(image.black(spot.x + 20 * spot.w / 400, spot.y + spot.h / 4, 1, spot.h / 2) == spot.h / 2);
+        // Claude's five-hour bar: 23 % of its inside is filled.
+        const Rect bars = quota_bars_area(claude, "claude", true);
+        CHECK(inside(bars, claude) && !overlaps(bars, spot));
+        const Rect bar = window_bar(bars, 0, kQuotaScale);
+        CHECK(bar.w >= 120 && inside(bar, bars));
+        CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 23 / 100);
+        // The window's name on the bar's left and the figures on its right, on the same line.
+        CHECK(image.black(bars.x, bar.y, bar.x - bars.x, bar.h) > 20);
+        CHECK(image.black(bar.x + bar.w, bar.y, bars.x + bars.w - bar.x - bar.w, bar.h) > 40);
+        // Codex has no seven-day window: no bar for it.
+        const Rect codex_7d = window_bar(quota_bars_area(codex, "codex", true), 1, kQuotaScale);
+        CHECK(image.black(codex_7d.x, codex_7d.y, codex_7d.w, codex_7d.h) == 0);
+    }
 }
 
 void with_remain_the_bar_shows_the_part_left()
@@ -381,11 +398,30 @@ void with_remain_the_bar_shows_the_part_left()
     HudState state;
     state.on_snapshot(snapshot, kNow);
     const Image image = draw(state, Page::Quota, Transport::Usb, kNow, "quota-remain");
-    const int inner = kQuotaBarWidth - 4;
+    const Rect body{0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight};
+    const Rect bar = window_bar(quota_bars_area(quota_band(body, 0, 2), "claude", true), 0, kQuotaScale);
     // Claude's five-hour window is 23 % used: 77 % is left.
-    CHECK(image.black(kQuotaBarX + 2, quota_top(0) + 44 + 10, inner, 1) == inner * 77 / 100);
-    // The header says which it is ("% LEFT"), on the right.
-    CHECK(image.black(kWidth / 2, quota_top(0), kWidth / 2, 32) > 50);
+    CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 77 / 100);
+}
+
+// Without mascots the band writes the agent's name where the mascot would be.
+void without_mascots_the_quota_page_names_the_agents()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions.clear();
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    Device device;
+    device.prefs.mascots = false;
+    Image image;
+    render(image.canvas, state, View{Page::Quota}, Transport::Usb, kNow, Power{}, device);
+    const Rect body{0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight};
+    const Rect band = quota_band(body, 0, 2);
+    const Rect bars = quota_bars_area(band, "claude", false);
+    CHECK(image.only_black_and_white());
+    CHECK(image.black(band.x, band.y, band.w, bars.y - band.y) > 100);
+    const Rect bar = window_bar(bars, 0, kQuotaScale);
+    CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 23 / 100);
 }
 
 void an_account_billed_without_windows_shows_its_spend_line()
@@ -393,11 +429,14 @@ void an_account_billed_without_windows_shows_its_spend_line()
     HudState state;
     state.on_snapshot(fixture("spend-and-status.json"), kNow);
     const Image image = draw(state, Page::Quota, Transport::Usb, kNow, "quota-spend");
-    // The spend line under Claude's name, and its percentage as a bar (0.74 %).
-    CHECK(image.black(0, quota_top(0) + 44, kWidth, 40) > 200);
-    const int inner = kQuotaBarWidth - 4;
-    CHECK(image.black(kQuotaBarX + 2, quota_top(0) + 112 + 10, inner, 1) == inner * 74 / 10000);
-    CHECK(image.black(kQuotaBarX, quota_top(0) + 112, kQuotaBarWidth, 1) == kQuotaBarWidth);
+    const Rect body{0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight};
+    const Rect bars = quota_bars_area(quota_band(body, 0, 2), "claude", true);
+    // The spend line first, then its percentage as a bar (0.74 %).
+    const Rect first = window_bar(bars, 0, kQuotaScale);
+    CHECK(image.black(bars.x, first.y, bars.w, first.h) > 200);
+    const Rect bar = window_bar(bars, 1, kQuotaScale);
+    CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 74 / 10000);
+    CHECK(image.black(bar.x, bar.y, bar.w, 1) == bar.w);
 }
 
 void a_quota_not_current_shows_its_status_instead_of_bars()
@@ -405,9 +444,13 @@ void a_quota_not_current_shows_its_status_instead_of_bars()
     HudState state;
     state.on_snapshot(fixture("spend-and-status.json"), kNow);
     const Image image = draw(state, Page::Quota, Transport::Usb, kNow, "quota-status");
-    // Codex is loading: "LOADING" on the right of its header, no window rows.
-    CHECK(image.black(kWidth / 2, quota_top(1), kWidth / 2, 32) > 50);
-    CHECK(image.black(0, quota_top(1) + 44, kWidth, 120) == 0);
+    const Rect body{0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight};
+    const Rect bars = quota_bars_area(quota_band(body, 1, 2), "codex", true);
+    // Codex is loading: "LOADING" on the first line, no bars.
+    const Rect first = window_bar(bars, 0, kQuotaScale);
+    CHECK(image.black(bars.x, first.y, bars.w, first.h) > 50);
+    const Rect second = window_bar(bars, 1, kQuotaScale);
+    CHECK(image.black(bars.x, second.y, bars.w, bars.y + bars.h - second.y) == 0);
 }
 
 void stale_data_is_marked_in_the_status_bar()
@@ -685,9 +728,6 @@ void every_page_stays_inside_its_area_in_either_orientation()
         }
     }
 }
-
-bool overlaps(const Rect &a, const Rect &b);
-bool inside(const Rect &inner, const Rect &outer);
 
 // Each Sessions row has the agent and its state on the first line and the session name and folder
 // under them, in either orientation and either view (HUD-016).
@@ -1514,119 +1554,148 @@ bool inside(const Rect &inner, const Rect &outer)
            inner.y + inner.h <= outer.y + outer.h;
 }
 
-// The session block beside the quota block in landscape, above it in portrait, both under the
-// status bar and apart.
-void the_dashboard_blocks_sit_side_by_side_or_stacked()
+// The Dashboard's four blocks (HUD-016): Claude and Codex over Clock and Weather in landscape, a
+// row each for the agents and Clock beside Weather in portrait; all under the status bar and apart.
+void the_dashboard_blocks_tile_the_page()
 {
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
         const Rect body{0, kStatusBarHeight, area.w, area.h - kStatusBarHeight};
-        const DashboardLayout layout = dashboard_layout(area);
-        CHECK(inside(layout.sessions, body) && inside(layout.quota, body));
-        CHECK(!overlaps(layout.sessions, layout.quota));
-        CHECK(layout.sessions.w > 0 && layout.sessions.h > 0 && layout.quota.w > 0 && layout.quota.h > 0);
+        const DashboardLayout l = dashboard_layout(area);
+        const Rect blocks[] = {l.claude, l.codex, l.clock, l.weather};
+        for (size_t i = 0; i < 4; ++i) {
+            CHECK(inside(blocks[i], body) && blocks[i].w > 150 && blocks[i].h > 150);
+            for (size_t j = i + 1; j < 4; ++j) CHECK(!overlaps(blocks[i], blocks[j]));
+        }
+        CHECK(l.clock.y == l.weather.y && l.clock.x < l.weather.x);
         if (orientation == Orientation::Landscape) {
-            CHECK(layout.sessions.x + layout.sessions.w <= layout.quota.x);
+            CHECK(l.claude.y == l.codex.y && l.claude.x < l.codex.x && l.clock.y > l.claude.y);
         } else {
-            CHECK(layout.sessions.y + layout.sessions.h <= layout.quota.y);
+            CHECK(l.claude.w == area.w && l.codex.y > l.claude.y && l.clock.y > l.codex.y);
         }
     }
 }
 
 const int64_t kHostNow = 1764672000;  // `now` in the fixtures
 
-void the_dashboard_counts_lists_and_sums_up_sessions_and_quota()
+// The lines the Quota page's second view and the Dashboard's second view write for an agent: a line
+// per window without "RESET IN", so they fit at a larger size.
+void quota_lines_leave_out_reset_in()
 {
-    const DashboardText text = dashboard_text(fixture("sessions-and-quota.json"), kHostNow, 6, 40);
-    CHECK(text.counts == "1 WAITS 1 WORKS 1 DONE 1 IDLE");
-    CHECK(text.rows.size() == 4);
-    CHECK(text.rows.size() > 1 && text.rows[0] == "CLAUDE WAITS 50s Fix the build / aHerald");
-    CHECK(text.rows.size() > 1 && text.rows[1] == "CODEX WORKS 3m");
-    CHECK(text.not_shown.empty() && text.not_sent.empty());
-    const std::vector<std::string> quota = {"CLAUDE", "5H 23% USED, RESET IN 2h13m",
-                                            "7D 41% USED, RESET IN 3d19h", "CODEX", "5H 7% USED"};
-    CHECK(text.quota == quota);
+    const Snapshot snapshot = fixture("sessions-and-quota.json");
+    CHECK(quota_heading(snapshot.usage[0]) == "CLAUDE");
+    CHECK((quota_lines(snapshot.usage[0], false, kHostNow) ==
+           std::vector<std::string>{"5H 23% USED 2h13m", "7D 41% USED 3d19h"}));
+    CHECK((quota_lines(snapshot.usage[1], false, kHostNow) == std::vector<std::string>{"5H 7% USED"}));
+    CHECK((quota_lines(snapshot.usage[0], true, kHostNow) ==
+           std::vector<std::string>{"5H 77% LEFT 2h13m", "7D 59% LEFT 3d19h"}));
 }
 
-void the_dashboard_shows_quota_as_left_when_the_host_says_so()
+// A spend line for an account billed without windows; a quota not current says so in its heading.
+void quota_lines_show_spend_and_status()
+{
+    const Snapshot snapshot = fixture("spend-and-status.json");
+    CHECK((quota_lines(snapshot.usage[0], false, kHostNow) ==
+           std::vector<std::string>{"SPEND 0.74 / 100.00 USD, 0.74%"}));
+    CHECK(quota_heading(snapshot.usage[1]) == "CODEX LOADING");
+    CHECK(quota_lines(snapshot.usage[1], false, kHostNow).empty());
+}
+
+// An agent's block: the mascot on the right, the session name and state left of it, the folder
+// under them across the block, the quota bars at the bottom.
+void the_dashboard_agent_block_shows_session_folder_and_bars()
+{
+    Snapshot full = fixture("sessions-and-quota.json");
+    Snapshot no_name = full;
+    no_name.sessions[0].name.clear();
+    Snapshot no_folder = full;
+    no_folder.sessions[0].folder.clear();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const auto drawn = [&](const Snapshot &snapshot) {
+            HudState state;
+            state.on_snapshot(snapshot, kNow);
+            Image image(w, h);
+            render(image.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow);
+            return image;
+        };
+        const Image image = drawn(full);
+        image.save(w > h ? "dashboard" : "dashboard-portrait");
+        const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h});
+        const Rect spot = block_mascot(l.claude, "claude");
+        CHECK(spot.w >= 64 && inside(spot, l.claude) && spot.x > l.claude.x + l.claude.w / 2);
+        CHECK(image.black(spot.x + 20 * spot.w / 400, spot.y + spot.h / 4, 1, spot.h / 2) == spot.h / 2);
+        // The name left of the mascot, the folder under both.
+        const Rect left{l.claude.x, spot.y, spot.x - l.claude.x, spot.h};
+        CHECK(!same(image, drawn(no_name), left.x, left.y, left.w, left.h));
+        const Rect bars = block_bars(l.claude);
+        CHECK(inside(bars, l.claude) && bars.y >= spot.y + spot.h);
+        const Rect under{l.claude.x, spot.y + spot.h, l.claude.w, bars.y - spot.y - spot.h};
+        CHECK(!same(image, drawn(no_folder), under.x, under.y, under.w, under.h));
+        const Rect bar = window_bar(bars, 0, kBlockScale);
+        CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 23 / 100);
+        // Codex has a session without a name or folder, and its quota.
+        const Rect codex_bar = window_bar(block_bars(l.codex), 0, kBlockScale);
+        CHECK(image.black(codex_bar.x + 2, codex_bar.y + codex_bar.h / 2, codex_bar.w - 4, 1) ==
+              (codex_bar.w - 4) * 7 / 100);
+        // The clock and the weather block are written in.
+        CHECK(image.black(l.clock.x, l.clock.y, l.clock.w, l.clock.h) > 500);
+        CHECK(image.black(l.weather.x, l.weather.y, l.weather.w, l.weather.h) > 200);
+        CHECK(image.black(0, 0, 60, kStatusBarHeight - 2) > 50);
+    }
+}
+
+// An agent without a session says so; its quota still shows.
+void a_dashboard_agent_without_a_session_says_so()
 {
     Snapshot snapshot = fixture("sessions-and-quota.json");
-    snapshot.show_remaining = true;
-    const DashboardText text = dashboard_text(snapshot, kHostNow, 6, 40);
-    const std::vector<std::string> quota = {"CLAUDE", "5H 77% LEFT, RESET IN 2h13m",
-                                            "7D 59% LEFT, RESET IN 3d19h", "CODEX", "5H 93% LEFT"};
-    CHECK(text.quota == quota);
-}
-
-// A spend line for an account billed without windows, and the status of a quota not current.
-void the_dashboard_shows_spend_and_a_quota_status()
-{
-    const DashboardText text = dashboard_text(fixture("spend-and-status.json"), kHostNow, 6, 40);
-    const std::vector<std::string> quota = {"CLAUDE", "SPEND 0.74 / 100.00 USD, 0.74%",
-                                            "CODEX LOADING"};
-    CHECK(text.quota == quota);
-}
-
-// Sessions without room and sessions the host did not send are counted apart.
-void the_dashboard_tells_sessions_without_room_from_those_not_sent()
-{
-    const DashboardText truncated = dashboard_text(fixture("truncated.json"), kHostNow, 6, 40);
-    CHECK(truncated.rows.size() == 1);
-    CHECK(truncated.not_shown.empty());
-    CHECK(truncated.not_sent == "+12 NOT SENT");
-    CHECK(truncated.counts == "1 WORKS");
-    const DashboardText crowded = dashboard_text(fixture("sessions-and-quota.json"), kHostNow, 2, 40);
-    CHECK(crowded.rows.size() == 2);
-    CHECK(crowded.not_shown == "+2 MORE");
-    CHECK(crowded.not_sent.empty());
-}
-
-void the_dashboard_says_when_there_is_nothing()
-{
-    const DashboardText text = dashboard_text(fixture("empty.json"), kHostNow, 6, 40);
-    CHECK(text.counts == "NO SESSIONS");
-    CHECK(text.rows.empty());
-    CHECK(text.quota == std::vector<std::string>{"NO QUOTA YET"});
-}
-
-// A long label is cut to the room there is.
-void dashboard_rows_are_cut_to_their_room()
-{
-    Snapshot snapshot = fixture("sessions-and-quota.json");
-    snapshot.sessions[0].name = std::string(200, 'x');
-    const DashboardText text = dashboard_text(snapshot, kHostNow, 6, 30);
-    for (const std::string &row : text.rows) CHECK(row.size() <= 30);
-    CHECK(!text.rows.empty() && text.rows[0].rfind("CLAUDE WAITS 50s x", 0) == 0);
-}
-
-// On the screen, in either orientation, both blocks carry writing, nothing crosses from one into
-// the other, and the link stays in the status bar.
-void the_dashboard_draws_both_blocks_apart_in_either_orientation()
-{
-    Snapshot snapshot = fixture("sessions-and-quota.json");
-    snapshot.sessions[0].name = std::string(200, 'x');
+    snapshot.sessions.erase(snapshot.sessions.begin() + 1);  // Codex's
     HudState state;
     state.on_snapshot(snapshot, kNow);
-    CHECK(screen_for(state, View{Page::Dashboard}) == Screen::Dashboard);
+    HudState with;
+    with.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    Image image;
+    Image before;
+    render(image.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow);
+    render(before.canvas, with, View{Page::Dashboard}, Transport::Usb, kNow);
+    const DashboardLayout l = dashboard_layout(Rect{0, 0, kWidth, kHeight});
+    const Rect spot = block_mascot(l.codex, "codex");
+    CHECK(!same(image, before, l.codex.x, spot.y, spot.x - l.codex.x, spot.h));
+    CHECK(image.black(l.codex.x, spot.y, spot.x - l.codex.x, spot.h) > 100);
+    const Rect bar = window_bar(block_bars(l.codex), 0, kBlockScale);
+    CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 7 / 100);
+}
+
+// The second view writes each agent as lines: agent, name and state; the folder; the quota lines.
+void the_dashboard_second_view_writes_agents_as_lines()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    Device device;
+    device.prefs = change_view(device.prefs, Page::Dashboard);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
         Image image(w, h);
-        render(image.canvas, state, View{Page::Dashboard}, Transport::WiFi, kNow);
-        image.save(w > h ? "dashboard" : "dashboard-portrait");
+        render(image.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, device);
+        image.save(w > h ? "dashboard-lines" : "dashboard-lines-portrait");
         CHECK(image.only_black_and_white());
-        const DashboardLayout layout = dashboard_layout(Rect{0, 0, w, h});
-        const Rect &s = layout.sessions;
-        const Rect &q = layout.quota;
-        CHECK(image.black(s.x, s.y, s.w, s.h) > 1000);
-        CHECK(image.black(q.x, q.y, q.w, q.h) > 1000);
-        // Between the blocks only the divider line.
-        if (w > h) {
-            CHECK(image.black(s.x + s.w, s.y, q.x - (s.x + s.w), s.h) <= s.h * 2);
-        } else {
-            CHECK(image.black(s.x, s.y + s.h, s.w, q.y - (s.y + s.h)) <= s.w * 2);
-        }
-        CHECK(image.black(0, 0, 60, kStatusBarHeight - 2) > 50);
+        const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h});
+        // Four lines in Claude's block (agent line, folder, two windows), three in Codex's.
+        const auto lines = [&](const Rect &r) {
+            int count = 0;
+            bool ink = false;
+            for (int y = r.y; y < r.y + r.h; ++y) {
+                const bool row = image.black(r.x, y, r.w, 1) > 0;
+                count += row && !ink;
+                ink = row;
+            }
+            return count;
+        };
+        CHECK(lines(l.claude) == 4);
+        CHECK(lines(l.codex) == 2);
+        CHECK(image.black(l.clock.x, l.clock.y, l.clock.w, l.clock.h) > 500);
     }
 }
 
@@ -2560,6 +2629,7 @@ int main(int argc, char **argv)
          the_spend_and_status_fixture_is_read_field_by_field},
         {"without_the_new_fields_quota_reads_as_used", without_the_new_fields_quota_reads_as_used},
         {"with_remain_the_bar_shows_the_part_left", with_remain_the_bar_shows_the_part_left},
+        {"without_mascots_the_quota_page_names_the_agents", without_mascots_the_quota_page_names_the_agents},
         {"an_account_billed_without_windows_shows_its_spend_line",
          an_account_billed_without_windows_shows_its_spend_line},
         {"a_quota_not_current_shows_its_status_instead_of_bars",
@@ -2609,14 +2679,12 @@ int main(int argc, char **argv)
         {"agent_with_no_sessions_says_so", agent_with_no_sessions_says_so},
         {"agent_counts_the_other_waiting_sessions", agent_counts_the_other_waiting_sessions},
         {"agent_keeps_the_session_when_the_data_is_stale", agent_keeps_the_session_when_the_data_is_stale},
-        {"the_dashboard_blocks_sit_side_by_side_or_stacked", the_dashboard_blocks_sit_side_by_side_or_stacked},
-        {"the_dashboard_counts_lists_and_sums_up_sessions_and_quota", the_dashboard_counts_lists_and_sums_up_sessions_and_quota},
-        {"the_dashboard_shows_quota_as_left_when_the_host_says_so", the_dashboard_shows_quota_as_left_when_the_host_says_so},
-        {"the_dashboard_shows_spend_and_a_quota_status", the_dashboard_shows_spend_and_a_quota_status},
-        {"the_dashboard_tells_sessions_without_room_from_those_not_sent", the_dashboard_tells_sessions_without_room_from_those_not_sent},
-        {"the_dashboard_says_when_there_is_nothing", the_dashboard_says_when_there_is_nothing},
-        {"dashboard_rows_are_cut_to_their_room", dashboard_rows_are_cut_to_their_room},
-        {"the_dashboard_draws_both_blocks_apart_in_either_orientation", the_dashboard_draws_both_blocks_apart_in_either_orientation},
+        {"the_dashboard_blocks_tile_the_page", the_dashboard_blocks_tile_the_page},
+        {"quota_lines_leave_out_reset_in", quota_lines_leave_out_reset_in},
+        {"quota_lines_show_spend_and_status", quota_lines_show_spend_and_status},
+        {"the_dashboard_agent_block_shows_session_folder_and_bars", the_dashboard_agent_block_shows_session_folder_and_bars},
+        {"a_dashboard_agent_without_a_session_says_so", a_dashboard_agent_without_a_session_says_so},
+        {"the_dashboard_second_view_writes_agents_as_lines", the_dashboard_second_view_writes_agents_as_lines},
         {"preferences_default_on_and_read_back_as_stored", preferences_default_on_and_read_back_as_stored},
         {"ok_on_settings_switches_the_selected_item_only", ok_on_settings_switches_the_selected_item_only},
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},

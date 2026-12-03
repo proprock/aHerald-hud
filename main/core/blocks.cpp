@@ -140,4 +140,12 @@ void agent_half_card(Canvas &canvas, const Rect &half, std::string_view harness,
     }
 }
 
+std::string quota_heading(const Quota &) { return {}; }
+std::vector<std::string> quota_lines(const Quota &, bool, int64_t) { return {}; }
+Rect quota_band(const Rect &, size_t, size_t) { return {}; }
+Rect quota_mascot(const Rect &, std::string_view) { return {}; }
+Rect quota_bars_area(const Rect &, std::string_view, bool) { return {}; }
+Rect window_bar(const Rect &, int, int) { return {}; }
+void quota_bars(Canvas &, const Rect &, const Quota &, bool, int64_t, int) {}
+
 }  // namespace hud
