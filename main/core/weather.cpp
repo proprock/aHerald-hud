@@ -281,7 +281,7 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
             for (size_t i = 0; i < w.days.size(); ++i) {
                 const WeatherDay &day = w.days[i];
                 lines.push_back(day_name(day.date, i == 0) + " " + weather_word(day.code) + " " + degrees(day.high) +
-                                "/" + degrees(day.low));
+                                kDegree + "/" + degrees(day.low) + kDegree);
             }
         } else {
             const Weather &w = *state.weather;
