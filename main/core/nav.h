@@ -16,14 +16,14 @@
 
 namespace hud {
 
-enum class Page { Home, Dashboard, Sessions, Quota, Settings };
+enum class Page { Agent, Dashboard, Sessions, Quota, Settings };
 enum class Button { Up, Down, Ok, LongOk };
 // What a press asks of the device besides redrawing.
 enum class Action { None, FullRefresh, ChangeSetting };
 
 // What the screen shows, as the buttons left it.
 struct View {
-    Page page = Page::Home;
+    Page page = Page::Agent;
     bool takeover = false;  // a new wait covers the page until a button is pressed
     int setting = 0;        // the selected item on Settings
 
@@ -50,7 +50,7 @@ public:
     Page page() const { return page_; }
 
 private:
-    Page page_ = Page::Home;
+    Page page_ = Page::Agent;
     int setting_ = 0;
     bool takeover_ = false;
 };

@@ -21,7 +21,7 @@ Action Nav::press(Button button, const HudState &state, int settings)
         if (state.any_needs_you()) return Action::None;
     }
     if (button == Button::LongOk) {
-        page_ = Page::Home;
+        page_ = Page::Agent;
         setting_ = 0;
         return Action::None;
     }

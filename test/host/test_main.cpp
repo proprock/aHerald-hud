@@ -626,8 +626,8 @@ void every_page_stays_inside_its_area_in_either_orientation()
         {"truncated", [](HudState &s) { s.on_snapshot(fixture("truncated.json"), kNow); },
          Page::Sessions, kNow},
         {"quota", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Quota, kNow},
-        {"home", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
-         Page::Home, kNow},
+        {"agent", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
+         Page::Agent, kNow},
         {"dashboard", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
          Page::Dashboard, kNow},
         {"quota-spend", [](HudState &s) { s.on_snapshot(fixture("spend-and-status.json"), kNow); },
@@ -952,8 +952,8 @@ void the_buttons_go_round_the_pages_both_ways()
 {
     const HudState state = with_data();
     Nav nav;
-    CHECK(nav.page() == Page::Home);
-    CHECK(screen_for(state, nav.view(state)) == Screen::Home);
+    CHECK(nav.page() == Page::Agent);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Agent);
     const Page forward[] = {Page::Dashboard, Page::Sessions, Page::Quota, Page::Settings};
     const Screen screens[] = {Screen::Dashboard, Screen::Sessions, Screen::Quota, Screen::Settings};
     for (int i = 0; i < 4; ++i) {
@@ -962,7 +962,7 @@ void the_buttons_go_round_the_pages_both_ways()
         CHECK(screen_for(state, nav.view(state)) == screens[i]);
     }
     CHECK(nav.press(Button::LongOk, state, 2) == Action::None);
-    CHECK(nav.page() == Page::Home);
+    CHECK(nav.page() == Page::Agent);
     nav.press(Button::Up, state, 2);
     CHECK(nav.page() == Page::Settings);
     nav.press(Button::LongOk, state, 2);
@@ -973,9 +973,9 @@ void the_buttons_go_round_the_pages_both_ways()
     CHECK(nav.press(Button::Ok, state, 2) == Action::FullRefresh);
     CHECK(nav.page() == Page::Dashboard);
     nav.press(Button::LongOk, state, 2);
-    CHECK(nav.page() == Page::Home);
+    CHECK(nav.page() == Page::Agent);
     CHECK(nav.press(Button::LongOk, state, 2) == Action::None);
-    CHECK(nav.page() == Page::Home);
+    CHECK(nav.page() == Page::Agent);
 }
 
 // On Settings UP and DOWN pick an item, wrapping; OK changes it; OK held leaves to Home.
@@ -996,7 +996,7 @@ void on_settings_the_buttons_pick_and_change_items()
     CHECK(nav.view(state).setting == 2);
     CHECK(nav.press(Button::Ok, state, 3) == Action::ChangeSetting);
     nav.press(Button::LongOk, state, 3);
-    CHECK(nav.page() == Page::Home);
+    CHECK(nav.page() == Page::Agent);
     // Back on Settings, the selection starts at the first item; without items UP and DOWN stay.
     nav.press(Button::Up, state, 0);
     CHECK(nav.view(state).setting == 0);
@@ -1064,12 +1064,12 @@ void a_takeover_whose_wait_ended_does_not_swallow_a_press()
     if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
     CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
     state = with_data();
-    CHECK(screen_for(state, nav.view(state)) == Screen::Home);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Agent);
     nav.press(Button::Down, state, 2);
     CHECK(nav.page() == Page::Dashboard);
 }
 
-// --- Home and the mascots (HUD-004) -----------------------------------------------------------
+// --- Agent and the mascots (HUD-004) -----------------------------------------------------------
 
 // Only harnesses with usage have a mascot; the largest image that fits is taken.
 void each_harness_with_usage_gets_its_mascot_and_the_others_none()
@@ -1114,20 +1114,20 @@ int mascot_frame_ink(const Image &image, const Rect &spot)
     return image.black(x, spot.y + spot.h / 4, 1, spot.h / 2);
 }
 
-// Home shows the first session (the host orders waiting ones first) with its mascot: half the
+// Agent shows the first session (the host orders waiting ones first) with its mascot: half the
 // screen height, 240 in landscape and 400 in portrait.
-void home_shows_the_first_session_with_its_mascot()
+void agent_shows_the_first_session_with_its_mascot()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    CHECK(screen_for(state, View{Page::Home}) == Screen::Home);
+    CHECK(screen_for(state, View{Page::Agent}) == Screen::Agent);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
         Image image(w, h);
-        render(image.canvas, state, View{Page::Home}, Transport::Usb, kNow);
-        image.save(w > h ? "home" : "home-portrait");
-        const Rect spot = home_mascot(Rect{0, 0, w, h}, "claude");
+        render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+        image.save(w > h ? "agent" : "agent-portrait");
+        const Rect spot = agent_mascot(Rect{0, 0, w, h}, "claude");
         CHECK(spot.w == h / 2 && spot.h == h / 2);
         CHECK(spot.x >= 0 && spot.y >= kStatusBarHeight && spot.x + spot.w <= w && spot.y + spot.h <= h);
         CHECK(mascot_frame_ink(image, spot) == spot.h / 2);
@@ -1139,39 +1139,39 @@ void home_shows_the_first_session_with_its_mascot()
     }
 }
 
-// A harness without usage has no mascot; Home still names it and its state.
-void home_names_a_harness_without_a_mascot()
+// A harness without usage has no mascot; Agent still names it and its state.
+void agent_names_a_harness_without_a_mascot()
 {
     Snapshot snapshot = fixture("sessions-and-quota.json");
     snapshot.sessions[0].harness = "goose";
     HudState state;
     state.on_snapshot(snapshot, kNow);
     Image image;
-    render(image.canvas, state, View{Page::Home}, Transport::Usb, kNow);
-    image.save("home-no-mascot");
-    CHECK(home_mascot(Rect{0, 0, kWidth, kHeight}, "goose").w == 0);
-    const Rect spot = home_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+    image.save("agent-no-mascot");
+    CHECK(agent_mascot(Rect{0, 0, kWidth, kHeight}, "goose").w == 0);
+    const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
     CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
     CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 2000);
 }
 
-// With nothing to show, Home says so and draws no mascot.
-void home_with_no_sessions_says_so()
+// With nothing to show, Agent says so and draws no mascot.
+void agent_with_no_sessions_says_so()
 {
     Snapshot snapshot = fixture("sessions-and-quota.json");
     snapshot.sessions.clear();
     HudState state;
     state.on_snapshot(snapshot, kNow);
     Image image;
-    render(image.canvas, state, View{Page::Home}, Transport::Usb, kNow);
-    image.save("home-empty");
-    const Rect spot = home_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+    image.save("agent-empty");
+    const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
     CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
     CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 500);
 }
 
-// With more sessions waiting, Home counts the others; with one it does not.
-void home_counts_the_other_waiting_sessions()
+// With more sessions waiting, Agent counts the others; with one it does not.
+void agent_counts_the_other_waiting_sessions()
 {
     Snapshot one = fixture("sessions-and-quota.json");
     Snapshot three = one;
@@ -1183,27 +1183,27 @@ void home_counts_the_other_waiting_sessions()
     b.on_snapshot(three, kNow);
     Image first;
     Image second;
-    render(first.canvas, a, View{Page::Home}, Transport::Usb, kNow);
-    render(second.canvas, b, View{Page::Home}, Transport::Usb, kNow);
-    second.save("home-three-waiting");
+    render(first.canvas, a, View{Page::Agent}, Transport::Usb, kNow);
+    render(second.canvas, b, View{Page::Agent}, Transport::Usb, kNow);
+    second.save("agent-three-waiting");
     // The same session and mascot, and a count line added under the text.
-    const Rect spot = home_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
     CHECK(first.black(spot.x, spot.y, spot.w, spot.h) == second.black(spot.x, spot.y, spot.w, spot.h));
     CHECK(second.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) >
           first.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) + 300);
 }
 
-// Stale data: Home keeps showing the session, and the status bar says STALE.
-void home_keeps_the_session_when_the_data_is_stale()
+// Stale data: Agent keeps showing the session, and the status bar says STALE.
+void agent_keeps_the_session_when_the_data_is_stale()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Image fresh;
     Image stale;
-    render(fresh.canvas, state, View{Page::Home}, Transport::Usb, kNow);
-    render(stale.canvas, state, View{Page::Home}, Transport::Usb, kNow + 120'000);
-    CHECK(screen_for(state, View{Page::Home}) == Screen::Home);
-    const Rect spot = home_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    render(fresh.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+    render(stale.canvas, state, View{Page::Agent}, Transport::Usb, kNow + 120'000);
+    CHECK(screen_for(state, View{Page::Agent}) == Screen::Agent);
+    const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
     CHECK(mascot_frame_ink(stale, spot) == spot.h / 2);
     CHECK(stale.black(0, 0, kWidth, kStatusBarHeight) > fresh.black(0, 0, kWidth, kStatusBarHeight));
 }
@@ -1405,16 +1405,16 @@ void with_the_sound_off_a_new_wait_takes_over_without_a_beep()
     CHECK(loud.on_new_wait(Prefs{}));
 }
 
-// With mascots off Home draws none and still names the session.
-void with_mascots_off_home_draws_none()
+// With mascots off Agent draws none and still names the session.
+void with_mascots_off_agent_draws_none()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Image image;
-    render(image.canvas, state, View{Page::Home}, Transport::Usb, kNow, Power{},
+    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{},
            Device{Prefs{true, false}, false, ""});
-    image.save("home-mascots-off");
-    const Rect spot = home_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    image.save("agent-mascots-off");
+    const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
     CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
     CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 2000);
 }
@@ -1567,11 +1567,11 @@ int main(int argc, char **argv)
         {"a_takeover_whose_wait_ended_does_not_swallow_a_press", a_takeover_whose_wait_ended_does_not_swallow_a_press},
         {"each_harness_with_usage_gets_its_mascot_and_the_others_none", each_harness_with_usage_gets_its_mascot_and_the_others_none},
         {"the_mascot_images_are_scaled_from_their_sources", the_mascot_images_are_scaled_from_their_sources},
-        {"home_shows_the_first_session_with_its_mascot", home_shows_the_first_session_with_its_mascot},
-        {"home_names_a_harness_without_a_mascot", home_names_a_harness_without_a_mascot},
-        {"home_with_no_sessions_says_so", home_with_no_sessions_says_so},
-        {"home_counts_the_other_waiting_sessions", home_counts_the_other_waiting_sessions},
-        {"home_keeps_the_session_when_the_data_is_stale", home_keeps_the_session_when_the_data_is_stale},
+        {"agent_shows_the_first_session_with_its_mascot", agent_shows_the_first_session_with_its_mascot},
+        {"agent_names_a_harness_without_a_mascot", agent_names_a_harness_without_a_mascot},
+        {"agent_with_no_sessions_says_so", agent_with_no_sessions_says_so},
+        {"agent_counts_the_other_waiting_sessions", agent_counts_the_other_waiting_sessions},
+        {"agent_keeps_the_session_when_the_data_is_stale", agent_keeps_the_session_when_the_data_is_stale},
         {"the_dashboard_blocks_sit_side_by_side_or_stacked", the_dashboard_blocks_sit_side_by_side_or_stacked},
         {"the_dashboard_counts_lists_and_sums_up_sessions_and_quota", the_dashboard_counts_lists_and_sums_up_sessions_and_quota},
         {"the_dashboard_shows_quota_as_left_when_the_host_says_so", the_dashboard_shows_quota_as_left_when_the_host_says_so},
@@ -1585,7 +1585,7 @@ int main(int argc, char **argv)
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
         {"settings_tells_why_wifi_is_off_and_when_there_is_no_data", settings_tells_why_wifi_is_off_and_when_there_is_no_data},
         {"with_the_sound_off_a_new_wait_takes_over_without_a_beep", with_the_sound_off_a_new_wait_takes_over_without_a_beep},
-        {"with_mascots_off_home_draws_none", with_mascots_off_home_draws_none},
+        {"with_mascots_off_agent_draws_none", with_mascots_off_agent_draws_none},
         {"the_settings_page_draws_its_lines", the_settings_page_draws_its_lines},
         {"a_mascot_draws_the_same_pixels_wherever_it_lands", a_mascot_draws_the_same_pixels_wherever_it_lands},
     };

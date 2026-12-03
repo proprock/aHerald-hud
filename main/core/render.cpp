@@ -425,7 +425,7 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
 
 // The first session (waiting ones come first) with its mascot, what it does and for how long, and
 // how many others wait.
-void home(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
+void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
           bool mascots)
 {
     if (snapshot.sessions.empty()) {
@@ -437,7 +437,7 @@ void home(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &sn
         return;
     }
     const Session &first = snapshot.sessions.front();
-    const Rect spot = mascots ? home_mascot(area, first.harness) : Rect{};
+    const Rect spot = mascots ? agent_mascot(area, first.harness) : Rect{};
     if (spot.w > 0) draw_mascot(canvas, spot.x, spot.y, mascot_for(first.harness, spot.w));
     Rect words = body;
     if (spot.w > 0 && narrow(area)) {
@@ -504,7 +504,7 @@ void settings_page(Canvas &canvas, const Rect &body, const HudState &state,
 
 }  // namespace
 
-Rect home_mascot(const Rect &area, std::string_view harness)
+Rect agent_mascot(const Rect &area, std::string_view harness)
 {
     const int size = area.h / 2;
     const Mascot mascot = mascot_for(harness, size);
@@ -526,7 +526,7 @@ Screen screen_for(const HudState &state, const View &view)
     if (problem == Problem::Reprovision) return Screen::Reprovision;
     if (state.snapshot() == nullptr) return Screen::Waiting;
     switch (view.page) {
-    case Page::Home: return Screen::Home;
+    case Page::Agent: return Screen::Agent;
     case Page::Dashboard: return Screen::Dashboard;
     case Page::Quota: return Screen::Quota;
     default: return Screen::Sessions;
@@ -560,8 +560,8 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         settings_page(canvas, body, state, settings_lines(state, transport, local_ms, device,
                                                           view.setting));
         break;
-    case Screen::Home:
-        home(canvas, area, body, *state.snapshot(), now, device.prefs.mascots);
+    case Screen::Agent:
+        agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots);
         break;
     case Screen::Dashboard:
         draw_dashboard(canvas, area, *state.snapshot(), now);

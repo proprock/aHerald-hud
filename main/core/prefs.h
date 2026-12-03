@@ -16,7 +16,7 @@ enum class Transport { None, Usb, WiFi };
 
 struct Prefs {
     bool sound = true;    // beep when a new wait starts
-    bool mascots = true;  // draw the harness mascot on Home
+    bool mascots = true;  // draw the harness mascot on Agent
 };
 
 // Items on Settings, in order: the wait sound, the mascots.
