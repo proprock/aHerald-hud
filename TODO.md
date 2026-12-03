@@ -44,13 +44,6 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   refused token; heartbeats over a longer wait bring nothing back. The button scheme itself moved
   to HUD-012.
 
-- [ ] **HUD-004 — The first session with the harness mascot (now the Agent page).**
-  Remains: Agent readable on the panel in both orientations with a Claude and a Codex session first;
-  no redraws while nothing changes (the measurement build logs every draw with its cause).
-
-- [ ] **HUD-005 — Dashboard.**
-  Remains: readable on the panel in landscape and portrait with four sessions and both quotas.
-
 - [ ] **HUD-006 — Settings and link diagnostics.**
   Remains: switch both items with UP/DOWN and OK, restart the device (unplug) and find them kept;
   provision again over USB and find them kept; with the sound off, a new wait takes over silently.

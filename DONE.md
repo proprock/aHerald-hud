@@ -32,6 +32,20 @@ bytes, 23 % of the app partition free (0xfd2c0 before the branch; the mascot ima
   ways, the views switch and stay after unplugging, Home reads in both orientations. App image
   0x1228a0 bytes, 23 % of the app partition free.
 
+- [x] **HUD-004 — The first session with the harness mascot (the Agent page since HUD-012).**
+  Host tests: seven (selection of each image, scaling from the source, the page in both
+  orientations, a harness without a mascot, an empty list, other waits, stale data), red `93e4be7`,
+  green `184b15d`. Images built at 120/200/240/400 pixels by `scripts/mascots.py`; about 137 KiB of
+  the image (0xfd2c0 to 0x11f730 bytes at the time). The page is static and adds no redraws (HUD-008
+  measurements). Hand check by the owner on 2026-12-03, firmware `6b10265`: Agent reads right in
+  both orientations. Placeholder art; the real art is HUD-011, its grey levels HUD-010.
+
+- [x] **HUD-005 — Dashboard with sessions, waits and quota on one screen.**
+  Host tests: eight on all four fixtures (layout, counts and rows, used and left, spend and status,
+  sessions without room apart from those not sent, empty, labels cut to their room, both blocks apart
+  in either orientation), red `b2e9221`, green `aef73c0`. Hand check by the owner on 2026-12-03,
+  firmware `6b10265`: the Dashboard reads right in both orientations.
+
 ## Progress on tasks still open (see `TODO.md`)
 
 - HUD-001: commits `ced16d8` (red) and `722a9e7` (green): the first poll after USB asks with `rev=0`, a `204` counts only for data of its own
@@ -43,11 +57,6 @@ bytes, 23 % of the app partition free (0xfd2c0 before the branch; the mascot ima
 - HUD-003: `nav.h` holds the agreed button table; five host tests cover both directions, Settings
   items, Settings over waiting / refused token / newer protocol, the one-time takeover and a takeover
   whose wait ended.
-- HUD-004: `scripts/mascots.py` makes 120/200/240/400-pixel images in four grey levels from
-  `assets/mascots/*.pgm` in both builds; placeholders for Claude and Codex; drawn black and white
-  until HUD-010. Seven host tests (selection, scaling, Home in both orientations, no mascot, empty
-  list, other waits, stale).
-- HUD-005: `dashboard_layout()` and `dashboard_text()` with eight host tests on all four fixtures.
 - HUD-006: preferences in NVS namespace `ahud_prefs` (default on), Settings lines, seven host tests.
 - HUD-008, measured on the owner's Sticky (SSD1677, USB power, portrait) with
   `idf.py -B build-measure -DAHUD_MEASURE=ON build` and `scripts/manual/measure-draws.py`:
