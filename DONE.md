@@ -97,6 +97,14 @@ bytes, 23 % of the app partition free (0xfd2c0 before the branch; the mascot ima
 
 ## Progress on tasks still open (see `TODO.md`)
 
+- HUD-015 and HUD-016: pull request #15 (`feature/HUD-015-page-redesign`, merge commit `ae1dc0a`,
+  2026-12-03). Host tests 121, 2528 checks, 0 failed; `idf.py build` without warnings, app image
+  0x131d20 bytes, 18 % of the partition free; CI on the pull request passed (firmware build and host
+  tests). Red/green pairs: HUD-015 `a9e3fe6`/`053ceba` and the status bar clock; HUD-016 name and
+  folder, Agent and Sessions (`d5c06cd`/`4bdbece`), Quota and Dashboard (`53932b5`/`6b47810`),
+  wrapping and `fit_lines`, the Dashboard's folder. Seen by the owner on the Sticky (firmware
+  `99f7a12`, aHerald from #213): the status bar clock, Agent and the Dashboard with the session name
+  and folder in both orientations, a rename shown at once. The other hand checks stay in `TODO.md`.
 - HUD-001: commits `ced16d8` (red) and `722a9e7` (green): the first poll after USB asks with `rev=0`, a `204` counts only for data of its own
   link and unchanged rev, a `401` while USB is fresh is ignored, a current one stops polling. The
   AH-341/AH-342 tests now expect the full snapshot instead of a `204` for USB data.
