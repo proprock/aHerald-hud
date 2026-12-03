@@ -2412,6 +2412,43 @@ void the_weather_page_draws_in_both_views()
     }
 }
 
+// Heights of the bands of rows with ink between `top` and `bottom`.
+std::vector<int> ink_bands(const Image &image, int top, int bottom)
+{
+    std::vector<int> bands;
+    bool in = false;
+    for (int y = top; y < bottom; ++y) {
+        const bool ink = image.black(0, y, image.w, 1) > 0;
+        if (ink && !in) bands.push_back(0);
+        if (ink) ++bands.back();
+        in = ink;
+    }
+    return bands;
+}
+
+// The days of the forecast view share one size: a line too long for the width makes them all
+// smaller, not only itself (HUD-017).
+void the_forecast_days_share_one_size()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        device.provisioned = true;
+        device.weather = warsaw_weather();
+        device.weather.indoor.reset();
+        device.prefs = change_view(device.prefs, Page::Weather);
+        Image image(w, h);
+        render(image.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, device);
+        image.save(std::string("weather-days-size-") + std::to_string(w));
+        // Below the city (scale 4) and above the source line: the four days.
+        const std::vector<int> bands = ink_bands(image, kStatusBarHeight + 2 * kMargin + kFontHeight * 4 + 1,
+                                                 h - kFontHeight * 2 - kMargin - 1);
+        CHECK(bands.size() == 4);
+        for (const int band : bands) CHECK(band == bands.front());
+    }
+}
+
 // --- the city picker (HUD-014) ----------------------------------------------------------------
 
 // Opens Settings, selects CITY and presses OK.
@@ -2889,6 +2926,7 @@ int main(int argc, char **argv)
         {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
         {"the_weather_page_says_what_it_knows", the_weather_page_says_what_it_knows},
         {"the_weather_page_draws_in_both_views", the_weather_page_draws_in_both_views},
+        {"the_forecast_days_share_one_size", the_forecast_days_share_one_size},
         {"the_degree_sign_and_bullet_have_glyphs", the_degree_sign_and_bullet_have_glyphs},
         {"the_large_temperature_keeps_its_ring_close", the_large_temperature_keeps_its_ring_close},
         {"settings_has_a_city_item_that_opens_the_picker", settings_has_a_city_item_that_opens_the_picker},
