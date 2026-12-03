@@ -25,4 +25,9 @@ esp_err_t prefs_save(const hud::Prefs &prefs);
 std::optional<int> utc_offset_load();
 esp_err_t utc_offset_save(int minutes);
 
+// The city chosen for the weather (HUD-014); none when none was chosen or it was cleared.
+std::optional<hud::City> city_load();
+esp_err_t city_save(const hud::City &city);
+esp_err_t city_erase();
+
 }  // namespace app

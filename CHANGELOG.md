@@ -12,6 +12,11 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
   needs an aHerald that sends `utc_offset` (aHerald's AH-344); with older ones the clock shows UTC.
   Without data and after a restart it runs on the board's real-time clock, which aHerald's time sets
   (HUD-013).
+- Weather: for a city chosen on the device (Settings, CITY: type, SEARCH, pick), the forecast from
+  Open-Meteo over Wi-Fi every 30 minutes, with the room's temperature and humidity from the board's
+  sensor. Off until a city is chosen; what is sent is in `docs/privacy.md` (HUD-014).
+- Session labels and city names keep their letters: Latin letters with marks lose the marks ("Lodz",
+  "Krakow") instead of turning into `?`.
 
 ## [0.1.0] - 2026-12-03
 

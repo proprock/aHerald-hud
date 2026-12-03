@@ -105,4 +105,38 @@ esp_err_t utc_offset_save(int minutes)
     return result;
 }
 
+std::optional<hud::City> city_load()
+{
+    nvs_handle_t handle;
+    if (nvs_open(kPrefsNamespace, NVS_READONLY, &handle) != ESP_OK) return std::nullopt;
+    char stored[96] = "";
+    size_t size = sizeof stored;
+    const bool found = nvs_get_str(handle, "city", stored, &size) == ESP_OK;
+    nvs_close(handle);
+    return found ? hud::decode_city(stored) : std::nullopt;
+}
+
+esp_err_t city_save(const hud::City &city)
+{
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(kPrefsNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    result = nvs_set_str(handle, "city", hud::encode_city(city).c_str());
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
+esp_err_t city_erase()
+{
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(kPrefsNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    result = nvs_erase_key(handle, "city");
+    if (result == ESP_ERR_NVS_NOT_FOUND) result = ESP_OK;
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
 }  // namespace app

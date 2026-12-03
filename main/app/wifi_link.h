@@ -12,5 +12,7 @@ namespace app {
 esp_err_t wifi_link_start();
 // Why Wi-Fi is off, as "<stage>: <error>"; empty when it started or was never provisioned.
 const char *wifi_link_problem();
+// Whether the device has joined the network and holds an address.
+bool wifi_link_connected();
 
 }  // namespace app

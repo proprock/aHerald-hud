@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 
 #include "cJSON.h"
@@ -159,9 +160,35 @@ std::optional<std::vector<City>> parse_cities(std::string_view json)
     return cities;
 }
 
-std::string encode_city(const City &) { return {}; }
+std::string encode_city(const City &city)
+{
+    char coordinates[48];
+    std::snprintf(coordinates, sizeof coordinates, "%.5f|%.5f", city.latitude, city.longitude);
+    return city.name + "|" + city.region + "|" + city.country + "|" + coordinates;
+}
 
-std::optional<City> decode_city(std::string_view) { return std::nullopt; }
+std::optional<City> decode_city(std::string_view stored)
+{
+    std::vector<std::string> fields;
+    size_t start = 0;
+    while (fields.size() < 6) {
+        const size_t bar = stored.find('|', start);
+        fields.emplace_back(stored.substr(start, bar == std::string_view::npos ? std::string_view::npos : bar - start));
+        if (bar == std::string_view::npos) break;
+        start = bar + 1;
+    }
+    if (fields.size() != 5 || fields[0].empty()) return std::nullopt;
+    City city{fields[0], fields[1], fields[2], 0, 0};
+    for (int i = 0; i < 2; ++i) {
+        const std::string &text = fields[static_cast<size_t>(3 + i)];
+        char *end = nullptr;
+        const double value = std::strtod(text.c_str(), &end);
+        if (text.empty() || end != text.c_str() + text.size() || !std::isfinite(value)) return std::nullopt;
+        if (std::fabs(value) > (i == 0 ? 90.0 : 180.0)) return std::nullopt;
+        (i == 0 ? city.latitude : city.longitude) = value;
+    }
+    return city;
+}
 
 std::string search_url(std::string_view name)
 {

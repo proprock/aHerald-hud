@@ -13,7 +13,10 @@ do not duplicate them here, link them.
   e-paper 800 x 480) that shows aHerald's HUD snapshot: sessions, "needs you", Claude and Codex quota.
 - **Read-only (firm).** The device never answers an agent, dismisses a card, runs a command or sends
   anything back except what the protocol defines (its hello over USB, `GET /v1/hud` over Wi-Fi).
-  Changing that is a product decision for the owner.
+  The one other request the owner agreed (2026-12-03, HUD-014) is the Weather page's: Open-Meteo's
+  city search and forecast over HTTPS, off until a city is chosen, as `docs/privacy.md` lists. Any
+  further outbound request is a product decision for the owner and goes into `docs/privacy.md` in
+  the same change.
 - The wire format is aHerald's HUD protocol v1, defined in `../aHerald/docs/hud-protocol.md`. aHerald
   owns it: never invent fields, records or status codes here. A protocol change lands in aHerald first
   (doc, `src/hud.rs`, fixtures in `tests/fixtures/hud/`), then here; refresh the copies with
