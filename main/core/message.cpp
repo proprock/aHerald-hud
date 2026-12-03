@@ -180,6 +180,15 @@ Message parse_message(std::string_view json)
     if (const cJSON *record = cJSON_GetObjectItemCaseSensitive(root.get(), "provision")) {
         return parse_provision(record);
     }
+    if (cJSON_GetObjectItemCaseSensitive(root.get(), "shot") != nullptr) {
+        int64_t id = 0;
+        if (cJSON_GetArraySize(root.get()) == 1 && read_int(root.get(), "shot", id) && id >= 1 &&
+            id <= 0xFFFFFFFF) {
+            message.kind = Kind::Shot;
+            message.shot_id = static_cast<uint32_t>(id);
+        }
+        return message;
+    }
     if (cJSON_GetObjectItemCaseSensitive(root.get(), "v") == nullptr) {
         int64_t now = 0;
         if (cJSON_GetArraySize(root.get()) == 1 && read_int(root.get(), "hb", now)) {
