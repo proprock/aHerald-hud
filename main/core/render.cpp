@@ -473,6 +473,8 @@ void settings_page(Canvas &canvas, const Rect &body, const HudState &state)
 
 }  // namespace
 
+Rect home_mascot(const Rect &, std::string_view) { return {}; }
+
 Screen screen_for(const HudState &state, const View &view)
 {
     const Problem problem = state.problem();

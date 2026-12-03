@@ -4,6 +4,7 @@
 // the panel's partial refresh.
 
 #include <cstdint>
+#include <string_view>
 
 #include "canvas.h"
 #include "hud_state.h"
@@ -55,6 +56,10 @@ struct Rect {
 // Settings, which every problem leaves reachable, then a problem, then waiting for data, then the
 // chosen page.
 Screen screen_for(const HudState &state, const View &view);
+
+// Where Home draws `harness`'s mascot in `area` (the whole page): a square half the page's height
+// at its left in landscape and at its top in portrait; empty when the harness has no mascot.
+Rect home_mascot(const Rect &area, std::string_view harness);
 
 // Draws the page into `area`, laid out for its size (landscape 800 x 480 or portrait 480 x 800);
 // nothing is drawn outside it.

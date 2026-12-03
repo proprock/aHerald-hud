@@ -14,6 +14,7 @@
 #include "frame.h"
 #include "hud_state.h"
 #include "links.h"
+#include "mascot.h"
 #include "message.h"
 #include "nav.h"
 #include "orientation.h"
@@ -623,6 +624,8 @@ void every_page_stays_inside_its_area_in_either_orientation()
         {"truncated", [](HudState &s) { s.on_snapshot(fixture("truncated.json"), kNow); },
          Page::Sessions, kNow},
         {"quota", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Quota, kNow},
+        {"home", [](HudState &s) { s.on_snapshot(fixture("sessions-and-quota.json"), kNow); },
+         Page::Home, kNow},
         {"quota-spend", [](HudState &s) { s.on_snapshot(fixture("spend-and-status.json"), kNow); },
          Page::Quota, kNow},
         {"stale", [&](HudState &s) { s.on_snapshot(working, kNow); }, Page::Sessions,
@@ -1062,6 +1065,145 @@ void a_takeover_whose_wait_ended_does_not_swallow_a_press()
     CHECK(nav.page() == Page::Dashboard);
 }
 
+// --- Home and the mascots (HUD-004) -----------------------------------------------------------
+
+// Only harnesses with usage have a mascot; the largest image that fits is taken.
+void each_harness_with_usage_gets_its_mascot_and_the_others_none()
+{
+    for (const char *harness : {"claude", "codex"}) {
+        CHECK(mascot_for(harness, 400).size == 400);
+        CHECK(mascot_for(harness, 399).size == 240);
+        CHECK(mascot_for(harness, 240).size == 240);
+        CHECK(mascot_for(harness, 200).size == 200);
+        CHECK(mascot_for(harness, 120).size == 120);
+        CHECK(!mascot_for(harness, 119));
+    }
+    for (const char *harness : {"opencode", "pi", "goose", "crush", "other", "", "Claude", "claudex"}) {
+        CHECK(!mascot_for(harness, 400));
+    }
+}
+
+// The images come from the sources: Claude's placeholder has one frame, Codex's a second inside it,
+// and the scaled copies keep them where they were.
+void the_mascot_images_are_scaled_from_their_sources()
+{
+    for (int size : {120, 200, 240, 400}) {
+        const Mascot claude = mascot_for("claude", size);
+        const Mascot codex = mascot_for("codex", size);
+        CHECK(claude.size == size && codex.size == size);
+        const int at = [&](int source) { return source * size / 400; }(20);
+        const int inner = 92 * size / 400;
+        const int middle = size / 2;
+        CHECK(mascot_pixel(claude, at, middle) == 0);
+        CHECK(mascot_pixel(codex, at, middle) == 0);
+        CHECK(mascot_pixel(claude, middle, middle) == 3);
+        CHECK(mascot_pixel(claude, inner, middle) == 3);
+        CHECK(mascot_pixel(codex, inner, middle) == 0);
+        CHECK(mascot_pixel(claude, 0, 0) == 3);
+    }
+}
+
+// A column through the left side of the mascot's frame: black along it when the mascot is drawn.
+int mascot_frame_ink(const Image &image, const Rect &spot)
+{
+    const int x = spot.x + 20 * spot.w / 400;
+    return image.black(x, spot.y + spot.h / 4, 1, spot.h / 2);
+}
+
+// Home shows the first session (the host orders waiting ones first) with its mascot: half the
+// screen height, 240 in landscape and 400 in portrait.
+void home_shows_the_first_session_with_its_mascot()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    CHECK(screen_for(state, View{Page::Home}) == Screen::Home);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Image image(w, h);
+        render(image.canvas, state, View{Page::Home}, Transport::Usb, kNow);
+        image.save(w > h ? "home" : "home-portrait");
+        const Rect spot = home_mascot(Rect{0, 0, w, h}, "claude");
+        CHECK(spot.w == h / 2 && spot.h == h / 2);
+        CHECK(spot.x >= 0 && spot.y >= kStatusBarHeight && spot.x + spot.w <= w && spot.y + spot.h <= h);
+        CHECK(mascot_frame_ink(image, spot) == spot.h / 2);
+        CHECK(image.only_black_and_white());
+        // Text beside or under the mascot: the harness, the state and how long.
+        const int outside_mascot = image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) -
+                                   image.black(spot.x, spot.y, spot.w, spot.h);
+        CHECK(outside_mascot > 2000);
+    }
+}
+
+// A harness without usage has no mascot; Home still names it and its state.
+void home_names_a_harness_without_a_mascot()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions[0].harness = "goose";
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    Image image;
+    render(image.canvas, state, View{Page::Home}, Transport::Usb, kNow);
+    image.save("home-no-mascot");
+    CHECK(home_mascot(Rect{0, 0, kWidth, kHeight}, "goose").w == 0);
+    const Rect spot = home_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
+    CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 2000);
+}
+
+// With nothing to show, Home says so and draws no mascot.
+void home_with_no_sessions_says_so()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions.clear();
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    Image image;
+    render(image.canvas, state, View{Page::Home}, Transport::Usb, kNow);
+    image.save("home-empty");
+    const Rect spot = home_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
+    CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 500);
+}
+
+// With more sessions waiting, Home counts the others; with one it does not.
+void home_counts_the_other_waiting_sessions()
+{
+    Snapshot one = fixture("sessions-and-quota.json");
+    Snapshot three = one;
+    three.sessions[1].state = State::NeedsYou;
+    three.sessions[2].state = State::NeedsYou;
+    HudState a;
+    a.on_snapshot(one, kNow);
+    HudState b;
+    b.on_snapshot(three, kNow);
+    Image first;
+    Image second;
+    render(first.canvas, a, View{Page::Home}, Transport::Usb, kNow);
+    render(second.canvas, b, View{Page::Home}, Transport::Usb, kNow);
+    second.save("home-three-waiting");
+    // The same session and mascot, and a count line added under the text.
+    const Rect spot = home_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    CHECK(first.black(spot.x, spot.y, spot.w, spot.h) == second.black(spot.x, spot.y, spot.w, spot.h));
+    CHECK(second.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) >
+          first.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) + 300);
+}
+
+// Stale data: Home keeps showing the session, and the status bar says STALE.
+void home_keeps_the_session_when_the_data_is_stale()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    Image fresh;
+    Image stale;
+    render(fresh.canvas, state, View{Page::Home}, Transport::Usb, kNow);
+    render(stale.canvas, state, View{Page::Home}, Transport::Usb, kNow + 120'000);
+    CHECK(screen_for(state, View{Page::Home}) == Screen::Home);
+    const Rect spot = home_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    CHECK(mascot_frame_ink(stale, spot) == spot.h / 2);
+    CHECK(stale.black(0, 0, kWidth, kStatusBarHeight) > fresh.black(0, 0, kWidth, kStatusBarHeight));
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -1154,6 +1296,13 @@ int main(int argc, char **argv)
         {"settings_opens_over_every_problem_and_shows_it", settings_opens_over_every_problem_and_shows_it},
         {"a_new_wait_takes_over_once_and_any_button_returns", a_new_wait_takes_over_once_and_any_button_returns},
         {"a_takeover_whose_wait_ended_does_not_swallow_a_press", a_takeover_whose_wait_ended_does_not_swallow_a_press},
+        {"each_harness_with_usage_gets_its_mascot_and_the_others_none", each_harness_with_usage_gets_its_mascot_and_the_others_none},
+        {"the_mascot_images_are_scaled_from_their_sources", the_mascot_images_are_scaled_from_their_sources},
+        {"home_shows_the_first_session_with_its_mascot", home_shows_the_first_session_with_its_mascot},
+        {"home_names_a_harness_without_a_mascot", home_names_a_harness_without_a_mascot},
+        {"home_with_no_sessions_says_so", home_with_no_sessions_says_so},
+        {"home_counts_the_other_waiting_sessions", home_counts_the_other_waiting_sessions},
+        {"home_keeps_the_session_when_the_data_is_stale", home_keeps_the_session_when_the_data_is_stale},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

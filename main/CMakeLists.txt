@@ -9,6 +9,7 @@ idf_component_register(
         "core/frame.cpp"
         "core/hud_state.cpp"
         "core/links.cpp"
+        "core/mascot.cpp"
         "core/message.cpp"
         "core/nav.cpp"
         "core/orientation.cpp"
@@ -51,3 +52,17 @@ idf_component_register(
         seeed_epaper
 )
 target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_FIRMWARE_VERSION="${AHUD_VERSION}")
+
+# The mascot images (HUD-004): made at build time from their high-resolution sources.
+set(AHUD_MASCOT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/mascots_data.h")
+file(GLOB AHUD_MASCOT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../assets/mascots/*.pgm")
+add_custom_command(
+    OUTPUT "${AHUD_MASCOT_HEADER}"
+    COMMAND ${PYTHON} "${CMAKE_CURRENT_LIST_DIR}/../scripts/mascots.py"
+            "${CMAKE_CURRENT_LIST_DIR}/../assets/mascots" "${AHUD_MASCOT_HEADER}"
+    DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../scripts/mascots.py" ${AHUD_MASCOT_SOURCES}
+    COMMENT "Scaling the mascot images"
+    VERBATIM)
+add_custom_target(ahud_mascots DEPENDS "${AHUD_MASCOT_HEADER}")
+add_dependencies(${COMPONENT_LIB} ahud_mascots)
+target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
