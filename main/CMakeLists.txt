@@ -58,7 +58,6 @@ idf_component_register(
         gt911
         pcf8563
         json
-        mbedtls
         nvs_flash
         seeed_epaper
 )

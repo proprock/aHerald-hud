@@ -3,7 +3,6 @@
 #include <string>
 
 #include "app_event.h"
-#include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -27,7 +26,7 @@ SemaphoreHandle_t s_wake = nullptr;
 std::optional<Request> s_request;  // queued or running
 std::optional<WeatherReply> s_reply;
 
-// GET `url` with the system's certificate bundle; the body up to kMaxWeatherReply + 1 bytes, or
+// GET `url`; the body up to kMaxWeatherReply + 1 bytes, or
 // why not.
 bool fetch(const std::string &url, std::string &body, std::string &problem)
 {
@@ -39,7 +38,6 @@ bool fetch(const std::string &url, std::string &body, std::string &problem)
     config.url = url.c_str();
     config.timeout_ms = kTimeoutMs;
     config.disable_auto_redirect = true;
-    config.crt_bundle_attach = esp_crt_bundle_attach;
     config.user_agent = "aherald-hud";
     esp_http_client_handle_t client = esp_http_client_init(&config);
     if (client == nullptr) {
@@ -121,7 +119,6 @@ esp_err_t weather_link_start()
     s_lock = xSemaphoreCreateMutex();
     s_wake = xSemaphoreCreateBinary();
     if (s_lock == nullptr || s_wake == nullptr) return ESP_ERR_NO_MEM;
-    // TLS needs room on the stack.
     return xTaskCreate(task, "weather", 8192, nullptr, 3, nullptr) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }
 

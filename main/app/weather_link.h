@@ -1,6 +1,6 @@
 #pragma once
 
-// Open-Meteo over HTTPS (HUD-014): a city search when one is typed and the forecast for the chosen
+// Open-Meteo over plain HTTP (HUD-014; public data, so no TLS): a city search when one is typed and the forecast for the chosen
 // city when WeatherPoll says so. Nothing is asked until a city is chosen or searched; the main loop
 // decides when. One request at a time, on a worker of its own, bounded in size and time.
 

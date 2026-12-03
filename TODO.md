@@ -76,7 +76,7 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   Decided by the owner on 2026-12-03: the device asks Open-Meteo itself over Wi-Fi for a city chosen
   or typed in Settings, and the page shows the board's SHT40 room reading too. Implemented:
   `weather.h` (replies, URLs, words, schedule, lines, the city in NVS), the page with symbols, the
-  city picker (keys, list, taps), `app/weather_link.cpp` (HTTPS with the certificate bundle, 10 s,
+  city picker (keys, list, taps), `app/weather_link.cpp` (plain HTTP by the owner's choice, 10 s,
   4 KiB), `docs/privacy.md`, the read-only contract in `AGENTS.md`. Remains, on the Sticky with Wi-Fi
   provisioned: search and choose a city with the buttons and by touch; the page fills within a
   minute, both views and orientations readable; the room reading changes when the device is warmed;

@@ -192,13 +192,13 @@ std::optional<City> decode_city(std::string_view stored)
 
 std::string search_url(std::string_view name)
 {
-    return "https://geocoding-api.open-meteo.com/v1/search?name=" + encode(name) +
+    return "http://geocoding-api.open-meteo.com/v1/search?name=" + encode(name) +
            "&count=" + std::to_string(kCitiesListed) + "&language=en&format=json";
 }
 
 std::string forecast_url(const City &city)
 {
-    return "https://api.open-meteo.com/v1/forecast?latitude=" + coordinate(city.latitude) +
+    return "http://api.open-meteo.com/v1/forecast?latitude=" + coordinate(city.latitude) +
            "&longitude=" + coordinate(city.longitude) +
            "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
            "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=4&timezone=auto";

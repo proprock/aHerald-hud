@@ -11,11 +11,14 @@ on a device provisioned for Wi-Fi.
 
 | When | Request | What the service learns |
 | --- | --- | --- |
-| You press SEARCH in the city picker | `GET https://geocoding-api.open-meteo.com/v1/search?name=<what you typed>&count=5&language=en&format=json` | The letters you typed and the device's public IP address |
-| With a city chosen: at once, then every 30 minutes (after a failure 1 minute, doubling to an hour) | `GET https://api.open-meteo.com/v1/forecast?latitude=<city>&longitude=<city>&current=…&daily=…&forecast_days=4&timezone=auto` | The city's coordinates (to four decimals, as the search gave them) and the device's public IP address |
+| You press SEARCH in the city picker | `GET http://geocoding-api.open-meteo.com/v1/search?name=<what you typed>&count=5&language=en&format=json` | The letters you typed and the device's public IP address |
+| With a city chosen: at once, then every 30 minutes (after a failure 1 minute, doubling to an hour) | `GET http://api.open-meteo.com/v1/forecast?latitude=<city>&longitude=<city>&current=…&daily=…&forecast_days=4&timezone=auto` | The city's coordinates (to four decimals, as the search gave them) and the device's public IP address |
 
-- The requests go to [Open-Meteo](https://open-meteo.com/) over HTTPS, checked against ESP-IDF's
-  certificate bundle; the User-Agent is `aherald-hud`. Nothing else is sent: no account, key,
+- The requests go to [Open-Meteo](https://open-meteo.com/) over plain HTTP, unencrypted: anyone on
+  the path (the Wi-Fi network, its provider) can read the typed letters and the city's coordinates
+  and could change the reply, which at worst shows a wrong forecast. Chosen by the owner
+  (2026-12-03): the data is public, and TLS would cost about 80 KiB of firmware, heap for each
+  handshake and radio time on battery. The User-Agent is `aherald-hud`. Nothing else is sent: no account, key,
   device identifier, aHerald data or session information.
 - Replies are read up to 4 KiB and dropped when larger; each request gives up after 10 seconds.
 - The city (its name, region, country code and coordinates) is kept in the device's NVS
