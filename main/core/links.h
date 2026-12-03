@@ -21,8 +21,8 @@ enum class Delivery {
 class Links {
 public:
     // Whether a delivery over `link` (Usb or WiFi) is to be taken. Wi-Fi is ignored while USB is
-    // fresh, and a heartbeat counts only on the link the data came from. A taken delivery records
-    // its link as the one shown in the status bar.
+    // fresh; a heartbeat or a `204` counts only on the link the data came from. A taken refusal stops
+    // polling; any other taken delivery records its link as the one shown in the status bar.
     bool take(Transport link, Delivery delivery, int64_t local_ms);
     // The stale_after of the last USB snapshot; USB stays fresh for half of it.
     void set_usb_stale_after(uint32_t seconds) { usb_stale_after_ = seconds; }
@@ -30,15 +30,18 @@ public:
     bool usb_fresh(int64_t local_ms) const;
     // Milliseconds until USB stops being fresh; 0 when it is not.
     int64_t usb_fresh_left_ms(int64_t local_ms) const;
-    // The rev a Wi-Fi poll asks with, given the shown snapshot's.
-    uint64_t poll_rev(uint64_t shown_rev) const { return shown_rev; }
+    // The rev a Wi-Fi poll asks with: the shown snapshot's when it came over Wi-Fi, otherwise 0 for a
+    // full snapshot, since each resident numbers its snapshots on its own (HUD-001).
+    uint64_t poll_rev(uint64_t shown_rev) const { return data_ == Transport::WiFi ? shown_rev : 0; }
     // True once a refusal was taken: Wi-Fi stops polling until the device is provisioned again.
-    bool polling_stopped() const { return false; }
+    bool polling_stopped() const { return refused_; }
     // The link shown in the status bar; None before anything was taken.
     Transport shown() const { return shown_; }
 
 private:
     Transport shown_ = Transport::None;
+    Transport data_ = Transport::None;  // the link the shown snapshot came over
+    bool refused_ = false;
     int64_t usb_ms_ = -1;
     uint32_t usb_stale_after_ = 60;
 };

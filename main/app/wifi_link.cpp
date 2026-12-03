@@ -44,7 +44,8 @@ void poll_once()
 {
     std::string url = s_settings.url;
     while (!url.empty() && url.back() == '/') url.pop_back();
-    url += "/v1/hud?rev=" + std::to_string(model_rev());
+    const uint64_t rev = model_poll_rev();
+    url += "/v1/hud?rev=" + std::to_string(rev);
     esp_http_client_config_t config = {};
     config.url = url.c_str();
     config.timeout_ms = kTimeoutMs;
@@ -67,9 +68,9 @@ void poll_once()
             body.resize(static_cast<size_t>(total));
             model_apply(hud::parse_message(body), Source::WiFi);
         } else if (status == 204) {
-            model_confirm(Source::WiFi);
+            model_confirm(Source::WiFi, rev);
         } else if (status == 401) {
-            model_problem(hud::Problem::Reprovision);
+            model_refused(Source::WiFi);
         } else {
             ESP_LOGW(kTag, "poll answered HTTP %d", status);
         }
@@ -83,7 +84,7 @@ void task(void *)
         const bool connected =
             xEventGroupWaitBits(s_events, kConnected, pdFALSE, pdTRUE, pdMS_TO_TICKS(10'000)) &
             kConnected;
-        if (connected && model_usb_fresh_left_ms() == 0) poll_once();
+        if (connected && model_usb_fresh_left_ms() == 0 && !model_polling_stopped()) poll_once();
         bool external = true;
         sticky_charger_read(external);
         // While USB is fresh, wake when it stops being so: after the cable is pulled, the first poll

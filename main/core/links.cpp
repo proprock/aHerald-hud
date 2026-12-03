@@ -36,8 +36,14 @@ bool Links::take(Transport link, Delivery delivery, int64_t local_ms)
     if (delivery == Delivery::Heartbeat && shown_ != Transport::None && shown_ != link) {
         return false;
     }
-    // A `204` confirms the data shown, which therefore now comes over this link (AH-341).
+    // A `204` confirms only a snapshot of its own host (HUD-001).
+    if (delivery == Delivery::Confirmed && data_ != link) return false;
+    if (delivery == Delivery::Refused) {
+        refused_ = true;
+        return true;
+    }
     if (link == Transport::Usb && delivery != Delivery::Confirmed) usb_ms_ = local_ms;
+    if (delivery == Delivery::Snapshot) data_ = link;
     shown_ = link;
     return true;
 }

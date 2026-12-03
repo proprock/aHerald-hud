@@ -45,7 +45,10 @@ stays in landscape.
   panel's power and pins. aHerald needs `[hud]` and `[remote]` enabled with `bind` on an address
   the device can reach. While USB data arrives, Wi-Fi polling pauses; once USB was silent for half
   of `stale_after` (30 s by default), the next poll goes out at once, so after the cable is pulled the
-  device moves to Wi-Fi before its data goes stale.
+  device moves to Wi-Fi before its data goes stale. That first poll asks for a full snapshot: each
+  aHerald numbers its snapshots on its own, so a `204` only confirms data that came over Wi-Fi. A
+  refused token (`401`) stops polling until the device is provisioned again; one that arrives while
+  USB data is fresh is ignored.
 - A provisioning record is accepted only over USB.
 
 ## Build
