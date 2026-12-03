@@ -27,7 +27,9 @@ esp_err_t sticky_display_refresh();
 // that transfer and the physical 180-degree rotation are handled internally.
 // After 20 successful partial refreshes, or after a refresh failure, the
 // next partial request is promoted to a monochrome full refresh.
-esp_err_t sticky_display_refresh_partial();
+// With `grey` the frame has grey pixels the change leaves alone (HUD-010): the full refresh a
+// partial one is promoted to is then a Gray4 one, so they stay grey.
+esp_err_t sticky_display_refresh_partial(bool grey = false);
 
 // Refreshes the full screen with the panel's black-and-white waveform.
 // Intended for pages that contain only Black and White canvas pixels.

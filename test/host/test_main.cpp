@@ -21,6 +21,7 @@
 #include "nav.h"
 #include "orientation.h"
 #include "prefs.h"
+#include "refresh.h"
 #include "render.h"
 #include "text.h"
 #include "touch.h"
@@ -98,11 +99,15 @@ struct Image {
             for (int i = x; i < x + w; ++i) count += pixel(i, j) == 0;
         return count;
     }
-    bool only_black_and_white() const
+    bool only_black_and_white() const { return only_black_and_white_outside(Rect{}); }
+    // Greys only inside `spot`, where a mascot keeps its grey levels (HUD-010).
+    bool only_black_and_white_outside(const Rect &spot) const
     {
         for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x)
-                if (pixel(x, y) != 0 && pixel(x, y) != 3) return false;
+            for (int x = 0; x < w; ++x) {
+                const bool in_spot = x >= spot.x && x < spot.x + spot.w && y >= spot.y && y < spot.y + spot.h;
+                if (!in_spot && pixel(x, y) != 0 && pixel(x, y) != 3) return false;
+            }
         return true;
     }
     void save(const std::string &name) const
@@ -1227,7 +1232,8 @@ void each_ring_page_has_a_second_view()
         render(b.canvas, state, View{page}, Transport::Usb, kNow, Power{}, second);
         b.save(std::string("view-") + std::to_string(static_cast<int>(page)));
         CHECK(a.buffer != b.buffer);
-        CHECK(b.only_black_and_white());
+        const Rect spot = page == Page::Agent ? agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude", 1) : Rect{};
+        CHECK(b.only_black_and_white_outside(spot));
         CHECK(b.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 1000);
     }
     // Sessions without labels: the label is gone.
@@ -1306,7 +1312,7 @@ void agent_shows_the_first_session_with_its_mascot()
         CHECK(spot.w == h / 2 && spot.h == h / 2);
         CHECK(spot.x >= 0 && spot.y >= kStatusBarHeight && spot.x + spot.w <= w && spot.y + spot.h <= h);
         CHECK(mascot_frame_ink(image, spot) == spot.h / 2);
-        CHECK(image.only_black_and_white());
+        CHECK(image.only_black_and_white_outside(spot));
         // Text beside or under the mascot: the harness, the state and how long.
         const int outside_mascot = image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) -
                                    image.black(spot.x, spot.y, spot.w, spot.h);
@@ -1633,7 +1639,7 @@ void a_mascot_draws_the_same_pixels_wherever_it_lands()
                 const int j = y - place[1];
                 int expected = 2;  // untouched
                 if (i >= 0 && j >= 0 && i < mascot.size && j < mascot.size) {
-                    expected = mascot_pixel(mascot, i, j) <= 1 ? 0 : 3;
+                    expected = mascot_pixel(mascot, i, j);
                 }
                 if (fast.pixel(x, y) != expected) {
                     CHECK(fast.pixel(x, y) == expected);
@@ -2259,6 +2265,109 @@ void the_chosen_city_is_kept_and_read_back()
     }
 }
 
+// --- grey mascots and how a frame is refreshed (HUD-010) -------------------------------------------
+
+// A mascot is drawn with its four grey levels, whether its rows start on a canvas byte or not.
+void a_mascot_keeps_its_grey_levels()
+{
+    // Each row black, dark grey, light grey, white.
+    static const uint8_t data[] = {0x1B, 0x1B, 0x1B, 0x1B};
+    const Mascot mascot{4, data};
+    for (int x : {8, 9}) {
+        Image image(32, 8);
+        image.canvas.fill_rect(0, 0, 32, 8, GrayLevel::White);
+        draw_mascot(image.canvas, x, 2, mascot);
+        for (int j = 0; j < 4; ++j)
+            for (int i = 0; i < 4; ++i) CHECK(image.pixel(x + i, 2 + j) == i);
+    }
+}
+
+// A frame and the one shown before it, white, for the refresh tests.
+struct FramePair {
+    Image shown{800, 480};
+    Image next{800, 480};
+    FramePair()
+    {
+        shown.canvas.fill_rect(0, 0, 800, 480, GrayLevel::White);
+        next.canvas.fill_rect(0, 0, 800, 480, GrayLevel::White);
+    }
+    RefreshPlan plan(bool force_full = false) const
+    {
+        return plan_refresh(shown.buffer.data(), next.buffer.data(), 800, 480, 200, force_full);
+    }
+    // The same grey block, like a mascot, in both frames.
+    void grey_mascot_in_both()
+    {
+        for (Image *image : {const_cast<Image *>(&shown), &next}) {
+            image->canvas.fill_rect(40, 120, 240, 240, GrayLevel::LightGray);
+            image->canvas.fill_rect(100, 180, 40, 40, GrayLevel::DarkGray);
+        }
+    }
+};
+
+// The same frame again needs no refresh.
+void an_unchanged_frame_is_not_refreshed()
+{
+    FramePair frames;
+    frames.grey_mascot_in_both();
+    CHECK(frames.plan().kind == Refresh::None);
+}
+
+// Black-and-white frames refresh partly, as before grey mascots.
+void a_black_and_white_change_refreshes_partly()
+{
+    FramePair frames;
+    frames.next.canvas.fill_rect(300, 200, 50, 20, GrayLevel::Black);
+    const RefreshPlan plan = frames.plan();
+    CHECK(plan.kind == Refresh::Partial && !plan.grey);
+}
+
+// A label changing beside a grey mascot is a black-and-white partial refresh: the panel drives only
+// the pixels that changed, so the mascot's greys stay.
+void a_label_changing_beside_a_grey_mascot_refreshes_partly()
+{
+    FramePair frames;
+    frames.grey_mascot_in_both();
+    frames.next.canvas.fill_rect(291, 250, 30, 24, GrayLevel::Black);
+    // A second change on the other side of the mascot does not matter either.
+    frames.next.canvas.fill_rect(0, 20, 16, 16, GrayLevel::Black);
+    const RefreshPlan plan = frames.plan();
+    CHECK(plan.kind == Refresh::Partial && plan.grey);
+}
+
+// A pixel that is grey or turns grey, a changed or new mascot, needs the full greyscale refresh.
+void a_change_of_a_grey_pixel_is_a_full_grey_refresh()
+{
+    FramePair frames;
+    frames.grey_mascot_in_both();
+    frames.next.canvas.fill_rect(150, 190, 10, 10, GrayLevel::Black);
+    RefreshPlan plan = frames.plan();
+    CHECK(plan.kind == Refresh::Full && plan.grey);
+    FramePair appears;
+    appears.next.canvas.fill_rect(400, 300, 8, 8, GrayLevel::DarkGray);
+    plan = appears.plan();
+    CHECK(plan.kind == Refresh::Full && plan.grey);
+}
+
+// Leaving a page with greys refreshes it fully in black and white, so no grey is left behind.
+void leaving_a_grey_page_is_a_full_refresh()
+{
+    FramePair frames;
+    frames.grey_mascot_in_both();
+    frames.next.canvas.fill_rect(0, 0, 800, 480, GrayLevel::White);
+    const RefreshPlan plan = frames.plan();
+    CHECK(plan.kind == Refresh::Full && !plan.grey);
+}
+
+// A forced refresh is full, in grey when the frame has greys.
+void a_forced_refresh_is_full_and_grey_with_greys()
+{
+    FramePair frames;
+    CHECK(frames.plan(true).kind == Refresh::Full && !frames.plan(true).grey);
+    frames.grey_mascot_in_both();
+    CHECK(frames.plan(true).kind == Refresh::Full && frames.plan(true).grey);
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -2406,6 +2515,13 @@ int main(int argc, char **argv)
         {"taps_hit_the_picker_keys_and_cities", taps_hit_the_picker_keys_and_cities},
         {"the_picker_draws_keys_and_cities", the_picker_draws_keys_and_cities},
         {"the_chosen_city_is_kept_and_read_back", the_chosen_city_is_kept_and_read_back},
+        {"a_mascot_keeps_its_grey_levels", a_mascot_keeps_its_grey_levels},
+        {"an_unchanged_frame_is_not_refreshed", an_unchanged_frame_is_not_refreshed},
+        {"a_black_and_white_change_refreshes_partly", a_black_and_white_change_refreshes_partly},
+        {"a_label_changing_beside_a_grey_mascot_refreshes_partly", a_label_changing_beside_a_grey_mascot_refreshes_partly},
+        {"a_change_of_a_grey_pixel_is_a_full_grey_refresh", a_change_of_a_grey_pixel_is_a_full_grey_refresh},
+        {"leaving_a_grey_page_is_a_full_refresh", leaving_a_grey_page_is_a_full_refresh},
+        {"a_forced_refresh_is_full_and_grey_with_greys", a_forced_refresh_is_full_and_grey_with_greys},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

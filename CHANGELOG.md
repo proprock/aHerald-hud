@@ -8,6 +8,10 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ### Added
 
+- Draft mascots for Claude and Codex instead of the placeholder frames (HUD-011, see TODO.md).
+- Mascots in four grey levels on Agent: a full greyscale refresh when the mascot appears or changes,
+  and partial refreshes for the text beside it, which leave its greys alone (HUD-010, hand check
+  open, see TODO.md).
 - Clock: the time large with the date and the zone, the quota resets on the second view. Local time
   needs an aHerald that sends `utc_offset` (aHerald's AH-344); with older ones the clock shows UTC.
   Without data and after a restart it runs on the board's real-time clock, which aHerald's time sets

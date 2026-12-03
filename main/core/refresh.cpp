@@ -1,0 +1,65 @@
+#include "refresh.h"
+
+namespace hud {
+
+namespace {
+
+int level(const uint8_t *frame, int stride, int x, int y)
+{
+    return (frame[y * stride + x / 4] >> ((3 - (x & 3)) * 2)) & 3;
+}
+
+bool grey(int level) { return level == 1 || level == 2; }
+
+// Whether the frame has a grey pixel; whole black or white bytes are skipped.
+bool any_grey(const uint8_t *frame, int stride, int width, int height)
+{
+    for (int y = 0; y < height; ++y) {
+        for (int i = 0; i < stride; ++i) {
+            const uint8_t byte = frame[y * stride + i];
+            if (byte == 0x00 || byte == 0xFF) continue;
+            for (int k = 0; k < 4 && i * 4 + k < width; ++k) {
+                if (grey(level(frame, stride, i * 4 + k, y))) return true;
+            }
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+RefreshPlan plan_refresh(const uint8_t *shown, const uint8_t *next, int width, int height, int stride,
+                         bool force_full)
+{
+    RefreshPlan plan;
+    plan.grey = any_grey(next, stride, width, height);
+    if (force_full) {
+        plan.kind = Refresh::Full;
+        return plan;
+    }
+    bool changed = false;
+    for (int y = 0; y < height; ++y) {
+        const uint8_t *a = shown + y * stride;
+        const uint8_t *b = next + y * stride;
+        for (int i = 0; i < stride; ++i) {
+            if (a[i] == b[i]) continue;
+            for (int k = 0; k < 4; ++k) {
+                const int x = i * 4 + k;
+                if (x >= width) break;
+                const int before = level(shown, stride, x, y);
+                const int after = level(next, stride, x, y);
+                if (before == after) continue;
+                // A grey pixel changing, or one turning grey, needs the greyscale waveform.
+                if (grey(before) || grey(after)) {
+                    plan.kind = Refresh::Full;
+                    return plan;
+                }
+                changed = true;
+            }
+        }
+    }
+    plan.kind = changed ? Refresh::Partial : Refresh::None;
+    return plan;
+}
+
+}  // namespace hud

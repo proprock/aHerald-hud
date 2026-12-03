@@ -26,6 +26,7 @@
 #include "sticky_sht40.h"
 #include "touch.h"
 #include "touch_panel.h"
+#include "refresh.h"
 #include "rtc.h"
 #include "weather_link.h"
 #include "usb_link.h"
@@ -312,9 +313,19 @@ extern "C" void app_main()
             int64_t t_standby = t_rotated;
             const char *mode = "same";
 #endif
-            if (!unchanged && (full || std::memcmp(shown, canvas->data(), frame_size) != 0)) {
-                const esp_err_t result = full ? sticky_display_refresh_monochrome()
-                                              : sticky_display_refresh_partial();
+            // A grey mascot gets a Gray4 full refresh; text beside it a partial one, which drives
+            // only the changed pixels, so the greys stay (HUD-010).
+            const hud::RefreshPlan plan =
+                unchanged ? hud::RefreshPlan{}
+                          : hud::plan_refresh(shown, canvas->data(), canvas->width(), canvas->height(),
+                                              canvas->stride(), full);
+            if (plan.kind != hud::Refresh::None) {
+                esp_err_t result = ESP_OK;
+                if (plan.kind == hud::Refresh::Full) {
+                    result = plan.grey ? sticky_display_refresh() : sticky_display_refresh_monochrome();
+                } else {
+                    result = sticky_display_refresh_partial(plan.grey);
+                }
                 if (result == ESP_OK) {
                     std::memcpy(shown, canvas->data(), frame_size);
                     std::memcpy(upright_shown, upright, frame_size);

@@ -2,6 +2,8 @@
 
 #include "mascots_data.h"
 
+#include <cstring>
+
 namespace hud {
 
 Mascot mascot_for(std::string_view harness, int max_size)
@@ -23,30 +25,6 @@ int mascot_pixel(const Mascot &mascot, int x, int y)
     return (byte >> ((3 - (x & 3)) * 2)) & 3;
 }
 
-namespace {
-
-// Four packed pixels with the two dark levels made black and the two light ones white.
-constexpr uint8_t black_and_white(uint8_t packed)
-{
-    uint8_t out = 0;
-    for (int k = 0; k < 4; ++k) {
-        const int level = (packed >> (k * 2)) & 3;
-        out = static_cast<uint8_t>(out | ((level <= 1 ? 0 : 3) << (k * 2)));
-    }
-    return out;
-}
-
-struct Table {
-    uint8_t bytes[256];
-    constexpr Table() : bytes()
-    {
-        for (int i = 0; i < 256; ++i) bytes[i] = black_and_white(static_cast<uint8_t>(i));
-    }
-};
-
-constexpr Table kBlackAndWhite;
-
-}  // namespace
 
 void draw_mascot(Canvas &canvas, int x, int y, const Mascot &mascot)
 {
@@ -63,12 +41,11 @@ void draw_mascot(Canvas &canvas, int x, int y, const Mascot &mascot)
         if (aligned && start + static_cast<size_t>(stride) <= canvas.capacity()) {
             const uint8_t *source = mascot.data + j * stride;
             uint8_t *target = canvas.data() + start;
-            for (int k = 0; k < stride; ++k) target[k] = kBlackAndWhite.bytes[source[k]];
+            std::memcpy(target, source, static_cast<size_t>(stride));
             continue;
         }
         for (int i = 0; i < mascot.size; ++i) {
-            const bool dark = mascot_pixel(mascot, i, j) <= 1;
-            canvas.draw_pixel(x + i, row, dark ? GrayLevel::Black : GrayLevel::White);
+            canvas.draw_pixel(x + i, row, static_cast<GrayLevel>(mascot_pixel(mascot, i, j)));
         }
     }
 }

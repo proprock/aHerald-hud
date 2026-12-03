@@ -271,12 +271,12 @@ esp_err_t sticky_display_refresh()
         s_panel, &full_screen, SEEED_EPAPER_REFRESH_GRAY4), false, true);
 }
 
-esp_err_t sticky_display_refresh_partial()
+esp_err_t sticky_display_refresh_partial(bool grey)
 {
     if (s_refresh_failed || s_partial_refresh_count >= kPartialRefreshLimit) {
-        ESP_LOGI("sticky_display", "Promote partial to full: recovery=%d count=%u",
-                 s_refresh_failed, s_partial_refresh_count);
-        return sticky_display_refresh_monochrome();
+        ESP_LOGI("sticky_display", "Promote partial to full: recovery=%d count=%u grey=%d",
+                 s_refresh_failed, s_partial_refresh_count, grey);
+        return grey ? sticky_display_refresh() : sticky_display_refresh_monochrome();
     }
     if (s_panel == nullptr || s_canvas == nullptr ||
         s_rotated_framebuffer == nullptr) {
