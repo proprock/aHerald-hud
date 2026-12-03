@@ -1,5 +1,6 @@
 // Host tests of the firmware core against aHerald's HUD fixtures. Every page is rendered to a PGM
 // image in the build directory for a person to look at, and checked by its pixels here.
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -750,6 +751,88 @@ void wifi_takes_over_before_the_data_goes_stale()
     CHECK(next_poll_in_ms(90'000, 15'000) == 15'000);
 }
 
+// --- canvas capacity (HUD-007) ----------------------------------------------------------------
+
+// A canvas whose buffer is shorter than its frame. The bytes behind it belong to someone else: they
+// hold a pattern (grey pixels) that drawing must neither change nor show.
+struct Short {
+    static constexpr uint8_t kPattern = 0xA5;
+    std::vector<uint8_t> bytes;
+    size_t capacity;
+    Canvas canvas;
+
+    Short(int w, int h, size_t capacity_)
+        : bytes(static_cast<size_t>((w + 3) / 4 * h) + 64, kPattern),
+          capacity(capacity_),
+          canvas(static_cast<uint16_t>(w), static_cast<uint16_t>(h), bytes.data(), capacity_)
+    {
+    }
+    bool beyond_untouched() const
+    {
+        return std::all_of(bytes.begin() + static_cast<std::ptrdiff_t>(capacity), bytes.end(),
+                           [](uint8_t b) { return b == kPattern; });
+    }
+};
+
+// Capacities that end mid-row, after a few rows and one byte short of the frame.
+std::vector<size_t> short_capacities(int w, int h)
+{
+    const size_t stride = static_cast<size_t>((w + 3) / 4);
+    return {stride * 10 + 37, stride * static_cast<size_t>(h) / 2,
+            stride * static_cast<size_t>(h) - 1};
+}
+
+void drawing_never_writes_past_a_short_canvas()
+{
+    Snapshot working = fixture("sessions-and-quota.json");
+    working.sessions[0].state = State::Working;
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        for (size_t capacity : short_capacities(w, h)) {
+            for (Page page : {Page::Sessions, Page::Quota}) {
+                for (bool waiting : {false, true}) {
+                    HudState state;
+                    state.on_snapshot(waiting ? fixture("sessions-and-quota.json") : working, kNow);
+                    Short frame(w, h, capacity);
+                    render(frame.canvas, state, page, Transport::Usb, kNow, Power{50, true});
+                    CHECK(frame.beyond_untouched());
+                }
+            }
+            Short frame(w, h, capacity);
+            render(frame.canvas, HudState{}, Page::Sessions, Transport::None, kNow);
+            CHECK(frame.beyond_untouched());
+        }
+    }
+}
+
+void turning_a_frame_never_reads_or_writes_past_a_short_buffer()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait,
+                                    Orientation::LandscapeFlipped, Orientation::PortraitFlipped}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        // A short frame: what lies behind it never reaches the panel.
+        for (size_t capacity : short_capacities(w, h)) {
+            Short frame(w, h, capacity);
+            std::fill(frame.bytes.begin(), frame.bytes.begin() + static_cast<std::ptrdiff_t>(capacity),
+                      0xFF);
+            Image panel;
+            panel.canvas.clear(GrayLevel::White);
+            rotate_into(frame.canvas, panel.canvas, orientation);
+            CHECK(panel.only_black_and_white());
+        }
+        // A short panel: nothing is written behind it.
+        for (size_t capacity : short_capacities(kWidth, kHeight)) {
+            Image frame(w, h);
+            frame.canvas.clear(GrayLevel::Black);
+            Short panel(kWidth, kHeight, capacity);
+            rotate_into(frame.canvas, panel.canvas, orientation);
+            CHECK(panel.beyond_untouched());
+        }
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -830,6 +913,8 @@ int main(int argc, char **argv)
         {"a_wifi_confirmation_after_usb_went_stale_shows_wifi",
          a_wifi_confirmation_after_usb_went_stale_shows_wifi},
         {"wifi_takes_over_before_the_data_goes_stale", wifi_takes_over_before_the_data_goes_stale},
+        {"drawing_never_writes_past_a_short_canvas", drawing_never_writes_past_a_short_canvas},
+        {"turning_a_frame_never_reads_or_writes_past_a_short_buffer", turning_a_frame_never_reads_or_writes_past_a_short_buffer},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
