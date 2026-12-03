@@ -79,7 +79,7 @@ DashboardText dashboard_text(const Snapshot &snapshot, int64_t now, size_t rows,
         const Session &session = snapshot.sessions[i];
         std::string row = upper(ascii_fold(session.harness, 8)) + " " + state_word(session.state) +
                           " " + format_duration(now - session.since);
-        if (!session.label.empty()) row += " " + ascii_fold(session.label, chars);
+        if (!session_label(session).empty()) row += " " + ascii_fold(session_label(session), chars);
         if (row.size() > chars) row.resize(chars);
         text.rows.push_back(row);
     }

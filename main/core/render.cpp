@@ -277,14 +277,14 @@ void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_
         std::string(state_word(session.state)) + " " + format_duration(now - session.since);
     const int right_x = row.x + row.w - kMargin - text_width(right, 3);
     text(canvas, right_x, row.y + 20, right, 3, ink);
-    if (session.label.empty() || !labels) return;
+    if (session_label(session).empty() || !labels) return;
     if (narrow(row)) {
         const int chars = (row.w - 64 - kMargin) / kChar;
-        text(canvas, row.x + 64, row.y + 56, ascii_fold(session.label, chars), 3, ink);
+        text(canvas, row.x + 64, row.y + 56, ascii_fold(session_label(session), chars), 3, ink);
     } else {
         const int label_x = row.x + 230;
         const int chars = std::min(20, (right_x - kMargin - label_x) / kChar);
-        if (chars > 0) text(canvas, label_x, row.y + 20, ascii_fold(session.label, chars), 3, ink);
+        if (chars > 0) text(canvas, label_x, row.y + 20, ascii_fold(session_label(session), chars), 3, ink);
     }
 }
 
@@ -463,7 +463,7 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
         {upper(ascii_fold(first.harness, 12)), 6},
         {std::string(state_word(first.state)) + " " + format_duration(now - first.since), 4},
     };
-    if (!first.label.empty()) lines.emplace_back(ascii_fold(first.label, 24), 3);
+    if (!session_label(first).empty()) lines.emplace_back(ascii_fold(session_label(first), 24), 3);
     if (others > 0) lines.emplace_back("+" + std::to_string(others) + " MORE WAITING", 3);
     int height = 0;
     for (const auto &[line, scale] : lines) height += kFontHeight * scale + 20;

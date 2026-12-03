@@ -1251,7 +1251,8 @@ void each_ring_page_has_a_second_view()
     Device plain;
     plain.prefs = change_view(plain.prefs, Page::Sessions);
     Snapshot unlabelled = fixture("sessions-and-quota.json");
-    unlabelled.sessions[0].label.clear();
+    unlabelled.sessions[0].name.clear();
+    unlabelled.sessions[0].folder.clear();
     HudState without;
     without.on_snapshot(unlabelled, kNow);
     Image labelled_hidden;
@@ -1439,7 +1440,7 @@ void the_dashboard_counts_lists_and_sums_up_sessions_and_quota()
     const DashboardText text = dashboard_text(fixture("sessions-and-quota.json"), kHostNow, 6, 40);
     CHECK(text.counts == "1 WAITS 1 WORKS 1 DONE 1 IDLE");
     CHECK(text.rows.size() == 4);
-    CHECK(text.rows.size() > 1 && text.rows[0] == "CLAUDE WAITS 50s aHerald");
+    CHECK(text.rows.size() > 1 && text.rows[0] == "CLAUDE WAITS 50s Fix the build / aHerald");
     CHECK(text.rows.size() > 1 && text.rows[1] == "CODEX WORKS 3m");
     CHECK(text.not_shown.empty() && text.not_sent.empty());
     const std::vector<std::string> quota = {"CLAUDE", "5H 23% USED, RESET IN 2h13m",
@@ -1492,7 +1493,7 @@ void the_dashboard_says_when_there_is_nothing()
 void dashboard_rows_are_cut_to_their_room()
 {
     Snapshot snapshot = fixture("sessions-and-quota.json");
-    snapshot.sessions[0].label = std::string(200, 'x');
+    snapshot.sessions[0].name = std::string(200, 'x');
     const DashboardText text = dashboard_text(snapshot, kHostNow, 6, 30);
     for (const std::string &row : text.rows) CHECK(row.size() <= 30);
     CHECK(!text.rows.empty() && text.rows[0].rfind("CLAUDE WAITS 50s x", 0) == 0);
@@ -1503,7 +1504,7 @@ void dashboard_rows_are_cut_to_their_room()
 void the_dashboard_draws_both_blocks_apart_in_either_orientation()
 {
     Snapshot snapshot = fixture("sessions-and-quota.json");
-    snapshot.sessions[0].label = std::string(200, 'x');
+    snapshot.sessions[0].name = std::string(200, 'x');
     HudState state;
     state.on_snapshot(snapshot, kNow);
     CHECK(screen_for(state, View{Page::Dashboard}) == Screen::Dashboard);
