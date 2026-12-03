@@ -6,6 +6,12 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+### Added
+
+- A screenshot over USB: on aHerald's `{"shot":<id>}` request over the cable the device sends the
+  frame on its panel, compressed and in chunks, and its hello names the `"shot"` cap. Needs an
+  aHerald with `--hud-screenshot` (AH-347, HUD-018).
+
 ## [0.2.0] - 2026-12-03
 
 Needs aHerald 0.21.0 or newer: the pages read a session's `name` and `folder`, which older

@@ -29,6 +29,7 @@ idf_component_register(
         "app/battery.cpp"
         "app/model.cpp"
         "app/rtc.cpp"
+        "app/screen.cpp"
         "app/settings.cpp"
         "app/touch_panel.cpp"
         "app/weather_link.cpp"

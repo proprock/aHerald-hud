@@ -27,6 +27,7 @@
 #include "touch.h"
 #include "touch_panel.h"
 #include "refresh.h"
+#include "screen.h"
 #include "rtc.h"
 #include "weather_link.h"
 #include "usb_link.h"
@@ -239,6 +240,7 @@ extern "C" void app_main()
     auto *upright_shown = static_cast<uint8_t *>(heap_caps_calloc(1, frame_size, MALLOC_CAP_SPIRAM));
     ESP_ERROR_CHECK(upright_shown != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
     hud::Orientation orientation_shown = hud::Orientation::Landscape;
+    optional("Screenshot", app::screen_init(upright_shown, frame_size));
 
     // The links log little from here on: their lines share the cable with the frames.
     ESP_ERROR_CHECK(app::usb_link_start());
@@ -328,7 +330,10 @@ extern "C" void app_main()
                 }
                 if (result == ESP_OK) {
                     std::memcpy(shown, canvas->data(), frame_size);
-                    std::memcpy(upright_shown, upright, frame_size);
+                    // The frame a screenshot over USB sends (HUD-018).
+                    app::screen_update(frame.width(), frame.height(), [&] {
+                        std::memcpy(upright_shown, upright, frame_size);
+                    });
                     orientation_shown = orientation;
                 } else {
                     ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));

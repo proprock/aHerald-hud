@@ -2,7 +2,9 @@
 
 #include <string>
 
+#include "crc32.h"
 #include "driver/uart.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -10,7 +12,9 @@
 #include "frame.h"
 #include "message.h"
 #include "model.h"
+#include "screen.h"
 #include "settings.h"
+#include "shot.h"
 
 namespace app {
 
@@ -20,16 +24,66 @@ constexpr char kTag[] = "usb_link";
 constexpr uart_port_t kPort = UART_NUM_0;
 constexpr int64_t kHelloAfterMs = 60'000;  // Three missed 20-second heartbeats.
 
-void send(const std::string &json)
+void send_line(const std::string &line)
 {
-    const std::string frame = hud::make_frame(json);
-    uart_write_bytes(kPort, frame.data(), frame.size());
+    uart_write_bytes(kPort, line.data(), line.size());
 }
 
-void send_hello()
-{
-    send("{\"hello\":{\"fw\":\"" AHUD_FIRMWARE_VERSION "\",\"proto\":[1],\"w\":800,\"h\":480}}");
-}
+void send(const std::string &json) { send_line(hud::make_frame(json)); }
+
+void send_hello() { send(hud::hello_record(AHUD_FIRMWARE_VERSION)); }
+
+// A screenshot on its way to the host (HUD-018): the frame compressed into a buffer kept in PSRAM,
+// sent one chunk a turn of the task so frames from the host are read between chunks.
+class Shot {
+public:
+    bool sending() const { return next_ < reply_.chunks(); }
+
+    // Answers request `id`: a refusal at once, or the first chunk on the next turn.
+    void start(uint32_t id)
+    {
+        if (sending()) {
+            send_line(hud::shot_refusal(id, "busy"));
+            return;
+        }
+        bool ready = false;
+        const bool shown = screen_read([&](const uint8_t *data, int width, int height) {
+            const size_t size = static_cast<size_t>((width + 3) / 4) * static_cast<size_t>(height);
+            if (!reserve(hud::rle1_bound(size))) return;
+            reply_ = hud::ShotReply{id, width, height, hud::crc32(data, size), buffer_,
+                                    hud::rle1_encode(data, size, buffer_)};
+            next_ = 0;
+            ready = true;
+        });
+        if (!shown) {
+            send_line(hud::shot_refusal(id, "no_frame"));
+        } else if (!ready) {
+            // No memory for the compressed frame now: the host may ask again.
+            send_line(hud::shot_refusal(id, "busy"));
+        }
+    }
+
+    // Sends the next chunk, if any.
+    void send_next()
+    {
+        if (sending()) send_line(hud::shot_chunk(reply_, next_++));
+    }
+
+private:
+    bool reserve(size_t size)
+    {
+        if (size <= capacity_) return true;
+        heap_caps_free(buffer_);
+        buffer_ = static_cast<uint8_t *>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM));
+        capacity_ = buffer_ != nullptr ? size : 0;
+        return buffer_ != nullptr;
+    }
+
+    uint8_t *buffer_ = nullptr;
+    size_t capacity_ = 0;
+    hud::ShotReply reply_;
+    size_t next_ = 0;
+};
 
 void provision(const hud::Provision &record)
 {
@@ -54,10 +108,13 @@ void task(void *)
     uint8_t buffer[256];
     int64_t last_frame = now_ms();
     int64_t last_hello = now_ms();
+    Shot shot;
     send_hello();
     while (true) {
-        const int n = uart_read_bytes(kPort, buffer, sizeof buffer, pdMS_TO_TICKS(1000));
-        if (n > 0) {
+        // Take everything that has come; while a screenshot goes out, without waiting for more.
+        TickType_t wait = shot.sending() ? 0 : pdMS_TO_TICKS(1000);
+        int n = 0;
+        while ((n = uart_read_bytes(kPort, buffer, sizeof buffer, wait)) > 0) {
             lines.push(buffer, static_cast<size_t>(n), [&](std::string_view line) {
                 const auto json = hud::parse_frame(line);
                 if (!json) return;
@@ -65,11 +122,17 @@ void task(void *)
                 last_frame = now_ms();
                 if (message.kind == hud::Kind::Provision) {
                     provision(message.provision);
+                } else if (message.kind == hud::Kind::Shot) {
+                    // Only here, on the cable: the Wi-Fi link never answers one.
+                    shot.start(message.shot_id);
                 } else {
                     model_apply(message, Source::Usb);
                 }
             });
+            if (n < static_cast<int>(sizeof buffer)) break;
+            wait = 0;
         }
+        shot.send_next();
         const int64_t now = now_ms();
         if (now - last_frame > kHelloAfterMs && now - last_hello > kHelloAfterMs) {
             send_hello();

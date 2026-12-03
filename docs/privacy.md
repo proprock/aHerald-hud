@@ -4,6 +4,16 @@ The HUD firmware talks to aHerald only, over USB or, once provisioned, over Wi-F
 `GET /v1/hud` (aHerald's [privacy notes](https://github.com/proprock/aHerald/blob/master/docs/privacy.md)
 cover that link). The one exception is the Weather page.
 
+## Screenshot over USB (HUD-018)
+
+When you run `aherald --hud-screenshot` on the computer the cable goes to, aHerald asks the device for
+its screen and the device sends back the frame last drawn on the panel: whatever the page shows,
+which can include session names and folder names that this computer sent it. It sends the frame only
+in reply to that request, only over the USB cable (never over Wi-Fi), and keeps no copy beyond the
+frame it already holds for refreshing the panel. aHerald's
+[privacy notes](https://github.com/proprock/aHerald/blob/master/docs/privacy.md) say what happens to
+it there.
+
 ## Weather (HUD-014)
 
 Off until you choose a city: Settings, CITY, type part of its name, SEARCH, pick it. It works only
