@@ -9,6 +9,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_pm.h"
+#include "esp_timer.h"
 #include "model.h"
 #include "nav.h"
 #include "orientation.h"
@@ -86,6 +87,19 @@ std::optional<hud::Button> button_of(AppEvent event)
     return std::nullopt;
 }
 
+const char *event_name(AppEvent event)
+{
+    switch (event) {
+    case AppEvent::PreviousPage: return "up";
+    case AppEvent::NextPage: return "down";
+    case AppEvent::RefreshPage: return "ok";
+    case AppEvent::EnterDeepSleep: return "long-ok";
+    case AppEvent::DataChanged: return "data";
+    case AppEvent::OrientationChanged: return "imu-event";
+    }
+    return "?";
+}
+
 }  // namespace
 
 extern "C" void app_main()
@@ -118,6 +132,11 @@ extern "C" void app_main()
     // panel's canvas.
     auto *upright = static_cast<uint8_t *>(heap_caps_calloc(1, frame_size, MALLOC_CAP_SPIRAM));
     ESP_ERROR_CHECK(upright != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
+    // The upright frame last sent to the panel: an unchanged page is neither turned nor compared
+    // again (HUD-008).
+    auto *upright_shown = static_cast<uint8_t *>(heap_caps_calloc(1, frame_size, MALLOC_CAP_SPIRAM));
+    ESP_ERROR_CHECK(upright_shown != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
+    hud::Orientation orientation_shown = hud::Orientation::Landscape;
 
     // The links log little from here on: their lines share the cable with the frames.
     ESP_ERROR_CHECK(app::usb_link_start());
@@ -138,8 +157,15 @@ extern "C" void app_main()
     bool draw = true;
     hud::Power power_shown;
     TickType_t drawn = xTaskGetTickCount();
+    // Why the next draw happens, for the measurement build (HUD-008).
+    const char *cause = "boot";
     while (true) {
         if (draw) {
+#if AHUD_MEASURE
+            const int64_t t_start = esp_timer_get_time();
+            int64_t t_locked = 0;
+            int64_t t_rendered = 0;
+#endif
             Canvas frame(static_cast<uint16_t>(hud::frame_width(orientation)),
                          static_cast<uint16_t>(hud::frame_height(orientation)), upright,
                          frame_size);
@@ -147,17 +173,56 @@ extern "C" void app_main()
             bool external = false;
             if (sticky_charger_read(external) == ESP_OK) power_shown.external = external;
             app::model_read([&](const hud::HudState &state, hud::Transport transport) {
+#if AHUD_MEASURE
+                t_locked = esp_timer_get_time();
+#endif
                 hud::render(frame, state, nav.view(state), transport, app::now_ms(), power_shown,
                             device);
+#if AHUD_MEASURE
+                t_rendered = esp_timer_get_time();
+#endif
             });
-            hud::rotate_into(frame, *canvas, orientation);
-            if (full || std::memcmp(shown, canvas->data(), frame_size) != 0) {
+#if AHUD_MEASURE
+            const int64_t t_unlocked = esp_timer_get_time();
+#endif
+            const bool unchanged = !full && orientation == orientation_shown &&
+                                   std::memcmp(upright_shown, upright, frame_size) == 0;
+            if (!unchanged) hud::rotate_into(frame, *canvas, orientation);
+#if AHUD_MEASURE
+            const int64_t t_rotated = esp_timer_get_time();
+            int64_t t_refreshed = t_rotated;
+            int64_t t_standby = t_rotated;
+            const char *mode = "same";
+#endif
+            if (!unchanged && (full || std::memcmp(shown, canvas->data(), frame_size) != 0)) {
                 const esp_err_t result = full ? sticky_display_refresh_monochrome()
                                               : sticky_display_refresh_partial();
-                if (result == ESP_OK) std::memcpy(shown, canvas->data(), frame_size);
-                else ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));
+                if (result == ESP_OK) {
+                    std::memcpy(shown, canvas->data(), frame_size);
+                    std::memcpy(upright_shown, upright, frame_size);
+                    orientation_shown = orientation;
+                } else {
+                    ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));
+                }
+#if AHUD_MEASURE
+                t_refreshed = esp_timer_get_time();
+                mode = sticky_display_last_refresh_mode();
+#endif
                 optional("Display standby", sticky_display_standby());
+#if AHUD_MEASURE
+                t_standby = esp_timer_get_time();
+#endif
             }
+#if AHUD_MEASURE
+            // Times in microseconds: waiting for the model's lock, holding it (render), turning,
+            // the panel refresh and its standby.
+            ESP_LOGW("measure", "cause=%s wait=%lld hold=%lld render=%lld rotate=%lld refresh=%lld(%s) standby=%lld",
+                     cause, t_locked - t_start, t_unlocked - t_locked, t_rendered - t_locked,
+                     t_rotated - t_unlocked, t_refreshed - t_rotated, mode,
+                     t_standby - t_refreshed);
+#else
+            (void)cause;
+#endif
             full = false;
             draw = false;
             drawn = xTaskGetTickCount();
@@ -166,6 +231,7 @@ extern "C" void app_main()
             // A new wait: the screen shows it until a button is pressed, with one beep unless the
             // sound is off.
             draw = true;
+            cause = "wait";
             if (nav.on_new_wait(device.prefs)) optional("Buzzer", sticky_buzzer_beep());
         }
         power.update();
@@ -175,6 +241,8 @@ extern "C" void app_main()
         AppEvent event;
         if (app_event_wait(event, imu ? kTurnPoll : kRedraw)) {
             draw = true;
+            cause = event_name(event);
+            if (event == AppEvent::DataChanged) app_event_drop_data_changes();
             const auto button = button_of(event);
             if (button) {
                 hud::Action action = hud::Action::None;
@@ -200,11 +268,18 @@ extern "C" void app_main()
                 // A partial refresh: about 1 s instead of 2 s, and no ghost of the old layout was
                 // seen on the Sticky (AH-338). Every 20th is full anyway, and OK forces one.
                 draw = true;
+                cause = "turn";
             }
         }
-        if (xTaskGetTickCount() - drawn >= kRedraw) draw = true;
+        if (xTaskGetTickCount() - drawn >= kRedraw) {
+            draw = true;
+            cause = "timer";
+        }
         // The bolt follows the cable at once; the charge itself changes slowly and waits for kRedraw.
         bool external = power_shown.external;
-        if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) draw = true;
+        if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) {
+            draw = true;
+            cause = "power";
+        }
     }
 }

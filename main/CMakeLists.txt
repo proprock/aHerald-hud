@@ -54,6 +54,13 @@ idf_component_register(
         seeed_epaper
 )
 target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_FIRMWARE_VERSION="${AHUD_VERSION}")
+# `idf.py -DAHUD_MEASURE=ON build` logs the time of each draw's steps (HUD-008).
+option(AHUD_MEASURE "Log draw timings" OFF)
+if(AHUD_MEASURE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_MEASURE=1)
+else()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_MEASURE=0)
+endif()
 
 # The mascot images (HUD-004): made at build time from their high-resolution sources.
 set(AHUD_MASCOT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/mascots_data.h")
