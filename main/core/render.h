@@ -4,7 +4,9 @@
 // the panel's partial refresh.
 
 #include <cstdint>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "canvas.h"
 #include "hud_state.h"
@@ -20,10 +22,13 @@ enum class Screen {
     UpdateFirmware,
     Reprovision,
     NeedsYou,
+    Home,
     Agent,
     Dashboard,
     Sessions,
     Quota,
+    Clock,
+    Weather,
     Settings,
 };
 
@@ -59,7 +64,13 @@ Screen screen_for(const HudState &state, const View &view);
 
 // Where Agent draws `harness`'s mascot in `area` (the whole page): a square half the page's height
 // at its left in landscape and at its top in portrait; empty when the harness has no mascot.
-Rect agent_mascot(const Rect &area, std::string_view harness);
+Rect agent_mascot(const Rect &area, std::string_view harness, int view = 0);
+
+// Tile `index` of Home in `area` (the whole page): four across in landscape, two in portrait.
+Rect home_tile(const Rect &area, int index);
+
+// The live hint under each Home tile, in kTiles order.
+std::vector<std::string> home_hints(const HudState &state, Transport transport);
 
 // Draws the page into `area`, laid out for its size (landscape 800 x 480 or portrait 480 x 800);
 // nothing is drawn outside it.

@@ -14,6 +14,14 @@ const char *on_off(bool on) { return on ? "ON" : "OFF"; }
 
 }  // namespace
 
+int view_count(Page) { return 1; }
+
+Prefs change_view(Prefs prefs, Page) { return prefs; }
+
+uint32_t encode_views(const Prefs &) { return 0; }
+
+void decode_views(Prefs &, std::optional<uint32_t>) {}
+
 Prefs change_setting(Prefs prefs, int item)
 {
     if (item == 0) prefs.sound = !prefs.sound;

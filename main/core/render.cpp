@@ -504,7 +504,11 @@ void settings_page(Canvas &canvas, const Rect &body, const HudState &state,
 
 }  // namespace
 
-Rect agent_mascot(const Rect &area, std::string_view harness)
+Rect home_tile(const Rect &, int) { return {}; }
+
+std::vector<std::string> home_hints(const HudState &, Transport) { return {}; }
+
+Rect agent_mascot(const Rect &area, std::string_view harness, int)
 {
     const int size = area.h / 2;
     const Mascot mascot = mascot_for(harness, size);
@@ -552,6 +556,10 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         notice(canvas, body, "WAITING FOR AHERALD", 4,
                {"USB: set [hud] serial_port and connect the cable",
                 "Wi-Fi: run aherald --hud-provision once over USB"});
+        break;
+    case Screen::Home:
+    case Screen::Clock:
+    case Screen::Weather:
         break;
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now);

@@ -12,20 +12,21 @@
 // takes the screen over once; any button acknowledges it and shows the page that was on before.
 
 #include "hud_state.h"
+#include "pages.h"
 #include "prefs.h"
 
 namespace hud {
 
-enum class Page { Agent, Dashboard, Sessions, Quota, Settings };
 enum class Button { Up, Down, Ok, LongOk };
 // What a press asks of the device besides redrawing.
-enum class Action { None, FullRefresh, ChangeSetting };
+enum class Action { None, FullRefresh, ChangeSetting, ChangeView };
 
 // What the screen shows, as the buttons left it.
 struct View {
-    Page page = Page::Agent;
+    Page page = Page::Home;
     bool takeover = false;  // a new wait covers the page until a button is pressed
     int setting = 0;        // the selected item on Settings
+    int tile = 0;           // the selected tile on Home, an index into kTiles
 
     View() = default;
     View(Page page_) : page(page_) {}  // NOLINT: a page alone is a view without takeover

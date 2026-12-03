@@ -933,7 +933,10 @@ void reconnecting_backs_off_to_once_a_minute()
     CHECK(reconnect_delay_ms(-1) == 1'000);
 }
 
-// --- navigation (HUD-003) ---------------------------------------------------------------------
+bool overlaps(const Rect &a, const Rect &b);
+bool inside(const Rect &inner, const Rect &outer);
+
+// --- navigation (HUD-003, reworked by HUD-012) ------------------------------------------------
 
 HudState with_data(const char *name = "sessions-and-quota.json", bool working = true)
 {
@@ -946,68 +949,125 @@ HudState with_data(const char *name = "sessions-and-quota.json", bool working = 
     return state;
 }
 
-// DOWN goes round the ring Home, Dashboard, Sessions, Quota, Settings; UP goes the other way; OK
-// refreshes in full.
-void the_buttons_go_round_the_pages_both_ways()
+// Opens `page` from Home through its tile.
+void open_from_home(Nav &nav, const HudState &state, Page page)
+{
+    // Bounded, so a broken Nav fails the checks instead of hanging the run.
+    for (int i = 0; i < 3 && nav.page() != Page::Home; ++i) {
+        nav.press(Button::LongOk, state, kSettingItems);
+    }
+    for (int i = 0; i < kTileCount && kTiles[nav.view(state).tile] != page; ++i) {
+        nav.press(Button::Down, state, kSettingItems);
+    }
+    nav.press(Button::Ok, state, kSettingItems);
+}
+
+// Home is a launcher: UP and DOWN move over the tiles, wrapping, and OK opens the one selected.
+void on_home_the_buttons_pick_a_tile_and_ok_opens_it()
 {
     const HudState state = with_data();
     Nav nav;
-    CHECK(nav.page() == Page::Agent);
-    CHECK(screen_for(state, nav.view(state)) == Screen::Agent);
-    const Page forward[] = {Page::Dashboard, Page::Sessions, Page::Quota, Page::Settings};
-    const Screen screens[] = {Screen::Dashboard, Screen::Sessions, Screen::Quota, Screen::Settings};
-    for (int i = 0; i < 4; ++i) {
-        CHECK(nav.press(Button::Down, state, 2) == Action::None);
-        CHECK(nav.page() == forward[i]);
-        CHECK(screen_for(state, nav.view(state)) == screens[i]);
-    }
-    CHECK(nav.press(Button::LongOk, state, 2) == Action::None);
-    CHECK(nav.page() == Page::Agent);
-    nav.press(Button::Up, state, 2);
+    CHECK(nav.page() == Page::Home);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Home);
+    CHECK(nav.view(state).tile == 0);
+    CHECK(nav.press(Button::Down, state, kSettingItems) == Action::None);
+    CHECK(nav.page() == Page::Home && nav.view(state).tile == 1);
+    nav.press(Button::Up, state, kSettingItems);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.view(state).tile == kTileCount - 1);
+    CHECK(kTiles[kTileCount - 1] == Page::Settings);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
     CHECK(nav.page() == Page::Settings);
-    nav.press(Button::LongOk, state, 2);
-    nav.press(Button::Down, state, 2);
-    nav.press(Button::Down, state, 2);
-    nav.press(Button::Up, state, 2);
-    CHECK(nav.page() == Page::Dashboard);
-    CHECK(nav.press(Button::Ok, state, 2) == Action::FullRefresh);
-    CHECK(nav.page() == Page::Dashboard);
-    nav.press(Button::LongOk, state, 2);
-    CHECK(nav.page() == Page::Agent);
-    CHECK(nav.press(Button::LongOk, state, 2) == Action::None);
-    CHECK(nav.page() == Page::Agent);
+    // OK held on Home stays there.
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(nav.page() == Page::Home);
+    CHECK(nav.press(Button::LongOk, state, kSettingItems) == Action::None);
+    CHECK(nav.page() == Page::Home);
 }
 
-// On Settings UP and DOWN pick an item, wrapping; OK changes it; OK held leaves to Home.
+// The ring is Agent, Dashboard, Sessions, Quota, Clock, Weather: neither Home nor Settings is on it.
+// OK held goes Home with the tile of the page left selected.
+void the_ring_goes_round_the_four_pages_without_home_or_settings()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_from_home(nav, state, Page::Agent);
+    CHECK(nav.page() == Page::Agent);
+    const Page forward[] = {Page::Dashboard, Page::Sessions, Page::Quota,
+                            Page::Clock,     Page::Weather,  Page::Agent};
+    for (Page page : forward) {
+        CHECK(nav.press(Button::Down, state, kSettingItems) == Action::None);
+        CHECK(nav.page() == page);
+    }
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.page() == Page::Weather);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Weather);
+    nav.press(Button::Up, state, kSettingItems);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.page() == Page::Quota);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Quota);
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(nav.page() == Page::Home);
+    CHECK(kTiles[nav.view(state).tile] == Page::Quota);
+}
+
+// On a ring page OK switches the page to its other view; the choice is kept per page, also across
+// a restart (it is stored), and a device that never stored one shows the first view.
+void ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_from_home(nav, state, Page::Sessions);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::ChangeView);
+    CHECK(nav.page() == Page::Sessions);
+    Prefs prefs;
+    CHECK(prefs.view(Page::Sessions) == 0);
+    prefs = change_view(prefs, Page::Sessions);
+    CHECK(prefs.view(Page::Sessions) == 1 && prefs.view(Page::Agent) == 0);
+    for (Page page : {Page::Agent, Page::Dashboard, Page::Quota}) {
+        CHECK(view_count(page) == 2);
+        CHECK(change_view(change_view(prefs, page), page).view(page) == prefs.view(page));
+    }
+    CHECK(change_view(prefs, Page::Sessions).view(Page::Sessions) == 0);
+    Prefs back;
+    decode_views(back, encode_views(prefs));
+    CHECK(back.view(Page::Sessions) == 1 && back.view(Page::Quota) == 0);
+    Prefs fresh;
+    decode_views(fresh, std::nullopt);
+    CHECK(fresh.view(Page::Sessions) == 0);
+    // A stored view the firmware no longer has reads as the first one.
+    Prefs odd;
+    decode_views(odd, 0xFFFFFFFFu);
+    CHECK(odd.view(Page::Agent) == 0 && odd.view(Page::Quota) == 0);
+}
+
+// On Settings UP and DOWN pick an item, wrapping; OK changes it; OK held goes back Home.
 void on_settings_the_buttons_pick_and_change_items()
 {
     const HudState state = with_data();
     Nav nav;
-    nav.press(Button::Up, state, 3);
-    CHECK(nav.page() == Page::Settings);
+    open_from_home(nav, state, Page::Settings);
     CHECK(nav.view(state).setting == 0);
     nav.press(Button::Down, state, 3);
     nav.press(Button::Down, state, 3);
-    CHECK(nav.page() == Page::Settings);
-    CHECK(nav.view(state).setting == 2);
+    CHECK(nav.page() == Page::Settings && nav.view(state).setting == 2);
     nav.press(Button::Down, state, 3);
     CHECK(nav.view(state).setting == 0);
     nav.press(Button::Up, state, 3);
     CHECK(nav.view(state).setting == 2);
     CHECK(nav.press(Button::Ok, state, 3) == Action::ChangeSetting);
     nav.press(Button::LongOk, state, 3);
-    CHECK(nav.page() == Page::Agent);
-    // Back on Settings, the selection starts at the first item; without items UP and DOWN stay.
-    nav.press(Button::Up, state, 0);
-    CHECK(nav.view(state).setting == 0);
+    CHECK(nav.page() == Page::Home);
+    CHECK(kTiles[nav.view(state).tile] == Page::Settings);
+    nav.press(Button::Ok, state, 0);
+    CHECK(nav.page() == Page::Settings && nav.view(state).setting == 0);
     nav.press(Button::Down, state, 0);
-    CHECK(nav.page() == Page::Settings);
     CHECK(nav.view(state).setting == 0);
 }
 
-// Waiting for data, a refused token and a newer protocol cover the data pages, but Settings opens
-// over each of them and shows the problem; OK held goes back to it.
-void settings_opens_over_every_problem_and_shows_it()
+// Waiting for data, a refused token and a newer protocol cover the ring pages, but Home and Settings
+// show over each of them and Settings states the problem.
+void home_and_settings_open_over_every_problem()
 {
     HudState waiting;
     HudState refused = with_data();
@@ -1021,33 +1081,30 @@ void settings_opens_over_every_problem_and_shows_it()
     render(calm.canvas, fine, View{Page::Settings}, Transport::Usb, kNow);
     for (const auto &[state, problem] : cases) {
         Nav nav;
+        CHECK(screen_for(*state, nav.view(*state)) == Screen::Home);
+        open_from_home(nav, *state, Page::Dashboard);
         CHECK(screen_for(*state, nav.view(*state)) == problem);
-        nav.press(Button::Up, *state, 2);
+        open_from_home(nav, *state, Page::Settings);
         CHECK(screen_for(*state, nav.view(*state)) == Screen::Settings);
         Image image;
         render(image.canvas, *state, nav.view(*state), Transport::Usb, kNow);
-        // The problem is written on Settings: the page differs from Settings without one.
         CHECK(image.buffer != calm.buffer);
-        nav.press(Button::LongOk, *state, 2);
-        CHECK(screen_for(*state, nav.view(*state)) == problem);
     }
 }
 
 // A new wait covers the page once; any button acknowledges it and the page that was on comes back,
-// for as long as the same wait goes on (heartbeats and new snapshots of it bring nothing back).
+// for as long as the same wait goes on.
 void a_new_wait_takes_over_once_and_any_button_returns()
 {
     for (Button button : {Button::Up, Button::Down, Button::Ok, Button::LongOk}) {
         HudState state = with_data();
         Nav nav;
-        nav.press(Button::Down, state, 2);
-        nav.press(Button::Down, state, 2);
-        nav.press(Button::Down, state, 2);
+        open_from_home(nav, state, Page::Quota);
         CHECK(nav.page() == Page::Quota);
         const Snapshot waiting = fixture("sessions-and-quota.json");
         if (state.on_snapshot(waiting, kNow + 1'000)) nav.on_new_wait();
         CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
-        CHECK(nav.press(button, state, 2) == Action::None);
+        CHECK(nav.press(button, state, kSettingItems) == Action::None);
         CHECK(nav.page() == Page::Quota);
         CHECK(screen_for(state, nav.view(state)) == Screen::Quota);
         state.on_heartbeat(waiting.now + 20, kNow + 21'000);
@@ -1064,9 +1121,125 @@ void a_takeover_whose_wait_ended_does_not_swallow_a_press()
     if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
     CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
     state = with_data();
-    CHECK(screen_for(state, nav.view(state)) == Screen::Agent);
-    nav.press(Button::Down, state, 2);
-    CHECK(nav.page() == Page::Dashboard);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Home);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).tile == 1);
+}
+
+// --- Home, the launcher (HUD-012) -------------------------------------------------------------
+
+// One tile per page, in order, all inside the body and apart: four across in landscape, two in
+// portrait.
+void home_lays_out_a_tile_per_page()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        const Rect body{0, kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+        for (int i = 0; i < kTileCount; ++i) {
+            const Rect tile = home_tile(area, i);
+            CHECK(inside(tile, body) && tile.w >= 170 && tile.h >= 150);
+            for (int j = 0; j < i; ++j) CHECK(!overlaps(tile, home_tile(area, j)));
+        }
+        const int across = area.w > area.h ? 4 : 2;
+        CHECK(home_tile(area, across - 1).y == home_tile(area, 0).y);
+        CHECK(home_tile(area, across).y > home_tile(area, 0).y);
+    }
+}
+
+// Each tile carries a live hint: the first session, how many sessions, how many wait, the first
+// quota as the tray shows it, the link. Clock and Weather have none until HUD-013 and HUD-014.
+void home_tiles_carry_live_hints()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    const std::vector<std::string> hints = home_hints(state, Transport::Usb);
+    const std::vector<std::string> expected = {"CLAUDE WAITS", "4 SESSIONS", "1 WAITS",
+                                               "CLAUDE 23% USED", "", "", "USB"};
+    CHECK(hints == expected);
+    Snapshot remain = fixture("sessions-and-quota.json");
+    remain.show_remaining = true;
+    state.on_snapshot(remain, kNow);
+    const std::vector<std::string> wifi = home_hints(state, Transport::WiFi);
+    CHECK(wifi.size() == kTileCount && wifi[3] == "CLAUDE 77% LEFT");
+    CHECK(wifi.size() == kTileCount && wifi[6] == "WI-FI");
+    const std::vector<std::string> nothing = {"", "", "", "", "", "", "NO LINK"};
+    CHECK(home_hints(HudState{}, Transport::None) == nothing);
+}
+
+// The selected tile is drawn dark, the others light, in either orientation.
+void home_marks_the_selected_tile()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        View view{Page::Home};
+        view.tile = 2;
+        Image image(w, h);
+        render(image.canvas, state, view, Transport::Usb, kNow);
+        image.save(w > h ? "home" : "home-portrait");
+        CHECK(image.only_black_and_white());
+        for (int i = 0; i < kTileCount; ++i) {
+            const Rect t = home_tile(Rect{0, 0, w, h}, i);
+            const int ink = image.black(t.x, t.y, t.w, t.h);
+            if (i == 2) CHECK(ink > t.w * t.h / 2);
+            else CHECK(ink < t.w * t.h / 4 && ink > 300);
+        }
+    }
+}
+
+// Clock and Weather are placeholders on the ring until HUD-013 and HUD-014: a title and what is to
+// come, in either orientation; OK has no second view to switch to.
+void clock_and_weather_are_placeholders_on_the_ring()
+{
+    const HudState state = with_data();
+    for (Page page : {Page::Clock, Page::Weather}) {
+        CHECK(view_count(page) == 1);
+        CHECK(change_view(Prefs{}, page).view(page) == 0);
+        CHECK(screen_for(state, View{page}) == (page == Page::Clock ? Screen::Clock : Screen::Weather));
+        for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+            Image image(frame_width(orientation), frame_height(orientation));
+            render(image.canvas, state, View{page}, Transport::Usb, kNow);
+            CHECK(image.only_black_and_white());
+            CHECK(image.black(0, kStatusBarHeight, image.w, image.h - kStatusBarHeight) > 500);
+        }
+    }
+}
+
+// The pages' second views: a small mascot, sessions without labels, quota as figures, a Dashboard
+// without the session rows.
+void each_ring_page_has_a_second_view()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    CHECK(agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude", 1).h == kHeight / 4);
+    CHECK(agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude", 0).h == kHeight / 2);
+    for (Page page : {Page::Agent, Page::Dashboard, Page::Sessions, Page::Quota}) {
+        Device first;
+        Device second;
+        second.prefs = change_view(second.prefs, page);
+        Image a;
+        Image b;
+        render(a.canvas, state, View{page}, Transport::Usb, kNow, Power{}, first);
+        render(b.canvas, state, View{page}, Transport::Usb, kNow, Power{}, second);
+        b.save(std::string("view-") + std::to_string(static_cast<int>(page)));
+        CHECK(a.buffer != b.buffer);
+        CHECK(b.only_black_and_white());
+        CHECK(b.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 1000);
+    }
+    // Sessions without labels: the label is gone.
+    Device plain;
+    plain.prefs = change_view(plain.prefs, Page::Sessions);
+    Snapshot unlabelled = fixture("sessions-and-quota.json");
+    unlabelled.sessions[0].label.clear();
+    HudState without;
+    without.on_snapshot(unlabelled, kNow);
+    Image labelled_hidden;
+    Image no_label;
+    render(labelled_hidden.canvas, state, View{Page::Sessions}, Transport::Usb, kNow, Power{}, plain);
+    render(no_label.canvas, without, View{Page::Sessions}, Transport::Usb, kNow, Power{}, plain);
+    CHECK(labelled_hidden.buffer == no_label.buffer);
 }
 
 // --- Agent and the mascots (HUD-004) -----------------------------------------------------------
@@ -1560,9 +1733,7 @@ int main(int argc, char **argv)
         {"a_late_401_while_usb_is_fresh_is_ignored", a_late_401_while_usb_is_fresh_is_ignored},
         {"a_current_401_stops_polling_until_provisioned_again", a_current_401_stops_polling_until_provisioned_again},
         {"reconnecting_backs_off_to_once_a_minute", reconnecting_backs_off_to_once_a_minute},
-        {"the_buttons_go_round_the_pages_both_ways", the_buttons_go_round_the_pages_both_ways},
         {"on_settings_the_buttons_pick_and_change_items", on_settings_the_buttons_pick_and_change_items},
-        {"settings_opens_over_every_problem_and_shows_it", settings_opens_over_every_problem_and_shows_it},
         {"a_new_wait_takes_over_once_and_any_button_returns", a_new_wait_takes_over_once_and_any_button_returns},
         {"a_takeover_whose_wait_ended_does_not_swallow_a_press", a_takeover_whose_wait_ended_does_not_swallow_a_press},
         {"each_harness_with_usage_gets_its_mascot_and_the_others_none", each_harness_with_usage_gets_its_mascot_and_the_others_none},
@@ -1588,6 +1759,15 @@ int main(int argc, char **argv)
         {"with_mascots_off_agent_draws_none", with_mascots_off_agent_draws_none},
         {"the_settings_page_draws_its_lines", the_settings_page_draws_its_lines},
         {"a_mascot_draws_the_same_pixels_wherever_it_lands", a_mascot_draws_the_same_pixels_wherever_it_lands},
+        {"on_home_the_buttons_pick_a_tile_and_ok_opens_it", on_home_the_buttons_pick_a_tile_and_ok_opens_it},
+        {"the_ring_goes_round_the_four_pages_without_home_or_settings", the_ring_goes_round_the_four_pages_without_home_or_settings},
+        {"ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept", ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept},
+        {"home_and_settings_open_over_every_problem", home_and_settings_open_over_every_problem},
+        {"home_lays_out_a_tile_per_page", home_lays_out_a_tile_per_page},
+        {"home_tiles_carry_live_hints", home_tiles_carry_live_hints},
+        {"home_marks_the_selected_tile", home_marks_the_selected_tile},
+        {"each_ring_page_has_a_second_view", each_ring_page_has_a_second_view},
+        {"clock_and_weather_are_placeholders_on_the_ring", clock_and_weather_are_placeholders_on_the_ring},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
