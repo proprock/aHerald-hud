@@ -273,7 +273,12 @@ extern "C" void app_main()
                                          state, hud::kSettingItems);
                         break;
                     case hud::GestureKind::Home: nav.go_home(state); break;
-                    case hud::GestureKind::Back: nav.back(state); break;
+                    case hud::GestureKind::Next:
+                        action = nav.press(hud::Button::Down, state, hud::kSettingItems);
+                        break;
+                    case hud::GestureKind::Previous:
+                        action = nav.press(hud::Button::Up, state, hud::kSettingItems);
+                        break;
                     case hud::GestureKind::None: break;
                     }
                     selected = nav.view(state).setting;

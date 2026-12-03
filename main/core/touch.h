@@ -20,7 +20,6 @@ enum class GestureKind {
     None,
     Tap,   // acts as a short OK; on Home, opens the tile it lands on
     Home,  // a swipe from the bottom up
-    Back,      // unused; removed with the green commit
     Next,      // a swipe to the left: as DOWN
     Previous,  // a swipe to the right: as UP
 };

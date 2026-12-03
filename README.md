@@ -65,7 +65,7 @@ The touch panel works on the page as it stands, in every orientation:
 | Tap a tile on Home | opens it |
 | Tap anywhere on another page | a short OK (other view, or change the Settings item) |
 | Swipe from the bottom up | Home |
-| Swipe left or right | back to the page shown before; Home when there is none |
+| Swipe left / right | as DOWN / UP: next / previous page, tile or Settings item |
 
 While Needs you covers the screen, any gesture only acknowledges it, like a button.
 

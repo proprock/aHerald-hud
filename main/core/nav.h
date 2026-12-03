@@ -54,20 +54,15 @@ public:
     Action tap(int tile, const HudState &state, int settings);
     // A swipe up: Home, as OK held.
     void go_home(const HudState &state);
-    // A swipe sideways: the page shown before this one; Home when there is none.
-    void back(const HudState &state);
     View view(const HudState &state) const;
     Page page() const { return page_; }
 
 private:
     // True when the press only acknowledged a wait that covered the screen.
     bool acknowledged(const HudState &state);
-    // Shows `page`, remembering the one left for back().
+    // Shows `page`.
     void move_to(Page page);
 
-    static constexpr int kHistory = 8;
-    Page history_[kHistory] = {};
-    int remembered_ = 0;
     Page page_ = Page::Home;
     int setting_ = 0;
     int tile_ = 0;

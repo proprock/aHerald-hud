@@ -55,11 +55,11 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
 
 ## Input
 
-- [ ] **HUD-009 — Touch: taps act as short OK, swipe up goes Home, sideways goes back.**
-  Implemented (owner's meaning of back and taps, 2026-12-03): Seeed's MIT GT911 driver imported
-  (`components/gt911`, `NOTICE.md`), strokes classified in `touch.h`, back history and taps in
-  `nav.h`, six host tests. Remains, on the Sticky in both orientations: a tap opens each Home tile and
-  acts as OK elsewhere; swipe up goes Home; swipes both ways go back step by step; a gesture during
+- [ ] **HUD-009 — Touch: taps act as short OK, swipe up goes Home, sideways acts as UP and DOWN.**
+  Implemented (owner's decisions, 2026-12-03: taps as OK, and sideways swipes as UP/DOWN instead of a
+  back history): Seeed's MIT GT911 driver imported (`components/gt911`, `NOTICE.md`), strokes
+  classified in `touch.h`, taps in `nav.h`, five host tests. Remains, on the Sticky in both orientations: a tap opens each Home tile and
+  acts as OK elsewhere; swipe up goes Home; a swipe left acts as DOWN and right as UP on Home, the ring and Settings; a gesture during
   Needs you only acknowledges it; nothing fires on a button press or while turning the device.
 
 ## Mascots

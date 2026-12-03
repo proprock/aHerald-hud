@@ -39,11 +39,6 @@ bool Nav::acknowledged(const HudState &state)
 void Nav::move_to(Page page)
 {
     if (page == page_) return;
-    if (remembered_ == kHistory) {
-        for (int i = 1; i < kHistory; ++i) history_[i - 1] = history_[i];
-        --remembered_;
-    }
-    history_[remembered_++] = page_;
     if (page == Page::Home) tile_ = tile_index(page_);
     if (page == Page::Settings) setting_ = 0;
     page_ = page;
@@ -95,20 +90,6 @@ void Nav::go_home(const HudState &state)
 {
     if (acknowledged(state)) return;
     move_to(Page::Home);
-}
-
-void Nav::back(const HudState &state)
-{
-    if (acknowledged(state)) return;
-    if (remembered_ == 0) {
-        move_to(Page::Home);
-        remembered_ = 0;
-        return;
-    }
-    const Page left = page_;
-    page_ = history_[--remembered_];
-    if (page_ == Page::Home) tile_ = tile_index(left);
-    if (page_ == Page::Settings) setting_ = 0;
 }
 
 View Nav::view(const HudState &state) const

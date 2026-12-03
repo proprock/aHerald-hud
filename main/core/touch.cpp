@@ -26,7 +26,8 @@ Gesture classify(Point from, Point to)
     const int across = std::abs(dx);
     const int along = std::abs(dy);
     if (across <= kTapRadius && along <= kTapRadius) return {GestureKind::Tap, to};
-    if (across >= kSwipeDistance && across > 2 * along) return {GestureKind::Back, {}};
+    if (across >= kSwipeDistance && across > 2 * along)
+        return {dx < 0 ? GestureKind::Next : GestureKind::Previous, {}};
     if (-dy >= kSwipeDistance && along > 2 * across) return {GestureKind::Home, {}};
     return {};
 }
