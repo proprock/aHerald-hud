@@ -3,6 +3,17 @@
 Tasks move here from `TODO.md` once every acceptance criterion passed, with the commands, results
 and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its `AH-NNN` IDs.
 
+## Releases
+
+- **0.1.0 — 2026-12-03.** The first release, from pull request #9 (merge commit `6f11b43`), tag
+  `v0.1.0`, published by the owner. Needs aHerald 0.20.0. The `Release` workflow passed its tag
+  checks, the host tests and the build in `espressif/idf:v5.4.2`, and drafted the release with
+  `aherald-hud-v0.1.0.bin` (1259552 bytes, merged at offset 0) and its `.sha256`. The image is
+  byte-identical to a local build of the same commit (SHA-256 `d1270b2f4177be68…`), so the
+  reproducible build holds. Downloaded from the draft, it passed `sha256sum -c` and was flashed with
+  `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
+  the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
+  on hardware (HUD-001, HUD-002).
 ## 2026-12-03 — branch `feature/HUD-013-clock`
 
 - [x] **HUD-013 — Clock page.**
