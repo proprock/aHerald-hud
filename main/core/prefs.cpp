@@ -77,6 +77,7 @@ std::vector<std::string> settings_lines(const HudState &state, Transport transpo
     const std::string items[kSettingItems] = {
         std::string("WAIT SOUND: ") + on_off(device.prefs.sound),
         std::string("MASCOTS: ") + on_off(device.prefs.mascots),
+        "CITY: " + (device.weather.city ? device.weather.city->name : std::string("NONE")),
     };
     for (int i = 0; i < kSettingItems; ++i) lines.push_back((i == selected ? "> " : "  ") + items[i]);
 

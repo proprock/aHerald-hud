@@ -1073,6 +1073,8 @@ void on_settings_the_buttons_pick_and_change_items()
     CHECK(nav.view(state).setting == 0);
     nav.press(Button::Up, state, 3);
     CHECK(nav.view(state).setting == 2);
+    nav.press(Button::Up, state, 3);
+    CHECK(nav.view(state).setting == 1);
     CHECK(nav.press(Button::Ok, state, 3) == Action::ChangeSetting);
     nav.press(Button::LongOk, state, 3);
     CHECK(nav.page() == Page::Home);
@@ -1544,12 +1546,12 @@ void settings_lists_the_items_and_the_link()
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     const Device device = device_with(Prefs{false, true}, true, "");
     const std::vector<std::string> usb = settings_lines(state, Transport::Usb, kNow + 12'000, device, 1);
-    const std::vector<std::string> expected = {"  WAIT SOUND: OFF", "> MASCOTS: ON", "LINK: USB",
-                                               "DATA: 12s AGO", "WI-FI: PROVISIONED"};
+    const std::vector<std::string> expected = {"  WAIT SOUND: OFF", "> MASCOTS: ON", "  CITY: NONE",
+                                               "LINK: USB", "DATA: 12s AGO", "WI-FI: PROVISIONED"};
     CHECK(usb == expected);
     const std::vector<std::string> stale =
         settings_lines(state, Transport::WiFi, kNow + 120'000, Device{}, 0);
-    const std::vector<std::string> expected_stale = {"> WAIT SOUND: ON", "  MASCOTS: ON",
+    const std::vector<std::string> expected_stale = {"> WAIT SOUND: ON", "  MASCOTS: ON", "  CITY: NONE",
                                                      "LINK: WI-FI", "DATA: STALE, 2m AGO",
                                                      "WI-FI: NOT PROVISIONED"};
     CHECK(stale == expected_stale);
@@ -1561,10 +1563,10 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
     const HudState nothing;
     const std::vector<std::string> lines =
         settings_lines(nothing, Transport::None, kNow, device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM"), 0);
-    CHECK(lines.size() == 5);
-    CHECK(lines.size() == 5 && lines[2] == "LINK: NONE");
-    CHECK(lines.size() == 5 && lines[3] == "DATA: NONE YET");
-    CHECK(lines.size() == 5 && lines[4] == "WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK(lines.size() == 6);
+    CHECK(lines.size() == 6 && lines[3] == "LINK: NONE");
+    CHECK(lines.size() == 6 && lines[4] == "DATA: NONE YET");
+    CHECK(lines.size() == 6 && lines[5] == "WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
 }
 
 // With the sound off a new wait still takes the screen over; it only does not beep.

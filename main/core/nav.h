@@ -92,6 +92,9 @@ private:
     bool acknowledged(const HudState &state);
     // Shows `page`.
     void move_to(Page page);
+    // The city picker: opened empty from Settings; a press on its keys or its list.
+    void open_city();
+    Action city_press(Button button, int step);
 
     Page page_ = Page::Home;
     int setting_ = 0;

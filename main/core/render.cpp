@@ -624,11 +624,54 @@ Rect home_tile(const Rect &area, int index)
                 body.y + kTileGap + (index / columns) * (h + kTileGap), w, h};
 }
 
-Rect city_key(const Rect &, int) { return {}; }
+namespace {
 
-Rect city_row(const Rect &, int) { return {}; }
+constexpr int kKeyGap = 8;
+// Above the keys: the typed name and the search's state.
+constexpr int kCityTop = 110;
+// Above the listed cities: the title.
+constexpr int kListTop = 70;
 
-int tap_target(const View &, const Rect &, int, int) { return -1; }
+bool contains(const Rect &r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+
+}  // namespace
+
+Rect city_key(const Rect &area, int i)
+{
+    // The letters and SPACE in a grid (9 across in landscape, 6 in portrait), then DEL, SEARCH,
+    // CLEAR and BACK in a row of their own.
+    const int columns = area.w >= area.h ? 9 : 6;
+    const int grid_rows = (kSpaceKey + 1 + columns - 1) / columns;
+    const int top = area.y + kStatusBarHeight + kCityTop;
+    const int height = (area.y + area.h - kMargin - top - grid_rows * kKeyGap) / (grid_rows + 1);
+    const int inner = area.w - 2 * kMargin;
+    if (i <= kSpaceKey) {
+        const int width = (inner - (columns - 1) * kKeyGap) / columns;
+        return Rect{area.x + kMargin + (i % columns) * (width + kKeyGap), top + (i / columns) * (height + kKeyGap),
+                    width, height};
+    }
+    const int width = (inner - 3 * kKeyGap) / 4;
+    return Rect{area.x + kMargin + (i - kDeleteKey) * (width + kKeyGap), top + grid_rows * (height + kKeyGap), width,
+                height};
+}
+
+Rect city_row(const Rect &area, int i)
+{
+    const int top = area.y + kStatusBarHeight + kListTop;
+    const int height = (area.y + area.h - top - kFontHeight * 2 - 2 * kMargin) / kCitiesListed;
+    return Rect{area.x + kMargin, top + i * height, area.w - 2 * kMargin, height - kKeyGap};
+}
+
+int tap_target(const View &view, const Rect &area, int x, int y)
+{
+    if (view.page == Page::Home && !view.takeover) return home_tile_at(area, x, y);
+    if (!view.city || view.takeover) return -1;
+    const int count = view.listing ? kCitiesListed : kCityKeyCount;
+    for (int i = 0; i < count; ++i) {
+        if (contains(view.listing ? city_row(area, i) : city_key(area, i), x, y)) return i;
+    }
+    return -1;
+}
 
 int home_tile_at(const Rect &area, int x, int y)
 {
@@ -870,11 +913,70 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
     }
 }
 
+// The city picker (HUD-014): what was typed and how the search goes above the keys, or the
+// cities found to pick from. The selected key or city is dark.
+void city_picker(Canvas &canvas, const Rect &area, const View &view, const Device &device)
+{
+    const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    const WeatherState &weather = device.weather;
+    if (view.listing) {
+        centered(canvas, body, body.y + kMargin, "CHOOSE A CITY", 3);
+        for (int i = 0; i < static_cast<int>(weather.found.size()) && i < kCitiesListed; ++i) {
+            const Rect row = city_row(area, i);
+            const City &city = weather.found[static_cast<size_t>(i)];
+            const bool selected = i == view.choice;
+            const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+            if (selected) fill(canvas, row, GrayLevel::Black);
+            const int name_scale = fit(city.name, 3, row.w - 2 * kMargin);
+            text(canvas, row.x + kMargin, row.y + 6, city.name, name_scale, ink);
+            std::string where = city.region;
+            if (!city.country.empty()) where += (where.empty() ? "" : ", ") + city.country;
+            if (row.h > kFontHeight * (name_scale + 2) + 16) {
+                text(canvas, row.x + kMargin, row.y + 12 + kFontHeight * name_scale, where,
+                     fit(where, 2, row.w - 2 * kMargin), ink);
+            }
+        }
+        centered(canvas, body, body.y + body.h - kFontHeight * 2 - kMargin, "PLACES: GEONAMES.ORG", 2);
+        return;
+    }
+    // The name typed so far in a box, with a cursor.
+    const Rect field{body.x + kMargin, body.y + 12, body.w - 2 * kMargin, kFontHeight * 4 + 16};
+    fill(canvas, field, GrayLevel::Black);
+    fill(canvas, Rect{field.x + 3, field.y + 3, field.w - 6, field.h - 6}, GrayLevel::White);
+    const std::string shown = view.typed + "_";
+    text(canvas, field.x + 12, field.y + 8, shown, fit(shown, 4, field.w - 24));
+    std::string status;
+    if (!device.provisioned) {
+        status = "NEEDS WI-FI";
+    } else if (weather.search == SearchStatus::Searching) {
+        status = "SEARCHING...";
+    } else if (weather.search == SearchStatus::Failed) {
+        status = "SEARCH FAILED: " + weather.search_problem;
+    } else if (weather.search == SearchStatus::Found && weather.found.empty()) {
+        status = "NOTHING FOUND";
+    } else {
+        status = view.typed.size() < kMinTyped ? "TYPE 2 LETTERS OR MORE" : "THEN PRESS SEARCH";
+    }
+    centered(canvas, body, field.y + field.h + 14, status, 2);
+    static const char *const kWords[] = {"SPACE", "DEL", "SEARCH", "CLEAR", "BACK"};
+    for (int i = 0; i < kCityKeyCount; ++i) {
+        const Rect key = city_key(area, i);
+        const bool selected = i == view.key;
+        fill(canvas, key, GrayLevel::Black);
+        if (!selected) fill(canvas, Rect{key.x + 2, key.y + 2, key.w - 4, key.h - 4}, GrayLevel::White);
+        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+        const std::string label = i < kSpaceKey ? std::string(1, static_cast<char>('A' + i)) : kWords[i - kSpaceKey];
+        const int scale = fit(label, i < kSpaceKey ? 4 : 2, key.w - 8);
+        text(canvas, key.x + (key.w - text_width(label, scale)) / 2, key.y + (key.h - kFontHeight * scale) / 2,
+             label, scale, ink);
+    }
+}
+
 Screen screen_for(const HudState &state, const View &view)
 {
     const Problem problem = state.problem();
     if (view.takeover && problem == Problem::None && state.any_needs_you()) return Screen::NeedsYou;
-    if (view.page == Page::Settings) return Screen::Settings;
+    if (view.page == Page::Settings) return view.city ? Screen::City : Screen::Settings;
     if (view.page == Page::Home) return Screen::Home;
     // The clock runs on the board's RTC without data and over a problem (HUD-013).
     if (view.page == Page::Clock) return Screen::Clock;
@@ -923,6 +1025,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         weather_page(canvas, body, device, local_ms);
         break;
     case Screen::City:
+        city_picker(canvas, area, view, device);
         break;
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now);

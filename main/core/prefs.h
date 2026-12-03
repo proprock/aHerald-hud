@@ -37,7 +37,7 @@ uint32_t encode_views(const Prefs &prefs);
 void decode_views(Prefs &prefs, std::optional<uint32_t> stored);
 
 // Items on Settings, in order: the wait sound, the mascots.
-constexpr int kSettingItems = 2;
+constexpr int kSettingItems = 3;
 // The Settings item that opens the city picker (HUD-014).
 constexpr int kCityItem = 2;
 
