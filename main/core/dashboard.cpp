@@ -1,50 +1,103 @@
 #include "dashboard.h"
 
 #include <algorithm>
+#include <string>
 
+#include "blocks.h"
+#include "clock.h"
+#include "draw.h"
 #include "font.h"
+#include "mascot.h"
 #include "text.h"
 
 namespace hud {
 
 namespace {
 
-constexpr int kInset = 16;
-constexpr int kGap = 16;          // between the blocks, with the divider in its middle
-constexpr int kRowScale = 2;
-constexpr int kLineHeight = 28;    // a row of writing at kRowScale
-constexpr int kHeadingScale = 3;
-constexpr int kHeadingHeight = 34;
+constexpr int kGap = 16;   // between the blocks, with a divider in its middle
+constexpr int kInset = 8;  // inside a block
 
-int char_width(int scale) { return (kFontWidth + kFontSpacing) * scale; }
-
-size_t chars_in(int width, int scale)
+const Quota *quota_of(const Snapshot &snapshot, std::string_view agent)
 {
-    return static_cast<size_t>(std::max(1, (width - 2 * kInset) / char_width(scale)));
-}
-
-void write(Canvas &canvas, const Rect &block, int y, const std::string &line, int scale)
-{
-    while (scale > 1 && static_cast<int>(line.size()) * char_width(scale) > block.w - 2 * kInset) {
-        --scale;
+    for (const Quota &q : snapshot.usage) {
+        if (q.agent == agent) return &q;
     }
-    const std::string cut = line.substr(0, chars_in(block.w, scale));
-    canvas.draw_text(block.x + kInset, y, cut.c_str(), static_cast<uint8_t>(scale));
+    return nullptr;
 }
 
-std::string window_line(const char *name, const Window &window, bool remaining, int64_t now)
+std::string doing(const Session &session, int64_t now)
 {
-    std::string line = name;
-    line += " " + std::to_string(remaining ? 100 - window.used : window.used) +
-            (remaining ? "% LEFT" : "% USED");
-    if (window.has_resets) line += ", RESET IN " + format_duration(window.resets - now);
-    return line;
+    return std::string(state_word(session.state)) + " " + format_duration(now - session.since);
 }
 
-// Rows of sessions the block has room for, under the counts and over the two footer lines.
-size_t rows_in(const Rect &block)
+// `line` at up to `scale`, smaller to fit `width`, cut if it still does not.
+int write(Canvas &canvas, int x, int y, const std::string &line, int scale, int width)
 {
-    return static_cast<size_t>(std::max(0, (block.h - kHeadingHeight - 2 * kLineHeight) / kLineHeight));
+    scale = fit(line, scale, width);
+    text(canvas, x, y, line.substr(0, static_cast<size_t>(chars_in(width, scale))), scale);
+    return kFontHeight * scale;
+}
+
+// The first view: the mascot at the top right, the session name and state left of it, the folder
+// under both, the quota bars at the bottom.
+void agent_block(Canvas &canvas, const Rect &block, std::string_view harness, const Session *session,
+                 const Quota *quota, bool remaining, int64_t now, bool mascots)
+{
+    const Rect spot = block_mascot(block, harness);
+    const std::string name = upper(ascii_fold(std::string(harness), 12));
+    if (mascots && spot.w > 0) {
+        draw_mascot(canvas, spot.x, spot.y, mascot_for(harness, spot.w));
+    } else {
+        text(canvas, block.x + block.w - kInset - text_width(name, 3), block.y + kInset, name, 3);
+    }
+    const int left = block.x + kInset;
+    const int width = (spot.w > 0 ? spot.x : block.x + block.w - text_width(name, 3)) - kInset - left;
+    int y = block.y + kInset + 8;
+    if (session == nullptr) {
+        write(canvas, left, y, "NO SESSION", 3, width);
+    } else {
+        // The name as large as two lines allow, the state, then the folder right under it; each
+        // beside the mascot while level with it, across the block below it.
+        const auto room = [&](int at) { return spot.w > 0 && at < spot.y + spot.h ? width : block.w - 2 * kInset; };
+        const auto lines = [&](const std::string &value, int scale, int min_scale) {
+            const Fitted fitted = fit_lines(ascii_fold(value, 80), scale, min_scale, room(y), 2);
+            for (const std::string &line : fitted.lines) {
+                text(canvas, left, y, line, fitted.scale);
+                y += kFontHeight * fitted.scale + 8;
+            }
+            y += 4;
+        };
+        if (!session->name.empty()) lines(session->name, 3, 2);
+        y += write(canvas, left, y, doing(*session, now), 3, room(y)) + 12;
+        if (!session->folder.empty()) lines(session->folder, 3, 2);
+    }
+    if (quota != nullptr) quota_bars(canvas, block_bars(block), *quota, remaining, now, kBlockScale);
+}
+
+// The second view: "CLAUDE Fix the build WAITS 50s", the folder, the quota lines.
+void agent_lines(Canvas &canvas, const Rect &block, std::string_view harness, const Session *session,
+                 const Quota *quota, bool remaining, int64_t now)
+{
+    const int x = block.x + kInset;
+    const int width = block.w - 2 * kInset;
+    int y = block.y + kInset;
+    std::string first = upper(ascii_fold(std::string(harness), 12));
+    if (session == nullptr) first += " NO SESSION";
+    else {
+        if (!session->name.empty()) first += " " + ascii_fold(session->name, 40);
+        first += " " + doing(*session, now);
+    }
+    y += write(canvas, x, y, first, 3, width) + 14;
+    if (session != nullptr && !session->folder.empty()) {
+        y += write(canvas, x, y, ascii_fold(session->folder, 60), 3, width) + 14;
+    }
+    if (quota == nullptr) return;
+    std::vector<std::string> lines = quota_lines(*quota, remaining, now);
+    if (!quota->status.empty()) lines.insert(lines.begin(), upper(ascii_fold(quota->status, 20)));
+    for (const std::string &line : lines) {
+        if (y + kFontHeight * 2 > block.y + block.h) break;
+        y += write(canvas, x, y, line, 3, width) + 14;
+    }
 }
 
 }  // namespace
@@ -52,122 +105,66 @@ size_t rows_in(const Rect &block)
 DashboardLayout dashboard_layout(const Rect &area)
 {
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    const int half = (body.w - kGap) / 2;
     if (body.w >= body.h) {
-        const int half = (body.w - kGap) / 2;
-        return {Rect{body.x, body.y, half, body.h},
-                Rect{body.x + half + kGap, body.y, body.w - half - kGap, body.h}};
+        const int top = (body.h - kGap) / 2;
+        const int y = body.y + top + kGap;
+        return {Rect{body.x, body.y, half, top}, Rect{body.x + half + kGap, body.y, body.w - half - kGap, top},
+                Rect{body.x, y, half, body.y + body.h - y},
+                Rect{body.x + half + kGap, y, body.w - half - kGap, body.y + body.h - y}};
     }
-    const int half = (body.h - kGap) / 2;
-    return {Rect{body.x, body.y, body.w, half},
-            Rect{body.x, body.y + half + kGap, body.w, body.h - half - kGap}};
+    const int row = (body.h - 2 * kGap) / 3;
+    const int y = body.y + 2 * (row + kGap);
+    return {Rect{body.x, body.y, body.w, row}, Rect{body.x, body.y + row + kGap, body.w, row},
+            Rect{body.x, y, half, body.y + body.h - y},
+            Rect{body.x + half + kGap, y, body.w - half - kGap, body.y + body.h - y}};
 }
 
-DashboardText dashboard_text(const Snapshot &snapshot, int64_t now, size_t rows, size_t chars)
+Rect block_mascot(const Rect &block, std::string_view harness)
 {
-    DashboardText text;
-    for (State state : {State::NeedsYou, State::Working, State::Done, State::Idle}) {
-        const auto count = std::count_if(snapshot.sessions.begin(), snapshot.sessions.end(),
-                                         [&](const Session &s) { return s.state == state; });
-        if (count == 0) continue;
-        if (!text.counts.empty()) text.counts += " ";
-        text.counts += std::to_string(count) + " " + state_word(state);
-    }
-    if (snapshot.sessions.empty() && snapshot.more == 0) text.counts = "NO SESSIONS";
+    const Mascot mascot = mascot_for(harness, std::min(96, block.h / 2));
+    if (!mascot) return {};
+    return Rect{block.x + block.w - kInset - mascot.size, block.y + kInset, mascot.size, mascot.size};
+}
 
-    const size_t shown = std::min(rows, snapshot.sessions.size());
-    for (size_t i = 0; i < shown; ++i) {
-        const Session &session = snapshot.sessions[i];
-        std::string row = upper(ascii_fold(session.harness, 8)) + " " + state_word(session.state) +
-                          " " + format_duration(now - session.since);
-        if (!session.label.empty()) row += " " + ascii_fold(session.label, chars);
-        if (row.size() > chars) row.resize(chars);
-        text.rows.push_back(row);
-    }
-    if (snapshot.sessions.size() > shown) {
-        text.not_shown = "+" + std::to_string(snapshot.sessions.size() - shown) + " MORE";
-    }
-    if (snapshot.more > 0) text.not_sent = "+" + std::to_string(snapshot.more) + " NOT SENT";
+Rect block_bars(const Rect &block)
+{
+    const int h = 2 * (kFontHeight + 5) * kBlockScale;
+    return Rect{block.x + kInset, block.y + block.h - kInset - h, block.w - 2 * kInset, h};
+}
 
-    auto add = [&](std::string line, bool heading) {
-        text.quota.push_back(std::move(line));
-        text.quota_heading.push_back(heading);
+void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, const Device &device,
+                    int64_t local_ms)
+{
+    const DashboardLayout l = dashboard_layout(area);
+    const Snapshot &snapshot = *state.snapshot();
+    const int64_t now = state.host_now(local_ms);
+    const bool lines = device.prefs.view(Page::Dashboard) == 1;
+    for (const auto &[block, harness] : {std::pair{l.claude, "claude"}, std::pair{l.codex, "codex"}}) {
+        const Session *session = first_session(snapshot, harness);
+        const Quota *quota = quota_of(snapshot, harness);
+        if (lines) agent_lines(canvas, block, harness, session, quota, snapshot.show_remaining, now);
+        else agent_block(canvas, block, harness, session, quota, snapshot.show_remaining, now, device.prefs.mascots);
+    }
+    clock_face(canvas, l.clock, clock_lines(wall_time(state, device.clock, device.utc_offset, local_ms)));
+    weather_face(canvas, l.weather, device, local_ms);
+    // The dividers, in the middle of the gaps.
+    const auto across = [&](const Rect &upper) {
+        const int y = upper.y + upper.h + kGap / 2;
+        canvas.draw_line(upper.x + kInset, y, upper.x + upper.w - kInset, y);
     };
-    for (const Quota &q : snapshot.usage) {
-        std::string heading = upper(ascii_fold(q.agent, 12));
-        if (!q.status.empty()) heading += " " + upper(ascii_fold(q.status, 12));
-        add(heading, true);
-        const bool windows = q.five_hour.present || q.seven_day.present;
-        if (q.spend.present && !windows) {
-            const Spend &spend = q.spend;
-            std::string line = upper(spend.kind) + " " + spend.used + " / " + spend.limit;
-            if (!spend.currency.empty()) line += " " + spend.currency;
-            if (spend.has_percent) line += ", " + format_percent(spend.percent) + "%";
-            add(ascii_fold(line, 60), false);
-            continue;
-        }
-        if (q.five_hour.present) add(window_line("5H", q.five_hour, snapshot.show_remaining, now), false);
-        if (q.seven_day.present) add(window_line("7D", q.seven_day, snapshot.show_remaining, now), false);
-    }
-    if (text.quota.empty()) add("NO QUOTA YET", false);
-    return text;
-}
-
-void draw_quota_figures(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now)
-{
-    const DashboardText text = dashboard_text(snapshot, now, 0, 1);
-    int y = body.y + kInset;
-    for (size_t i = 0; i < text.quota.size(); ++i) {
-        const bool heading = text.quota_heading[i];
-        const int scale = heading ? 5 : 3;
-        const int height = kFontHeight * scale + (heading ? 18 : 14);
-        if (y + height > body.y + body.h) break;
-        if (heading && i > 0) y += 14;
-        write(canvas, body, y, text.quota[i], scale);
-        y += height;
-    }
-}
-
-void draw_dashboard(Canvas &canvas, const Rect &area, const Snapshot &snapshot, int64_t now,
-                    bool brief)
-{
-    const DashboardLayout layout = dashboard_layout(area);
-    const Rect &s = layout.sessions;
-    const Rect &q = layout.quota;
-    DashboardText text =
-        dashboard_text(snapshot, now, brief ? 0 : rows_in(s), chars_in(s.w, kRowScale));
-    if (brief) text.not_shown.clear();
-
-    // The divider between the blocks.
-    if (q.x > s.x) {
-        const int x = s.x + s.w + kGap / 2;
-        canvas.draw_line(x, s.y + kInset, x, s.y + s.h - kInset);
+    const auto down = [&](const Rect &left) {
+        const int x = left.x + left.w + kGap / 2;
+        canvas.draw_line(x, left.y + kInset, x, left.y + left.h - kInset);
+    };
+    if (l.codex.x > l.claude.x) {
+        down(l.claude);
+        across(Rect{area.x, l.claude.y, area.w, l.claude.h});
     } else {
-        const int y = s.y + s.h + kGap / 2;
-        canvas.draw_line(s.x + kInset, y, s.x + s.w - kInset, y);
+        across(l.claude);
+        across(l.codex);
     }
-
-    int y = s.y + kInset;
-    write(canvas, s, y, text.counts, kHeadingScale);
-    y = s.y + kHeadingHeight + kInset;
-    for (const std::string &row : text.rows) {
-        write(canvas, s, y, row, kRowScale);
-        y += kLineHeight;
-    }
-    for (const std::string *line : {&text.not_shown, &text.not_sent}) {
-        if (line->empty()) continue;
-        write(canvas, s, y, *line, kRowScale);
-        y += kLineHeight;
-    }
-
-    y = q.y + kInset;
-    for (size_t i = 0; i < text.quota.size(); ++i) {
-        const bool heading = text.quota_heading[i];
-        const int height = heading ? kHeadingHeight : kLineHeight;
-        if (y + height > q.y + q.h) break;
-        if (heading && i > 0) y += kLineHeight / 2;
-        write(canvas, q, y, text.quota[i], heading ? kHeadingScale : kRowScale);
-        y += height;
-    }
+    down(l.clock);
 }
 
 }  // namespace hud

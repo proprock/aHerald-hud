@@ -111,7 +111,8 @@ Message parse_snapshot(const cJSON *root)
             !read_string(item, "state", state) || !read_int(item, "since", session.since)) {
             return message;
         }
-        read_string(item, "label", session.label);
+        read_string(item, "name", session.name);
+        read_string(item, "folder", session.folder);
         if (!parse_state(state, session.state)) continue;
         snapshot.sessions.push_back(std::move(session));
     }
@@ -202,6 +203,13 @@ std::string check_provision(const Provision &p)
     }
     if (p.token.size() != 64 || !is_hex(p.token)) return "token must be 64 hex digits";
     return "";
+}
+
+std::string session_label(const Session &session)
+{
+    if (session.name.empty()) return session.folder;
+    if (session.folder.empty()) return session.name;
+    return session.name + " / " + session.folder;
 }
 
 }  // namespace hud

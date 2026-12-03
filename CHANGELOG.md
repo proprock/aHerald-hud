@@ -6,9 +6,23 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+### Changed
+
+- The firmware reads a session's `name` and `folder` instead of `label`; it needs an aHerald with
+  AH-345, which sends them (HUD-016).
+
 ### Added
 
-- Draft mascots for Claude and Codex instead of the placeholder frames (HUD-011, see TODO.md).
+- Home marks the selected tile with a thick bar down its right side instead of drawing it dark,
+  and Home and the ring follow the order Dashboard, Agent, Quota, Sessions, Clock, Weather (HUD-015).
+- The status bar shows the time, HH:MM, in its middle on every page, redrawn at each new minute
+  (HUD-015).
+- Pages redesigned from shared blocks (HUD-016). Agent and Sessions show the session name and the
+  folder, sent by aHerald as two fields (aHerald's AH-345). Agent's second view halves the page
+  between Claude and Codex. Sessions' second view draws mascots. Quota draws a line per window,
+  `5H [bar] 23% 2h13m`, beside the mascot; its second view is larger, without `RESET IN`. The
+  Dashboard has four blocks, Claude, Codex, Clock and Weather, with a second view as lines.
+- Mascots for Claude and Codex instead of the placeholder frames (HUD-011).
 - Mascots in four grey levels on Agent: a full greyscale refresh when the mascot appears or changes,
   and partial refreshes for the text beside it, which leave its greys alone (HUD-010, hand check
   open, see TODO.md).

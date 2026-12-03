@@ -1,0 +1,87 @@
+#pragma once
+
+// Blocks the pages and the Dashboard share (HUD-016): each draws into the rectangle it is given, so
+// Agent, Sessions, Quota, Clock and Weather use them for the whole page or part of it, and the
+// Dashboard lays the same blocks out side by side.
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "canvas.h"
+#include "message.h"
+#include "prefs.h"
+#include "render.h"
+
+namespace hud {
+
+// The first session of `harness` in the host's order (waiting ones first); nullptr without one.
+const Session *first_session(const Snapshot &snapshot, std::string_view harness);
+
+// Agent's second view: the page below the status bar halved, Claude's half (index 0) then Codex's,
+// side by side in landscape and stacked in portrait.
+Rect agent_half(const Rect &area, int index);
+// Where a half draws `harness`'s mascot: a quarter of the page's height at its top left; empty
+// without one.
+Rect half_mascot(const Rect &half, std::string_view harness);
+
+// A Sessions row: two lines, the agent (its name, or its mascot on the second view) and the state
+// on the first, the session name and folder under them.
+constexpr int kSessionRowHeight = 84;
+// Where a row of the second view draws `harness`'s mascot; empty without one.
+Rect row_mascot(const Rect &row, std::string_view harness);
+
+// One session in `row`: its state's badge and its agent's name, or with `mascot` the agent's
+// mascot where it has one, and the state and how long on the first line; "name / folder" under
+// them.
+void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_t now, GrayLevel ink,
+                 bool mascot);
+
+// Half of Agent's second view: `harness`'s mascot (its name without one), what `session` does and
+// for how long beside it, and its name and folder under it; nothing without a session.
+void agent_half_card(Canvas &canvas, const Rect &half, std::string_view harness, const Session *session,
+                     int64_t now, bool mascots);
+
+// --- quota, on the Quota page and in the Dashboard's agent blocks
+
+// The scale of the Quota page's bar rows and of the Dashboard's.
+constexpr int kQuotaScale = 3;
+constexpr int kBlockScale = 2;
+
+// The agent's name and, while its quota is not current, its status: "CODEX LOADING".
+std::string quota_heading(const Quota &quota);
+// A line per window, "5H 23% USED 2h13m" (the reset without "RESET IN"), or the spend line of an
+// account billed without windows; none while the quota is not current.
+std::vector<std::string> quota_lines(const Quota &quota, bool remaining, int64_t now);
+
+// Agent `index` of `count`'s band on the Quota page's `body`.
+Rect quota_band(const Rect &body, size_t index, size_t count);
+// Where a band draws `agent`'s mascot: at its left, as tall as fits; empty without one.
+Rect quota_mascot(const Rect &band, std::string_view agent);
+// Where a band draws its bar rows: right of the mascot, or under the agent's name without one.
+Rect quota_bars_area(const Rect &band, std::string_view agent, bool mascots);
+// The bar of row `index` of `area` at `scale`, between the window's name and its figures.
+Rect window_bar(const Rect &area, int index, int scale);
+// The rows of `quota` in `area`: "5H [bar] 23% 2h13m" per window, the spend line and its bar, or the
+// status while it is not current.
+void quota_bars(Canvas &canvas, const Rect &area, const Quota &quota, bool remaining, int64_t now,
+                int scale);
+// One band of the Quota page: the mascot (or the agent's name), what the figures mean or the
+// quota's status at the top right, and the bar rows.
+void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool remaining, int64_t now,
+                 bool mascots);
+
+// --- the clock and the weather, on their pages and in the Dashboard
+
+// The time as large as fits `area`, the date and the zone under it, all centred.
+void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines);
+// The weather symbol and the temperature side by side, centred in `area` at `y`; returns their
+// height.
+int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::string &temperature,
+                int scale);
+// The Dashboard's weather: the city, the symbol and temperature, the word; or what to do without a
+// city or forecast.
+void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_t local_ms);
+
+}  // namespace hud

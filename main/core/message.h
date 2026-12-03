@@ -18,10 +18,14 @@ enum class State { Working, NeedsYou, Done, Idle };
 struct Session {
     std::string id;
     std::string harness;
-    std::string label;  // Empty when absent.
+    std::string name;    // the session name (AH-345); empty when absent
+    std::string folder;  // the folder name (AH-345); empty when absent
     State state = State::Idle;
     int64_t since = 0;
 };
+
+// The session name and the folder as one line, "Fix the build / aHerald"; either alone, or empty.
+std::string session_label(const Session &session);
 
 struct Window {
     bool present = false;

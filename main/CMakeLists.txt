@@ -8,6 +8,8 @@ idf_component_register(
         "core/clock.cpp"
         "core/crc32.cpp"
         "core/dashboard.cpp"
+        "core/blocks.cpp"
+        "core/draw.cpp"
         "core/frame.cpp"
         "core/hud_state.cpp"
         "core/links.cpp"

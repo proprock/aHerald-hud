@@ -14,6 +14,16 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-03 — pull request #14 (`feature/HUD-010-grey-mascots`)
+
+- [x] **HUD-011 — Mascot art for Claude and Codex.**
+  The owner generated both figures with Google Gemini and accepted them as the art on 2026-12-03,
+  after seeing them on the Sticky in grey (HUD-010) in both orientations: Claude redrawn once with a
+  black outline (`480d88f`), Codex as first drawn (`44a0bfb`). Origin and license in
+  `assets/mascots/README.md` and `NOTICE.md`; 800 x 800 greyscale PGM sources, the build size of the
+  images unchanged (app image 0x12fa10 bytes). The host tests draw from fixture frames
+  (`e31038b`), so the art can change without them.
+
 ## 2026-12-03 — branch `feature/HUD-013-clock`
 
 - [x] **HUD-013 — Clock page.**

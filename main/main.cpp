@@ -368,10 +368,11 @@ extern "C" void app_main()
 
         // With the accelerometer, its latest reading (Seeed's task samples it every 100 ms) is
         // looked at as often, between events.
-        // On the Clock page, wake up for the next minute at the latest.
+        // Every page shows the time in the status bar (HUD-015): wake up for the next minute at
+        // the latest.
         TickType_t wait = imu ? kTurnPoll : kRedraw;
         const auto utc = device.clock.utc(app::now_ms());
-        if (nav.page() == hud::Page::Clock && utc) {
+        if (utc) {
             wait = std::min(wait, pdMS_TO_TICKS(hud::ms_to_next_minute(*utc) + 20));
         }
         AppEvent event;
@@ -468,7 +469,7 @@ extern "C" void app_main()
             }
         }
         if (const auto now_utc = device.clock.utc(app::now_ms());
-            nav.page() == hud::Page::Clock && now_utc && *now_utc / 60 != minute_shown) {
+            now_utc && *now_utc / 60 != minute_shown) {
             draw = true;
             cause = "minute";
         }

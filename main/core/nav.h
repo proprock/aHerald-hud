@@ -11,7 +11,7 @@
 // | City list          | previous city  | next city   | choose the city  | the keys    |
 // | Needs-you takeover | acknowledge    | acknowledge | acknowledge      | acknowledge |
 //
-// The ring is Agent, Dashboard, Sessions, Quota, Clock, Weather, then Agent again; Home and
+// The ring is Dashboard, Agent, Quota, Sessions, Clock, Weather, then Dashboard again; Home and
 // Settings are not on it. Going Home selects the tile of the page left. A new wait takes the screen
 // over once; any button acknowledges it and shows the page that was on before.
 

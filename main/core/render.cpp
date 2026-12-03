@@ -8,7 +8,9 @@
 #include <vector>
 
 #include "clock.h"
+#include "blocks.h"
 #include "dashboard.h"
+#include "draw.h"
 #include "font.h"
 #include "mascot.h"
 #include "text.h"
@@ -18,121 +20,15 @@ namespace hud {
 
 namespace {
 
-constexpr int kMargin = 16;
 // Below this width a page is laid out for portrait.
 constexpr int kNarrowBelow = 600;
 // Room kept under the rows for "+N MORE".
 constexpr int kFooter = 60;
 
-int text_width(const std::string &text, int scale)
-{
-    return static_cast<int>(text.size()) * (kFontWidth + kFontSpacing) * scale;
-}
-
-// The largest scale up to `scale` at which `text` fits `width`, at least 1.
-int fit(const std::string &text, int scale, int width)
-{
-    while (scale > 1 && text_width(text, scale) > width) --scale;
-    return scale;
-}
-
-void text(Canvas &canvas, int x, int y, const std::string &value, int scale,
-          GrayLevel color = GrayLevel::Black)
-{
-    canvas.draw_text(x, y, value.c_str(), static_cast<uint8_t>(scale), color);
-}
-
-// One line centred in `area` at `y`, made smaller if it would not fit.
-void centered(Canvas &canvas, const Rect &area, int y, const std::string &value, int scale,
-              GrayLevel color = GrayLevel::Black)
-{
-    scale = fit(value, scale, area.w - 2 * kMargin);
-    text(canvas, area.x + (area.w - text_width(value, scale)) / 2, y, value, scale, color);
-}
-
-// `value` broken into lines of at most `per_line` characters, at spaces where it can.
-std::vector<std::string> lines_of(const std::string &value, int per_line)
-{
-    std::vector<std::string> lines;
-    std::string line;
-    size_t start = 0;
-    while (start <= value.size()) {
-        size_t end = value.find(' ', start);
-        if (end == std::string::npos) end = value.size();
-        std::string word = value.substr(start, end - start);
-        if (word.size() > static_cast<size_t>(per_line)) word.resize(static_cast<size_t>(per_line));
-        if (!line.empty() && static_cast<int>(line.size() + 1 + word.size()) > per_line) {
-            lines.push_back(line);
-            line.clear();
-        }
-        line += (line.empty() ? "" : " ") + word;
-        start = end + 1;
-    }
-    if (!line.empty()) lines.push_back(line);
-    return lines;
-}
-
-int chars_in(int width, int scale)
-{
-    return std::max(1, width / ((kFontWidth + kFontSpacing) * scale));
-}
-
-// Words wrapped to `area`'s width, each line centred; returns the y below the last line.
-int paragraph(Canvas &canvas, const Rect &area, int y, const std::string &value, int scale)
-{
-    for (const std::string &line : lines_of(value, chars_in(area.w - 2 * kMargin, scale))) {
-        centered(canvas, area, y, line, scale);
-        y += (kFontHeight + 4) * scale;
-    }
-    return y;
-}
-
-// fill_rect, but whole bytes (four pixels) at a time: Seeed's fill_rect sets pixel by pixel, which
-// on the device made a page take a third of a second.
-void fill(Canvas &canvas, const Rect &rect, GrayLevel color)
-{
-    const int x0 = std::max(0, rect.x);
-    const int y0 = std::max(0, rect.y);
-    const int x1 = std::min<int>(canvas.width(), rect.x + rect.w);
-    const int y1 = std::min<int>(canvas.height(), rect.y + rect.h);
-    if (x0 >= x1 || y0 >= y1 || canvas.data() == nullptr) return;
-    const int first = (x0 + 3) / 4;  // First whole byte.
-    const int last = x1 / 4;         // One past the last whole byte.
-    const uint8_t packed = static_cast<uint8_t>((static_cast<uint8_t>(color) & 3) * 0x55);
-    for (int y = y0; y < y1; ++y) {
-        const size_t row = static_cast<size_t>(y) * canvas.stride();
-        // A row the buffer does not hold in full goes pixel by pixel, which stops at its end.
-        if (first >= last || row + static_cast<size_t>(last) > canvas.capacity()) {
-            for (int x = x0; x < x1; ++x) canvas.draw_pixel(x, y, color);
-            continue;
-        }
-        for (int x = x0; x < first * 4; ++x) canvas.draw_pixel(x, y, color);
-        std::memset(canvas.data() + row + first, packed,
-                    static_cast<size_t>(last - first));
-        for (int x = last * 4; x < x1; ++x) canvas.draw_pixel(x, y, color);
-    }
-}
-
 // --- status bar: like the stock firmware, white, the link at the left and the battery at the right
 
 constexpr int kIconWidth = 36;
 constexpr int kIconHeight = 28;
-
-void disc(Canvas &canvas, int cx, int cy, int r, GrayLevel ink = GrayLevel::Black)
-{
-    for (int y = -r; y <= r; ++y)
-        for (int x = -r; x <= r; ++x)
-            if (x * x + y * y <= r * r) canvas.draw_pixel(cx + x, cy + y, ink);
-}
-
-// A line three pixels wide.
-void stroke(Canvas &canvas, int x0, int y0, int x1, int y1, GrayLevel ink = GrayLevel::Black)
-{
-    for (int d = -1; d <= 1; ++d) {
-        canvas.draw_line(x0 + d, y0, x1 + d, y1, ink);
-        canvas.draw_line(x0, y0 + d, x1, y1 + d, ink);
-    }
-}
 
 // Three arcs over a dot, opening upwards, in the 36 x 28 box at (x, y).
 void wifi_icon(Canvas &canvas, int x, int y)
@@ -191,7 +87,7 @@ void battery_icon(Canvas &canvas, int x, int y, int percent)
 }
 
 void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transport transport,
-                int64_t local_ms, const Power &power)
+                int64_t local_ms, const Power &power, const Device &device)
 {
     fill(canvas, Rect{area.x, area.y, area.w, kStatusBarHeight}, GrayLevel::White);
     fill(canvas, Rect{area.x, area.y + kStatusBarHeight - 2, area.w, 2}, GrayLevel::Black);
@@ -217,6 +113,12 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
         text(canvas, x, text_y, "STALE " + format_duration(state.silent_ms(local_ms) / 1000), kScale);
     }
 
+    // Middle: the time, HH:MM, when it is known (HUD-015).
+    if (const auto time = wall_time(state, device.clock, device.utc_offset, local_ms)) {
+        const std::string hhmm = clock_lines(time).front();
+        text(canvas, area.x + (area.w - text_width(hhmm, kScale)) / 2, text_y, hhmm, kScale);
+    }
+
     // Right: the charge, the battery before it, and a bolt on external power.
     const std::string charge =
         power.percent >= 0 ? std::to_string(std::min(power.percent, 100)) + "%" : "--%";
@@ -227,59 +129,9 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     if (power.external) bolt_icon(canvas, right - 6 - 12, middle - 11);
 }
 
-void badge(Canvas &canvas, int x, int y, State state, GrayLevel ink)
-{
-    constexpr int kSize = 32;
-    switch (state) {
-    case State::NeedsYou:
-        canvas.fill_rect(x, y, kSize, kSize, ink);
-        break;
-    case State::Working:
-        canvas.draw_rect(x, y, kSize, kSize, ink);
-        canvas.fill_rect(x + 8, y + 8, kSize - 16, kSize - 16, ink);
-        break;
-    case State::Done:
-        canvas.draw_rect(x, y, kSize, kSize, ink);
-        canvas.draw_rect(x + 1, y + 1, kSize - 2, kSize - 2, ink);
-        break;
-    case State::Idle:
-        canvas.draw_rect(x, y, kSize, kSize, ink);
-        break;
-    }
-}
-
 bool narrow(const Rect &area)
 {
     return area.w < kNarrowBelow;
-}
-
-int row_height(const Rect &area)
-{
-    return narrow(area) ? kNarrowRowHeight : kRowHeight;
-}
-
-// One session in `row`: badge, agent and state on the first line; the label beside them when
-// there is room, else on a second line.
-void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_t now,
-                 GrayLevel ink, bool labels = true)
-{
-    constexpr int kChar = (kFontWidth + kFontSpacing) * 3;
-    badge(canvas, row.x + kMargin, row.y + 14, session.state, ink);
-    const std::string agent = upper(ascii_fold(session.harness, 8));
-    text(canvas, row.x + 64, row.y + 20, agent, 3, ink);
-    const std::string right =
-        std::string(state_word(session.state)) + " " + format_duration(now - session.since);
-    const int right_x = row.x + row.w - kMargin - text_width(right, 3);
-    text(canvas, right_x, row.y + 20, right, 3, ink);
-    if (session.label.empty() || !labels) return;
-    if (narrow(row)) {
-        const int chars = (row.w - 64 - kMargin) / kChar;
-        text(canvas, row.x + 64, row.y + 56, ascii_fold(session.label, chars), 3, ink);
-    } else {
-        const int label_x = row.x + 230;
-        const int chars = std::min(20, (right_x - kMargin - label_x) / kChar);
-        if (chars > 0) text(canvas, label_x, row.y + 20, ascii_fold(session.label, chars), 3, ink);
-    }
 }
 
 void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLevel ink)
@@ -290,22 +142,22 @@ void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLev
     text(canvas, area.x + kMargin, y, line, 3, ink);
 }
 
-void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool labels)
+// One row per session that has room (HUD-016: the name and folder on a second line; the second
+// view draws mascots instead of the agents' names), then how many more there are.
+void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool mascots)
 {
     if (snapshot.sessions.empty() && snapshot.more == 0) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO SESSIONS", 5);
         return;
     }
-    const int height = row_height(body);
-    const size_t rows = static_cast<size_t>(std::max(0, (body.h - kFooter) / height));
+    const size_t rows = static_cast<size_t>(std::max(0, (body.h - kFooter) / kSessionRowHeight));
     const size_t shown = std::min(snapshot.sessions.size(), rows);
     for (size_t i = 0; i < shown; ++i) {
-        const Rect row{body.x, body.y + static_cast<int>(i) * height, body.w, height};
-        session_row(canvas, row, snapshot.sessions[i], now, GrayLevel::Black, labels);
-        canvas.draw_line(row.x + kMargin, row.y + height - 1, row.x + row.w - kMargin,
-                         row.y + height - 1);
+        const Rect row{body.x, body.y + static_cast<int>(i) * kSessionRowHeight, body.w, kSessionRowHeight};
+        session_row(canvas, row, snapshot.sessions[i], now, GrayLevel::Black, mascots);
+        canvas.draw_line(row.x + kMargin, row.y + row.h - 1, row.x + row.w - kMargin, row.y + row.h - 1);
     }
-    footer_more(canvas, body, body.y + static_cast<int>(rows) * height + 20,
+    footer_more(canvas, body, body.y + static_cast<int>(rows) * kSessionRowHeight + 20,
                 snapshot.sessions.size() - shown + snapshot.more, GrayLevel::Black);
 }
 
@@ -313,7 +165,7 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
 {
     fill(canvas, body, GrayLevel::Black);
     centered(canvas, body, body.y + 24, "NEEDS YOU", 8, GrayLevel::White);
-    const int height = row_height(body);
+    const int height = kSessionRowHeight;
     const int top = body.y + 110;
     const int rows = std::max(0, (body.y + body.h - kFooter - top) / height);
     int row = 0;
@@ -323,95 +175,45 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
         ++waiting;
         if (row >= rows) continue;
         session_row(canvas, Rect{body.x, top + row * height, body.w, height}, session, now,
-                    GrayLevel::White);
+                    GrayLevel::White, false);
         ++row;
     }
     footer_more(canvas, body, top + rows * height + 20, waiting - static_cast<size_t>(row),
                 GrayLevel::White);
 }
 
-// One row of the quota block: a name, a bar filled to `percent` and the figure after it.
-void quota_row(Canvas &canvas, const Rect &area, int y, const char *name, double percent,
-               const std::string &figure)
-{
-    const int bar_x = area.x + kQuotaBarX;
-    const int bar_w = std::min(kQuotaBarWidth, area.w - kQuotaBarX - 104);
-    text(canvas, area.x + kMargin + 24, y + 8, name, 3);
-    canvas.draw_rect(bar_x, y, bar_w, 36);
-    const double clamped = std::min(100.0, std::max(0.0, percent));
-    fill(canvas, Rect{bar_x + 2, y + 2, static_cast<int>((bar_w - 4) * clamped / 100), 32},
-         GrayLevel::Black);
-    const int scale = fit(figure, 3, area.x + area.w - kMargin - (bar_x + bar_w + 16));
-    text(canvas, bar_x + bar_w + 16, y + 8, figure, scale);
-}
-
-void quota_bar(Canvas &canvas, const Rect &area, int y, const char *name, const Window &window,
-               bool remaining, int64_t now)
-{
-    if (!window.present) {
-        text(canvas, area.x + kMargin + 24, y + 8, name, 3);
-        text(canvas, area.x + kQuotaBarX, y + 8, "-", 3);
-        return;
-    }
-    const int shown = remaining ? 100 - window.used : window.used;
-    char percent[8];
-    std::snprintf(percent, sizeof percent, "%d%%", shown);
-    quota_row(canvas, area, y, name, shown, percent);
-    if (window.has_resets) {
-        text(canvas, area.x + kQuotaBarX, y + 44,
-             "resets in " + format_duration(window.resets - now), 2);
-    }
-}
-
-// The tray's spend line, `ENTERPRISE: spend 0.74 / 100.00 USD`, wrapped to two lines, and its
-// percentage as a bar.
-void spend_lines(Canvas &canvas, const Rect &area, int y, const Spend &spend)
-{
-    std::string line = spend.plan + ": " + spend.kind + " " + spend.used + " / " + spend.limit;
-    if (!spend.currency.empty()) line += " " + spend.currency;
-    const int x = area.x + kMargin + 24;
-    const auto lines = lines_of(ascii_fold(line, 120), chars_in(area.x + area.w - kMargin - x, 3));
-    for (size_t i = 0; i < lines.size() && i < 2; ++i) {
-        text(canvas, x, y + static_cast<int>(i) * 30, lines[i], 3);
-    }
-    if (spend.has_percent) {
-        quota_row(canvas, area, y + 68, "%", spend.percent, format_percent(spend.percent) + "%");
-    }
-}
-
-// One agent: its name, its status or what the figures mean on the right, then its windows or its
-// spend line.
-void quota_block(Canvas &canvas, const Rect &body, int y, const Quota &q, bool remaining,
-                 int64_t now)
-{
-    text(canvas, body.x + kMargin, y, upper(ascii_fold(q.agent, 12)), 4);
-    const bool windows = q.five_hour.present || q.seven_day.present;
-    std::string right;
-    if (!q.status.empty()) right = upper(ascii_fold(q.status, 12));
-    else if (!q.spend.present) right = remaining ? "% LEFT" : "% USED";
-    if (!right.empty()) {
-        const int room = body.w / 2 - kMargin;
-        const int scale = fit(right, 3, room);
-        text(canvas, body.x + body.w - kMargin - text_width(right, scale), y + 4, right, scale);
-    }
-    if (q.spend.present && !windows) {
-        spend_lines(canvas, body, y + 44, q.spend);
-    } else if (windows || q.status.empty()) {
-        quota_bar(canvas, body, y + 44, "5H", q.five_hour, remaining, now);
-        quota_bar(canvas, body, y + 112, "7D", q.seven_day, remaining, now);
-    }
-}
-
-void quota(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now)
+// A band per agent with its mascot and its bar rows, or (second view) each agent's heading and
+// lines written large (HUD-016).
+void quota(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool mascots, int view)
 {
     if (snapshot.usage.empty()) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO QUOTA YET", 5);
         return;
     }
-    int y = body.y + 16;
-    for (size_t i = 0; i < snapshot.usage.size() && i < 2; ++i) {
-        quota_block(canvas, body, y, snapshot.usage[i], snapshot.show_remaining, now);
-        y += 200;
+    if (view == 1) {
+        int y = body.y + 2 * kMargin;
+        for (const Quota &q : snapshot.usage) {
+            if (y + kFontHeight * 5 > body.y + body.h) break;
+            const std::string heading = quota_heading(q);
+            text(canvas, body.x + 2 * kMargin, y, heading, fit(heading, 5, body.w - 4 * kMargin));
+            y += kFontHeight * 5 + 24;
+            for (const std::string &line : quota_lines(q, snapshot.show_remaining, now)) {
+                if (y + kFontHeight * 4 > body.y + body.h) break;
+                text(canvas, body.x + 2 * kMargin, y, line, fit(line, 4, body.w - 4 * kMargin));
+                y += kFontHeight * 4 + 20;
+            }
+            y += 20;
+        }
+        return;
+    }
+    const size_t count = std::min<size_t>(snapshot.usage.size(), 2);
+    for (size_t i = 0; i < count; ++i) {
+        const Rect band = quota_band(body, i, count);
+        quota_agent(canvas, band, snapshot.usage[i], snapshot.show_remaining, now, mascots);
+        if (i + 1 < count) {
+            canvas.draw_line(band.x + kMargin, band.y + band.h - 1, band.x + band.w - kMargin,
+                             band.y + band.h - 1);
+        }
     }
 }
 
@@ -425,8 +227,9 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
     for (const char *line : lines) y = paragraph(canvas, body, y, line, 2) + 8;
 }
 
-// The first session (waiting ones come first) with its mascot, what it does and for how long, and
-// how many others wait.
+// The first session (waiting ones come first) with its mascot, what it does and for how long, its
+// name and folder, and how many others wait; the second view halves the page between Claude's and
+// Codex's first sessions (HUD-016).
 void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
            bool mascots, int view)
 {
@@ -435,6 +238,20 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
         if (snapshot.more > 0) {
             centered(canvas, body, body.y + body.h / 2 + 40,
                      "+" + std::to_string(snapshot.more) + " NOT SENT", 3);
+        }
+        return;
+    }
+    if (view == 1) {
+        const Rect first = agent_half(area, 0);
+        const Rect second = agent_half(area, 1);
+        agent_half_card(canvas, first, "claude", first_session(snapshot, "claude"), now, mascots);
+        agent_half_card(canvas, second, "codex", first_session(snapshot, "codex"), now, mascots);
+        if (second.x > first.x) {
+            const int x = (first.x + first.w + second.x) / 2;
+            canvas.draw_line(x, first.y + kMargin, x, first.y + first.h - kMargin);
+        } else {
+            const int y = (first.y + first.h + second.y) / 2;
+            canvas.draw_line(first.x + kMargin, y, first.x + first.w - kMargin, y);
         }
         return;
     }
@@ -457,7 +274,13 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
         {upper(ascii_fold(first.harness, 12)), 6},
         {std::string(state_word(first.state)) + " " + format_duration(now - first.since), 4},
     };
-    if (!first.label.empty()) lines.emplace_back(ascii_fold(first.label, 24), 3);
+    // The name and the folder as large as two lines each allow.
+    const int room = words.w - 3 * kMargin;
+    for (const std::string *label : {&first.name, &first.folder}) {
+        if (label->empty()) continue;
+        const Fitted fitted = fit_lines(ascii_fold(*label, 80), 3, 2, room, 2);
+        for (const std::string &line : fitted.lines) lines.emplace_back(line, fitted.scale);
+    }
     if (others > 0) lines.emplace_back("+" + std::to_string(others) + " MORE WAITING", 3);
     int height = 0;
     for (const auto &[line, scale] : lines) height += kFontHeight * scale + 20;
@@ -506,15 +329,6 @@ void icon_quota(Canvas &canvas, int x, int y, GrayLevel ink)
     fill(canvas, Rect{x + 6, y + 30, 9, 14}, ink);
     fill(canvas, Rect{x + 20, y + 18, 9, 26}, ink);
     fill(canvas, Rect{x + 34, y + 4, 9, 40}, ink);
-}
-
-void ring(Canvas &canvas, int cx, int cy, int outer, int inner, GrayLevel ink)
-{
-    for (int dy = -outer; dy <= outer; ++dy)
-        for (int dx = -outer; dx <= outer; ++dx) {
-            const int d2 = dx * dx + dy * dy;
-            if (d2 <= outer * outer && d2 >= inner * inner) canvas.draw_pixel(cx + dx, cy + dy, ink);
-        }
 }
 
 void icon_clock(Canvas &canvas, int x, int y, GrayLevel ink)
@@ -685,33 +499,40 @@ int home_tile_at(const Rect &area, int x, int y)
 std::vector<std::string> home_hints(const HudState &state, Transport transport)
 {
     std::vector<std::string> hints(kTileCount);
-    hints[kTileCount - 1] = transport == Transport::Usb    ? "USB"
+    // Each hint goes to its page's tile, wherever the order puts it.
+    const auto hint = [&](Page page) -> std::string & {
+        for (int i = 0; i < kTileCount; ++i) {
+            if (kTiles[i] == page) return hints[static_cast<size_t>(i)];
+        }
+        return hints[0];
+    };
+    hint(Page::Settings) = transport == Transport::Usb    ? "USB"
                             : transport == Transport::WiFi ? "WI-FI"
                                                            : "NO LINK";
     const Snapshot *snapshot = state.snapshot();
     if (snapshot == nullptr) return hints;
     if (!snapshot->sessions.empty()) {
         const Session &first = snapshot->sessions.front();
-        hints[0] = upper(ascii_fold(first.harness, 8)) + " " + state_word(first.state);
+        hint(Page::Agent) = upper(ascii_fold(first.harness, 8)) + " " + state_word(first.state);
     }
     const size_t total = snapshot->sessions.size() + snapshot->more;
-    hints[1] = std::to_string(total) + (total == 1 ? " SESSION" : " SESSIONS");
+    hint(Page::Dashboard) = std::to_string(total) + (total == 1 ? " SESSION" : " SESSIONS");
     const auto waiting = std::count_if(snapshot->sessions.begin(), snapshot->sessions.end(),
                                        [](const Session &s) { return s.state == State::NeedsYou; });
-    hints[2] = std::to_string(waiting) + " WAITS";
+    hint(Page::Sessions) = std::to_string(waiting) + " WAITS";
     if (!snapshot->usage.empty()) {
         const Quota &q = snapshot->usage.front();
-        std::string hint = upper(ascii_fold(q.agent, 8)) + " ";
+        std::string text = upper(ascii_fold(q.agent, 8)) + " ";
         const Window &window = q.five_hour.present ? q.five_hour : q.seven_day;
         if (window.present) {
             const bool left = snapshot->show_remaining;
-            hint += std::to_string(left ? 100 - window.used : window.used) + (left ? "% LEFT" : "% USED");
+            text += std::to_string(left ? 100 - window.used : window.used) + (left ? "% LEFT" : "% USED");
         } else if (!q.status.empty()) {
-            hint += upper(ascii_fold(q.status, 12));
+            text += upper(ascii_fold(q.status, 12));
         } else if (q.spend.present && q.spend.has_percent) {
-            hint += format_percent(q.spend.percent) + "%";
+            text += format_percent(q.spend.percent) + "%";
         }
-        hints[3] = hint;
+        hint(Page::Quota) = text;
     }
     return hints;
 }
@@ -737,13 +558,10 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
     const std::vector<std::string> hints = home_hints(state, transport);
     for (int i = 0; i < kTileCount; ++i) {
         const Rect t = home_tile(area, i);
-        const bool chosen = i == selected;
-        const GrayLevel ink = chosen ? GrayLevel::White : GrayLevel::Black;
-        if (chosen) {
-            fill(canvas, t, GrayLevel::Black);
-        } else {
-            for (int k = 0; k < 3; ++k) canvas.draw_rect(t.x + k, t.y + k, t.w - 2 * k, t.h - 2 * k);
-        }
+        const GrayLevel ink = GrayLevel::Black;
+        for (int k = 0; k < 3; ++k) canvas.draw_rect(t.x + k, t.y + k, t.w - 2 * k, t.h - 2 * k);
+        // The selected tile: a bar five times the frame's width down its right side (HUD-015).
+        if (i == selected) fill(canvas, Rect{t.x + t.w - 15, t.y, 15, t.h}, GrayLevel::Black);
         constexpr int kPad = 10;
         tile_icon(canvas, kTiles[i], t.x + kPad + 4, t.y + kPad + 4, ink);
         const int room = t.w - 2 * kPad;
@@ -794,82 +612,7 @@ void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t
         }
         return;
     }
-    const std::vector<std::string> lines =
-        clock_lines(wall_time(state, device.clock, device.utc_offset, local_ms));
-    const int big = fit(lines[0], 16, body.w - 2 * kMargin);
-    const int under = lines.size() > 2 ? kFontHeight * 4 + 20 + kFontHeight * 3 : kFontHeight * 4;
-    int y = body.y + (body.h - kFontHeight * big - 30 - under) / 2;
-    centered(canvas, body, y, lines[0], big);
-    y += kFontHeight * big + 30;
-    centered(canvas, body, y, lines[1], 4);
-    if (lines.size() > 2) centered(canvas, body, y + kFontHeight * 4 + 20, lines[2], 3);
-}
-
-// A weather symbol `size` pixels across at (x, y) for a WMO code: a sun, a cloud, and drops, flakes,
-// fog lines or a bolt.
-void weather_icon(Canvas &canvas, int x, int y, int size, int code)
-{
-    const int u = size / 12;  // one unit of the 12 x 12 design
-    const bool sun = code >= 0 && code <= 2;
-    const bool cloud = code != 0;
-    if (sun) {
-        const int cx = cloud ? x + 8 * u : x + 6 * u;
-        const int cy = cloud ? y + 4 * u : y + 6 * u;
-        const int r = cloud ? 2 * u + u / 2 : 3 * u;
-        disc(canvas, cx, cy, r);
-        const int ray = r + u + u / 2;
-        for (const int k : {0, 1, 2, 3, 4, 5, 6, 7}) {
-            static const int dx[] = {0, 7, 10, 7, 0, -7, -10, -7};
-            static const int dy[] = {-10, -7, 0, 7, 10, 7, 0, -7};
-            disc(canvas, cx + dx[k] * ray / 10, cy + dy[k] * ray / 10, u / 2 + 1);
-        }
-    }
-    if (cloud) {
-        const int base = y + 7 * u;
-        // A white edge first, so a sun behind stays apart from the cloud.
-        if (sun) {
-            disc(canvas, x + 4 * u, base, 2 * u + u / 2, GrayLevel::White);
-            disc(canvas, x + 6 * u + u / 2, base - u, 3 * u + u / 2, GrayLevel::White);
-            disc(canvas, x + 9 * u, base, 2 * u + u / 2, GrayLevel::White);
-        }
-        disc(canvas, x + 4 * u, base, 2 * u);
-        disc(canvas, x + 6 * u + u / 2, base - u, 3 * u);
-        disc(canvas, x + 9 * u, base, 2 * u);
-        fill(canvas, Rect{x + 4 * u, base, 5 * u, 2 * u}, GrayLevel::Black);
-    }
-    const int below = y + 10 * u;
-    const bool fog = code == 45 || code == 48;
-    const bool snow = (code >= 71 && code <= 77) || code == 85 || code == 86;
-    const bool storm = code >= 95;
-    const bool wet = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
-    for (const int k : {0, 1, 2}) {
-        const int px = x + (3 + 3 * k) * u;
-        if (fog) fill(canvas, Rect{x + 2 * u, below + k * u - u / 2, 8 * u, u / 2 + 1}, GrayLevel::Black);
-        if (snow) disc(canvas, px, below + u / 2 + (k % 2) * u, u * 3 / 4 + 1);
-        if (wet) {
-            // Slanted drops: three short steps down and to the left.
-            for (const int step : {0, 1, 2}) {
-                fill(canvas, Rect{px - step * u / 3, below + (k % 2) * u / 2 + step * u * 2 / 3, u * 2 / 3 + 1, u * 2 / 3 + 1},
-                     GrayLevel::Black);
-            }
-        }
-    }
-    if (storm) {
-        // A bolt: down, a step to the left, down again.
-        fill(canvas, Rect{x + 6 * u, below - u, u + u / 2, 2 * u}, GrayLevel::Black);
-        fill(canvas, Rect{x + 4 * u + u / 2, below + u / 2, 3 * u, u}, GrayLevel::Black);
-        fill(canvas, Rect{x + 4 * u + u / 2, below + u / 2, u + u / 2, 2 * u + u / 2}, GrayLevel::Black);
-    }
-}
-
-// A temperature written large with a degree ring before its C.
-void big_temperature(Canvas &canvas, int x, int y, const std::string &value, int scale)
-{
-    const std::string number = value.substr(0, value.size() - 1);  // "6C" without the "C"
-    text(canvas, x, y, number, scale);
-    const int ring_x = x + text_width(number, scale) + scale;
-    ring(canvas, ring_x + scale, y + scale + scale / 2, scale + scale / 2, scale / 2 + 1, GrayLevel::Black);
-    text(canvas, ring_x + 3 * scale, y, "C", scale);
+    clock_face(canvas, body, clock_lines(wall_time(state, device.clock, device.utc_offset, local_ms)));
 }
 
 // The Weather page: the city, then now (the symbol and the temperature large, the word, today's
@@ -891,13 +634,7 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
     if (now) {
         // The symbol and the temperature side by side, centred.
         const int scale = std::min(14, std::max(6, body.w / 70));
-        const int icon = kFontHeight * scale * 8 / 5;
-        const std::string &temperature = lines[1];
-        const int width = icon + kMargin + text_width(temperature, scale) + 3 * scale;
-        const int x = body.x + (body.w - width) / 2;
-        weather_icon(canvas, x, y, icon, state.weather->code);
-        big_temperature(canvas, x + icon + kMargin, y + (icon - kFontHeight * scale) / 2, temperature, scale);
-        y += icon + 16;
+        y += weather_now(canvas, body, y, state.weather->code, lines[1], scale) + 16;
         first = 2;
     }
     const bool source = lines.back() == "OPEN-METEO.COM";
@@ -999,7 +736,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
             int64_t local_ms, const Power &power, const Device &device)
 {
     fill(canvas, area, GrayLevel::White);
-    status_bar(canvas, area, state, transport, local_ms, power);
+    status_bar(canvas, area, state, transport, local_ms, power, device);
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
     const int64_t now = state.host_now(local_ms);
     switch (screen_for(state, view)) {
@@ -1039,14 +776,14 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
               device.prefs.view(Page::Agent));
         break;
     case Screen::Dashboard:
-        draw_dashboard(canvas, area, *state.snapshot(), now, device.prefs.view(Page::Dashboard) == 1);
+        draw_dashboard(canvas, area, state, device, local_ms);
         break;
     case Screen::Sessions:
-        sessions(canvas, body, *state.snapshot(), now, device.prefs.view(Page::Sessions) == 0);
+        sessions(canvas, body, *state.snapshot(), now,
+                 device.prefs.mascots && device.prefs.view(Page::Sessions) == 1);
         break;
     case Screen::Quota:
-        if (device.prefs.view(Page::Quota) == 1) draw_quota_figures(canvas, body, *state.snapshot(), now);
-        else quota(canvas, body, *state.snapshot(), now);
+        quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota));
         break;
     }
 }
