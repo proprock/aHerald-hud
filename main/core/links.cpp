@@ -48,4 +48,6 @@ bool Links::take(Transport link, Delivery delivery, int64_t local_ms)
     return true;
 }
 
+int64_t reconnect_delay_ms(int) { return 0; }
+
 }  // namespace hud

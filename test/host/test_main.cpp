@@ -904,6 +904,27 @@ void a_current_401_stops_polling_until_provisioned_again()
     CHECK(!restarted.polling_stopped());
 }
 
+// --- Wi-Fi reconnection (HUD-002) -------------------------------------------------------------
+
+// After the connection drops the device tries again soon, then less and less often while the access
+// point stays away, never more than once a minute after a while; a large count does not overflow.
+void reconnecting_backs_off_to_once_a_minute()
+{
+    CHECK(reconnect_delay_ms(0) == 1'000);
+    CHECK(reconnect_delay_ms(1) == 2'000);
+    CHECK(reconnect_delay_ms(2) == 4'000);
+    int64_t previous = 0;
+    for (int failures = 0; failures < 100; ++failures) {
+        const int64_t delay = reconnect_delay_ms(failures);
+        CHECK(delay >= previous);
+        CHECK(delay <= 60'000);
+        previous = delay;
+    }
+    CHECK(reconnect_delay_ms(6) == 60'000);
+    CHECK(reconnect_delay_ms(1'000'000) == 60'000);
+    CHECK(reconnect_delay_ms(-1) == 1'000);
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -990,6 +1011,7 @@ int main(int argc, char **argv)
         {"after_the_handover_wifi_shows_and_its_204_keeps_the_data_fresh", after_the_handover_wifi_shows_and_its_204_keeps_the_data_fresh},
         {"a_late_401_while_usb_is_fresh_is_ignored", a_late_401_while_usb_is_fresh_is_ignored},
         {"a_current_401_stops_polling_until_provisioned_again", a_current_401_stops_polling_until_provisioned_again},
+        {"reconnecting_backs_off_to_once_a_minute", reconnecting_backs_off_to_once_a_minute},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

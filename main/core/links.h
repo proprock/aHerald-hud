@@ -50,4 +50,8 @@ private:
 // as USB stops being fresh.
 int64_t next_poll_in_ms(int64_t usb_fresh_left_ms, int64_t interval_ms);
 
+// How long to wait before joining the network again after `failures` attempts in a row failed (0
+// after the connection dropped): growing, so a missing access point is not asked over and over.
+int64_t reconnect_delay_ms(int failures);
+
 }  // namespace hud
