@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 
+#include "digits.h"
 #include "draw.h"
 #include "font.h"
 #include "mascot.h"
@@ -305,6 +306,9 @@ void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool rema
     quota_bars(canvas, quota_bars_area(band, quota.agent, mascots), quota, remaining, now, kQuotaScale);
 }
 
+// The tallest the Clock's time is drawn, in pixels.
+constexpr int kClockHeight = 140;
+
 void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines)
 {
     if (lines.empty()) return;
@@ -313,11 +317,13 @@ void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string>
     const int small_gap = std::min(20, area.h / 20);
     const int under = lines.size() > 2 ? kFontHeight * sub + small_gap + kFontHeight * std::max(2, sub - 1)
                                        : kFontHeight * sub;
-    int big = fit(lines[0], 16, area.w - 2 * kMargin);
-    while (big > 1 && kFontHeight * big + gap + under > area.h - kMargin) --big;
-    int y = area.y + (area.h - kFontHeight * big - gap - under) / 2;
-    centered(canvas, area, y, lines[0], big);
-    y += kFontHeight * big + gap;
+    // The time in drawn digits (HUD-017), as tall as fits, up to kClockHeight.
+    int big = kClockHeight;
+    while (big > kFontHeight && clock_digits_width(lines[0], big) > area.w - 2 * kMargin) --big;
+    while (big > kFontHeight && big + gap + under > area.h - kMargin) --big;
+    int y = area.y + (area.h - big - gap - under) / 2;
+    clock_digits(canvas, area.x + (area.w - clock_digits_width(lines[0], big)) / 2, y, lines[0], big);
+    y += big + gap;
     if (lines.size() > 1) centered(canvas, area, y, lines[1], sub);
     if (lines.size() > 2) centered(canvas, area, y + kFontHeight * sub + small_gap, lines[2], std::max(2, sub - 1));
 }

@@ -74,7 +74,8 @@ void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool rema
 
 // --- the clock and the weather, on their pages and in the Dashboard
 
-// The time as large as fits `area`, the date and the zone under it, all centred.
+// The time as large as fits `area` in drawn digits (digits.h), the date and the zone under it, all
+// centred.
 void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines);
 // The weather symbol and the temperature side by side, centred in `area` at `y`; returns their
 // height.

@@ -1,9 +1,132 @@
 #include "digits.h"
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
 namespace hud {
 
-int clock_digits_width(const std::string &, int) { return 0; }
+namespace {
 
-void clock_digits(Canvas &, int, int, const std::string &, int, GrayLevel) {}
+// The shapes are designed on a grid 100 units tall; strokes are kStroke units thick with round ends,
+// their centre lines kept half a stroke inside the box, so the ink spans the full height.
+constexpr double kStroke = 13;
+constexpr double kPi = 3.14159265358979323846;
+
+struct Point {
+    double x;
+    double y;
+};
+
+// A shape is a list of polylines along the strokes' centre lines.
+using Path = std::vector<Point>;
+using Shape = std::vector<Path>;
+
+// An arc around (cx, cy) from angle `from` to `to` in degrees, counter-clockwise positive and 0 to
+// the right, as the screen sees it (y grows down).
+Path arc(double cx, double cy, double r, double from, double to)
+{
+    const int steps = std::max(8, static_cast<int>(std::abs(to - from) / 6));
+    Path path;
+    for (int i = 0; i <= steps; ++i) {
+        const double a = (from + (to - from) * i / steps) * kPi / 180;
+        path.push_back({cx + r * std::cos(a), cy - r * std::sin(a)});
+    }
+    return path;
+}
+
+// The digits' box: 72 units wide with a 5-unit margin either side.
+constexpr double kLeft = 11.5;
+constexpr double kRight = 60.5;
+constexpr double kMid = 36;
+constexpr double kTop = 6.5;
+constexpr double kBottom = 93.5;
+constexpr double kRound = 24.5;  // the radius of a full-width curve
+
+// The width a character takes, in units; 0 for one there is no shape for.
+double advance(char c)
+{
+    if (c >= '0' && c <= '9') return 72;
+    if (c == ':') return 30;
+    if (c == '-') return 50;
+    return 0;
+}
+
+Shape shape(char c)
+{
+    switch (c) {
+    case '0':
+        return {arc(kMid, 31, kRound, 180, 0), {{kRight, 31}, {kRight, 69}}, arc(kMid, 69, kRound, 0, -180),
+                {{kLeft, 69}, {kLeft, 31}}};
+    case '1': return {{{22, 24}, {42, kTop}, {42, kBottom}}};
+    case '2': {
+        Path top = arc(kMid, 31, kRound, 160, -30);
+        top.push_back({kLeft, kBottom});
+        top.push_back({kRight, kBottom});
+        return {top};
+    }
+    case '3': return {arc(kMid, 28.5, 22, 150, -90), arc(kMid, 72, 21.5, 90, -150), {{26, 50.5}, {kMid, 50.5}}};
+    case '4': return {{{46, kBottom}, {46, kTop}, {kLeft, 68}, {kRight, 68}}};
+    case '5': {
+        Path top{{58, kTop}, {16, kTop}, {14, 46}};
+        const Path bowl = arc(kMid, 69, kRound, 135, -150);
+        top.insert(top.end(), bowl.begin(), bowl.end());
+        return {top};
+    }
+    case '6': return {arc(kMid, 69, kRound, 0, 360), {{12.5, 62}, {44, kTop}}};
+    case '7': return {{{kLeft, kTop}, {kRight, kTop}, {26, kBottom}}};
+    case '8': return {arc(kMid, 28.5, 22, 0, 360), arc(kMid, 71, 22.5, 0, 360)};
+    case '9': return {arc(kMid, 31, kRound, 0, 360), {{59.5, 38}, {28, kBottom}}};
+    case ':': return {{{15, 32}}, {{15, 70}}};
+    case '-': return {{{12, 50}, {38, 50}}};
+    default: return {};
+    }
+}
+
+// A stroke from a to b, `r` pixels either side of it, with round ends.
+void capsule(Canvas &canvas, Point a, Point b, double r, GrayLevel ink)
+{
+    const int x0 = static_cast<int>(std::floor(std::min(a.x, b.x) - r));
+    const int x1 = static_cast<int>(std::ceil(std::max(a.x, b.x) + r));
+    const int y0 = static_cast<int>(std::floor(std::min(a.y, b.y) - r));
+    const int y1 = static_cast<int>(std::ceil(std::max(a.y, b.y) + r));
+    const double dx = b.x - a.x;
+    const double dy = b.y - a.y;
+    const double length2 = dx * dx + dy * dy;
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x) {
+            // The pixel's centre against the nearest point of the segment.
+            const double px = x + 0.5 - a.x;
+            const double py = y + 0.5 - a.y;
+            const double t = length2 > 0 ? std::clamp((px * dx + py * dy) / length2, 0.0, 1.0) : 0.0;
+            const double ex = px - t * dx;
+            const double ey = py - t * dy;
+            if (ex * ex + ey * ey <= r * r) canvas.draw_pixel(x, y, ink);
+        }
+}
+
+}  // namespace
+
+int clock_digits_width(const std::string &value, int height)
+{
+    int width = 0;
+    for (const char c : value) width += static_cast<int>(std::lround(advance(c) * height / 100));
+    return width;
+}
+
+void clock_digits(Canvas &canvas, int x, int y, const std::string &value, int height, GrayLevel ink)
+{
+    if (height <= 0) return;
+    const double scale = height / 100.0;
+    const double r = kStroke / 2 * scale;
+    for (const char c : value) {
+        for (const Path &path : shape(c)) {
+            const auto at = [&](Point p) { return Point{x + p.x * scale, y + p.y * scale}; };
+            if (path.size() == 1) capsule(canvas, at(path[0]), at(path[0]), c == ':' ? 8 * scale : r, ink);
+            for (size_t i = 1; i < path.size(); ++i) capsule(canvas, at(path[i - 1]), at(path[i]), r, ink);
+        }
+        x += clock_digits_width(std::string(1, c), height);
+    }
+}
 
 }  // namespace hud
