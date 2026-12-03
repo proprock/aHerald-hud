@@ -5,6 +5,7 @@ idf_component_register(
     SRCS
         "main.cpp"
         # Pure core, also built and tested on the host (test/host)
+        "core/clock.cpp"
         "core/crc32.cpp"
         "core/dashboard.cpp"
         "core/frame.cpp"
@@ -22,6 +23,7 @@ idf_component_register(
         "app/app_event.cpp"
         "app/battery.cpp"
         "app/model.cpp"
+        "app/rtc.cpp"
         "app/settings.cpp"
         "app/touch_panel.cpp"
         "app/usb_link.cpp"
@@ -52,6 +54,7 @@ idf_component_register(
         esp_timer
         esp_wifi
         gt911
+        pcf8563
         json
         nvs_flash
         seeed_epaper

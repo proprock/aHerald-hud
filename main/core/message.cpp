@@ -1,5 +1,7 @@
 #include "message.h"
 
+#include "clock.h"
+
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -93,6 +95,10 @@ Message parse_snapshot(const cJSON *root)
     snapshot.stale_after = static_cast<uint32_t>(stale_after);
     int64_t more = 0;
     if (read_int(root, "more", more) && more > 0) snapshot.more = static_cast<uint32_t>(more);
+    int64_t offset = 0;
+    if (read_int(root, "utc_offset", offset) && valid_utc_offset(offset)) {
+        snapshot.utc_offset = static_cast<int>(offset);
+    }
 
     const cJSON *sessions = cJSON_GetObjectItemCaseSensitive(root, "sessions");
     if (!cJSON_IsArray(sessions)) return message;

@@ -21,6 +21,7 @@ int view_count(Page page)
     case Page::Dashboard:  // with or without the session rows
     case Page::Sessions:   // with or without labels
     case Page::Quota:      // bars or figures
+    case Page::Clock:      // the time, or when the quota resets
         return 2;
     default:
         return 1;

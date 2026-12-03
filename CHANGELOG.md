@@ -6,6 +6,13 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+### Added
+
+- Clock: the time large with the date and the zone, the quota resets on the second view. Local time
+  needs an aHerald that sends `utc_offset` (aHerald's AH-344); with older ones the clock shows UTC.
+  Without data and after a restart it runs on the board's real-time clock, which aHerald's time sets
+  (HUD-013).
+
 ## [0.1.0] - 2026-12-03
 
 The first release. Needs aHerald 0.20.0 or newer (HUD protocol v1); aHerald 0.21 adds the quota

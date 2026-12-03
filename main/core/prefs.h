@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "hud_state.h"
+#include "clock.h"
 #include "pages.h"
 
 namespace hud {
@@ -50,6 +51,8 @@ struct Device {
     Prefs prefs;
     bool provisioned = false;
     std::string wifi_problem;  // why Wi-Fi is off, "<stage>: <error>"; empty when it is not
+    Clock clock;                    // the RTC's time as read at boot (HUD-013)
+    std::optional<int> utc_offset;  // the last offset the host sent, kept in NVS
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with

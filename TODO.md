@@ -72,20 +72,14 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
 
 ## New pages
 
-- [ ] **HUD-013 — Clock page.**
-  Depends on HUD-012 (the placeholder is on the ring). The device has no real-time clock source of
-  its own besides the host's `now` in each snapshot and heartbeat, which is UTC. Decide with the owner
-  where the time zone comes from (a Settings item, or a field aHerald adds to the protocol, which is
-  aHerald's change first) and whether the clock keeps running without data. Show the time large, the
-  date, and on the second view the reset countdowns of the quota windows. Acceptance: host tests of
-  the time shown for a host `now` and zone, minute changes without new data, the page without any
-  data; on the Sticky, the minute changes on time with partial refreshes only, in both orientations.
-
 - [ ] **HUD-014 — Weather page.**
-  Depends on HUD-012. Weather is new data from a third party: per the agreed rules it needs the
-  owner's agreement on the source, the location and how it reaches the device (aHerald fetching and
-  adding it to the snapshot, or the device polling a service over Wi-Fi), opt-in and off by default,
-  recorded in aHerald's `docs/privacy.md` and `docs/hud-protocol.md` first. Then: current conditions
-  and temperature, today's high and low, and a short forecast on the second view, with an icon set.
-  Acceptance: the protocol fields and fixtures in aHerald, host tests on them (missing, stale and
-  partial data), and the page readable on the Sticky in both orientations.
+  Depends on HUD-012. Decided by the owner on 2026-12-03: the device itself polls a weather service
+  over Wi-Fi for a city chosen or typed in Settings on the device (no coordinates to enter), and the
+  page also shows the board's SHT40 room temperature and humidity. Off until a city is chosen; works
+  only with Wi-Fi provisioned. The device's read-only contract in `AGENTS.md` gains this one outbound
+  request kind, recorded in a firmware `docs/privacy.md` (what is sent: the city's coordinates and the
+  device's address to the service; how to turn it off). Then: current conditions and temperature,
+  today's high and low, and a short forecast on the second view, with an icon set. Acceptance: host
+  tests on the service's replies (missing, stale, partial, oversized) and on the city search and
+  choice; the page readable on the Sticky in both orientations; the request bounded in size and time
+  and rate-limited.

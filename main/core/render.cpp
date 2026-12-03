@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "clock.h"
 #include "dashboard.h"
 #include "font.h"
 #include "mascot.h"
@@ -726,12 +727,42 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
 
 }  // namespace
 
+// The time large with the date and zone under it, or (second view) when each quota window resets.
+void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t local_ms,
+                const Device &device)
+{
+    if (device.prefs.view(Page::Clock) == 1) {
+        std::vector<std::string> lines = reset_lines(state, local_ms);
+        if (lines.empty()) lines.push_back("NO QUOTA RESETS");
+        int y = body.y + 2 * kMargin;
+        centered(canvas, body, y, "RESETS", 4);
+        y += kFontHeight * 4 + 30;
+        for (const std::string &line : lines) {
+            if (y + kFontHeight * 3 > body.y + body.h) break;
+            centered(canvas, body, y, line, 3);
+            y += kFontHeight * 3 + 16;
+        }
+        return;
+    }
+    const std::vector<std::string> lines =
+        clock_lines(wall_time(state, device.clock, device.utc_offset, local_ms));
+    const int big = fit(lines[0], 16, body.w - 2 * kMargin);
+    const int under = lines.size() > 2 ? kFontHeight * 4 + 20 + kFontHeight * 3 : kFontHeight * 4;
+    int y = body.y + (body.h - kFontHeight * big - 30 - under) / 2;
+    centered(canvas, body, y, lines[0], big);
+    y += kFontHeight * big + 30;
+    centered(canvas, body, y, lines[1], 4);
+    if (lines.size() > 2) centered(canvas, body, y + kFontHeight * 4 + 20, lines[2], 3);
+}
+
 Screen screen_for(const HudState &state, const View &view)
 {
     const Problem problem = state.problem();
     if (view.takeover && problem == Problem::None && state.any_needs_you()) return Screen::NeedsYou;
     if (view.page == Page::Settings) return Screen::Settings;
     if (view.page == Page::Home) return Screen::Home;
+    // The clock runs on the board's RTC without data and over a problem (HUD-013).
+    if (view.page == Page::Clock) return Screen::Clock;
     if (problem == Problem::UpdateFirmware) return Screen::UpdateFirmware;
     if (problem == Problem::Reprovision) return Screen::Reprovision;
     if (state.snapshot() == nullptr) return Screen::Waiting;
@@ -769,7 +800,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         home(canvas, area, state, transport, view.tile);
         break;
     case Screen::Clock:
-        notice(canvas, body, "CLOCK", 5, {"Not available yet"});
+        clock_page(canvas, body, state, local_ms, device);
         break;
     case Screen::Weather:
         notice(canvas, body, "WEATHER", 5, {"Not available yet"});

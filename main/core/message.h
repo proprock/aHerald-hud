@@ -3,6 +3,7 @@
 // The records of the aHerald HUD protocol v1, parsed from JSON.
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -59,6 +60,8 @@ struct Snapshot {
     std::vector<Quota> usage;
     // `usage_display` is "remain": quota is shown as the part left, not the part used.
     bool show_remaining = false;
+    // The host's offset from UTC in minutes (aHerald's AH-344); absent from older aHerald.
+    std::optional<int> utc_offset;
 };
 
 struct Provision {

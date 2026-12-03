@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "canvas.h"
+#include "clock.h"
 #include "crc32.h"
 #include "dashboard.h"
 #include "frame.h"
@@ -1190,15 +1191,15 @@ void home_marks_the_selected_tile()
     }
 }
 
-// Clock and Weather are placeholders on the ring until HUD-013 and HUD-014: a title and what is to
+// Weather is a placeholder on the ring until HUD-014: a title and what is to
 // come, in either orientation; OK has no second view to switch to.
-void clock_and_weather_are_placeholders_on_the_ring()
+void weather_is_a_placeholder_on_the_ring()
 {
     const HudState state = with_data();
-    for (Page page : {Page::Clock, Page::Weather}) {
+    for (Page page : {Page::Weather}) {
         CHECK(view_count(page) == 1);
         CHECK(change_view(Prefs{}, page).view(page) == 0);
-        CHECK(screen_for(state, View{page}) == (page == Page::Clock ? Screen::Clock : Screen::Weather));
+        CHECK(screen_for(state, View{page}) == Screen::Weather);
         for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
             Image image(frame_width(orientation), frame_height(orientation));
             render(image.canvas, state, View{page}, Transport::Usb, kNow);
@@ -1543,7 +1544,7 @@ void settings_lists_the_items_and_the_link()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    const Device device{Prefs{false, true}, true, ""};
+    const Device device{Prefs{false, true}, true, "", {}, {}};
     const std::vector<std::string> usb = settings_lines(state, Transport::Usb, kNow + 12'000, device, 1);
     const std::vector<std::string> expected = {"  WAIT SOUND: OFF", "> MASCOTS: ON", "LINK: USB",
                                                "DATA: 12s AGO", "WI-FI: PROVISIONED"};
@@ -1561,7 +1562,7 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
 {
     const HudState nothing;
     const std::vector<std::string> lines =
-        settings_lines(nothing, Transport::None, kNow, Device{Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM"}, 0);
+        settings_lines(nothing, Transport::None, kNow, Device{Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM", {}, {}}, 0);
     CHECK(lines.size() == 5);
     CHECK(lines.size() == 5 && lines[2] == "LINK: NONE");
     CHECK(lines.size() == 5 && lines[3] == "DATA: NONE YET");
@@ -1586,7 +1587,7 @@ void with_mascots_off_agent_draws_none()
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Image image;
     render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{},
-           Device{Prefs{true, false}, false, ""});
+           Device{Prefs{true, false}, false, "", {}, {}});
     image.save("agent-mascots-off");
     const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
     CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
@@ -1755,6 +1756,124 @@ void a_swipe_up_goes_home()
 }
 
 
+// --- clock (HUD-013) --------------------------------------------------------------------------
+
+// UTC seconds turn into the calendar and back, across leap days, centuries and before 1970.
+void the_calendar_matches_known_dates()
+{
+    struct Case {
+        int64_t seconds;
+        CivilTime expected;
+    };
+    const Case cases[] = {
+        {0, {1970, 1, 1, 0, 0, 0, 3}},
+        {1764672000, {2025, 12, 2, 10, 40, 0, 1}},
+        {1709212020, {2024, 2, 29, 13, 7, 0, 3}},
+        {951782400, {2000, 2, 29, 0, 0, 0, 1}},
+        {-1, {1969, 12, 31, 23, 59, 59, 2}},
+    };
+    for (const Case &c : cases) {
+        const CivilTime t = civil_time(c.seconds);
+        const CivilTime &e = c.expected;
+        CHECK(t.year == e.year && t.month == e.month && t.day == e.day);
+        CHECK(t.hour == e.hour && t.minute == e.minute && t.second == e.second);
+        CHECK(t.weekday == e.weekday);
+        CHECK(unix_seconds(t) == c.seconds);
+    }
+}
+
+// The snapshot's utc_offset is read when it is a whole number of minutes in use on Earth; anything
+// else leaves it absent and the snapshot still counts.
+void a_snapshot_carries_the_host_utc_offset()
+{
+    CHECK(fixture("sessions-and-quota.json").utc_offset == std::optional<int>(60));
+    CHECK(!fixture("empty.json").utc_offset);
+    const std::string base = read_fixture("empty.json");
+    const size_t end = base.rfind('}');
+    for (const char *value : {"-720", "840", "330"}) {
+        const Message m = parse_message(base.substr(0, end) + ",\"utc_offset\":" + value + "}");
+        CHECK(m.kind == Kind::Snapshot && m.snapshot.utc_offset == std::optional<int>(std::stoi(value)));
+    }
+    for (const char *value : {"841", "-721", "1.5", "\"60\"", "null"}) {
+        const Message m = parse_message(base.substr(0, end) + ",\"utc_offset\":" + value + "}");
+        CHECK(m.kind == Kind::Snapshot && !m.snapshot.utc_offset);
+    }
+}
+
+// The host's clock wins while there is a snapshot, with its offset or else the stored one; without
+// a snapshot the RTC's time runs on; with neither there is no time.
+void the_wall_time_comes_from_the_host_else_the_rtc()
+{
+    const HudState state = with_data();
+    Clock rtc;
+    rtc.set(1000, 5000);
+    const auto host = wall_time(state, rtc, 120, kNow + 61'000);
+    CHECK(host && host->utc == kHostNow + 61 && host->offset == std::optional<int>(60));
+
+    HudState older;
+    older.on_snapshot(fixture("empty.json"), kNow);
+    const auto stored = wall_time(older, rtc, 120, kNow);
+    CHECK(stored && stored->offset == std::optional<int>(120));
+
+    const auto kept = wall_time(HudState{}, rtc, 120, 8000);
+    CHECK(kept && kept->utc == 1003 && kept->offset == std::optional<int>(120));
+    CHECK(!wall_time(HudState{}, Clock{}, 120, 8000));
+    CHECK(!Clock{}.utc(0));
+}
+
+// The page writes the local time, the date and the zone; without a time it says so.
+void the_clock_shows_local_time_date_and_zone()
+{
+    using Lines = std::vector<std::string>;
+    CHECK((clock_lines(WallTime{kHostNow, 60}) == Lines{"11:40", "TUE 2 DEC 2025", "UTC+1"}));
+    CHECK((clock_lines(WallTime{kHostNow, 330}) == Lines{"16:10", "TUE 2 DEC 2025", "UTC+5:30"}));
+    CHECK((clock_lines(WallTime{kHostNow, -570}) == Lines{"01:10", "TUE 2 DEC 2025", "UTC-9:30"}));
+    CHECK((clock_lines(WallTime{1764633600, -60}) == Lines{"23:00", "MON 1 DEC 2025", "UTC-1"}));
+    CHECK((clock_lines(WallTime{kHostNow, std::nullopt}) == Lines{"10:40", "TUE 2 DEC 2025", "UTC"}));
+    CHECK((clock_lines(std::nullopt) == Lines{"--:--", "NO TIME YET"}));
+    CHECK(ms_to_next_minute(kHostNow) == 60'000);
+    CHECK(ms_to_next_minute(kHostNow + 59) == 1'000);
+    CHECK(ms_to_next_minute(kHostNow - 1) == 1'000);
+}
+
+// The second view lists when each quota window resets.
+void the_clock_second_view_lists_the_quota_resets()
+{
+    const HudState state = with_data();
+    CHECK((reset_lines(state, kNow) == std::vector<std::string>{"CLAUDE 5H 2h13m", "CLAUDE 7D 3d19h"}));
+    CHECK(reset_lines(HudState{}, kNow).empty());
+}
+
+// The Clock page is drawn in both views and orientations from the device's own time too.
+void the_clock_page_draws_in_both_views()
+{
+    const HudState state = with_data();
+    CHECK(view_count(Page::Clock) == 2);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device second;
+        second.prefs = change_view(second.prefs, Page::Clock);
+        Image a(w, h);
+        Image b(w, h);
+        render(a.canvas, state, View{Page::Clock}, Transport::Usb, kNow, Power{}, Device{});
+        render(b.canvas, state, View{Page::Clock}, Transport::Usb, kNow, Power{}, second);
+        a.save(std::string("clock-") + std::to_string(w));
+        b.save(std::string("clock-resets-") + std::to_string(w));
+        CHECK(a.only_black_and_white() && b.only_black_and_white());
+        CHECK(a.buffer != b.buffer);
+        CHECK(a.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
+        // Without data the RTC's time is shown, not the "no time" lines.
+        Device rtc;
+        rtc.clock.set(kHostNow, 0);
+        Image c(w, h);
+        Image d(w, h);
+        render(c.canvas, HudState{}, View{Page::Clock}, Transport::Usb, 0, Power{}, rtc);
+        render(d.canvas, HudState{}, View{Page::Clock}, Transport::Usb, 0, Power{}, Device{});
+        CHECK(c.buffer != d.buffer);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -1876,12 +1995,18 @@ int main(int argc, char **argv)
         {"home_tiles_carry_live_hints", home_tiles_carry_live_hints},
         {"home_marks_the_selected_tile", home_marks_the_selected_tile},
         {"each_ring_page_has_a_second_view", each_ring_page_has_a_second_view},
-        {"clock_and_weather_are_placeholders_on_the_ring", clock_and_weather_are_placeholders_on_the_ring},
+        {"weather_is_a_placeholder_on_the_ring", weather_is_a_placeholder_on_the_ring},
         {"a_touch_maps_back_to_the_upright_page_in_every_orientation", a_touch_maps_back_to_the_upright_page_in_every_orientation},
         {"strokes_are_taps_home_next_previous_or_nothing", strokes_are_taps_home_next_previous_or_nothing},
         {"a_touch_finds_the_home_tile_it_lands_on", a_touch_finds_the_home_tile_it_lands_on},
         {"a_tap_opens_a_tile_on_home_and_is_ok_elsewhere", a_tap_opens_a_tile_on_home_and_is_ok_elsewhere},
         {"a_swipe_up_goes_home", a_swipe_up_goes_home},
+        {"the_calendar_matches_known_dates", the_calendar_matches_known_dates},
+        {"a_snapshot_carries_the_host_utc_offset", a_snapshot_carries_the_host_utc_offset},
+        {"the_wall_time_comes_from_the_host_else_the_rtc", the_wall_time_comes_from_the_host_else_the_rtc},
+        {"the_clock_shows_local_time_date_and_zone", the_clock_shows_local_time_date_and_zone},
+        {"the_clock_second_view_lists_the_quota_resets", the_clock_second_view_lists_the_quota_resets},
+        {"the_clock_page_draws_in_both_views", the_clock_page_draws_in_both_views},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

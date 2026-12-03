@@ -3,6 +3,21 @@
 Tasks move here from `TODO.md` once every acceptance criterion passed, with the commands, results
 and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its `AH-NNN` IDs.
 
+## 2026-12-03 — branch `feature/HUD-013-clock`
+
+- [x] **HUD-013 — Clock page.**
+  The owner's decisions (2026-12-03): aHerald sends the host's offset from UTC (aHerald's AH-344,
+  optional `utc_offset`), and the clock keeps running without data on the board's PCF8563 RTC
+  (Seeed's MIT `components/pcf8563`, unchanged). `clock.h`: calendar, time source, the page's lines,
+  quota resets on the second view, the minute timer. Host tests: six failed on `3f05333` and pass on
+  `e07d773` (95 tests, 1125 checks, 0 failed); the placeholder test now covers Weather only. Firmware
+  `idf.py build` without warnings, app image 0x125370 bytes (+6.9 KiB), 22 % of the partition free.
+  Hand check by the owner on 2026-12-03 on the Sticky (SSD1677, USB), firmware `e07d773`, Ubuntu
+  22.04: with aHerald 0.20.0 the page showed UTC (13:50 at 14:50 CET), as intended without the
+  offset; with aHerald built from `feature/AH-344-hud-utc-offset` (`af82d2a`) installed as
+  `/usr/lib/aherald/aherald` it showed 14:53 UTC+1 at 14:53 CET. Both views and orientations, the
+  minute change and the restart without aHerald (time from the RTC) worked.
+
 ## 2026-12-03 — branch `feature/HUD-001-008`
 
 Host tests: `make -C test/host test` (g++ 11, ASan + UBSan, `-Werror`): 77 tests, 831 checks, 0

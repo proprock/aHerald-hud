@@ -1,6 +1,7 @@
 // aHerald HUD firmware for the reTerminal Sticky: shows aHerald's read-only snapshot of agent
 // sessions and quota, received over USB or polled over Wi-Fi (aHerald docs/hud-protocol.md).
 #include <cstring>
+#include <algorithm>
 #include <optional>
 
 #include "app_event.h"
@@ -24,6 +25,7 @@
 #include "sticky_sht40.h"
 #include "touch.h"
 #include "touch_panel.h"
+#include "rtc.h"
 #include "usb_link.h"
 #include "wifi_link.h"
 
@@ -104,6 +106,31 @@ const char *event_name(AppEvent event)
     return "?";
 }
 
+// Keeps the device's clock, the RTC and the stored offset in step with the host's (HUD-013): the
+// RTC is written only when it is off by more than two seconds, the offset only when it changed.
+void sync_clock(hud::Device &device)
+{
+    const int64_t now = app::now_ms();
+    std::optional<int64_t> host;
+    std::optional<int> offset;
+    app::model_read([&](const hud::HudState &state, hud::Transport) {
+        if (const hud::Snapshot *snapshot = state.snapshot()) {
+            host = state.host_now(now);
+            offset = snapshot->utc_offset;
+        }
+    });
+    if (!host) return;
+    const auto kept = device.clock.utc(now);
+    if (!kept || *kept - *host > 2 || *host - *kept > 2) {
+        device.clock.set(*host, now);
+        optional("Setting the RTC", app::rtc_write(*host));
+    }
+    if (offset && offset != device.utc_offset) {
+        device.utc_offset = offset;
+        optional("Saving the UTC offset", app::utc_offset_save(*offset));
+    }
+}
+
 }  // namespace
 
 extern "C" void app_main()
@@ -113,6 +140,7 @@ extern "C" void app_main()
     ESP_ERROR_CHECK(app::settings_init());
     optional("SHT40", sticky_sht40_init(board_sensor_i2c_bus()));
     optional("Fuel gauge", app::battery_init(board_sensor_i2c_bus()));
+    optional("RTC", app::rtc_init(board_sensor_i2c_bus()));
     // Without the accelerometer the HUD stays in landscape.
     const bool imu = sticky_imu_init(board_sensor_i2c_bus()) == ESP_OK &&
                      sticky_imu_start_monitoring() == ESP_OK;
@@ -156,6 +184,16 @@ extern "C" void app_main()
         device.provisioned = app::settings_load(provision);
     }
     device.wifi_problem = app::wifi_link_problem();
+    // The Clock's time before any data comes (HUD-013).
+    device.utc_offset = app::utc_offset_load();
+    {
+        int64_t utc = 0;
+        const esp_err_t read = app::rtc_read(utc);
+        optional("Reading the RTC", read);
+        if (read == ESP_OK) device.clock.set(utc, app::now_ms());
+    }
+    // The minute the Clock page last showed, to redraw it when the next one begins.
+    int64_t minute_shown = -1;
     hud::Orientation orientation = hud::Orientation::Landscape;
     hud::Settler settler(orientation);
     bool full = true;
@@ -231,6 +269,7 @@ extern "C" void app_main()
             full = false;
             draw = false;
             drawn = xTaskGetTickCount();
+            if (const auto utc = device.clock.utc(app::now_ms())) minute_shown = *utc / 60;
         }
         if (app::model_take_cue()) {
             // A new wait: the screen shows it until a button is pressed, with one beep unless the
@@ -243,11 +282,20 @@ extern "C" void app_main()
 
         // With the accelerometer, its latest reading (Seeed's task samples it every 100 ms) is
         // looked at as often, between events.
+        // On the Clock page, wake up for the next minute at the latest.
+        TickType_t wait = imu ? kTurnPoll : kRedraw;
+        const auto utc = device.clock.utc(app::now_ms());
+        if (nav.page() == hud::Page::Clock && utc) {
+            wait = std::min(wait, pdMS_TO_TICKS(hud::ms_to_next_minute(*utc) + 20));
+        }
         AppEvent event;
-        if (app_event_wait(event, imu ? kTurnPoll : kRedraw)) {
+        if (app_event_wait(event, wait)) {
             draw = true;
             cause = event_name(event);
-            if (event == AppEvent::DataChanged) app_event_drop_data_changes();
+            if (event == AppEvent::DataChanged) {
+                app_event_drop_data_changes();
+                sync_clock(device);
+            }
             // What a press or a stroke asks besides redrawing; `selected` is the Settings item.
             hud::Action action = hud::Action::None;
             int selected = 0;
@@ -308,6 +356,11 @@ extern "C" void app_main()
                 draw = true;
                 cause = "turn";
             }
+        }
+        if (const auto now_utc = device.clock.utc(app::now_ms());
+            nav.page() == hud::Page::Clock && now_utc && *now_utc / 60 != minute_shown) {
+            draw = true;
+            cause = "minute";
         }
         if (xTaskGetTickCount() - drawn >= kRedraw) {
             draw = true;

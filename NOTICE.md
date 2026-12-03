@@ -7,6 +7,8 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
   after a partial refresh that already powered the controller down (it timed out after 8 s).
 - `components/debug_logging`: unchanged.
 - `components/gt911` (GT911 touch controller driver): unchanged.
+- `components/pcf8563` (PCF8563 real-time clock driver): unchanged. `main/app/rtc.cpp` attaches it
+  to the sensor bus as `examples/esp-idf/dashboard/main/devices/sticky_rtc.cpp` does.
 - `main/app/touch_panel.cpp`: adapted from `examples/esp-idf/dashboard/main/devices/sticky_touch.cpp`
   (power-up, bus, 30 ms polling and the coordinate transform); finished strokes go to a queue for
   the display loop instead of being classified there.
