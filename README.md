@@ -29,11 +29,23 @@ run a command. The wire format is aHerald's
   and for an account billed without windows, its spend line and percentage. An aHerald before 0.21
   sends only the two windows, shown as used. The second view writes the figures large instead of
   bars.
-- **Clock** and **Weather**: placeholders for now (HUD-013, HUD-014).
+- **Clock**: the time large, the date and the zone, from the computer's clock and its offset from
+  UTC (aHerald 0.21 and later send the offset; before that the clock shows UTC). Between snapshots
+  and without data it runs on the board's real-time clock, which aHerald's time sets, so it shows the
+  time after a restart too; over a problem it still shows. The second view lists when each quota
+  window resets. The page redraws at each new minute with a partial refresh.
+- **Weather**: for a city you choose in Settings (CITY: type part of its name on the keys, SEARCH,
+  pick it from the list), the device asks [Open-Meteo](https://open-meteo.com/) itself over Wi-Fi:
+  now with a symbol, the temperature, today's high and low and the wind; the second view the next
+  days. The room's temperature and humidity from the board's SHT40 sensor are shown too. Off until a
+  city is chosen and only on a device provisioned for Wi-Fi; what is sent is in
+  [docs/privacy.md](docs/privacy.md). Weather data by Open-Meteo.com, place names by GeoNames, both
+  CC BY 4.0.
 - **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
-  refused or aHerald needs newer firmware, and says which of those it is. Two items: the wait sound
-  (off keeps the Needs-you page, only without the beep) and the mascots on Agent, both on by default
-  and kept in NVS apart from the Wi-Fi settings, so provisioning again keeps them. Below them: the
+  refused or aHerald needs newer firmware, and says which of those it is. Three items: the wait sound
+  (off keeps the Needs-you page, only without the beep), the mascots on Agent, both on by default,
+  and the city for the Weather page; all kept in NVS apart from the Wi-Fi settings, so provisioning
+  again keeps them. Below them: the
   link, how old the data is, and whether Wi-Fi is provisioned or why it is off. The Wi-Fi password
   and the token are never shown.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep and this
@@ -54,6 +66,7 @@ are not on it.
 | Home | previous tile | next tile | open the tile | - |
 | Agent to Weather | previous page | next page | the page's other view, kept as its default | Home |
 | Settings | previous item | next item | change the item | Home |
+| City picker (Settings, CITY) | previous key or city | next key or city | press the key, choose the city | Settings, or from the list back to the keys |
 | Needs you | back to the page | back to the page | back to the page | back to the page |
 
 Switching the view redraws with a full refresh, which also clears traces of partial ones.
@@ -64,6 +77,7 @@ The touch panel works on the page as it stands, in every orientation:
 | --- | --- |
 | Tap a tile on Home | opens it |
 | Tap anywhere on another page | a short OK (other view, or change the Settings item) |
+| Tap a key or a city in the city picker | presses it, chooses it |
 | Swipe from the bottom up | Home |
 | Swipe left / right | as DOWN / UP: next / previous page, tile or Settings item |
 

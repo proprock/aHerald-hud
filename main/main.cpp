@@ -1,6 +1,8 @@
 // aHerald HUD firmware for the reTerminal Sticky: shows aHerald's read-only snapshot of agent
 // sessions and quota, received over USB or polled over Wi-Fi (aHerald docs/hud-protocol.md).
 #include <cstring>
+#include <algorithm>
+#include <cmath>
 #include <optional>
 
 #include "app_event.h"
@@ -24,6 +26,8 @@
 #include "sticky_sht40.h"
 #include "touch.h"
 #include "touch_panel.h"
+#include "rtc.h"
+#include "weather_link.h"
 #include "usb_link.h"
 #include "wifi_link.h"
 
@@ -34,6 +38,8 @@ constexpr char kTag[] = "ahud";
 constexpr TickType_t kRedraw = pdMS_TO_TICKS(30'000);
 // How often the accelerometer's latest reading is looked at for a turn.
 constexpr TickType_t kTurnPoll = pdMS_TO_TICKS(100);
+// How often the SHT40 is read for the Weather page.
+constexpr int64_t kRoomEveryMs = 60'000;
 
 void optional(const char *name, esp_err_t result)
 {
@@ -85,7 +91,8 @@ std::optional<hud::Button> button_of(AppEvent event)
     case AppEvent::EnterDeepSleep: return hud::Button::LongOk;
     case AppEvent::DataChanged:
     case AppEvent::OrientationChanged:
-    case AppEvent::Touched: break;
+    case AppEvent::Touched:
+    case AppEvent::WeatherReady: break;
     }
     return std::nullopt;
 }
@@ -100,8 +107,96 @@ const char *event_name(AppEvent event)
     case AppEvent::DataChanged: return "data";
     case AppEvent::OrientationChanged: return "imu-event";
     case AppEvent::Touched: return "touch";
+    case AppEvent::WeatherReady: return "weather";
     }
     return "?";
+}
+
+// Keeps the device's clock, the RTC and the stored offset in step with the host's (HUD-013): the
+// RTC is written only when it is off by more than two seconds, the offset only when it changed.
+void sync_clock(hud::Device &device)
+{
+    const int64_t now = app::now_ms();
+    std::optional<int64_t> host;
+    std::optional<int> offset;
+    app::model_read([&](const hud::HudState &state, hud::Transport) {
+        if (const hud::Snapshot *snapshot = state.snapshot()) {
+            host = state.host_now(now);
+            offset = snapshot->utc_offset;
+        }
+    });
+    if (!host) return;
+    const auto kept = device.clock.utc(now);
+    if (!kept || *kept - *host > 2 || *host - *kept > 2) {
+        device.clock.set(*host, now);
+        optional("Setting the RTC", app::rtc_write(*host));
+    }
+    if (offset && offset != device.utc_offset) {
+        device.utc_offset = offset;
+        optional("Saving the UTC offset", app::utc_offset_save(*offset));
+    }
+}
+
+// What the city picker asked (HUD-014): a search, a city chosen from the last one, or none.
+void apply_city_action(hud::Action action, const hud::View &view, hud::Device &device, hud::WeatherPoll &poll)
+{
+    hud::WeatherState &weather = device.weather;
+    if (action == hud::Action::SearchCity) {
+        if (!device.provisioned) {
+            weather.search = hud::SearchStatus::Failed;
+            weather.search_problem = "NO WI-FI";
+        } else if (app::weather_link_search(view.typed)) {
+            weather.search = hud::SearchStatus::Searching;
+            weather.found.clear();
+        } else {
+            // The forecast is being fetched; the worker takes one request at a time.
+            weather.search = hud::SearchStatus::Failed;
+            weather.search_problem = "BUSY, TRY AGAIN";
+        }
+    } else if (action == hud::Action::ChooseCity) {
+        if (view.choice >= 0 && view.choice < static_cast<int>(weather.found.size())) {
+            weather.city = weather.found[static_cast<size_t>(view.choice)];
+            optional("Saving the city", app::city_save(*weather.city));
+            weather.weather.reset();
+            weather.problem.clear();
+            poll.on_city_changed();
+        }
+        weather.search = hud::SearchStatus::Idle;
+        weather.found.clear();
+    } else if (action == hud::Action::ClearCity) {
+        weather.city.reset();
+        weather.weather.reset();
+        weather.problem.clear();
+        optional("Clearing the city", app::city_erase());
+        poll.on_city_changed();
+    }
+}
+
+// A finished weather request: the cities found go to the picker, a forecast to the page. Returns
+// whether it was a forecast.
+bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll)
+{
+    app::WeatherReply reply;
+    if (!app::weather_link_take(reply)) return false;
+    hud::WeatherState &weather = device.weather;
+    const int64_t now = app::now_ms();
+    if (reply.search) {
+        weather.search = reply.ok ? hud::SearchStatus::Found : hud::SearchStatus::Failed;
+        weather.found = reply.cities;
+        weather.search_problem = reply.problem;
+        nav.on_search_result(static_cast<int>(weather.found.size()));
+        return false;
+    }
+    if (reply.ok) {
+        weather.weather = reply.weather;
+        weather.fetched_ms = now;
+        weather.problem.clear();
+        poll.on_success(now);
+    } else {
+        weather.problem = reply.problem;
+        poll.on_failure(now);
+    }
+    return true;
 }
 
 }  // namespace
@@ -113,6 +208,7 @@ extern "C" void app_main()
     ESP_ERROR_CHECK(app::settings_init());
     optional("SHT40", sticky_sht40_init(board_sensor_i2c_bus()));
     optional("Fuel gauge", app::battery_init(board_sensor_i2c_bus()));
+    optional("RTC", app::rtc_init(board_sensor_i2c_bus()));
     // Without the accelerometer the HUD stays in landscape.
     const bool imu = sticky_imu_init(board_sensor_i2c_bus()) == ESP_OK &&
                      sticky_imu_start_monitoring() == ESP_OK;
@@ -146,6 +242,7 @@ extern "C" void app_main()
     // The links log little from here on: their lines share the cable with the frames.
     ESP_ERROR_CHECK(app::usb_link_start());
     optional("Wi-Fi", app::wifi_link_start());
+    optional("Weather", app::weather_link_start());
     esp_log_level_set("*", ESP_LOG_WARN);
 
     hud::Nav nav;
@@ -156,6 +253,22 @@ extern "C" void app_main()
         device.provisioned = app::settings_load(provision);
     }
     device.wifi_problem = app::wifi_link_problem();
+    // The Clock's time before any data comes (HUD-013).
+    device.utc_offset = app::utc_offset_load();
+    {
+        int64_t utc = 0;
+        const esp_err_t read = app::rtc_read(utc);
+        optional("Reading the RTC", read);
+        if (read == ESP_OK) device.clock.set(utc, app::now_ms());
+    }
+    // The minute the Clock page last showed, to redraw it when the next one begins.
+    int64_t minute_shown = -1;
+    // The weather (HUD-014): the chosen city, when to ask Open-Meteo, and the room's reading, taken
+    // once a minute.
+    device.weather.city = app::city_load();
+    hud::WeatherPoll weather_poll;
+    int64_t room_read_ms = -kRoomEveryMs;
+    bool forecast_asked = false;
     hud::Orientation orientation = hud::Orientation::Landscape;
     hud::Settler settler(orientation);
     bool full = true;
@@ -231,6 +344,7 @@ extern "C" void app_main()
             full = false;
             draw = false;
             drawn = xTaskGetTickCount();
+            if (const auto utc = device.clock.utc(app::now_ms())) minute_shown = *utc / 60;
         }
         if (app::model_take_cue()) {
             // A new wait: the screen shows it until a button is pressed, with one beep unless the
@@ -243,18 +357,27 @@ extern "C" void app_main()
 
         // With the accelerometer, its latest reading (Seeed's task samples it every 100 ms) is
         // looked at as often, between events.
+        // On the Clock page, wake up for the next minute at the latest.
+        TickType_t wait = imu ? kTurnPoll : kRedraw;
+        const auto utc = device.clock.utc(app::now_ms());
+        if (nav.page() == hud::Page::Clock && utc) {
+            wait = std::min(wait, pdMS_TO_TICKS(hud::ms_to_next_minute(*utc) + 20));
+        }
         AppEvent event;
-        if (app_event_wait(event, imu ? kTurnPoll : kRedraw)) {
+        if (app_event_wait(event, wait)) {
             draw = true;
             cause = event_name(event);
-            if (event == AppEvent::DataChanged) app_event_drop_data_changes();
+            if (event == AppEvent::DataChanged) {
+                app_event_drop_data_changes();
+                sync_clock(device);
+            }
             // What a press or a stroke asks besides redrawing; `selected` is the Settings item.
             hud::Action action = hud::Action::None;
-            int selected = 0;
+            hud::View after;  // the view the press or stroke left, for the action's details
             if (const auto button = button_of(event)) {
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
                     action = nav.press(*button, state, hud::kSettingItems);
-                    selected = nav.view(state).setting;
+                    after = nav.view(state);
                 });
             }
             app::Stroke stroke;
@@ -269,7 +392,7 @@ extern "C" void app_main()
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
                     switch (gesture.kind) {
                     case hud::GestureKind::Tap:
-                        action = nav.tap(hud::home_tile_at(page, gesture.at.x, gesture.at.y),
+                        action = nav.tap(hud::tap_target(nav.view(state), page, gesture.at.x, gesture.at.y),
                                          state, hud::kSettingItems);
                         break;
                     case hud::GestureKind::Home: nav.go_home(state); break;
@@ -281,11 +404,11 @@ extern "C" void app_main()
                         break;
                     case hud::GestureKind::None: break;
                     }
-                    selected = nav.view(state).setting;
+                    after = nav.view(state);
                 });
             }
             if (action == hud::Action::ChangeSetting) {
-                device.prefs = hud::change_setting(device.prefs, selected);
+                device.prefs = hud::change_setting(device.prefs, after.setting);
                 optional("Saving the settings", app::prefs_save(device.prefs));
             }
             if (action == hud::Action::ChangeView) {
@@ -295,6 +418,8 @@ extern "C" void app_main()
                 optional("Saving the view", app::prefs_save(device.prefs));
                 full = true;
             }
+            apply_city_action(action, after, device, weather_poll);
+            if (event == AppEvent::WeatherReady && take_weather(device, nav, weather_poll)) forecast_asked = false;
         }
         StickyImuState reading;
         if (imu && sticky_imu_get_state(reading) == ESP_OK && reading.valid) {
@@ -308,6 +433,33 @@ extern "C" void app_main()
                 draw = true;
                 cause = "turn";
             }
+        }
+        // The forecast when due, once Wi-Fi is up; the worker takes one request at a time.
+        if (!forecast_asked && device.provisioned && app::wifi_link_connected() &&
+            weather_poll.due(device.weather.city.has_value(), app::now_ms()) && device.weather.city &&
+            app::weather_link_forecast(*device.weather.city)) {
+            // Not again until the reply tells WeatherPoll when.
+            forecast_asked = true;
+        }
+        if (app::now_ms() - room_read_ms >= kRoomEveryMs) {
+            room_read_ms = app::now_ms();
+            Sht40Reading room;
+            if (sticky_sht40_read(room) == ESP_OK) {
+                const auto before = device.weather.indoor;
+                device.weather.indoor = hud::Indoor{room.temperature_c, room.humidity_percent};
+                const bool shown_changed =
+                    !before || std::lround(before->temperature * 10) != std::lround(room.temperature_c * 10) ||
+                    std::lround(before->humidity) != std::lround(room.humidity_percent);
+                if (nav.page() == hud::Page::Weather && shown_changed) {
+                    draw = true;
+                    cause = "room";
+                }
+            }
+        }
+        if (const auto now_utc = device.clock.utc(app::now_ms());
+            nav.page() == hud::Page::Clock && now_utc && *now_utc / 60 != minute_shown) {
+            draw = true;
+            cause = "minute";
         }
         if (xTaskGetTickCount() - drawn >= kRedraw) {
             draw = true;

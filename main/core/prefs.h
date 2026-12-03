@@ -10,7 +10,9 @@
 #include <vector>
 
 #include "hud_state.h"
+#include "clock.h"
 #include "pages.h"
+#include "weather.h"
 
 namespace hud {
 
@@ -35,7 +37,9 @@ uint32_t encode_views(const Prefs &prefs);
 void decode_views(Prefs &prefs, std::optional<uint32_t> stored);
 
 // Items on Settings, in order: the wait sound, the mascots.
-constexpr int kSettingItems = 2;
+constexpr int kSettingItems = 3;
+// The Settings item that opens the city picker (HUD-014).
+constexpr int kCityItem = 2;
 
 // `prefs` with item `item` switched; any other item leaves them as they are.
 Prefs change_setting(Prefs prefs, int item);
@@ -50,6 +54,9 @@ struct Device {
     Prefs prefs;
     bool provisioned = false;
     std::string wifi_problem;  // why Wi-Fi is off, "<stage>: <error>"; empty when it is not
+    Clock clock;                    // the RTC's time as read at boot (HUD-013)
+    std::optional<int> utc_offset;  // the last offset the host sent, kept in NVS
+    WeatherState weather;           // the city, the forecast and the room (HUD-014)
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with

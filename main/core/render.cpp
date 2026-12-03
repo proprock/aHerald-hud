@@ -7,10 +7,12 @@
 #include <string>
 #include <vector>
 
+#include "clock.h"
 #include "dashboard.h"
 #include "font.h"
 #include "mascot.h"
 #include "text.h"
+#include "weather.h"
 
 namespace hud {
 
@@ -622,6 +624,55 @@ Rect home_tile(const Rect &area, int index)
                 body.y + kTileGap + (index / columns) * (h + kTileGap), w, h};
 }
 
+namespace {
+
+constexpr int kKeyGap = 8;
+// Above the keys: the typed name and the search's state.
+constexpr int kCityTop = 110;
+// Above the listed cities: the title.
+constexpr int kListTop = 70;
+
+bool contains(const Rect &r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+
+}  // namespace
+
+Rect city_key(const Rect &area, int i)
+{
+    // The letters and SPACE in a grid (9 across in landscape, 6 in portrait), then DEL, SEARCH,
+    // CLEAR and BACK in a row of their own.
+    const int columns = area.w >= area.h ? 9 : 6;
+    const int grid_rows = (kSpaceKey + 1 + columns - 1) / columns;
+    const int top = area.y + kStatusBarHeight + kCityTop;
+    const int height = (area.y + area.h - kMargin - top - grid_rows * kKeyGap) / (grid_rows + 1);
+    const int inner = area.w - 2 * kMargin;
+    if (i <= kSpaceKey) {
+        const int width = (inner - (columns - 1) * kKeyGap) / columns;
+        return Rect{area.x + kMargin + (i % columns) * (width + kKeyGap), top + (i / columns) * (height + kKeyGap),
+                    width, height};
+    }
+    const int width = (inner - 3 * kKeyGap) / 4;
+    return Rect{area.x + kMargin + (i - kDeleteKey) * (width + kKeyGap), top + grid_rows * (height + kKeyGap), width,
+                height};
+}
+
+Rect city_row(const Rect &area, int i)
+{
+    const int top = area.y + kStatusBarHeight + kListTop;
+    const int height = (area.y + area.h - top - kFontHeight * 2 - 2 * kMargin) / kCitiesListed;
+    return Rect{area.x + kMargin, top + i * height, area.w - 2 * kMargin, height - kKeyGap};
+}
+
+int tap_target(const View &view, const Rect &area, int x, int y)
+{
+    if (view.page == Page::Home && !view.takeover) return home_tile_at(area, x, y);
+    if (!view.city || view.takeover) return -1;
+    const int count = view.listing ? kCitiesListed : kCityKeyCount;
+    for (int i = 0; i < count; ++i) {
+        if (contains(view.listing ? city_row(area, i) : city_key(area, i), x, y)) return i;
+    }
+    return -1;
+}
+
 int home_tile_at(const Rect &area, int x, int y)
 {
     for (int i = 0; i < kTileCount; ++i) {
@@ -726,12 +777,211 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
 
 }  // namespace
 
+// The time large with the date and zone under it, or (second view) when each quota window resets.
+void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t local_ms,
+                const Device &device)
+{
+    if (device.prefs.view(Page::Clock) == 1) {
+        std::vector<std::string> lines = reset_lines(state, local_ms);
+        if (lines.empty()) lines.push_back("NO QUOTA RESETS");
+        int y = body.y + 2 * kMargin;
+        centered(canvas, body, y, "RESETS", 4);
+        y += kFontHeight * 4 + 30;
+        for (const std::string &line : lines) {
+            if (y + kFontHeight * 3 > body.y + body.h) break;
+            centered(canvas, body, y, line, 3);
+            y += kFontHeight * 3 + 16;
+        }
+        return;
+    }
+    const std::vector<std::string> lines =
+        clock_lines(wall_time(state, device.clock, device.utc_offset, local_ms));
+    const int big = fit(lines[0], 16, body.w - 2 * kMargin);
+    const int under = lines.size() > 2 ? kFontHeight * 4 + 20 + kFontHeight * 3 : kFontHeight * 4;
+    int y = body.y + (body.h - kFontHeight * big - 30 - under) / 2;
+    centered(canvas, body, y, lines[0], big);
+    y += kFontHeight * big + 30;
+    centered(canvas, body, y, lines[1], 4);
+    if (lines.size() > 2) centered(canvas, body, y + kFontHeight * 4 + 20, lines[2], 3);
+}
+
+// A weather symbol `size` pixels across at (x, y) for a WMO code: a sun, a cloud, and drops, flakes,
+// fog lines or a bolt.
+void weather_icon(Canvas &canvas, int x, int y, int size, int code)
+{
+    const int u = size / 12;  // one unit of the 12 x 12 design
+    const bool sun = code >= 0 && code <= 2;
+    const bool cloud = code != 0;
+    if (sun) {
+        const int cx = cloud ? x + 8 * u : x + 6 * u;
+        const int cy = cloud ? y + 4 * u : y + 6 * u;
+        const int r = cloud ? 2 * u + u / 2 : 3 * u;
+        disc(canvas, cx, cy, r);
+        const int ray = r + u + u / 2;
+        for (const int k : {0, 1, 2, 3, 4, 5, 6, 7}) {
+            static const int dx[] = {0, 7, 10, 7, 0, -7, -10, -7};
+            static const int dy[] = {-10, -7, 0, 7, 10, 7, 0, -7};
+            disc(canvas, cx + dx[k] * ray / 10, cy + dy[k] * ray / 10, u / 2 + 1);
+        }
+    }
+    if (cloud) {
+        const int base = y + 7 * u;
+        // A white edge first, so a sun behind stays apart from the cloud.
+        if (sun) {
+            disc(canvas, x + 4 * u, base, 2 * u + u / 2, GrayLevel::White);
+            disc(canvas, x + 6 * u + u / 2, base - u, 3 * u + u / 2, GrayLevel::White);
+            disc(canvas, x + 9 * u, base, 2 * u + u / 2, GrayLevel::White);
+        }
+        disc(canvas, x + 4 * u, base, 2 * u);
+        disc(canvas, x + 6 * u + u / 2, base - u, 3 * u);
+        disc(canvas, x + 9 * u, base, 2 * u);
+        fill(canvas, Rect{x + 4 * u, base, 5 * u, 2 * u}, GrayLevel::Black);
+    }
+    const int below = y + 10 * u;
+    const bool fog = code == 45 || code == 48;
+    const bool snow = (code >= 71 && code <= 77) || code == 85 || code == 86;
+    const bool storm = code >= 95;
+    const bool wet = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
+    for (const int k : {0, 1, 2}) {
+        const int px = x + (3 + 3 * k) * u;
+        if (fog) fill(canvas, Rect{x + 2 * u, below + k * u - u / 2, 8 * u, u / 2 + 1}, GrayLevel::Black);
+        if (snow) disc(canvas, px, below + u / 2 + (k % 2) * u, u * 3 / 4 + 1);
+        if (wet) {
+            // Slanted drops: three short steps down and to the left.
+            for (const int step : {0, 1, 2}) {
+                fill(canvas, Rect{px - step * u / 3, below + (k % 2) * u / 2 + step * u * 2 / 3, u * 2 / 3 + 1, u * 2 / 3 + 1},
+                     GrayLevel::Black);
+            }
+        }
+    }
+    if (storm) {
+        // A bolt: down, a step to the left, down again.
+        fill(canvas, Rect{x + 6 * u, below - u, u + u / 2, 2 * u}, GrayLevel::Black);
+        fill(canvas, Rect{x + 4 * u + u / 2, below + u / 2, 3 * u, u}, GrayLevel::Black);
+        fill(canvas, Rect{x + 4 * u + u / 2, below + u / 2, u + u / 2, 2 * u + u / 2}, GrayLevel::Black);
+    }
+}
+
+// A temperature written large with a degree ring before its C.
+void big_temperature(Canvas &canvas, int x, int y, const std::string &value, int scale)
+{
+    const std::string number = value.substr(0, value.size() - 1);  // "6C" without the "C"
+    text(canvas, x, y, number, scale);
+    const int ring_x = x + text_width(number, scale) + scale;
+    ring(canvas, ring_x + scale, y + scale + scale / 2, scale + scale / 2, scale / 2 + 1, GrayLevel::Black);
+    text(canvas, ring_x + 3 * scale, y, "C", scale);
+}
+
+// The Weather page: the city, then now (the symbol and the temperature large, the word, today's
+// range, the wind) or the next days; the room; the age when old; the source.
+void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_t local_ms)
+{
+    const WeatherState &state = device.weather;
+    const int view = device.prefs.view(Page::Weather);
+    const std::vector<std::string> lines = weather_lines(state, device.provisioned, local_ms, view);
+    if (lines.empty()) return;
+    const bool now = device.provisioned && state.city && state.weather && view == 0;
+    int y = body.y + 2 * kMargin;
+    size_t first = 0;
+    if (device.provisioned && state.city) {
+        centered(canvas, body, y, lines[0], 4);
+        y += kFontHeight * 4 + 24;
+        first = 1;
+    }
+    if (now) {
+        // The symbol and the temperature side by side, centred.
+        const int scale = std::min(14, std::max(6, body.w / 70));
+        const int icon = kFontHeight * scale * 8 / 5;
+        const std::string &temperature = lines[1];
+        const int width = icon + kMargin + text_width(temperature, scale) + 3 * scale;
+        const int x = body.x + (body.w - width) / 2;
+        weather_icon(canvas, x, y, icon, state.weather->code);
+        big_temperature(canvas, x + icon + kMargin, y + (icon - kFontHeight * scale) / 2, temperature, scale);
+        y += icon + 16;
+        first = 2;
+    }
+    const bool source = lines.back() == "OPEN-METEO.COM";
+    const size_t end = lines.size() - (source ? 1 : 0);
+    for (size_t i = first; i < end; ++i) {
+        const int scale = (now && i == 2) ? 4 : 3;
+        if (y + kFontHeight * scale > body.y + body.h - kFontHeight * 2 - kMargin) break;
+        centered(canvas, body, y, lines[i], scale);
+        y += kFontHeight * scale + 16;
+    }
+    if (source) {
+        centered(canvas, body, body.y + body.h - kFontHeight * 2 - kMargin, "WEATHER: OPEN-METEO.COM", 2);
+    }
+}
+
+// The city picker (HUD-014): what was typed and how the search goes above the keys, or the
+// cities found to pick from. The selected key or city is dark.
+void city_picker(Canvas &canvas, const Rect &area, const View &view, const Device &device)
+{
+    const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    const WeatherState &weather = device.weather;
+    if (view.listing) {
+        centered(canvas, body, body.y + kMargin, "CHOOSE A CITY", 3);
+        for (int i = 0; i < static_cast<int>(weather.found.size()) && i < kCitiesListed; ++i) {
+            const Rect row = city_row(area, i);
+            const City &city = weather.found[static_cast<size_t>(i)];
+            const bool selected = i == view.choice;
+            const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+            if (selected) fill(canvas, row, GrayLevel::Black);
+            const int name_scale = fit(city.name, 3, row.w - 2 * kMargin);
+            text(canvas, row.x + kMargin, row.y + 6, city.name, name_scale, ink);
+            std::string where = city.region;
+            if (!city.country.empty()) where += (where.empty() ? "" : ", ") + city.country;
+            if (row.h > kFontHeight * (name_scale + 2) + 16) {
+                text(canvas, row.x + kMargin, row.y + 12 + kFontHeight * name_scale, where,
+                     fit(where, 2, row.w - 2 * kMargin), ink);
+            }
+        }
+        centered(canvas, body, body.y + body.h - kFontHeight * 2 - kMargin, "PLACES: GEONAMES.ORG", 2);
+        return;
+    }
+    // The name typed so far in a box, with a cursor.
+    const Rect field{body.x + kMargin, body.y + 12, body.w - 2 * kMargin, kFontHeight * 4 + 16};
+    fill(canvas, field, GrayLevel::Black);
+    fill(canvas, Rect{field.x + 3, field.y + 3, field.w - 6, field.h - 6}, GrayLevel::White);
+    const std::string shown = view.typed + "_";
+    text(canvas, field.x + 12, field.y + 8, shown, fit(shown, 4, field.w - 24));
+    std::string status;
+    if (!device.provisioned) {
+        status = "NEEDS WI-FI";
+    } else if (weather.search == SearchStatus::Searching) {
+        status = "SEARCHING...";
+    } else if (weather.search == SearchStatus::Failed) {
+        status = "SEARCH FAILED: " + weather.search_problem;
+    } else if (weather.search == SearchStatus::Found && weather.found.empty()) {
+        status = "NOTHING FOUND";
+    } else {
+        status = view.typed.size() < kMinTyped ? "TYPE 2 LETTERS OR MORE" : "THEN PRESS SEARCH";
+    }
+    centered(canvas, body, field.y + field.h + 14, status, 2);
+    static const char *const kWords[] = {"SPACE", "DEL", "SEARCH", "CLEAR", "BACK"};
+    for (int i = 0; i < kCityKeyCount; ++i) {
+        const Rect key = city_key(area, i);
+        const bool selected = i == view.key;
+        fill(canvas, key, GrayLevel::Black);
+        if (!selected) fill(canvas, Rect{key.x + 2, key.y + 2, key.w - 4, key.h - 4}, GrayLevel::White);
+        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+        const std::string label = i < kSpaceKey ? std::string(1, static_cast<char>('A' + i)) : kWords[i - kSpaceKey];
+        const int scale = fit(label, i < kSpaceKey ? 4 : 2, key.w - 8);
+        text(canvas, key.x + (key.w - text_width(label, scale)) / 2, key.y + (key.h - kFontHeight * scale) / 2,
+             label, scale, ink);
+    }
+}
+
 Screen screen_for(const HudState &state, const View &view)
 {
     const Problem problem = state.problem();
     if (view.takeover && problem == Problem::None && state.any_needs_you()) return Screen::NeedsYou;
-    if (view.page == Page::Settings) return Screen::Settings;
+    if (view.page == Page::Settings) return view.city ? Screen::City : Screen::Settings;
     if (view.page == Page::Home) return Screen::Home;
+    // The clock runs on the board's RTC without data and over a problem (HUD-013).
+    if (view.page == Page::Clock) return Screen::Clock;
+    // Weather comes over Wi-Fi from Open-Meteo, not from aHerald (HUD-014).
+    if (view.page == Page::Weather) return Screen::Weather;
     if (problem == Problem::UpdateFirmware) return Screen::UpdateFirmware;
     if (problem == Problem::Reprovision) return Screen::Reprovision;
     if (state.snapshot() == nullptr) return Screen::Waiting;
@@ -769,10 +1019,13 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         home(canvas, area, state, transport, view.tile);
         break;
     case Screen::Clock:
-        notice(canvas, body, "CLOCK", 5, {"Not available yet"});
+        clock_page(canvas, body, state, local_ms, device);
         break;
     case Screen::Weather:
-        notice(canvas, body, "WEATHER", 5, {"Not available yet"});
+        weather_page(canvas, body, device, local_ms);
+        break;
+    case Screen::City:
+        city_picker(canvas, area, view, device);
         break;
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now);

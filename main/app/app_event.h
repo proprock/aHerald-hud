@@ -15,6 +15,8 @@ enum class AppEvent {
     OrientationChanged,
     // A touch stroke finished; app::touch_take() has it.
     Touched,
+    // A weather request finished; app::weather_link_take() has it (HUD-014).
+    WeatherReady,
 };
 
 esp_err_t app_event_init();
