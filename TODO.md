@@ -91,6 +91,17 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   their mascots; Quota bars on one line beside the mascot and the larger text view; the Dashboard's
   four blocks and its line view; mascots in grey on each, and the clock block changing at the minute.
 
+- [ ] **HUD-017 — Degree signs on Weather, drawn digits on the Clock.**
+  Asked by the owner on 2026-12-03: Weather writes "1°C" with the ring next to the number,
+  "High 1° • Low -5°", "ROOM 21.9°C 34%" and degrees after each day's high and low; the Clock's
+  large time is drawn with round strokes in code instead of the 5x7 font scaled up (the owner's choice
+  over smoothing the font or adding a licensed font). Implemented with host tests on branch
+  `feature/HUD-017-weather-units`: `°` and `•` are glyphs of our own in `draw.cpp`, `digits.cpp`
+  draws 0-9, ':' and '-' in black and white, the forecast days share one size. Remains, on the Sticky
+  in both orientations: the Weather page and the Dashboard's weather block read well with the new
+  signs; the Clock page and the Dashboard's clock block show the drawn digits sharp, and the minute's
+  change stays a partial refresh without ghosting around the curves.
+
 ## New pages
 
 - [ ] **HUD-014 — Weather page.**
