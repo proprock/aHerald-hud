@@ -524,8 +524,9 @@ Screen screen_for(const HudState &state, const View &view)
 }
 
 void render(Canvas &canvas, Rect area, const HudState &state, const View &view, Transport transport,
-            int64_t local_ms, const Power &power)
+            int64_t local_ms, const Power &power, const Device &device)
 {
+    (void)device;
     fill(canvas, area, GrayLevel::White);
     status_bar(canvas, area, state, transport, local_ms, power);
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
@@ -565,10 +566,10 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
 }
 
 void render(Canvas &canvas, const HudState &state, const View &view, Transport transport,
-            int64_t local_ms, const Power &power)
+            int64_t local_ms, const Power &power, const Device &device)
 {
     render(canvas, Rect{0, 0, canvas.width(), canvas.height()}, state, view, transport,
-           local_ms, power);
+           local_ms, power, device);
 }
 
 }  // namespace hud

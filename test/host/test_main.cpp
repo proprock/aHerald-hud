@@ -19,6 +19,7 @@
 #include "message.h"
 #include "nav.h"
 #include "orientation.h"
+#include "prefs.h"
 #include "render.h"
 #include "text.h"
 
@@ -1336,6 +1337,108 @@ void the_dashboard_draws_both_blocks_apart_in_either_orientation()
     }
 }
 
+// --- Settings (HUD-006) -----------------------------------------------------------------------
+
+// A device that never stored preferences beeps and shows mascots; stored ones read back as they
+// were.
+void preferences_default_on_and_read_back_as_stored()
+{
+    const Prefs defaults = decode_prefs(std::nullopt);
+    CHECK(defaults.sound && defaults.mascots);
+    for (bool sound : {false, true}) {
+        for (bool mascots : {false, true}) {
+            const Prefs back = decode_prefs(encode_prefs(Prefs{sound, mascots}));
+            CHECK(back.sound == sound && back.mascots == mascots);
+        }
+    }
+}
+
+void ok_on_settings_switches_the_selected_item_only()
+{
+    const Prefs on;
+    const Prefs quiet = change_setting(on, 0);
+    CHECK(!quiet.sound && quiet.mascots);
+    const Prefs plain = change_setting(on, 1);
+    CHECK(plain.sound && !plain.mascots);
+    CHECK(change_setting(quiet, 0).sound);
+    const Prefs same = change_setting(on, kSettingItems);
+    CHECK(same.sound && same.mascots);
+}
+
+void settings_lists_the_items_and_the_link()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    const Device device{Prefs{false, true}, true, ""};
+    const std::vector<std::string> usb = settings_lines(state, Transport::Usb, kNow + 12'000, device, 1);
+    const std::vector<std::string> expected = {"  WAIT SOUND: OFF", "> MASCOTS: ON", "LINK: USB",
+                                               "DATA: 12s AGO", "WI-FI: PROVISIONED"};
+    CHECK(usb == expected);
+    const std::vector<std::string> stale =
+        settings_lines(state, Transport::WiFi, kNow + 120'000, Device{}, 0);
+    const std::vector<std::string> expected_stale = {"> WAIT SOUND: ON", "  MASCOTS: ON",
+                                                     "LINK: WI-FI", "DATA: STALE, 2m AGO",
+                                                     "WI-FI: NOT PROVISIONED"};
+    CHECK(stale == expected_stale);
+}
+
+// Without provisioning or data Settings still works; a Wi-Fi that failed to start says why.
+void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
+{
+    const HudState nothing;
+    const std::vector<std::string> lines =
+        settings_lines(nothing, Transport::None, kNow, Device{Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM"}, 0);
+    CHECK(lines.size() == 5);
+    CHECK(lines.size() == 5 && lines[2] == "LINK: NONE");
+    CHECK(lines.size() == 5 && lines[3] == "DATA: NONE YET");
+    CHECK(lines.size() == 5 && lines[4] == "WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+}
+
+// With the sound off a new wait still takes the screen over; it only does not beep.
+void with_the_sound_off_a_new_wait_takes_over_without_a_beep()
+{
+    const HudState state = with_data("sessions-and-quota.json", false);
+    Nav quiet;
+    CHECK(!quiet.on_new_wait(Prefs{false, true}));
+    CHECK(screen_for(state, quiet.view(state)) == Screen::NeedsYou);
+    Nav loud;
+    CHECK(loud.on_new_wait(Prefs{}));
+}
+
+// With mascots off Home draws none and still names the session.
+void with_mascots_off_home_draws_none()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    Image image;
+    render(image.canvas, state, View{Page::Home}, Transport::Usb, kNow, Power{},
+           Device{Prefs{true, false}, false, ""});
+    image.save("home-mascots-off");
+    const Rect spot = home_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
+    CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
+    CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > 2000);
+}
+
+// The Settings page draws its lines, the selected item marked, in either orientation.
+void the_settings_page_draws_its_lines()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Image first(w, h);
+        Image second(w, h);
+        render(first.canvas, state, View{Page::Settings, false, 0}, Transport::Usb, kNow);
+        render(second.canvas, state, View{Page::Settings, false, 1}, Transport::Usb, kNow);
+        first.save(w > h ? "settings" : "settings-portrait");
+        CHECK(first.only_black_and_white());
+        // Title, two items and three lines about the links.
+        CHECK(first.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 3000);
+        CHECK(first.buffer != second.buffer);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -1443,6 +1546,13 @@ int main(int argc, char **argv)
         {"the_dashboard_says_when_there_is_nothing", the_dashboard_says_when_there_is_nothing},
         {"dashboard_rows_are_cut_to_their_room", dashboard_rows_are_cut_to_their_room},
         {"the_dashboard_draws_both_blocks_apart_in_either_orientation", the_dashboard_draws_both_blocks_apart_in_either_orientation},
+        {"preferences_default_on_and_read_back_as_stored", preferences_default_on_and_read_back_as_stored},
+        {"ok_on_settings_switches_the_selected_item_only", ok_on_settings_switches_the_selected_item_only},
+        {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
+        {"settings_tells_why_wifi_is_off_and_when_there_is_no_data", settings_tells_why_wifi_is_off_and_when_there_is_no_data},
+        {"with_the_sound_off_a_new_wait_takes_over_without_a_beep", with_the_sound_off_a_new_wait_takes_over_without_a_beep},
+        {"with_mascots_off_home_draws_none", with_mascots_off_home_draws_none},
+        {"the_settings_page_draws_its_lines", the_settings_page_draws_its_lines},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

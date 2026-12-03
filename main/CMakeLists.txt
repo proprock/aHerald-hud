@@ -14,6 +14,7 @@ idf_component_register(
         "core/message.cpp"
         "core/nav.cpp"
         "core/orientation.cpp"
+        "core/prefs.cpp"
         "core/render.cpp"
         "core/text.cpp"
         # Device glue

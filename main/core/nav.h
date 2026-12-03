@@ -12,6 +12,7 @@
 // takes the screen over once; any button acknowledges it and shows the page that was on before.
 
 #include "hud_state.h"
+#include "prefs.h"
 
 namespace hud {
 
@@ -36,8 +37,12 @@ struct View {
 
 class Nav {
 public:
-    // A session started to need you.
-    void on_new_wait() { takeover_ = true; }
+    // A session started to need you: it takes the screen over. Returns whether to beep.
+    bool on_new_wait(const Prefs &prefs = {})
+    {
+        takeover_ = true;
+        return true || prefs.sound;
+    }
     // A press of `button`; `settings` is the number of items on Settings. A press while a wait
     // covers the screen only acknowledges it.
     Action press(Button button, const HudState &state, int settings);

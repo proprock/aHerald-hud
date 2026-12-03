@@ -9,10 +9,10 @@
 #include "canvas.h"
 #include "hud_state.h"
 #include "nav.h"
+#include "prefs.h"
 
 namespace hud {
 
-enum class Transport { None, Usb, WiFi };
 
 // What fills the screen below the status bar.
 enum class Screen {
@@ -64,10 +64,10 @@ Rect home_mascot(const Rect &area, std::string_view harness);
 // Draws the page into `area`, laid out for its size (landscape 800 x 480 or portrait 480 x 800);
 // nothing is drawn outside it.
 void render(Canvas &canvas, Rect area, const HudState &state, const View &view, Transport transport,
-            int64_t local_ms, const Power &power = {});
+            int64_t local_ms, const Power &power = {}, const Device &device = {});
 
 // The whole canvas.
 void render(Canvas &canvas, const HudState &state, const View &view, Transport transport,
-            int64_t local_ms, const Power &power = {});
+            int64_t local_ms, const Power &power = {}, const Device &device = {});
 
 }  // namespace hud
