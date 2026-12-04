@@ -157,8 +157,9 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   power): after the update the device kept its network without provisioning again (`--hud-networks`
   listed it with its address). Remains, on the Sticky with aHerald from
   `feature/AH-356-hud-networks`:
-  1. two networks provisioned with their addresses: it joins whichever is on, the stronger when both
-     are, and polls that network's address;
+  1. two networks provisioned with their addresses: it joins whichever is on (checked by the owner
+     on 2026-12-04, firmware 0.20.2: moved to another place, the device joined a saved network there
+     on its own), the stronger when both are, and polls that network's address;
   2. provisioning a saved name again replaces it (`--hud-networks`);
   3. forgetting the network in use moves it to the other or to NO LINK, without a restart;
   USB kept working through the Wi-Fi failures seen so far (owner, 2026-12-04).
