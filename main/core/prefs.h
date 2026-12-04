@@ -43,9 +43,10 @@ uint32_t encode_views(const Prefs &prefs, Stand stand);
 void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional<uint32_t> portrait);
 
 // Items on Settings, in order: the wait sound, the mascots.
-constexpr int kSettingItems = 3;
+constexpr int kSettingItems = 4;
 // The Settings item that opens the city picker (HUD-014).
 constexpr int kCityItem = 2;
+constexpr int kWifiItem = 3;  // opens the Wi-Fi screen (HUD-035)
 
 // `prefs` with item `item` switched; any other item leaves them as they are.
 Prefs change_setting(Prefs prefs, int item);
@@ -58,8 +59,10 @@ Prefs decode_prefs(std::optional<uint8_t> stored);
 // the HUD token never reach a page.
 struct Device {
     Prefs prefs;
-    bool provisioned = false;
+    bool provisioned = false;  // a Wi-Fi network is saved
     std::string wifi_problem;  // why Wi-Fi is off, "<stage>: <error>"; empty when it is not
+    bool token_set = false;    // aHerald's HUD token is provisioned (HUD-035); never the token
+    std::string wifi_joined;   // the network joined; empty when none (HUD-035)
     Clock clock;                    // the RTC's time as read at boot (HUD-013)
     std::optional<int> utc_offset;  // the last offset the host sent, kept in NVS
     WeatherState weather;           // the city, the forecast and the room (HUD-014)

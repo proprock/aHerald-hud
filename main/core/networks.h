@@ -26,7 +26,17 @@ struct Network {
 struct Heard {
     std::string ssid;
     int rssi = -127;
+    bool open = false;  // it asks for no password
 };
+
+// A network on the device's Wi-Fi screen (HUD-035).
+struct Listed {
+    std::string ssid;
+    int rssi = -127;
+    bool open = false;
+    bool saved = false;
+};
+constexpr size_t kMaxListed = 6;
 
 struct Networks {
     std::vector<Network> list;  // in the order they were first saved
@@ -45,6 +55,12 @@ struct Networks {
 // The saved networks the scan heard, strongest first (an SSID heard from several access points
 // counts its strongest); a tie goes to the network used last. Unknown networks are left out.
 std::vector<Network> choose(const Networks &networks, const std::vector<Heard> &heard);
+
+// What the Wi-Fi screen lists: the networks heard by name (the strongest access point of each),
+// strongest first, at most kMaxListed, those without a name left out; each marked saved or open.
+std::vector<Listed> wifi_list(const Networks &networks, const std::vector<Heard> &heard);
+// Signal bars, 0 to 4, for a strength in dBm.
+int signal_bars(int rssi);
 
 // The NVS blob and back; a blob of another version, short or malformed reads as nothing.
 std::string encode_networks(const Networks &networks);

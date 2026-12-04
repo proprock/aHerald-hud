@@ -109,6 +109,9 @@ std::vector<Network> choose(const Networks &networks, const std::vector<Heard> &
     return order;
 }
 
+std::vector<Listed> wifi_list(const Networks &, const std::vector<Heard> &) { return {}; }
+int signal_bars(int) { return 0; }
+
 std::string encode_networks(const Networks &networks)
 {
     std::string blob;

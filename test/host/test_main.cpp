@@ -18,6 +18,7 @@
 #include "digits.h"
 #include "frame.h"
 #include "hud_state.h"
+#include "keyboard.h"
 #include "links.h"
 #include "mascot.h"
 #include "message.h"
@@ -514,6 +515,7 @@ void the_networks_records_match_aheralds_fixtures()
     CHECK(make_frame(forgotten_record(true)) == read_fixture("networks/forgotten.txt") + "\n");
     CHECK(make_frame(forgotten_record(false)) == read_fixture("networks/not-forgotten.txt") + "\n");
 }
+
 
 // --- show a page (HUD-019) -------------------------------------------------------------------
 
@@ -1599,6 +1601,7 @@ Device device_with(const Prefs &prefs, bool provisioned, const std::string &wifi
     Device device;
     device.prefs = prefs;
     device.provisioned = provisioned;
+    device.token_set = provisioned;
     device.wifi_problem = wifi_problem;
     return device;
 }
@@ -2253,14 +2256,15 @@ void settings_lists_the_items_and_the_link()
     const Device device = device_with(Prefs{false, true}, true, "");
     const std::vector<std::string> usb = settings_lines(state, Transport::Usb, kNow + 12'000, device, 1);
     const std::vector<std::string> expected = {"  WAIT SOUND: OFF", "> MASCOTS: ON", "  CITY: NONE",
-                                               "LINK: USB", "DATA: 12s AGO", "WI-FI: PROVISIONED"};
+                                               "  WI-FI: NOT JOINED", "LINK: USB", "DATA: 12s AGO",
+                                               "AHERALD TOKEN: SET"};
     CHECK(usb == expected);
     const std::vector<std::string> stale =
         settings_lines(state, Transport::WiFi, kNow + 120'000, Device{}, 0);
     // Stale data means no live link; the page names the last one (HUD-029).
     const std::vector<std::string> expected_stale = {"> WAIT SOUND: ON", "  MASCOTS: ON", "  CITY: NONE",
-                                                     "LINK: NONE, LAST WI-FI", "DATA: STALE, 2m AGO",
-                                                     "WI-FI: NOT PROVISIONED"};
+                                                     "  WI-FI: NONE SAVED", "LINK: NONE, LAST WI-FI",
+                                                     "DATA: STALE, 2m AGO", "AHERALD TOKEN: NOT SET"};
     CHECK(stale == expected_stale);
 }
 
@@ -2270,10 +2274,10 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
     const HudState nothing;
     const std::vector<std::string> lines =
         settings_lines(nothing, Transport::None, kNow, device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM"), 0);
-    CHECK(lines.size() == 6);
-    CHECK(lines.size() == 6 && lines[3] == "LINK: NONE");
-    CHECK(lines.size() == 6 && lines[4] == "DATA: NONE YET");
-    CHECK(lines.size() == 6 && lines[5] == "WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK(lines.size() == 7);
+    CHECK(lines.size() == 7 && lines[3] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK(lines.size() == 7 && lines[4] == "LINK: NONE");
+    CHECK(lines.size() == 7 && lines[5] == "DATA: NONE YET");
 }
 
 // With the sound off a new wait still takes the screen over; it only does not beep.
@@ -3399,7 +3403,7 @@ Action press_key(Nav &nav, const HudState &state, int key)
 // Settings lists the city as its third item; OK on it opens the picker, OK held closes it again.
 void settings_has_a_city_item_that_opens_the_picker()
 {
-    CHECK(kSettingItems == 3 && kCityItem == 2);
+    CHECK(kSettingItems == 4 && kCityItem == 2 && kWifiItem == 3);
     const HudState state = with_data();
     Device device;
     std::vector<std::string> lines = settings_lines(state, Transport::Usb, kNow, device, kCityItem);
@@ -3713,6 +3717,196 @@ void the_status_bar_shows_the_time_in_the_middle()
 
 }  // namespace
 
+// --- joining a network from the device (HUD-035) ---------------------------------------------
+
+// The index of the key that types `c`, or of the first key of `kind`; -1 when none.
+int key_at(const Keyboard &keyboard, KeyKind kind, char c = 0)
+{
+    const std::vector<Key> keys = keyboard_keys(keyboard);
+    for (size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i].kind == kind && (kind != KeyKind::Char || keys[i].c == c)) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+KeyResult type_key(Keyboard &keyboard, KeyKind kind, char c = 0)
+{
+    const int at = key_at(keyboard, kind, c);
+    CHECK(at >= 0);
+    return at >= 0 ? press_key(keyboard, at) : KeyResult::None;
+}
+
+void the_keyboard_types_with_a_one_letter_shift_and_symbols()
+{
+    Keyboard kb;
+    CHECK(keyboard_keys(kb).size() == 42);
+    type_key(kb, KeyKind::Char, 'q');
+    type_key(kb, KeyKind::Shift);
+    const int a = key_at(kb, KeyKind::Char, 'a');
+    CHECK(a >= 0 && key_label(keyboard_keys(kb)[static_cast<size_t>(a)], kb) == "A");
+    type_key(kb, KeyKind::Char, 'a');
+    type_key(kb, KeyKind::Char, 'b');
+    type_key(kb, KeyKind::Char, '7');
+    CHECK(kb.typed == "qAb7");
+    type_key(kb, KeyKind::Symbols);
+    // The selection stays on the key that switches back.
+    CHECK(kb.key == key_at(kb, KeyKind::Symbols));
+    CHECK(key_at(kb, KeyKind::Char, 'q') < 0);
+    type_key(kb, KeyKind::Char, '!');
+    type_key(kb, KeyKind::Char, '"');
+    type_key(kb, KeyKind::Char, '`');
+    type_key(kb, KeyKind::Space);
+    type_key(kb, KeyKind::Delete);
+    type_key(kb, KeyKind::Symbols);
+    CHECK(kb.typed == "qAb7!\"`");
+    CHECK(key_at(kb, KeyKind::Char, 'z') >= 0);
+    CHECK(type_key(kb, KeyKind::Back) == KeyResult::Back);
+}
+
+void every_printable_character_can_be_typed()
+{
+    std::string all;
+    for (bool symbols : {false, true}) {
+        Keyboard kb;
+        kb.symbols = symbols;
+        for (const Key &key : keyboard_keys(kb)) {
+            if (key.kind == KeyKind::Char) all += key.c;
+        }
+    }
+    for (char c = '!'; c <= '~'; ++c) {
+        if (c >= 'A' && c <= 'Z') continue;  // with SHIFT
+        CHECK(all.find(c) != std::string::npos);
+    }
+}
+
+void join_takes_8_to_63_characters()
+{
+    Keyboard kb;
+    for (int i = 0; i < 7; ++i) type_key(kb, KeyKind::Char, 'x');
+    CHECK(type_key(kb, KeyKind::Join) == KeyResult::None);
+    type_key(kb, KeyKind::Char, 'y');
+    CHECK(type_key(kb, KeyKind::Join) == KeyResult::Join);
+    for (int i = 0; i < 70; ++i) type_key(kb, KeyKind::Char, 'z');
+    CHECK(kb.typed.size() == kMaxPassword);
+    CHECK(type_key(kb, KeyKind::Join) == KeyResult::Join);
+}
+
+void the_password_shows_only_its_last_character_until_the_next_key()
+{
+    Keyboard kb;
+    type_key(kb, KeyKind::Char, 'a');
+    type_key(kb, KeyKind::Char, 'b');
+    type_key(kb, KeyKind::Char, 'c');
+    CHECK(masked(kb) == "**c");
+    type_key(kb, KeyKind::Shift);
+    CHECK(masked(kb) == "***");
+    type_key(kb, KeyKind::Delete);
+    CHECK(masked(kb) == "**");
+    move_key(kb, -1);
+    CHECK(kb.key == static_cast<int>(keyboard_keys(kb).size()) - 1);
+    move_key(kb, 1);
+    CHECK(kb.key == 0);
+}
+
+void the_wifi_list_marks_saved_and_open_networks_strongest_first()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    const std::vector<Heard> heard = {{"Cafe", -70, true},  {"Home", -80, false}, {"", -20, true},
+                                      {"Home", -50, false}, {"A", -90, false},    {"B", -91, false},
+                                      {"C", -92, false},    {"D", -93, false},    {"E", -94, false}};
+    const std::vector<Listed> list = wifi_list(n, heard);
+    CHECK(list.size() == kMaxListed);
+    if (list.size() < 2) return;
+    CHECK(list[0].ssid == "Home" && list[0].rssi == -50 && list[0].saved && !list[0].open);
+    CHECK(list[1].ssid == "Cafe" && list[1].open && !list[1].saved);
+    CHECK(list.back().ssid == "D");
+    CHECK(signal_bars(-50) == 4 && signal_bars(-60) == 3 && signal_bars(-70) == 2 &&
+          signal_bars(-80) == 1 && signal_bars(-95) == 0);
+}
+
+// Opens the Wi-Fi screen from Settings.
+Action open_wifi(Nav &nav, const HudState &state)
+{
+    open_from_home(nav, state, Page::Settings);
+    for (int i = 0; i < kSettingItems && nav.view(state).setting != kWifiItem; ++i) {
+        nav.press(Button::Down, state, kSettingItems);
+    }
+    return nav.press(Button::Ok, state, kSettingItems);
+}
+
+std::vector<Listed> some_networks()
+{
+    return {{"Home", -50, false, true}, {"Cafe", -60, true, false}, {"Office", -70, false, false}};
+}
+
+void ok_on_wifi_scans_and_a_saved_or_open_network_joins_at_once()
+{
+    const HudState state = with_data();
+    Nav nav;
+    CHECK(open_wifi(nav, state) == Action::ScanWifi);
+    CHECK(nav.view(state).wifi == WifiStep::List && nav.view(state).scanning);
+    nav.on_wifi_scan(some_networks());
+    CHECK(!nav.view(state).scanning && nav.view(state).heard.size() == 3);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::JoinWifi);
+    View v = nav.view(state);
+    CHECK(v.wifi == WifiStep::Joining && v.wifi_ssid == "Home" && !v.with_password);
+    nav.on_wifi_join(true);
+    CHECK(nav.view(state).wifi == WifiStep::Result && nav.view(state).joined);
+    nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).wifi == WifiStep::Off && nav.page() == Page::Settings);
+    // An open network by a tap.
+    open_wifi(nav, state);
+    nav.on_wifi_scan(some_networks());
+    CHECK(nav.tap(1, state, kSettingItems) == Action::JoinWifi);
+    CHECK(nav.view(state).wifi_ssid == "Cafe" && !nav.view(state).with_password);
+}
+
+void a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_back()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_wifi(nav, state);
+    nav.on_wifi_scan(some_networks());
+    nav.press(Button::Down, state, kSettingItems);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).wifi == WifiStep::Keys && nav.view(state).wifi_ssid == "Office");
+    Keyboard kb = nav.view(state).keyboard;
+    const int x = key_at(kb, KeyKind::Char, 'x');
+    for (int i = 0; i < 8; ++i) CHECK(nav.tap(x, state, kSettingItems) == Action::None);
+    CHECK(nav.tap(key_at(kb, KeyKind::Join), state, kSettingItems) == Action::JoinWifi);
+    View v = nav.view(state);
+    CHECK(v.wifi == WifiStep::Joining && v.with_password && v.keyboard.typed == "xxxxxxxx");
+    // Buttons wait for the join.
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    nav.on_wifi_join(false);
+    CHECK(nav.view(state).wifi == WifiStep::Result && !nav.view(state).joined);
+    CHECK(nav.tap(kTryAgain, state, kSettingItems) == Action::JoinWifi);
+    nav.on_wifi_join(false);
+    CHECK(nav.tap(kPassword, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).wifi == WifiStep::Keys && nav.view(state).keyboard.typed.empty());
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(nav.view(state).wifi == WifiStep::List);
+    // SCAN AGAIN and BACK follow the networks.
+    CHECK(nav.tap(3, state, kSettingItems) == Action::ScanWifi);
+    CHECK(nav.view(state).heard.empty() && nav.view(state).scanning);
+    nav.on_wifi_scan(some_networks());
+    CHECK(nav.tap(4, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).wifi == WifiStep::Off && nav.page() == Page::Settings);
+}
+
+void the_wifi_item_names_the_network_joined()
+{
+    const HudState state = with_data();
+    Device device;
+    CHECK(settings_lines(state, Transport::Usb, kNow, device, 0)[kWifiItem] == "  WI-FI: NONE SAVED");
+    device.provisioned = true;
+    CHECK(settings_lines(state, Transport::Usb, kNow, device, 0)[kWifiItem] == "  WI-FI: NOT JOINED");
+    device.wifi_joined = "Home";
+    CHECK(settings_lines(state, Transport::Usb, kNow, device, kWifiItem)[kWifiItem] == "> WI-FI: Home");
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -3758,6 +3952,19 @@ int main(int argc, char **argv)
         {"the_networks_survive_the_blob_and_a_bad_blob_reads_as_nothing",
          the_networks_survive_the_blob_and_a_bad_blob_reads_as_nothing},
         {"the_networks_records_match_aheralds_fixtures", the_networks_records_match_aheralds_fixtures},
+        {"the_keyboard_types_with_a_one_letter_shift_and_symbols",
+         the_keyboard_types_with_a_one_letter_shift_and_symbols},
+        {"every_printable_character_can_be_typed", every_printable_character_can_be_typed},
+        {"join_takes_8_to_63_characters", join_takes_8_to_63_characters},
+        {"the_password_shows_only_its_last_character_until_the_next_key",
+         the_password_shows_only_its_last_character_until_the_next_key},
+        {"the_wifi_list_marks_saved_and_open_networks_strongest_first",
+         the_wifi_list_marks_saved_and_open_networks_strongest_first},
+        {"ok_on_wifi_scans_and_a_saved_or_open_network_joins_at_once",
+         ok_on_wifi_scans_and_a_saved_or_open_network_joins_at_once},
+        {"a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_back",
+         a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_back},
+        {"the_wifi_item_names_the_network_joined", the_wifi_item_names_the_network_joined},
         {"the_show_request_fixture_is_read", the_show_request_fixture_is_read},
         {"a_show_request_takes_what_it_knows_and_needs_an_id",
          a_show_request_takes_what_it_knows_and_needs_an_id},

@@ -11,6 +11,7 @@ idf_component_register(
         "core/blocks.cpp"
         "core/draw.cpp"
         "core/frame.cpp"
+        "core/keyboard.cpp"
         "core/hud_state.cpp"
         "core/links.cpp"
         "core/mascot.cpp"

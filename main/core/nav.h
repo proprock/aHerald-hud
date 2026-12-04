@@ -17,7 +17,11 @@
 
 #include <string>
 
+#include <vector>
+
 #include "hud_state.h"
+#include "keyboard.h"
+#include "networks.h"
 #include "pages.h"
 #include "prefs.h"
 
@@ -32,7 +36,19 @@ enum class Action {
     SearchCity,  // look up View::typed (HUD-014)
     ChooseCity,  // take the city at View::choice of the last search
     ClearCity,   // no city: the weather is off
+    ScanWifi,    // list the networks around (HUD-035)
+    JoinWifi,    // join View::wifi_ssid, with View::keyboard.typed when View::with_password
 };
+
+// The Wi-Fi screen over Settings (HUD-035): what a scan heard, the keyboard for a password, the
+// join under way, and how it went.
+enum class WifiStep { Off, List, Keys, Joining, Result };
+// The entries below the networks listed, and on the result of a failed join.
+constexpr int kListExtra = 2;  // SCAN AGAIN, BACK
+constexpr int kTryAgain = 0;
+constexpr int kPassword = 1;
+constexpr int kResultBack = 2;
+constexpr int kFailedEntries = 3;
 
 // The city picker's keys (HUD-014): A to Z, then these. OK on CITY in Settings opens it.
 constexpr int kSpaceKey = 26;
@@ -56,6 +72,14 @@ struct View {
     int key = 0;            // the selected key
     bool listing = false;   // it lists the cities found instead of the keys
     int choice = 0;         // the selected city
+    WifiStep wifi = WifiStep::Off;  // the Wi-Fi screen covers Settings (HUD-035)
+    std::vector<Listed> heard;      // what the last scan heard
+    bool scanning = false;
+    int entry = 0;                  // the selected network or entry
+    std::string wifi_ssid;          // the network picked
+    bool with_password = false;     // joined with the password typed, not a saved one or none
+    Keyboard keyboard;
+    bool joined = false;            // how the last join went
 
     View() = default;
     View(Page page_) : page(page_) {}  // NOLINT: a page alone is a view without takeover
@@ -82,6 +106,10 @@ public:
     // On the city picker a tap hits a key or a listed city (-1: neither); see tap_target().
     // A city search ended with `found` cities: the picker lists them (none keeps the keys).
     void on_search_result(int found);
+    // A scan for the Wi-Fi screen ended with these networks.
+    void on_wifi_scan(std::vector<Listed> heard);
+    // A join asked from the Wi-Fi screen ended.
+    void on_wifi_join(bool joined);
     // A swipe up: Home, as OK held.
     void go_home(const HudState &state);
     // Shows `page` on a request over USB (HUD-019), as if chosen with the buttons; it also
@@ -98,6 +126,8 @@ private:
     // The city picker: opened empty from Settings; a press on its keys or its list.
     void open_city();
     Action city_press(Button button, int step);
+    Action wifi_press(Button button, int step);
+    Action pick_network();
 
     Page page_ = Page::Home;
     int setting_ = 0;
@@ -109,6 +139,14 @@ private:
     bool listing_ = false;
     int found_ = 0;
     int choice_ = 0;
+    WifiStep wifi_ = WifiStep::Off;
+    std::vector<Listed> heard_;
+    bool scanning_ = false;
+    int entry_ = 0;
+    std::string wifi_ssid_;
+    bool with_password_ = false;
+    Keyboard keyboard_;
+    bool joined_ = false;
 };
 
 }  // namespace hud

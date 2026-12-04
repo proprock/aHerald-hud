@@ -168,6 +168,11 @@ Action Nav::city_press(Button button, int step)
     return Action::None;
 }
 
+Action Nav::wifi_press(Button, int) { return Action::None; }
+Action Nav::pick_network() { return Action::None; }
+void Nav::on_wifi_scan(std::vector<Listed>) {}
+void Nav::on_wifi_join(bool) {}
+
 void Nav::on_search_result(int found)
 {
     if (!city_ || found <= 0) return;
