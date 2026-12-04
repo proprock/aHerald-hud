@@ -15,6 +15,40 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
   the page, view and orientation (held until `auto` or a restart, nothing stored), then answers with
   `{"shown":{...}}` once the panel shows it; its hello names the `"show"` cap. Needs an aHerald with
   `--hud-show` (AH-348, HUD-019).
+- Several saved Wi-Fi networks: the device scans and joins the strongest saved network in range,
+  the next one when it fails; each network keeps its own aHerald address. Over USB, `provision`
+  adds or replaces a network by name, and aHerald's `--hud-networks` and `--hud-forget-wifi` list
+  and remove them (the hello names the `"networks"` cap). The old single network is kept on update,
+  and the Wi-Fi driver no longer keeps its own copy of the password (HUD-034, AH-356).
+- Joining a network from the device: Settings, WI-FI lists the networks heard with signal bars, and
+  a locked one opens an on-screen keyboard (letters, digits, symbols, SHIFT and backspace icons,
+  BACK and CLEAR beside the field); the password shows as stars but for its last character
+  (HUD-035).
+- The city picker types on the same keyboard, with SEARCH (HUD-037).
+- Settings redesigned: framed items below the status bar; the link, data age and token lines at the
+  bottom between rules (HUD-036).
+- An analog clock face as the Clock's second view, also in the Dashboard's clock block (HUD-022);
+  the Clock without its zone line and with a larger date (HUD-021).
+- An About page from Home's eighth tile: version with its commit, build date, flash and NVS use,
+  the problem if any (HUD-023); the version carries the commit, `+<hash>`, `.dirty` for an edited
+  tree (HUD-025, AH-352).
+- Each page keeps its view per orientation (HUD-024).
+- Home's Clock and Weather tiles show the time and the temperature with the weather (HUD-026).
+- Russian and Ukrainian names are spelled in Latin instead of `?` (HUD-027).
+- A wait closed in aHerald takes Needs you down and does not beep (HUD-033, AH-355).
+
+### Changed
+
+- Degree signs, drawn digits for the time and temperature, a drawn sun and moon, Weather and the
+  Clock fitted to portrait (HUD-017).
+- One session layout on Sessions, Agent and the Dashboard (HUD-030); Agent standing wide centres
+  its words (HUD-031).
+- Needs you redesigned, with the mascot (HUD-032).
+
+### Fixed
+
+- Stale data no longer shows a link: `STALE` takes the link icon's place, the Settings tile reads
+  `NO LINK`; About's tile shows the version alone, on one line (HUD-029).
 
 ## [0.2.0] - 2026-12-03
 
