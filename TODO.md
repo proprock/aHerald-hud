@@ -161,7 +161,7 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
      are, and polls that network's address;
   2. provisioning a saved name again replaces it (`--hud-networks`);
   3. forgetting the network in use moves it to the other or to NO LINK, without a restart;
-  4. USB keeps working through every Wi-Fi failure.
+  USB kept working through the Wi-Fi failures seen so far (owner, 2026-12-04).
   Also checked on 2026-12-04 from an NVS dump read by key names only and deleted: `ahud` holds `nets`
   and `token` (the old `ssid`, `psk`, `url` are gone) and `nvs.net80211` holds only `ap.sndchan`,
   no `sta.ssid` or `sta.pswd`.
@@ -175,17 +175,19 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   the address and token stay USB-only (AGENTS.md "Network" changed). Implemented with host tests on
   `feature/HUD-034-known-networks`; `idf.py build` passes. Checked by hand on 2026-12-04 (firmware
   0.2.0+40f1463, Linux, aHerald 0.21.0 over USB): a phone's hotspot joined from the device with the
-  keyboard, and the forecast then came over it. Remains, on the Sticky:
-  1. the list, keyboard and results read well in both orientations, with buttons and with taps;
-  2. a network joined from the device is saved (`aherald --hud-networks`) and joined again after a
-     restart; a wrong password ends in COULD NOT JOIN within about 15 s;
-  3. on a device with nothing saved the screen starts the radio and lists networks;
-  4. the password never shows in a screenshot (`aherald --hud-screenshot`) beyond its last character.
+  keyboard, and the forecast then came over it; the keyboard works in portrait with buttons and with
+  taps; a wrong password ends in COULD NOT JOIN; a screenshot shows no more of the password than its
+  last character. Remains, on the Sticky:
+  1. the list, keyboard and results in landscape;
+  2. a network joined from the device is listed by `aherald --hud-networks` and joined again after a
+     restart;
+  3. on a device with nothing saved the screen starts the radio and lists networks.
 
 - [ ] **HUD-036 — Settings redesigned after pocketplay's settings screen.**
   Asked by the owner on 2026-12-04 after photos of the stock firmware and pocketplay: pocketplay's
-  framed rows (name left, value right), without its title band, below our status bar; the lines about
-  the links in thinner frames; the problem box below the rows. A tap acts on the row it hits.
+  framed rows (name left, value right), without its title band, below our status bar; the three lines
+  about the links, which cannot be changed, at the bottom without frames, two rules between them as
+  on the stock firmware (owner, 2026-12-04); the problem box below the items. A tap acts on the row it hits.
   Implemented on `feature/HUD-034-known-networks` with a host test for the tap. Remains, on the
   Sticky: the page in both orientations, with buttons and taps, and with a problem shown.
   The Wi-Fi keyboard stays as it is (owner, 2026-12-04).

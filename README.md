@@ -66,7 +66,9 @@ run a command. The wire format is aHerald's
   Below them: the link, how old the data is, and whether aHerald's token is set. The Wi-Fi password
   and the token are never shown. Laid out after pocketplay's settings screen (HUD-036): a framed row
   each under the status bar, the name at the left and the value at the right, the selected item dark;
-  a tap acts on the row it hits, a tap beside the rows does nothing; what is wrong shows below.
+  a tap acts on the row it hits, a tap beside the rows does nothing; what is wrong shows below. The
+  three lines about the links cannot be changed: they stand at the bottom of the screen without
+  frames, two rules between them, as on the stock firmware.
 - **Wi-Fi screen** (HUD-035): OK on WI-FI scans and lists the networks heard, strongest first, with
   signal bars and SAVED or OPEN; SCAN AGAIN and BACK follow. A saved or open network joins at once; a
   locked one opens a keyboard (digits, letters, SHIFT for one capital, SYM for symbols, SPACE, DEL,

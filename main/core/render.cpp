@@ -430,7 +430,8 @@ const char *problem_line(const HudState &state)
 
 // Settings after pocketplay's settings screen (HUD-036), below the status bar and without a title:
 // a framed row each, the name at the left and the value at the right, the selected item dark; the
-// lines about the links in thinner frames; what is wrong below them.
+// lines about the links, which cannot be changed, at the bottom without frames, two rules between
+// them as on the stock firmware; what is wrong below the items.
 void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
                    const std::vector<std::string> &lines)
 {
@@ -444,9 +445,12 @@ void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
         const std::string name = line.substr(0, colon);
         const std::string value = colon == std::string::npos ? "" : line.substr(colon + 2);
         const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
-        fill(canvas, row, GrayLevel::Black);
-        const int frame = selected ? row.h : item ? 2 : 1;
-        if (!selected) fill(canvas, Rect{row.x + frame, row.y + frame, row.w - 2 * frame, row.h - 2 * frame}, GrayLevel::White);
+        if (item) {
+            fill(canvas, row, GrayLevel::Black);
+            if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
+        } else if (i + 1 < lines.size()) {
+            fill(canvas, Rect{row.x, row.y + row.h + 2, row.w, 2}, GrayLevel::Black);
+        }
         const int name_scale = fit(name, 3, row.w * 2 / 3);
         text(canvas, row.x + 12, row.y + (row.h - kFontHeight * name_scale) / 2, name, name_scale, ink);
         const int room = row.w - 36 - text_width(name, name_scale);
@@ -454,7 +458,7 @@ void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
         const std::string shown = value.substr(0, static_cast<size_t>(chars_in(room, value_scale)));
         text(canvas, row.x + row.w - 12 - text_width(shown, value_scale),
              row.y + (row.h - kFontHeight * value_scale) / 2, shown, value_scale, ink);
-        bottom = row.y + row.h;
+        if (item) bottom = row.y + row.h;
     }
     const std::string problem = problem_line(state);
     if (!problem.empty()) {
@@ -533,10 +537,14 @@ Rect result_row(const Rect &area, int i) { return wifi_row(area, kWifiRows - kFa
 
 Rect settings_row(const Rect &area, int i)
 {
-    // The items, then a gap, then the lines about the links.
+    // The items from the top; the three lines about the links at the bottom of the screen.
     constexpr int kRow = kFontHeight * 3 + 26;
-    const int top = area.y + kStatusBarHeight + 12 + (i >= kSettingItems ? 12 : 0);
-    return Rect{area.x + kMargin, top + i * kRow, area.w - 2 * kMargin, kRow - 6};
+    constexpr int kInfoRows = 3;
+    if (i >= kSettingItems) {
+        const int from_bottom = kInfoRows - (i - kSettingItems);
+        return Rect{area.x + kMargin, area.y + area.h - kMargin / 2 - from_bottom * kRow, area.w - 2 * kMargin, kRow - 6};
+    }
+    return Rect{area.x + kMargin, area.y + kStatusBarHeight + 12 + i * kRow, area.w - 2 * kMargin, kRow - 6};
 }
 
 Rect wifi_row(const Rect &area, int i)
