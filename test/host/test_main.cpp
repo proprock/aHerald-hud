@@ -13,6 +13,7 @@
 #include "clock.h"
 #include "crc32.h"
 #include "dashboard.h"
+#include "digits.h"
 #include "frame.h"
 #include "hud_state.h"
 #include "links.h"
@@ -23,6 +24,7 @@
 #include "prefs.h"
 #include "blocks.h"
 #include "draw.h"
+#include "font.h"
 #include "refresh.h"
 #include "render.h"
 #include "text.h"
@@ -2107,6 +2109,139 @@ void the_clock_page_draws_in_both_views()
     }
 }
 
+// Distinct x of the leftmost ink over the rows of `area`: a scaled bitmap has one per font column
+// at most, a smooth outline many.
+int left_edges(const Image &image, const Rect &area)
+{
+    std::vector<int> edges;
+    for (int y = area.y; y < area.y + area.h; ++y)
+        for (int x = area.x; x < area.x + area.w; ++x)
+            if (image.pixel(x, y) == 0) {
+                if (std::find(edges.begin(), edges.end(), x) == edges.end()) edges.push_back(x);
+                break;
+            }
+    return static_cast<int>(edges.size());
+}
+
+// The large time is drawn with round strokes: every digit, ':' and '-' has ink, each its own shape,
+// all within the box clock_digits_width gives; a curve has many left edges where the 5x7 font
+// scaled up has at most five (HUD-017).
+void the_clock_digits_are_drawn_smooth()
+{
+    const int height = 112;
+    std::vector<std::vector<uint8_t>> shapes;
+    for (const char c : std::string("0123456789:-")) {
+        const std::string one(1, c);
+        const int width = clock_digits_width(one, height);
+        CHECK(width > 0 && width < height);
+        Image image(width + 40, height + 40);
+        image.canvas.clear(GrayLevel::White);
+        clock_digits(image.canvas, 20, 20, one, height);
+        CHECK(image.black(20, 20, width, height) > 100);
+        CHECK(image.black(0, 0, image.w, image.h) == image.black(20, 20, width, height));
+        CHECK(image.only_black_and_white());
+        CHECK(std::find(shapes.begin(), shapes.end(), image.buffer) == shapes.end());
+        shapes.push_back(image.buffer);
+        if (c == '0' || c == '2' || c == '3' || c == '6' || c == '8' || c == '9')
+            CHECK(left_edges(image, Rect{0, 0, image.w, image.h}) >= 12);
+    }
+    CHECK(clock_digits_width("14:05", height) ==
+          clock_digits_width("1", height) + clock_digits_width("4", height) + clock_digits_width(":", height) +
+              clock_digits_width("0", height) + clock_digits_width("5", height));
+    CHECK(clock_digits_width("?", height) == 0);
+}
+
+// The bands of rows with ink in `image` from `top` to `bottom`: [first row, last row].
+std::vector<std::pair<int, int>> row_bands(const Image &image, int top, int bottom)
+{
+    std::vector<std::pair<int, int>> bands;
+    for (int y = top; y < bottom; ++y) {
+        if (image.black(0, y, image.w, 1) == 0) continue;
+        if (!bands.empty() && bands.back().second == y - 1) bands.back().second = y;
+        else bands.emplace_back(y, y);
+    }
+    return bands;
+}
+
+// In a tall area the time goes on two lines, hours over minutes, each far taller than the one line
+// would be; in a wide one it stays on one line (HUD-017).
+void the_clock_face_stacks_the_time_when_tall()
+{
+    Image tall(480, 750);
+    tall.canvas.clear(GrayLevel::White);
+    clock_face(tall.canvas, Rect{0, 0, 480, 750}, {"07:10", "FRI 4 DEC 2026", "UTC+1"});
+    tall.save("clock-face-tall");
+    const auto bands = row_bands(tall, 0, 750);
+    CHECK(bands.size() == 4);
+    if (bands.size() >= 2) {
+        CHECK(bands[0].second - bands[0].first >= 200 && bands[1].second - bands[1].first >= 200);
+        CHECK(bands[1].second < 750 - kMargin);
+    }
+    Image wide(800, 430);
+    wide.canvas.clear(GrayLevel::White);
+    clock_face(wide.canvas, Rect{0, 0, 800, 430}, {"07:10", "FRI 4 DEC 2026", "UTC+1"});
+    CHECK(row_bands(wide, 0, 430).size() == 3);
+}
+
+WeatherState warsaw_weather();
+
+// The Weather page's symbol and temperature grow to the free width and the page's lines sit in the
+// middle of the free height, in either orientation, with every line shown and the room set half a
+// line apart, in both views (HUD-017).
+void the_weather_page_fills_its_space()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        device.provisioned = true;
+        device.weather = warsaw_weather();
+        Image image(w, h);
+        render(image.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, device);
+        image.save(std::string("weather-fill-") + std::to_string(w));
+        const int source = h - kFontHeight * 2 - kMargin;
+        const auto bands = row_bands(image, kStatusBarHeight + 1, h);
+        // The city, the symbol and temperature, the word, the range, the wind, the room, the source.
+        CHECK(bands.size() == 7);
+        if (bands.size() != 7) continue;
+        CHECK(bands[1].second - bands[1].first >= (orientation == Orientation::Portrait ? 120 : 70));
+        CHECK(bands[5].second < source);
+        CHECK(source - bands[5].second < h / 4);
+        // The room half a line (of its size) further from the wind than the lines above are apart.
+        CHECK(bands[5].first - bands[4].second >= bands[4].first - bands[3].second + kFontHeight * 3 / 2);
+        // In the second view too: the city, four days, then the room apart.
+        Device days = device;
+        days.prefs = change_view(days.prefs, Page::Weather);
+        Image second(w, h);
+        render(second.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, days);
+        const auto rows = row_bands(second, kStatusBarHeight + 1, h);
+        CHECK(rows.size() == 7);
+        if (rows.size() == 7)
+            CHECK(rows[5].first - rows[4].second >= rows[4].first - rows[3].second + kFontHeight * 2 / 2);
+    }
+}
+
+// The Clock page writes its time with those digits, centred, not with the scaled font (HUD-017).
+void the_clock_face_uses_the_drawn_digits()
+{
+    Image image(800, 400);
+    image.canvas.clear(GrayLevel::White);
+    clock_face(image.canvas, Rect{0, 0, 800, 400}, {"10:00", "TUE 2 DEC 2025", "UTC+1"});
+    image.save("clock-face-digits");
+    // The time's rows: from the first ink down to the first blank row after it.
+    int top = 0;
+    while (top < 400 && image.black(0, top, 800, 1) == 0) ++top;
+    int bottom = top;
+    while (bottom < 400 && image.black(0, bottom, 800, 1) > 0) ++bottom;
+    CHECK(bottom - top >= 80);
+    CHECK(left_edges(image, Rect{0, top, 800, bottom - top}) >= 12);
+    int left = 0;
+    while (left < 800 && image.black(left, top, 1, bottom - top) == 0) ++left;
+    int right = 799;
+    while (right > 0 && image.black(right, top, 1, bottom - top) == 0) --right;
+    CHECK(std::abs((left + right) / 2 - 400) <= 8);
+}
+
 // --- weather (HUD-014) ------------------------------------------------------------------------
 
 WeatherState warsaw_weather()
@@ -2239,19 +2374,23 @@ void the_weather_page_says_what_it_knows()
 {
     using Lines = std::vector<std::string>;
     const WeatherState warsaw = warsaw_weather();
+    const std::string deg(1, kDegree);
+    const std::string dot(1, kBullet);
     CHECK((weather_lines(warsaw, true, 1000, 0) ==
-           Lines{"WARSAW", "1C", "OVERCAST", "H 2 L -5", "WIND 11 KM/H", "ROOM 22.4C 41%", "OPEN-METEO.COM"}));
+           Lines{"WARSAW", "1" + deg + "C", "OVERCAST", kSun + std::string(" 2") + deg + " " + dot + " " + kMoon + " -5" + deg, "WIND 11 KM/H",
+                 "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
     CHECK((weather_lines(warsaw, true, 1000, 1) ==
-           Lines{"WARSAW", "TODAY LIGHT DRIZZLE 2/-5", "FRI FOG 2/0", "SAT LIGHT DRIZZLE 4/0",
-                 "SUN LIGHT DRIZZLE 0/-1", "ROOM 22.4C 41%", "OPEN-METEO.COM"}));
+           Lines{"WARSAW", "TODAY LIGHT DRIZZLE 2" + deg + "/-5" + deg, "FRI FOG 2" + deg + "/0" + deg,
+                 "SAT LIGHT DRIZZLE 4" + deg + "/0" + deg, "SUN LIGHT DRIZZLE 0" + deg + "/-1" + deg,
+                 "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
     const int64_t old = kWeatherOldAfterMs + 60 * 1000;
     const Lines aged = weather_lines(warsaw, true, old, 0);
     CHECK(aged.size() == 8 && aged[6] == "UPDATED 3h01m AGO" && aged[7] == "OPEN-METEO.COM");
 
     WeatherState none;
     none.indoor = Indoor{19.04, 55.6};
-    CHECK((weather_lines(none, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS", "ROOM 19.0C 56%"}));
-    CHECK((weather_lines(none, false, 0, 0) == Lines{"NO WI-FI: RUN AHERALD --HUD-PROVISION", "ROOM 19.0C 56%"}));
+    CHECK((weather_lines(none, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS", "ROOM 19.0" + deg + "C 56%"}));
+    CHECK((weather_lines(none, false, 0, 0) == Lines{"NO WI-FI: RUN AHERALD --HUD-PROVISION", "ROOM 19.0" + deg + "C 56%"}));
     CHECK((weather_lines(WeatherState{}, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS"}));
 
     WeatherState waiting;
@@ -2259,7 +2398,97 @@ void the_weather_page_says_what_it_knows()
     CHECK((weather_lines(waiting, true, 0, 0) == Lines{"WARSAW", "NO FORECAST YET"}));
     waiting.problem = "HTTP 503";
     CHECK((weather_lines(waiting, true, 0, 0) == Lines{"WARSAW", "FORECAST FAILED: HTTP 503"}));
-    CHECK(format_temperature(-0.4) == "0C" && format_temperature(-0.6) == "-1C" && format_temperature(6.5) == "7C");
+    CHECK(format_temperature(-0.4) == "0" + deg + "C" && format_temperature(-0.6) == "-1" + deg + "C" &&
+          format_temperature(6.5) == "7" + deg + "C");
+}
+
+// Columns of `image` with ink between rows `y` and `y + h`, as runs [first, last].
+std::vector<std::pair<int, int>> ink_runs(const Image &image, int y, int h)
+{
+    std::vector<std::pair<int, int>> runs;
+    for (int x = 0; x < image.w; ++x) {
+        if (image.black(x, y, 1, h) == 0) continue;
+        if (!runs.empty() && runs.back().second == x - 1) runs.back().second = x;
+        else runs.emplace_back(x, x);
+    }
+    return runs;
+}
+
+// The degree sign is a small ring at the top of the line, the bullet a dot in its middle, and the
+// sun and moon stand for the day's high and the night's low; none is the '?' the font draws for
+// what it lacks, and ascii_fold never lets any in from outside (HUD-017).
+void the_degree_sign_and_bullet_have_glyphs()
+{
+    Image degree(12, 7);
+    degree.canvas.clear(GrayLevel::White);
+    text(degree.canvas, 0, 0, std::string(1, kDegree), 1);
+    CHECK(degree.black(0, 4, 12, 3) == 0);  // nothing in the lower rows, where '?' has its dot
+    CHECK(degree.black(0, 0, 6, 4) >= 8);   // a ring in the upper ones
+    CHECK(degree.pixel(1, 1) == 3 || degree.pixel(2, 1) == 3);  // hollow
+    Image bullet(12, 7);
+    bullet.canvas.clear(GrayLevel::White);
+    text(bullet.canvas, 0, 0, std::string(1, kBullet), 1);
+    CHECK(bullet.black(0, 0, 6, 2) == 0 && bullet.black(0, 5, 6, 2) == 0);
+    CHECK(bullet.black(1, 2, 3, 3) == 9);
+    // The sun (the day's high) a disc with rays, the moon (the night's low) a crescent open to the
+    // right; neither comes in from outside either.
+    // At scale 4 a cell is 24 x 28 pixels, its middle at (12, 14).
+    Image sun(24, 28);
+    sun.canvas.clear(GrayLevel::White);
+    text(sun.canvas, 0, 0, std::string(1, kSun), 4);
+    sun.save("glyph-sun");
+    CHECK(sun.black(10, 12, 4, 4) == 16);                       // the disc
+    CHECK(sun.pixel(18, 11) == 3 && sun.pixel(6, 17) == 3);     // a gap between disc and rays
+    CHECK(sun.pixel(22, 14) == 0 && sun.pixel(12, 2) == 0 && sun.pixel(19, 21) == 0);  // rays
+    Image moon(24, 28);
+    moon.canvas.clear(GrayLevel::White);
+    text(moon.canvas, 0, 0, std::string(1, kMoon), 4);
+    moon.save("glyph-moon");
+    CHECK(moon.pixel(2, 14) == 0 && moon.pixel(14, 24) == 0);  // the crescent's back and lower tip
+    CHECK(moon.pixel(12, 14) == 3 && moon.pixel(20, 14) == 3);  // open to the right
+    CHECK(sun.buffer != moon.buffer);
+    CHECK(ascii_fold(std::string("A\x7f\x1f\x1e\x1d\xc2\xb0" "B"), 10) == "A?B");
+}
+
+// The large temperature is drawn like the Clock's time, its characters spaced by their ink: no
+// part stands more than a scale from the next ("-1°C" without the 5x7 minus's gap), and the C is a
+// curve with many left edges (HUD-017).
+void the_large_temperature_is_drawn_like_the_clock()
+{
+    const int scale = 14;
+    for (const char *number : {"-1", "-12", "7"}) {
+        const std::string value = std::string(number) + kDegree + "C";
+        const int height = kFontHeight * scale;
+        Image image(600, height + 20);
+        image.canvas.clear(GrayLevel::White);
+        big_temperature(image.canvas, 10, 10, value, scale);
+        const auto runs = ink_runs(image, 0, image.h);
+        CHECK(runs.size() >= 3);
+        for (size_t i = 1; i < runs.size(); ++i) CHECK(runs[i].first - runs[i - 1].second - 1 <= scale);
+        CHECK(runs.back().second - 10 < big_temperature_width(value, scale) + 1);
+        const auto c = runs.back();
+        CHECK(left_edges(image, Rect{c.first, 0, c.second - c.first + 1, image.h}) >= 12);
+        CHECK(image.black(0, 0, image.w, 10) == 0 && image.black(0, height + 10, image.w, 10) == 0);
+    }
+}
+
+// The large temperature keeps its ring next to the number and its C, without a gap (HUD-017).
+void the_large_temperature_keeps_its_ring_close()
+{
+    const int scale = 10;
+    for (const char *value : {"1", "-5", "20"}) {
+        Image image(400, kFontHeight * scale);
+        image.canvas.clear(GrayLevel::White);
+        big_temperature(image.canvas, 0, 0, std::string(value) + kDegree + "C", scale);
+        const auto runs = ink_runs(image, 0, 3 * scale);  // the ring is in the upper rows
+        CHECK(runs.size() >= 3);
+        if (runs.size() < 3) continue;
+        // The run before the ring is the number's last digit; the ring follows within a scale.
+        const auto ring = runs[runs.size() - 2];
+        const auto digit = runs[runs.size() - 3];
+        CHECK(ring.first - digit.second - 1 <= scale);
+        CHECK(runs.back().first - ring.second - 1 <= scale);
+    }
 }
 
 // The Weather page draws in both views and orientations, needs no data from aHerald, and differs
@@ -2290,6 +2519,76 @@ void the_weather_page_draws_in_both_views()
         CHECK(a.only_black_and_white() && b.only_black_and_white() && c.only_black_and_white());
         CHECK(a.buffer != b.buffer && a.buffer != c.buffer);
         CHECK(a.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
+    }
+}
+
+// Heights of the bands of rows with ink between `top` and `bottom`.
+std::vector<int> ink_bands(const Image &image, int top, int bottom)
+{
+    std::vector<int> bands;
+    bool in = false;
+    for (int y = top; y < bottom; ++y) {
+        const bool ink = image.black(0, y, image.w, 1) > 0;
+        if (ink && !in) bands.push_back(0);
+        if (ink) ++bands.back();
+        in = ink;
+    }
+    return bands;
+}
+
+// The days of the forecast view share one size: a line too long for the width makes them all
+// smaller, not only itself (HUD-017).
+void the_forecast_days_share_one_size()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        device.provisioned = true;
+        device.weather = warsaw_weather();
+        device.weather.indoor.reset();
+        device.prefs = change_view(device.prefs, Page::Weather);
+        Image image(w, h);
+        render(image.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, device);
+        image.save(std::string("weather-days-size-") + std::to_string(w));
+        // Below the city (scale 4) and above the source line: the four days.
+        const std::vector<int> bands = ink_bands(image, kStatusBarHeight + 2 * kMargin + kFontHeight * 4 + 1,
+                                                 h - kFontHeight * 2 - kMargin - 1);
+        CHECK(bands.size() == 4);
+        for (const int band : bands) CHECK(band == bands.front());
+    }
+}
+
+// The Dashboard's weather block shows the symbol and temperature without the city, and the day's
+// range, the wind and the room under the word, all at the small text size and inside the block, in
+// either orientation; the range (sun and moon) on one line, and the room half a line apart (HUD-017).
+void the_dashboard_weather_block_shows_the_day()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        device.provisioned = true;
+        device.weather = warsaw_weather();
+        Image image(w, h);
+        render(image.canvas, with_data(), View{Page::Dashboard}, Transport::Usb, kNow, Power{}, device);
+        image.save(std::string("dashboard-weather-") + std::to_string(w));
+        const Rect block = dashboard_layout(Rect{0, 0, w, h}).weather;
+        std::vector<std::pair<int, int>> bands;
+        for (int y = block.y; y < block.y + block.h; ++y) {
+            if (image.black(block.x + 4, y, block.w - 8, 1) == 0) continue;
+            if (!bands.empty() && bands.back().second == y - 1) bands.back().second = y;
+            else bands.emplace_back(y, y);
+        }
+        // No city (the Weather page has it): the symbol and temperature, at least 40 px tall, then
+        // the word, the range on one line, the wind, and the room set a little apart.
+        CHECK(bands.size() == 5);
+        if (bands.size() != 5) continue;
+        CHECK(bands[0].second - bands[0].first + 1 >= 40);
+        for (size_t i = 1; i < bands.size(); ++i) CHECK(bands[i].second - bands[i].first + 1 >= kFontHeight * 2 - 1);
+        const int line_gap = bands[3].first - bands[2].second;
+        CHECK(bands[4].first - bands[3].second >= line_gap + kFontHeight * 2 / 2);
+        CHECK(bands.back().second < block.y + block.h - 4);
     }
 }
 
@@ -2760,6 +3059,11 @@ int main(int argc, char **argv)
         {"the_clock_shows_local_time_date_and_zone", the_clock_shows_local_time_date_and_zone},
         {"the_clock_second_view_lists_the_quota_resets", the_clock_second_view_lists_the_quota_resets},
         {"the_clock_page_draws_in_both_views", the_clock_page_draws_in_both_views},
+        {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
+        {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},
+        {"the_clock_face_stacks_the_time_when_tall", the_clock_face_stacks_the_time_when_tall},
+        {"the_weather_page_fills_its_space", the_weather_page_fills_its_space},
+        {"the_dashboard_weather_block_shows_the_day", the_dashboard_weather_block_shows_the_day},
         {"the_forecast_reply_is_read_field_by_field", the_forecast_reply_is_read_field_by_field},
         {"a_bad_forecast_reply_is_refused_and_a_partial_one_cut", a_bad_forecast_reply_is_refused_and_a_partial_one_cut},
         {"the_city_search_reply_lists_the_cities", the_city_search_reply_lists_the_cities},
@@ -2768,6 +3072,10 @@ int main(int argc, char **argv)
         {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
         {"the_weather_page_says_what_it_knows", the_weather_page_says_what_it_knows},
         {"the_weather_page_draws_in_both_views", the_weather_page_draws_in_both_views},
+        {"the_forecast_days_share_one_size", the_forecast_days_share_one_size},
+        {"the_degree_sign_and_bullet_have_glyphs", the_degree_sign_and_bullet_have_glyphs},
+        {"the_large_temperature_keeps_its_ring_close", the_large_temperature_keeps_its_ring_close},
+        {"the_large_temperature_is_drawn_like_the_clock", the_large_temperature_is_drawn_like_the_clock},
         {"settings_has_a_city_item_that_opens_the_picker", settings_has_a_city_item_that_opens_the_picker},
         {"the_picker_types_a_name_and_searches_it", the_picker_types_a_name_and_searches_it},
         {"the_picker_lists_the_cities_found_and_chooses_one", the_picker_lists_the_cities_found_and_chooses_one},

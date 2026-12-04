@@ -49,7 +49,10 @@ void ring(Canvas &canvas, int cx, int cy, int outer, int inner, GrayLevel ink);
 // A weather symbol `size` pixels across at (x, y) for a WMO code: a sun, a cloud, and drops, flakes,
 // fog lines or a bolt.
 void weather_icon(Canvas &canvas, int x, int y, int size, int code);
-// A temperature ("6C") written large with a degree ring before its C.
+// A temperature ("6°C", the degree as kDegree) written large, `scale` times the font's height, in
+// the Clock's drawn figures (digits.h), each as wide as its ink.
 void big_temperature(Canvas &canvas, int x, int y, const std::string &value, int scale);
+// The width big_temperature draws `value` in.
+int big_temperature_width(const std::string &value, int scale);
 
 }  // namespace hud

@@ -28,7 +28,8 @@ run a command. The wire format is aHerald's
   a row per agent over Clock beside Weather). An agent's block has its mascot at the right, the
   session name and state left of it, the folder under them and its quota bars at the bottom, or
   `NO SESSION`. The second view writes each agent as lines: the agent, name and state; the folder;
-  a line per quota window. The Clock and Weather blocks are those of their pages, smaller.
+  a line per quota window. The Clock and Weather blocks are those of their pages, smaller; the
+  Weather block leaves out the city.
 - **Sessions**: two lines per session: the harness (or, in the second view, its mascot), the state
   and for how long; under them the session name and folder.
 - **Quota**: what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
@@ -37,7 +38,7 @@ run a command. The wire format is aHerald's
   quota; and for an account billed without windows, its spend line and percentage. An aHerald before
   0.21 sends only the two windows, shown as used. The second view writes the figures large,
   `5H 23% USED 2h13m`.
-- **Clock**: the time large, the date and the zone, from the computer's clock and its offset from
+- **Clock**: the time large in drawn digits (hours over minutes in portrait), the date and the zone, from the computer's clock and its offset from
   UTC (aHerald 0.21 and later send the offset; before that the clock shows UTC). Between snapshots
   and without data it runs on the board's real-time clock, which aHerald's time sets, so it shows the
   time after a restart too; over a problem it still shows. The second view lists when each quota

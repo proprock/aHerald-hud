@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 
+#include "digits.h"
 #include "draw.h"
 #include "font.h"
 #include "mascot.h"
@@ -305,6 +306,12 @@ void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool rema
     quota_bars(canvas, quota_bars_area(band, quota.agent, mascots), quota, remaining, now, kQuotaScale);
 }
 
+// The tallest the Clock's time is drawn, in pixels.
+constexpr int kClockHeight = 140;
+
+// The tallest the time is drawn on two lines, hours over minutes, in a tall area.
+constexpr int kStackedClockHeight = 300;
+
 void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines)
 {
     if (lines.empty()) return;
@@ -313,19 +320,52 @@ void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string>
     const int small_gap = std::min(20, area.h / 20);
     const int under = lines.size() > 2 ? kFontHeight * sub + small_gap + kFontHeight * std::max(2, sub - 1)
                                        : kFontHeight * sub;
-    int big = fit(lines[0], 16, area.w - 2 * kMargin);
-    while (big > 1 && kFontHeight * big + gap + under > area.h - kMargin) --big;
-    int y = area.y + (area.h - kFontHeight * big - gap - under) / 2;
-    centered(canvas, area, y, lines[0], big);
-    y += kFontHeight * big + gap;
+    const int width = area.w - 2 * kMargin;
+    const int height = area.h - kMargin - gap - under;
+    // The time in drawn digits (HUD-017), as tall as fits: on one line up to kClockHeight, or, where
+    // that makes it at least a quarter taller, hours over minutes.
+    const std::string &time = lines[0];
+    int big = kClockHeight;
+    while (big > kFontHeight && (clock_digits_width(time, big) > width || big > height)) --big;
+    const size_t colon = time.find(':');
+    std::vector<std::string> rows{time};
+    if (colon != std::string::npos) {
+        const std::string hours = time.substr(0, colon);
+        const std::string minutes = time.substr(colon + 1);
+        int stacked = kStackedClockHeight;
+        const auto fits = [&](int h) {
+            return std::max(clock_digits_width(hours, h), clock_digits_width(minutes, h)) <= width &&
+                   2 * h + h / 8 <= height - 2 * kMargin;  // more room above and below
+        };
+        while (stacked > kFontHeight && !fits(stacked)) --stacked;
+        if (stacked * 4 >= big * 5) {
+            big = stacked;
+            rows = {hours, minutes};
+        }
+    }
+    const int line_gap = big / 8;
+    const int block = static_cast<int>(rows.size()) * big + (static_cast<int>(rows.size()) - 1) * line_gap;
+    int y = area.y + (area.h - block - gap - under) / 2;
+    for (const std::string &row : rows) {
+        clock_digits(canvas, area.x + (area.w - clock_digits_width(row, big)) / 2, y, row, big);
+        y += big + line_gap;
+    }
+    y += gap - line_gap;
     if (lines.size() > 1) centered(canvas, area, y, lines[1], sub);
     if (lines.size() > 2) centered(canvas, area, y + kFontHeight * sub + small_gap, lines[2], std::max(2, sub - 1));
 }
 
+int weather_now_width(const std::string &temperature, int scale)
+{
+    return kFontHeight * scale * 8 / 5 + kMargin + big_temperature_width(temperature, scale);
+}
+
+int weather_now_height(int scale) { return kFontHeight * scale * 8 / 5; }
+
 int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::string &temperature, int scale)
 {
-    const int icon = kFontHeight * scale * 8 / 5;
-    const int width = icon + kMargin + text_width(temperature, scale) + 3 * scale;
+    const int icon = weather_now_height(scale);
+    const int width = weather_now_width(temperature, scale);
     const int x = area.x + (area.w - width) / 2;
     weather_icon(canvas, x, y, icon, code);
     big_temperature(canvas, x + icon + kMargin, y + (icon - kFontHeight * scale) / 2, temperature, scale);
@@ -337,12 +377,40 @@ void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_
     const WeatherState &state = device.weather;
     const std::vector<std::string> lines = weather_lines(state, device.provisioned, local_ms, 0);
     int y = area.y + kMargin;
+    const int width = area.w - 2 * kMargin;
     if (device.provisioned && state.city && state.weather && lines.size() > 2) {
-        centered(canvas, area, y, lines[0], 3);
-        y += kFontHeight * 3 + kMargin;
-        const int scale = std::max(2, std::min(6, (area.h - 2 * kFontHeight * 3 - 4 * kMargin) * 5 / (kFontHeight * 8)));
+        // Under the symbol and temperature: the word, the range, the wind, the room half a line apart,
+        // the age when old, small; a range too wide for one line goes on two (HUD-017).
+        std::vector<std::string> rest;
+        for (size_t i = 2; i < lines.size(); ++i) {
+            if (lines[i] == "OPEN-METEO.COM") continue;
+            const size_t bullet = lines[i].find(kBullet);
+            if (bullet != std::string::npos && text_width(lines[i], 2) > width + kFontSpacing * 2) {
+                rest.push_back(lines[i].substr(0, bullet - 1));
+                rest.push_back(lines[i].substr(bullet + 2));
+            } else {
+                rest.push_back(lines[i]);
+            }
+        }
+        constexpr int kLine = kFontHeight * 2 + 6;
+        // No city: the Weather page has it, and the block needs the height (the owner, 2026-12-04).
+        const int apart = kFontHeight * 2 / 2;  // half the text height before the room
+        const int free = area.y + area.h - kMargin - y - apart;
+        // Drop lines from the end before the symbol and temperature get smaller than scale 3.
+        while (rest.size() > 1 && weather_now_height(3) + kMargin + static_cast<int>(rest.size()) * kLine > free)
+            rest.pop_back();
+        const int below = static_cast<int>(rest.size()) * kLine;
+        int scale = 8;
+        while (scale > 2 && (weather_now_width(lines[1], scale) > width ||
+                             weather_now_height(scale) + kMargin + below > free))
+            --scale;
+        y += std::max(0, (free - weather_now_height(scale) - kMargin - below) / 2);
         y += weather_now(canvas, area, y, state.weather->code, lines[1], scale) + kMargin;
-        centered(canvas, area, y, lines[2], 2);
+        for (const std::string &line : rest) {
+            if (line.rfind("ROOM ", 0) == 0) y += apart;
+            centered(canvas, area, y, line, 2);
+            y += kLine;
+        }
         return;
     }
     // What to do: the lines wrapped small, without the source.

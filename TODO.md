@@ -91,6 +91,23 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   their mascots; Quota bars on one line beside the mascot and the larger text view; the Dashboard's
   four blocks and its line view; mascots in grey on each, and the clock block changing at the minute.
 
+- [ ] **HUD-017 — Degree signs, drawn figures, Weather and Clock fitted to portrait.**
+  Asked by the owner on 2026-12-03 and 2026-12-04, after seeing each step on the Sticky. Weather
+  writes "1°C" with the ring next to the number, the day's range as "☀ 1° • ☾ -5°" with a drawn sun
+  and moon (after "High" and then "HIGH" read badly on the panel), degrees after each day's high and
+  low, and "ROOM 21.9°C 34%" half a line apart on every screen. The Clock's time and the Weather
+  page's temperature are drawn with round strokes in code (`digits.cpp`) instead of the 5x7 font
+  scaled up (the owner's choice over smoothing the font or adding a licensed font); in portrait the
+  time stacks hours over minutes and the Weather now-view grows to the free space. The Dashboard's
+  weather block leaves out the city and adds the range, the wind and the room. Implemented with host
+  tests on branch `feature/HUD-017-weather-units`.
+  Seen through USB screenshots (AH-347/AH-348) on 2026-12-04: macOS, USB, external power, aHerald
+  0.21.0 from `feature/AH-348-hud-show` `13e1a2c`, firmware from the local merge of HUD-017, HUD-018
+  and HUD-019: Clock, Weather and Dashboard in both orientations show the layouts of the host
+  renders. Remains, at the panel in both orientations: the drawn figures and the sun and moon read
+  well and sharp; the minute's change on the Clock page and the Dashboard stays a partial refresh
+  without ghosting around the curves.
+
 ## New pages
 
 - [ ] **HUD-014 — Weather page.**

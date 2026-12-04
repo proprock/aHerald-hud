@@ -295,8 +295,6 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
 
 // --- Home, the launcher (HUD-012): 48 x 48 icons drawn in `ink` -------------------------------
 
-constexpr int kIcon = 48;
-
 void icon_agent(Canvas &canvas, int x, int y, GrayLevel ink)
 {
     for (int k = 0; k < 3; ++k) canvas.draw_rect(x + 6 + k, y + 14 + k, 36 - 2 * k, 30 - 2 * k, ink);
@@ -617,6 +615,9 @@ void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t
 
 // The Weather page: the city, then now (the symbol and the temperature large, the word, today's
 // range, the wind) or the next days; the room; the age when old; the source.
+// The largest scale of the Weather page's temperature (its symbol is 8/5 as tall).
+constexpr int kWeatherNowScale = 20;
+
 void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_t local_ms)
 {
     const WeatherState &state = device.weather;
@@ -628,19 +629,37 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
     size_t first = 0;
     if (device.provisioned && state.city) {
         centered(canvas, body, y, lines[0], 4);
-        y += kFontHeight * 4 + 24;
+        y += kFontHeight * 4 + 16;
         first = 1;
-    }
-    if (now) {
-        // The symbol and the temperature side by side, centred.
-        const int scale = std::min(14, std::max(6, body.w / 70));
-        y += weather_now(canvas, body, y, state.weather->code, lines[1], scale) + 16;
-        first = 2;
     }
     const bool source = lines.back() == "OPEN-METEO.COM";
     const size_t end = lines.size() - (source ? 1 : 0);
+    if (now) {
+        // The symbol and the temperature side by side, as large as the free width and height allow,
+        // and with the lines under them in the middle of the free height (HUD-017).
+        int rest = 0;
+        for (size_t i = 2; i < end; ++i) {
+            rest += kFontHeight * (i == 2 ? 4 : 3) + 16;
+            if (lines[i].rfind("ROOM ", 0) == 0) rest += kFontHeight * 3 / 2;
+        }
+        const int free = body.y + body.h - kFontHeight * 2 - 2 * kMargin - y;
+        int scale = kWeatherNowScale;
+        while (scale > 4 && (weather_now_width(lines[1], scale) > body.w - 2 * kMargin ||
+                             weather_now_height(scale) + 16 + rest > free))
+            --scale;
+        y += std::max(0, (free - weather_now_height(scale) - 16 - rest) / 2);
+        y += weather_now(canvas, body, y, state.weather->code, lines[1], scale) + 16;
+        first = 2;
+    }
+    // The days of the second view in one size, that of the longest (HUD-017).
+    const size_t days = !now && state.weather && device.provisioned && state.city ? state.weather->days.size() : 0;
+    int days_scale = 3;
+    for (size_t i = first; i < first + days && i < end; ++i)
+        days_scale = std::min(days_scale, fit(lines[i], 3, body.w - 2 * kMargin));
     for (size_t i = first; i < end; ++i) {
-        const int scale = (now && i == 2) ? 4 : 3;
+        const int scale = (now && i == 2) ? 4 : i < first + days ? days_scale : 3;
+        // The room half a line apart from the weather above it (HUD-017).
+        if (i > first && lines[i].rfind("ROOM ", 0) == 0) y += kFontHeight * scale / 2;
         if (y + kFontHeight * scale > body.y + body.h - kFontHeight * 2 - kMargin) break;
         centered(canvas, body, y, lines[i], scale);
         y += kFontHeight * scale + 16;

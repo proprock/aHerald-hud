@@ -8,6 +8,15 @@
 
 namespace hud {
 
+// Characters the pages draw beyond printable ASCII, each one byte so widths stay a count of bytes:
+// the degree sign (a small ring), the bullet (a dot in the middle of the line), a sun and a moon.
+// ascii_fold never lets any in from outside (HUD-017).
+constexpr char kDegree = '\x7f';
+constexpr char kBullet = '\x1f';
+// The sun and the moon before the day's high and the night's low (HUD-017).
+constexpr char kSun = '\x1e';
+constexpr char kMoon = '\x1d';
+
 // The text the 5x7 ASCII font can draw: printable ASCII kept, each other UTF-8 character replaced
 // by one '?', control characters dropped, at most `max_chars` characters.
 std::string ascii_fold(std::string_view utf8, size_t max_chars);
