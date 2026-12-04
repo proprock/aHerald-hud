@@ -1098,6 +1098,144 @@ void names_keep_their_scale_while_two_lines_hold_them()
     CHECK(cut.scale == 2 && cut.lines.size() == 2 && cut.lines[1].size() == 36);
 }
 
+// A session's first line reads alike everywhere (the owner, 2026-12-04): the agent where no mascot
+// stands for it and the state, then how long.
+void a_session_status_reads_agent_state_and_time()
+{
+    using Pair = std::pair<std::string, std::string>;
+    Session session;
+    session.harness = "claude";
+    session.state = State::Working;
+    session.since = kNow - 50;
+    CHECK((session_status(session, kNow, true) == Pair{"CLAUDE WORKS", "50s"}));
+    CHECK((session_status(session, kNow, false) == Pair{"WORKS", "50s"}));
+}
+
+// The session name and the folder share a line, one at each end; too long, each is cut and marked.
+void two_labels_share_a_line()
+{
+    using Pair = std::pair<std::string, std::string>;
+    CHECK((fit_pair("Fix the build", "aHerald", 30) == Pair{"Fix the build", "aHerald"}));
+    CHECK((fit_pair("aherald-hud session smoke test", "aHerald-hud", 30) ==
+           Pair{"aherald-hud sess..", "aHerald-hud"}));
+    CHECK((fit_pair(std::string(30, 'x'), std::string(30, 'y'), 30) ==
+           Pair{std::string(12, 'x') + "..", std::string(13, 'y') + ".."}));
+    CHECK((fit_pair("Fix the build", "", 30) == Pair{"Fix the build", ""}));
+}
+
+// A Sessions row: how long at the right of the first line, the folder at the right of the second;
+// without a folder that end stays empty (the owner, 2026-12-04).
+void a_session_row_puts_the_time_and_the_folder_at_the_right()
+{
+    Snapshot full = fixture("sessions-and-quota.json");
+    full.sessions[0].state = State::Working;
+    Snapshot no_folder = full;
+    no_folder.sessions[0].folder.clear();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        for (int view : {0, 1}) {
+            Device device;
+            if (view == 1) device.prefs = change_both(device.prefs, Page::Sessions);
+            const auto drawn = [&](const Snapshot &snapshot) {
+                HudState state;
+                state.on_snapshot(snapshot, kNow);
+                Image image(w, h);
+                render(image.canvas, state, View{Page::Sessions}, Transport::Usb, kNow, Power{}, device);
+                return image;
+            };
+            const Image all = drawn(full);
+            const Image folderless = drawn(no_folder);
+            const int right = w - kMargin;
+            const int top = kStatusBarHeight;
+            CHECK(all.black(right - 24, top + 10, 24, 22) > 0);     // the time's last letter
+            CHECK(all.black(right - 150, top + 10, 40, 22) == 0);  // only the time at the right
+            CHECK(all.black(right - 24, top + 48, 24, 16) > 0);     // the folder's last letter
+            CHECK(folderless.black(right - 24, top + 48, 24, 16) == 0);
+        }
+    }
+}
+
+// The agent card stands its mascot and the agent's name by its shape (the owner, 2026-12-04).
+void the_agent_card_stands_its_parts_by_its_shape()
+{
+    const Rect tall{0, 48, 480, 752};
+    const AgentCard t = agent_card(tall, 200, 6);
+    CHECK(t.mascot.w == 200 && std::abs(t.mascot.x + 100 - 240) <= 1 && t.mascot.y <= tall.y + 2 * kMargin);
+    CHECK(t.name.y >= t.mascot.y + t.mascot.h && t.name.x == tall.x && t.name.w == tall.w && t.name.h == 42);
+    CHECK(t.words.y >= t.name.y + t.name.h + 16 && t.words.x < 40 && t.words.x + t.words.w > 440);
+    const Rect wide{0, 48, 800, 432};
+    const AgentCard l = agent_card(wide, 200, 6);
+    CHECK(l.mascot.x <= 2 * kMargin && l.mascot.y <= wide.y + 2 * kMargin);
+    CHECK(l.name.y >= l.mascot.y + l.mascot.h && l.name.x <= l.mascot.x &&
+          l.name.x + l.name.w >= l.mascot.x + l.mascot.w && l.name.x + l.name.w < l.words.x);
+    CHECK(l.words.x > l.mascot.x + l.mascot.w && l.words.y <= wide.y + 2 * kMargin &&
+          l.words.x + l.words.w <= wide.x + wide.w);
+    // Without a name the words follow the mascot.
+    const AgentCard n = agent_card(tall, 200, 0);
+    CHECK(n.name.h == 0 && n.words.y < t.words.y && n.words.y >= n.mascot.y + n.mascot.h);
+    // Without a mascot, even standing wide, the name heads the card and the words follow.
+    const AgentCard m = agent_card(wide, 0, 6);
+    CHECK(m.mascot.w == 0 && m.name.y <= wide.y + 2 * kMargin && m.words.x < 40 && m.words.y > m.name.y);
+}
+
+// Agent writes the state at the left and how long at the right of one line under the mascot and
+// the agent's name; the second view's halves leave the name out (the owner, 2026-12-04).
+void agent_writes_the_state_and_time_on_one_line()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect area{0, 0, w, h};
+        for (int view : {0, 1}) {
+            Device device;
+            if (view == 1) device.prefs = change_both(device.prefs, Page::Agent);
+            Image image(w, h);
+            render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{}, device);
+            const Rect card = view == 0 ? Rect{0, kStatusBarHeight, w, h - kStatusBarHeight} : agent_half(area, 0);
+            const Rect spot = view == 0 ? agent_mascot(area, "claude") : half_mascot(card, "claude");
+            const AgentCard c = agent_card(card, spot.w, view == 0 ? 6 : 0);
+            CHECK(c.words.w > 100 && spot.w > 0);
+            if (c.words.w <= 100) continue;
+            CHECK(image.black(c.words.x, c.words.y, 24, 28) > 0);
+            CHECK(image.black(c.words.x + c.words.w - 24, c.words.y, 24, 28) > 0);
+            if (view == 0) {
+                CHECK(image.black(c.name.x, c.name.y, c.name.w, c.name.h) > 0);
+            } else {
+                CHECK(image.black(card.x, spot.y + spot.h, card.w, c.words.y - spot.y - spot.h) == 0 ||
+                      c.words.x > spot.x + spot.w);
+            }
+        }
+    }
+}
+
+// The Dashboard's agent block writes the state and how long first, then the session name and the
+// folder; the mascot stays at the right (the owner, 2026-12-04).
+void the_dashboard_block_writes_the_state_first()
+{
+    Snapshot full = fixture("sessions-and-quota.json");
+    Snapshot no_name = full;
+    no_name.sessions[0].name.clear();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const auto drawn = [&](const Snapshot &snapshot) {
+            HudState state;
+            state.on_snapshot(snapshot, kNow);
+            Image image(w, h);
+            render(image.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow);
+            return image;
+        };
+        const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h});
+        const Rect spot = block_mascot(l.claude, "claude");
+        const Image all = drawn(full);
+        CHECK(all.black(l.claude.x, l.claude.y + 16, spot.x - l.claude.x, 21) > 0);
+        CHECK(same(all, drawn(no_name), l.claude.x, l.claude.y, spot.x - l.claude.x, 16 + 21));
+    }
+}
+
 // Agent's first view writes the session name and the folder under what the agent does.
 void agent_shows_the_name_and_folder()
 {
@@ -3691,6 +3829,13 @@ int main(int argc, char **argv)
         {"every_page_stays_inside_its_area_in_either_orientation",
          every_page_stays_inside_its_area_in_either_orientation},
         {"sessions_rows_show_the_name_and_folder", sessions_rows_show_the_name_and_folder},
+        {"a_session_status_reads_agent_state_and_time", a_session_status_reads_agent_state_and_time},
+        {"two_labels_share_a_line", two_labels_share_a_line},
+        {"a_session_row_puts_the_time_and_the_folder_at_the_right",
+         a_session_row_puts_the_time_and_the_folder_at_the_right},
+        {"the_agent_card_stands_its_parts_by_its_shape", the_agent_card_stands_its_parts_by_its_shape},
+        {"agent_writes_the_state_and_time_on_one_line", agent_writes_the_state_and_time_on_one_line},
+        {"the_dashboard_block_writes_the_state_first", the_dashboard_block_writes_the_state_first},
         {"the_second_sessions_view_draws_mascots", the_second_sessions_view_draws_mascots},
         {"long_names_wrap_at_their_separators", long_names_wrap_at_their_separators},
         {"names_keep_their_scale_while_two_lines_hold_them", names_keep_their_scale_while_two_lines_hold_them},

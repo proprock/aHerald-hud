@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "canvas.h"
@@ -26,6 +27,25 @@ Rect agent_half(const Rect &area, int index);
 // Where a half draws `harness`'s mascot: a quarter of the page's height at its top left; empty
 // without one.
 Rect half_mascot(const Rect &half, std::string_view harness);
+
+// A session's first line the same way on every page (the owner, 2026-12-04): the agent's name when
+// `harness` (no mascot stands for it) and the state at the left, how long at the right.
+std::pair<std::string, std::string> session_status(const Session &session, int64_t now, bool harness);
+// Two labels sharing a line of `chars` characters, one at each end with a space at least between:
+// as they are when they fit; otherwise the right one keeps up to half, the left the rest, each cut
+// marked "..".
+std::pair<std::string, std::string> fit_pair(const std::string &left, const std::string &right, int chars);
+
+// Where an agent card puts its parts (the owner, 2026-12-04). Standing tall (or without a mascot):
+// the mascot at the top centre, the agent's name centred under it, then the words. Standing wide:
+// the mascot at the top left with the name centred under it, the words to the right. `mascot` is
+// the mascot's size (0 for none), `name_scale` the name's (0 for no name).
+struct AgentCard {
+    Rect mascot;
+    Rect name;
+    Rect words;  // the state and how long, the session name and the folder
+};
+AgentCard agent_card(const Rect &card, int mascot, int name_scale);
 
 // A Sessions row: two lines, the agent (its name, or its mascot on the second view) and the state
 // on the first, the session name and folder under them.

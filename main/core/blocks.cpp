@@ -53,6 +53,21 @@ const Session *first_session(const Snapshot &snapshot, std::string_view harness)
     return nullptr;
 }
 
+std::pair<std::string, std::string> session_status(const Session &, int64_t, bool)
+{
+    return {};
+}
+
+std::pair<std::string, std::string> fit_pair(const std::string &, const std::string &, int)
+{
+    return {};
+}
+
+AgentCard agent_card(const Rect &, int, int)
+{
+    return {};
+}
+
 Rect agent_half(const Rect &area, int index)
 {
     constexpr int kGap = 16;
