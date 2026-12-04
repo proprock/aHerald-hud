@@ -2376,6 +2376,46 @@ void the_clock_digits_are_drawn_smooth()
     CHECK(clock_digits_width("?", height) == 0);
 }
 
+// A stroke covers exactly the pixels whose centre lies within its radius of the segment, at any
+// angle and length, from a fractional start, as a dot, and cut at the canvas's edges (HUD-020: it
+// is filled by rows of spans instead of testing every pixel of its box).
+void a_stroke_covers_the_pixels_within_its_radius()
+{
+    struct Case {
+        float ax, ay, bx, by, r;
+    };
+    const Case cases[] = {
+        {20, 20, 100, 20, 6.5f},      {20, 20, 20, 100, 6.5f},     {10.3f, 12.7f, 97.1f, 83.9f, 9.1f},
+        {90, 10, 15, 95, 4.2f},       {50, 50, 50, 50, 8},         {50.5f, 50.5f, 50.5f, 50.5f, 3.7f},
+        {-10, 60, 60, -10, 12},       {100, 100, 130, 105, 20},    {30, 70, 31, 20, 1.5f},
+        {11.5f, 6.5f, 60.5f, 6.5f, 6.5f},
+    };
+    for (const Case &c : cases) {
+        Image image(120, 120);
+        image.canvas.clear(GrayLevel::White);
+        stroke(image.canvas, c.ax, c.ay, c.bx, c.by, c.r, GrayLevel::Black);
+        int wrong = 0;
+        int ink = 0;
+        for (int y = 0; y < image.h; ++y)
+            for (int x = 0; x < image.w; ++x) {
+                const double px = x + 0.5 - c.ax;
+                const double py = y + 0.5 - c.ay;
+                const double dx = double{c.bx} - c.ax;
+                const double dy = double{c.by} - c.ay;
+                const double length2 = dx * dx + dy * dy;
+                const double t = length2 > 0 ? std::clamp((px * dx + py * dy) / length2, 0.0, 1.0) : 0.0;
+                const double ex = px - t * dx;
+                const double ey = py - t * dy;
+                const bool inside = ex * ex + ey * ey <= double{c.r} * c.r;
+                ink += inside;
+                wrong += inside != (image.pixel(x, y) == 0);
+            }
+        CHECK(ink > 0);
+        CHECK(wrong == 0);
+        if (wrong != 0) std::printf("    stroke (%g,%g)-(%g,%g) r=%g: %d pixels differ\n", c.ax, c.ay, c.bx, c.by, c.r, wrong);
+    }
+}
+
 // The bands of rows with ink in `image` from `top` to `bottom`: [first row, last row].
 std::vector<std::pair<int, int>> row_bands(const Image &image, int top, int bottom)
 {
@@ -3307,6 +3347,7 @@ int main(int argc, char **argv)
         {"the_clock_second_view_lists_the_quota_resets", the_clock_second_view_lists_the_quota_resets},
         {"the_clock_page_draws_in_both_views", the_clock_page_draws_in_both_views},
         {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
+        {"a_stroke_covers_the_pixels_within_its_radius", a_stroke_covers_the_pixels_within_its_radius},
         {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},
         {"the_clock_face_stacks_the_time_when_tall", the_clock_face_stacks_the_time_when_tall},
         {"the_weather_page_fills_its_space", the_weather_page_fills_its_space},

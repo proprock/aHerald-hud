@@ -108,6 +108,28 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   well and sharp; the minute's change on the Clock page and the Dashboard stays a partial refresh
   without ghosting around the curves.
 
+- [ ] **HUD-021 — The Clock without its zone, the date larger.**
+  Asked by the owner on 2026-12-04: the Clock page and the Dashboard's clock block drop the
+  "UTC+1" line and draw the date larger in the room it frees. Acceptance: host renders of both in
+  both orientations show no zone and a larger date; host tests assert it.
+
+- [ ] **HUD-022 — An analog clock face.**
+  Asked by the owner on 2026-12-04: a Settings item chooses DIGITAL or ANALOG for the Clock page and
+  the Dashboard's clock block; the analog face is a circle, twelve ticks with the four at 12, 3, 6
+  and 9 a little longer, a centre and two hands, black and white so the minute's change stays a
+  partial refresh. Kept in NVS with the other preferences. Acceptance: host tests for the item, its
+  storage and the face's hands at known times; renders in both orientations. Depends on HUD-021; the
+  face is drawn with HUD-020's strokes.
+
+- [ ] **HUD-023 — An About page.**
+  Asked by the owner on 2026-12-04: Home's free eighth tile becomes ABOUT, with the version as its
+  one hint line like the other tiles, and a notification mark when there is a problem (NO DATA YET,
+  TOKEN REFUSED, UPDATE FIRMWARE, which that slot shows now). OK opens a page outside the ring:
+  aHerald, the version, the firmware's date (the commit's, UTC, as the build is reproducible), the
+  app partition's size and free room, how full NVS is, and the problem at the bottom. Acceptance:
+  host tests for the tile, its mark, the page's lines and its navigation; renders in both
+  orientations; `idf.py build` passes; the numbers checked on the Sticky.
+
 ## New pages
 
 - [ ] **HUD-014 — Weather page.**

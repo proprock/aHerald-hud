@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 
+#include "draw.h"
 #include "text.h"
 
 namespace hud {
@@ -91,26 +92,74 @@ Shape shape(char c)
     }
 }
 
-// A stroke from a to b, `r` pixels either side of it, with round ends.
+}  // namespace
+
+// Row by row: the pixels of a row within reach of the segment form one span (the stroke is convex),
+// the union of what the two end discs and the band between them cover, filled whole bytes at a
+// time. In float, which the ESP32-S3 computes in hardware; testing every pixel of the stroke's box
+// in double took over five seconds for the portrait Clock (HUD-020).
+void stroke(Canvas &canvas, float ax, float ay, float bx, float by, float r, GrayLevel ink)
+{
+    if (!(r > 0)) return;
+    const float dx = bx - ax;
+    const float dy = by - ay;
+    const float length2 = dx * dx + dy * dy;
+    const float reach = r * std::sqrt(length2);
+    const int top = std::max(0, static_cast<int>(std::floor(std::min(ay, by) - r)));
+    const int bottom = std::min<int>(canvas.height() - 1, static_cast<int>(std::ceil(std::max(ay, by) + r)));
+    constexpr float kNone = 1e30f;
+    for (int y = top; y <= bottom; ++y) {
+        const float cy = static_cast<float>(y) + 0.5f;
+        float low = kNone;
+        float high = -kNone;
+        const auto disc = [&](float px, float py) {
+            const float v = cy - py;
+            const float d = r * r - v * v;
+            if (d < 0) return;
+            const float half = std::sqrt(d);
+            low = std::min(low, px - half);
+            high = std::max(high, px + half);
+        };
+        disc(ax, ay);
+        disc(bx, by);
+        if (length2 > 0) {
+            // u = x - ax within the band: 0 <= u dx + v dy <= length2 and |u dy - v dx| <= r length.
+            const float v = cy - ay;
+            float from = -kNone;
+            float to = kNone;
+            bool empty = false;
+            const auto within = [&](float k, float min, float max) {  // min <= u k <= max
+                if (k > 0) {
+                    from = std::max(from, min / k);
+                    to = std::min(to, max / k);
+                } else if (k < 0) {
+                    from = std::max(from, max / k);
+                    to = std::min(to, min / k);
+                } else if (min > 0 || max < 0) {
+                    empty = true;
+                }
+            };
+            within(dx, -v * dy, length2 - v * dy);
+            within(dy, v * dx - reach, v * dx + reach);
+            if (!empty && from <= to) {
+                low = std::min(low, ax + from);
+                high = std::max(high, ax + to);
+            }
+        }
+        if (low > high) continue;
+        // Pixels whose centre x + 0.5 lies in [low, high].
+        const int first = static_cast<int>(std::ceil(low - 0.5f));
+        const int last = static_cast<int>(std::floor(high - 0.5f));
+        if (first <= last) fill(canvas, Rect{first, y, last - first + 1, 1}, ink);
+    }
+}
+
+namespace {
+
 void capsule(Canvas &canvas, Point a, Point b, double r, GrayLevel ink)
 {
-    const int x0 = static_cast<int>(std::floor(std::min(a.x, b.x) - r));
-    const int x1 = static_cast<int>(std::ceil(std::max(a.x, b.x) + r));
-    const int y0 = static_cast<int>(std::floor(std::min(a.y, b.y) - r));
-    const int y1 = static_cast<int>(std::ceil(std::max(a.y, b.y) + r));
-    const double dx = b.x - a.x;
-    const double dy = b.y - a.y;
-    const double length2 = dx * dx + dy * dy;
-    for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x) {
-            // The pixel's centre against the nearest point of the segment.
-            const double px = x + 0.5 - a.x;
-            const double py = y + 0.5 - a.y;
-            const double t = length2 > 0 ? std::clamp((px * dx + py * dy) / length2, 0.0, 1.0) : 0.0;
-            const double ex = px - t * dx;
-            const double ey = py - t * dy;
-            if (ex * ex + ey * ey <= r * r) canvas.draw_pixel(x, y, ink);
-        }
+    stroke(canvas, static_cast<float>(a.x), static_cast<float>(a.y), static_cast<float>(b.x),
+           static_cast<float>(b.y), static_cast<float>(r), ink);
 }
 
 // The margin either side of a character's ink when spaced by its ink.
