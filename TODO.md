@@ -93,8 +93,8 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
 
 - [ ] **HUD-017 — Degree signs on Weather, drawn digits on the Clock.**
   Asked by the owner on 2026-12-03: Weather writes "1°C" with the ring next to the number,
-  "HIGH 1° • LOW -5°" (capitals after the owner saw "High" on the panel on 2026-12-04: the 5x7 "g"
-  reads as a 9), "ROOM 21.9°C 34%" and degrees after each day's high and low; the Clock's large time
+  the day's range as "☀ 1° • ☾ -5°" with a drawn sun and moon (after "High"/"HIGH" on the panel on
+  2026-12-04; on one line in both orientations), "ROOM 21.9°C 34%" and degrees after each day's high and low; the Clock's large time
   and the Weather page's large temperature are drawn with round strokes in code instead of the 5x7
   font scaled up (the owner's choice over smoothing the font or adding a licensed font). Implemented with host tests on branch
   `feature/HUD-017-weather-units`: `°` and `•` are glyphs of our own in `draw.cpp`, `digits.cpp`

@@ -2420,15 +2420,20 @@ void the_degree_sign_and_bullet_have_glyphs()
     CHECK(bullet.black(1, 2, 3, 3) == 9);
     // The sun (the day's high) a disc with rays, the moon (the night's low) a crescent open to the
     // right; neither comes in from outside either.
-    Image sun(12, 7);
+    // At scale 4 a cell is 24 x 28 pixels, its middle at (12, 14).
+    Image sun(24, 28);
     sun.canvas.clear(GrayLevel::White);
-    text(sun.canvas, 0, 0, std::string(1, kSun), 1);
-    CHECK(sun.black(1, 2, 3, 3) == 9);                                    // the disc
-    CHECK(sun.pixel(0, 0) == 0 && sun.pixel(4, 0) == 0 && sun.pixel(0, 6) == 0);  // rays
-    Image moon(12, 7);
+    text(sun.canvas, 0, 0, std::string(1, kSun), 4);
+    sun.save("glyph-sun");
+    CHECK(sun.black(10, 12, 4, 4) == 16);                       // the disc
+    CHECK(sun.pixel(18, 11) == 3 && sun.pixel(6, 17) == 3);     // a gap between disc and rays
+    CHECK(sun.pixel(22, 14) == 0 && sun.pixel(12, 2) == 0 && sun.pixel(19, 21) == 0);  // rays
+    Image moon(24, 28);
     moon.canvas.clear(GrayLevel::White);
-    text(moon.canvas, 0, 0, std::string(1, kMoon), 1);
-    CHECK(moon.black(0, 2, 2, 3) == 6 && moon.black(3, 2, 2, 3) == 0);
+    text(moon.canvas, 0, 0, std::string(1, kMoon), 4);
+    moon.save("glyph-moon");
+    CHECK(moon.pixel(2, 14) == 0 && moon.pixel(14, 24) == 0);  // the crescent's back and lower tip
+    CHECK(moon.pixel(12, 14) == 3 && moon.pixel(20, 14) == 3);  // open to the right
     CHECK(sun.buffer != moon.buffer);
     CHECK(ascii_fold(std::string("A\x7f\x1f\x1e\x1d\xc2\xb0" "B"), 10) == "A?B");
 }
