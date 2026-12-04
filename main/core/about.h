@@ -36,8 +36,9 @@ struct BatteryRun {
 // seen on the cable; needs both readings. True when `run` changed (to be saved).
 bool battery_run_update(std::optional<BatteryRun> &run, bool external, std::optional<int64_t> utc,
                         std::optional<int> mah);
-// "NOW 2H10M -54 MAH AVG -25 MA" while it goes on (measured to now), "LAST ..." once it ended; the
-// charge only with a reading, the average from a minute on; empty without a run.
+// "NOW 2H10M -54MAH -25MA" while it goes on (measured to now), "LAST ..." once it ended: how long,
+// the charge used and the average current; the charge only with a reading, the average from a
+// minute on; empty without a run. Short enough for the larger font in portrait.
 std::string battery_run_line(const std::optional<BatteryRun> &run, int64_t now_utc,
                              std::optional<int> now_mah);
 // For NVS: 24 bytes, little-endian; anything else decodes as no run.

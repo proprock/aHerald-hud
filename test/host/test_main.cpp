@@ -3055,19 +3055,19 @@ void about_shows_the_battery_run()
     run.start_mah = 1500;
     CHECK(battery_run_line(std::nullopt, 9000, 1400).empty());
     // 2h10m and 54 mAh: 24.9 mA on average.
-    CHECK(battery_run_line(run, 1000 + 7800, 1446) == "NOW 2H10M -54 MAH AVG -25 MA");
-    CHECK(battery_run_line(run, 1000 + 45, 1500) == "NOW 45S 0 MAH");
+    CHECK(battery_run_line(run, 1000 + 7800, 1446) == "NOW 2H10M -54MAH -25MA");
+    CHECK(battery_run_line(run, 1000 + 45, 1500) == "NOW 45S 0MAH");
     CHECK(battery_run_line(run, 1000 + 7800, std::nullopt) == "NOW 2H10M");
     run.end_utc = 1000 + 7800;
     run.end_mah = 1446;
-    CHECK(battery_run_line(run, 99999, 1600) == "LAST 2H10M -54 MAH AVG -25 MA");
+    CHECK(battery_run_line(run, 99999, 1600) == "LAST 2H10M -54MAH -25MA");
     FirmwareInfo info;
     info.version = "0.2.0";
     info.current_ma = -38;
-    info.run = "LAST 2H10M -54 MAH AVG -25 MA";
+    info.run = "LAST 2H10M -54MAH -25MA";
     const auto lines = about_lines(info);
     CHECK(lines.size() >= 2 && lines[lines.size() - 2] == "BATTERY -38 MA" &&
-          lines.back() == "LAST 2H10M -54 MAH AVG -25 MA");
+          lines.back() == "LAST 2H10M -54MAH -25MA");
 }
 
 // The run is kept in NVS across the restart that opening the USB port causes; anything else read
@@ -3148,7 +3148,7 @@ void the_about_page_shows_its_lines_and_the_problem()
         device.firmware.nvs_used = 37;
         device.firmware.nvs_total = 630;
         device.firmware.current_ma = -38;
-        device.firmware.run = "LAST 2H10M -54 MAH AVG -25 MA";
+        device.firmware.run = "LAST 2H10M -54MAH -25MA";
         Image fine(w, h);
         Image problem(w, h);
         render(fine.canvas, with_data(), View{Page::About}, Transport::Usb, kNow, Power{}, device);

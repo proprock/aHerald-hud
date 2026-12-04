@@ -15,5 +15,7 @@ int battery_percent();
 // The gauge's average current in mA (negative drawn, positive charging), or nothing when the gauge
 // is missing or the read failed (HUD-043).
 std::optional<int> battery_current_ma();
+// The gauge's remaining charge in mAh, or nothing as above (HUD-043).
+std::optional<int> battery_remaining_mah();
 
 }  // namespace app

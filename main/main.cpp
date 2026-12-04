@@ -279,6 +279,22 @@ extern "C" void app_main()
         optional("Reading the RTC", read);
         if (read == ESP_OK) device.clock.set(utc, app::now_ms());
     }
+    // The last run on battery for About (HUD-043): the gauge's charge is read only when the cable
+    // goes or comes, so measuring wakes nothing; the first look, at boot, closes a run that the
+    // restart from opening the USB port interrupted.
+    std::optional<hud::BatteryRun> battery_run = app::battery_run_load();
+    std::optional<bool> run_external;
+    const auto track_battery_run = [&] {
+        bool external = false;
+        if (sticky_charger_read(external) != ESP_OK) return;
+        if (run_external == external) return;
+        run_external = external;
+        if (hud::battery_run_update(battery_run, external, device.clock.utc(app::now_ms()),
+                                    app::battery_remaining_mah())) {
+            optional("Saving the battery run", app::battery_run_save(*battery_run));
+        }
+    };
+    track_battery_run();
     // The minute the Clock page last showed, to redraw it when the next one begins.
     int64_t minute_shown = -1;
     // The weather (HUD-014): the chosen city, when to ask Open-Meteo, and the room's reading, taken
@@ -306,8 +322,13 @@ extern "C" void app_main()
             // Settings saved since boot change NVS's use, which About shows (HUD-023).
             if (nav.page() == hud::Page::About) {
                 app::firmware_nvs(device.firmware);
-                // The gauge's average current, to measure HUD-043's sleep on battery.
+                // The gauge's average current and the last run, to measure HUD-043's sleep on
+                // battery.
                 device.firmware.current_ma = app::battery_current_ma();
+                const auto now_utc = device.clock.utc(app::now_ms());
+                device.firmware.run = hud::battery_run_line(
+                    battery_run, now_utc.value_or(battery_run ? battery_run->start_utc : 0),
+                    battery_run && !battery_run->end_utc ? app::battery_remaining_mah() : std::nullopt);
             }
             device.wifi_joined = app::wifi_link_joined();
             device.wifi_problem = app::wifi_link_problem();
@@ -551,6 +572,7 @@ extern "C" void app_main()
             draw = true;
             cause = "timer";
         }
+        track_battery_run();
         // The bolt follows the cable at once; the charge itself changes slowly and waits for kRedraw.
         bool external = power_shown.external;
         if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) {

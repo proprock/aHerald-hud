@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 
+#include "about.h"
 #include "esp_err.h"
 #include "message.h"
 #include "networks.h"
@@ -45,5 +46,9 @@ esp_err_t utc_offset_save(int minutes);
 std::optional<hud::City> city_load();
 esp_err_t city_save(const hud::City &city);
 esp_err_t city_erase();
+
+// The last run on battery (HUD-043), kept across the restart that opening the USB port causes.
+std::optional<hud::BatteryRun> battery_run_load();
+esp_err_t battery_run_save(const hud::BatteryRun &run);
 
 }  // namespace app
