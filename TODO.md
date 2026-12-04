@@ -161,9 +161,10 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
      are, and polls that network's address;
   2. provisioning a saved name again replaces it (`--hud-networks`);
   3. forgetting the network in use moves it to the other or to NO LINK, without a restart;
-  4. USB keeps working through every Wi-Fi failure;
-  5. the Wi-Fi driver's namespace `nvs.net80211` is empty after the first boot (key names only, from
-     an NVS dump that is not committed).
+  4. USB keeps working through every Wi-Fi failure.
+  Also checked on 2026-12-04 from an NVS dump read by key names only and deleted: `ahud` holds `nets`
+  and `token` (the old `ssid`, `psk`, `url` are gone) and `nvs.net80211` holds only `ap.sndchan`,
+  no `sta.ssid` or `sta.pswd`.
 
 - [ ] **HUD-035 — Join a network from the device.**
   Asked by the owner on 2026-12-04. Settings gains WI-FI (the network joined); OK on it scans and
