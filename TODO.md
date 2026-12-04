@@ -183,6 +183,18 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
      restart: checked on 2026-12-04, firmware 0.2.0+69c66fa);
   3. on a device with nothing saved the screen starts the radio and lists networks.
 
+- [ ] **HUD-039 — One full image at 0x0 and a partition table with NVS after the app.**
+  Asked by the owner on 2026-12-04, after pocketplay's install (`pocketplay-full.bin` written at 0x0,
+  saves kept): publish one `.bin` for `write_flash 0x0`, as the Sticky's other firmware does, with a
+  partition table that puts NVS after the app so that the image never covers it. The move of the
+  settings from the old NVS at 0x9000 is done by hand, not by the firmware (owner: no code for a
+  one-time step): read the old range to a file with esptool, flash, write the file at the new NVS
+  offset. Also document the way from another firmware: save what is needed, `erase_flash`, flash,
+  write the saved settings back. Until then releases ship the `.hex` (HUD-038) and the settings are
+  saved by hand before every flash (`RELEASE.md`). Acceptance: the new table builds and boots; the
+  documented move keeps the networks, the token and the city on the Sticky; README, `RELEASE.md`
+  and the release workflow follow; the size of the app partition does not shrink.
+
 - [ ] **HUD-037 — The city picker on the Wi-Fi keyboard.**
   Asked by the owner on 2026-12-04: the city picker's alphabetical keys give way to the Wi-Fi
   password's keyboard (one layout, SEARCH for JOIN, 2 to 24 characters); CLEAR is a button of the

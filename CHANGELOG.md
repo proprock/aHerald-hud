@@ -6,6 +6,12 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-04
+
+Needs aHerald 0.21.0 or newer; aHerald 0.27.3 or newer for the screenshot, the show request,
+dismissed waits and the networks' list and forget. Contains everything listed under 0.20.1, which
+was tagged but not published. Save the settings before flashing (README, Install).
+
 ### Fixed
 
 - The release image no longer erases the device's settings: it is now an Intel HEX file
@@ -128,7 +134,8 @@ status, the spend line and the left-or-used display, which older versions do not
   black and white (HUD-010, HUD-011).
 - Wi-Fi has not been checked on hardware yet (HUD-001, HUD-002 in `TODO.md`).
 
-[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.20.2...HEAD
+[0.20.2]: https://github.com/proprock/aHerald-hud/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/proprock/aHerald-hud/compare/v0.2.0...v0.20.1
 [0.2.0]: https://github.com/proprock/aHerald-hud/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/proprock/aHerald-hud/releases/tag/v0.1.0
