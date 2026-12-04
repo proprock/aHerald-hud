@@ -5,6 +5,17 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
 
 ## Releases
 
+- **0.20.2 — 2026-12-04.** From pull request #26 (merge commit `62564c1`), tag `v0.20.2`, published
+  by the owner's go-ahead on 2026-12-04. Needs aHerald 0.21.0, and 0.27.3 for the screenshot, the
+  show request, dismissed waits and the networks' list and forget. Contains HUD-017 to HUD-038 (18
+  features since 0.2.0 and the fixes HUD-029 and HUD-038). The `Release` workflow passed and drafted
+  `aherald-hud-v0.20.2.hex` (3690644 bytes; SHA-256 `3cf821c10579dc57…`); downloaded from the draft
+  it passed `sha256sum -c`. **Checked by hand on hardware** (Sticky on USB, external power): NVS
+  saved to a file, the `.hex` written at 0x0, NVS read again the same byte for byte; About shows
+  `0.20.2+62564c1`, data over USB and the forecast arrive. Buttons and touch were checked by the
+  owner on the same code as 0.20.1 the same day.
+- **0.20.1 — 2026-12-04, not published.** Tagged from pull request #24; its draft `.bin` erased NVS
+  when written at 0x0 (HUD-038), so the owner chose 0.20.2 and the draft was deleted.
 - **0.2.0 — 2026-12-03.** From pull request #17 (merge commit `d055947`), tag `v0.2.0`, published by
   the owner's go-ahead on 2026-12-03. Needs aHerald 0.21.0 (session `name` and `folder`). The
   `Release` workflow passed and drafted `aherald-hud-v0.2.0.bin` (1318176 bytes) with its `.sha256`
