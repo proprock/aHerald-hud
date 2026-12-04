@@ -84,6 +84,9 @@ public:
     void on_search_result(int found);
     // A swipe up: Home, as OK held.
     void go_home(const HudState &state);
+    // Shows `page` on a request over USB (HUD-019), as if chosen with the buttons; it also
+    // acknowledges a wait that covers the screen.
+    void show(Page page);
     View view(const HudState &state) const;
     Page page() const { return page_; }
 

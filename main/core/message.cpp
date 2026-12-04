@@ -1,6 +1,7 @@
 #include "message.h"
 
 #include "clock.h"
+#include "show.h"
 
 #include <cmath>
 #include <cstring>

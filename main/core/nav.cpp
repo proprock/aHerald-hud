@@ -110,6 +110,8 @@ void Nav::go_home(const HudState &state)
     move_to(Page::Home);
 }
 
+void Nav::show(Page) {}
+
 void Nav::open_city()
 {
     city_ = true;
