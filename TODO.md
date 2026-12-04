@@ -196,7 +196,8 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   looked for at the left, and the two are harder to mix up).
   Implemented on `feature/HUD-034-known-networks` with host tests. Checked by the owner on the
   panel on 2026-12-04 (firmware ea086d8): the keyboard screens, icons and buttons are fine apart
-  from BACK's place. Remains: BACK at the left of the field on both screens.
+  from BACK's place; BACK at the left of the field then checked on both screens (owner, 2026-12-04,
+firmware c15d089).
 
 - [ ] **HUD-036 — Settings redesigned after pocketplay's settings screen.**
   Asked by the owner on 2026-12-04 after photos of the stock firmware and pocketplay: pocketplay's
