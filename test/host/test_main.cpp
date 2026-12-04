@@ -587,6 +587,33 @@ void the_needs_you_page_takes_over_and_lists_the_waiting_session()
     }
 }
 
+// A wait whose card was closed in aHerald comes marked dismissed (AH-355); others do not.
+void a_dismissed_wait_is_read()
+{
+    const Snapshot dismissed = fixture("dismissed-wait.json");
+    CHECK(dismissed.sessions.size() == 2 && dismissed.sessions[0].dismissed && !dismissed.sessions[1].dismissed);
+    const Snapshot plain = fixture("sessions-and-quota.json");
+    CHECK(!plain.sessions.empty() && !plain.sessions[0].dismissed);
+}
+
+// A dismissed wait neither takes the screen over nor beeps; one that becomes dismissed while it
+// covers the screen takes Needs you down (the owner, 2026-12-04).
+void a_dismissed_wait_does_not_cover_the_screen()
+{
+    HudState fresh;
+    CHECK(!fresh.on_snapshot(fixture("dismissed-wait.json"), kNow));
+    CHECK(!fresh.any_needs_you());
+    HudState state;
+    Nav nav;
+    CHECK(state.on_snapshot(fixture("sessions-and-quota.json"), kNow));
+    nav.on_new_wait();
+    CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
+    Snapshot closed = fixture("sessions-and-quota.json");
+    closed.sessions[0].dismissed = true;
+    CHECK(!state.on_snapshot(closed, kNow + 1000));
+    CHECK(screen_for(state, nav.view(state)) != Screen::NeedsYou);
+}
+
 void the_sessions_page_draws_one_row_per_session()
 {
     Snapshot snapshot = fixture("sessions-and-quota.json");
@@ -3629,6 +3656,8 @@ int main(int argc, char **argv)
         {"the_needs_you_page_takes_over_and_lists_the_waiting_session",
          the_needs_you_page_takes_over_and_lists_the_waiting_session},
         {"the_sessions_page_draws_one_row_per_session", the_sessions_page_draws_one_row_per_session},
+        {"a_dismissed_wait_is_read", a_dismissed_wait_is_read},
+        {"a_dismissed_wait_does_not_cover_the_screen", a_dismissed_wait_does_not_cover_the_screen},
         {"the_sessions_page_says_how_many_more_there_are",
          the_sessions_page_says_how_many_more_there_are},
         {"the_quota_page_fills_each_bar_to_its_percentage",

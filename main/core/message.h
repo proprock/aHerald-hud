@@ -24,6 +24,7 @@ struct Session {
     std::string folder;  // the folder name (AH-345); empty when absent
     State state = State::Idle;
     int64_t since = 0;
+    bool dismissed = false;  // a wait whose card was closed in aHerald (AH-355, HUD-033)
 };
 
 // The session name and the folder as one line, "Fix the build / aHerald"; either alone, or empty.
