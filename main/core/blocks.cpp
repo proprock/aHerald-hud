@@ -393,8 +393,7 @@ void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_
             }
         }
         constexpr int kLine = kFontHeight * 2 + 6;
-        centered(canvas, area, y, lines[0], 3);
-        y += kFontHeight * 3 + kMargin;
+        // No city: the Weather page has it, and the block needs the height (the owner, 2026-12-04).
         const int free = area.y + area.h - kMargin - y;
         // Drop lines from the end before the symbol and temperature get smaller than scale 3.
         while (rest.size() > 1 && weather_now_height(3) + kMargin + static_cast<int>(rest.size()) * kLine > free)

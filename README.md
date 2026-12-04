@@ -28,7 +28,8 @@ run a command. The wire format is aHerald's
   a row per agent over Clock beside Weather). An agent's block has its mascot at the right, the
   session name and state left of it, the folder under them and its quota bars at the bottom, or
   `NO SESSION`. The second view writes each agent as lines: the agent, name and state; the folder;
-  a line per quota window. The Clock and Weather blocks are those of their pages, smaller.
+  a line per quota window. The Clock and Weather blocks are those of their pages, smaller; the
+  Weather block leaves out the city.
 - **Sessions**: two lines per session: the harness (or, in the second view, its mascot), the state
   and for how long; under them the session name and folder.
 - **Quota**: what aHerald's tray menu shows for each agent, the mascot in place of its name: a line

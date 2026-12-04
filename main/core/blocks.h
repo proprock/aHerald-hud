@@ -84,8 +84,8 @@ int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::st
 // The width and height weather_now takes at `scale`.
 int weather_now_width(const std::string &temperature, int scale);
 int weather_now_height(int scale);
-// The Dashboard's weather: the city, the symbol and temperature, the word; or what to do without a
-// city or forecast.
+// The Dashboard's weather: the symbol and temperature (no city), the word, the day's range, the
+// wind and the room; or what to do without a city or forecast.
 void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_t local_ms);
 
 }  // namespace hud
