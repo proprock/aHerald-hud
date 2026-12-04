@@ -366,6 +366,10 @@ firmware c15d089).
     the moment Home is taken and nothing on release; (4) a press while Needs you shows clicks once
     and the wait beep is not repeated; (5) the setting survives a restart; (6) the five rows and the
     link lines fit in both orientations, also with a problem shown; a tap on each row acts on it.
+  Seen on 2026-12-04, firmware `f155ad2` (app-flash over a provisioned device), macOS, aHerald
+  0.27.3, USB, external power: (1) through a USB screenshot, MASCOTS ON, WAIT SOUND ON, CLICK SOUND
+  OFF, CITY LODZ, Wi-Fi rejoined and the token still set; (3) checked by hand by the owner: clicks
+  on the buttons and on touch work fully. Remains: (2), (4), (5), (6), and the HUD-041 hand check.
 
 ## New pages
 
