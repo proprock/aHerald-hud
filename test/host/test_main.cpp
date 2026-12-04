@@ -2186,7 +2186,8 @@ void the_clock_face_stacks_the_time_when_tall()
 WeatherState warsaw_weather();
 
 // The Weather page's symbol and temperature grow to the free width and the page's lines sit in the
-// middle of the free height, in either orientation, with every line shown (HUD-017).
+// middle of the free height, in either orientation, with every line shown and the room set half a
+// line apart, in both views (HUD-017).
 void the_weather_page_fills_its_space()
 {
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
@@ -2206,6 +2207,17 @@ void the_weather_page_fills_its_space()
         CHECK(bands[1].second - bands[1].first >= (orientation == Orientation::Portrait ? 120 : 70));
         CHECK(bands[5].second < source);
         CHECK(source - bands[5].second < h / 4);
+        // The room half a line (of its size) further from the wind than the lines above are apart.
+        CHECK(bands[5].first - bands[4].second >= bands[4].first - bands[3].second + kFontHeight * 3 / 2);
+        // In the second view too: the city, four days, then the room apart.
+        Device days = device;
+        days.prefs = change_view(days.prefs, Page::Weather);
+        Image second(w, h);
+        render(second.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, days);
+        const auto rows = row_bands(second, kStatusBarHeight + 1, h);
+        CHECK(rows.size() == 7);
+        if (rows.size() == 7)
+            CHECK(rows[5].first - rows[4].second >= rows[4].first - rows[3].second + kFontHeight * 2 / 2);
     }
 }
 
@@ -2549,7 +2561,7 @@ void the_forecast_days_share_one_size()
 
 // The Dashboard's weather block shows the symbol and temperature without the city, and the day's
 // range, the wind and the room under the word, all at the small text size and inside the block, in
-// either orientation; the range (sun and moon) on one line, and the room a little apart (HUD-017).
+// either orientation; the range (sun and moon) on one line, and the room half a line apart (HUD-017).
 void the_dashboard_weather_block_shows_the_day()
 {
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
@@ -2575,7 +2587,7 @@ void the_dashboard_weather_block_shows_the_day()
         CHECK(bands[0].second - bands[0].first + 1 >= 40);
         for (size_t i = 1; i < bands.size(); ++i) CHECK(bands[i].second - bands[i].first + 1 >= kFontHeight * 2 - 1);
         const int line_gap = bands[3].first - bands[2].second;
-        CHECK(bands[4].first - bands[3].second >= line_gap + 3);
+        CHECK(bands[4].first - bands[3].second >= line_gap + kFontHeight * 2 / 2);
         CHECK(bands.back().second < block.y + block.h - 4);
     }
 }
