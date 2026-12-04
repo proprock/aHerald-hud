@@ -2365,7 +2365,7 @@ void the_weather_page_says_what_it_knows()
     const std::string deg(1, kDegree);
     const std::string dot(1, kBullet);
     CHECK((weather_lines(warsaw, true, 1000, 0) ==
-           Lines{"WARSAW", "1" + deg + "C", "OVERCAST", "HIGH 2" + deg + " " + dot + " LOW -5" + deg, "WIND 11 KM/H",
+           Lines{"WARSAW", "1" + deg + "C", "OVERCAST", kSun + std::string(" 2") + deg + " " + dot + " " + kMoon + " -5" + deg, "WIND 11 KM/H",
                  "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
     CHECK((weather_lines(warsaw, true, 1000, 1) ==
            Lines{"WARSAW", "TODAY LIGHT DRIZZLE 2" + deg + "/-5" + deg, "FRI FOG 2" + deg + "/0" + deg,
@@ -2402,8 +2402,9 @@ std::vector<std::pair<int, int>> ink_runs(const Image &image, int y, int h)
     return runs;
 }
 
-// The degree sign is a small ring at the top of the line and the bullet a dot in its middle, not the
-// '?' the font draws for what it lacks; ascii_fold never lets either in from outside (HUD-017).
+// The degree sign is a small ring at the top of the line, the bullet a dot in its middle, and the
+// sun and moon stand for the day's high and the night's low; none is the '?' the font draws for
+// what it lacks, and ascii_fold never lets any in from outside (HUD-017).
 void the_degree_sign_and_bullet_have_glyphs()
 {
     Image degree(12, 7);
@@ -2417,7 +2418,19 @@ void the_degree_sign_and_bullet_have_glyphs()
     text(bullet.canvas, 0, 0, std::string(1, kBullet), 1);
     CHECK(bullet.black(0, 0, 6, 2) == 0 && bullet.black(0, 5, 6, 2) == 0);
     CHECK(bullet.black(1, 2, 3, 3) == 9);
-    CHECK(ascii_fold(std::string("A\x7f\x1f\xc2\xb0" "B"), 10) == "A?B");
+    // The sun (the day's high) a disc with rays, the moon (the night's low) a crescent open to the
+    // right; neither comes in from outside either.
+    Image sun(12, 7);
+    sun.canvas.clear(GrayLevel::White);
+    text(sun.canvas, 0, 0, std::string(1, kSun), 1);
+    CHECK(sun.black(1, 2, 3, 3) == 9);                                    // the disc
+    CHECK(sun.pixel(0, 0) == 0 && sun.pixel(4, 0) == 0 && sun.pixel(0, 6) == 0);  // rays
+    Image moon(12, 7);
+    moon.canvas.clear(GrayLevel::White);
+    text(moon.canvas, 0, 0, std::string(1, kMoon), 1);
+    CHECK(moon.black(0, 2, 2, 3) == 6 && moon.black(3, 2, 2, 3) == 0);
+    CHECK(sun.buffer != moon.buffer);
+    CHECK(ascii_fold(std::string("A\x7f\x1f\x1e\x1d\xc2\xb0" "B"), 10) == "A?B");
 }
 
 // The large temperature is drawn like the Clock's time, its characters spaced by their ink: no
@@ -2531,8 +2544,7 @@ void the_forecast_days_share_one_size()
 
 // The Dashboard's weather block shows the symbol and temperature without the city, and the day's
 // range, the wind and the room under the word, all at the small text size and inside the block, in
-// either orientation; where "HIGH … • LOW …" is too wide it takes two lines rather than a smaller
-// size (HUD-017).
+// either orientation; the range (sun and moon) on one line, and the room a little apart (HUD-017).
 void the_dashboard_weather_block_shows_the_day()
 {
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
@@ -2552,11 +2564,13 @@ void the_dashboard_weather_block_shows_the_day()
             else bands.emplace_back(y, y);
         }
         // No city (the Weather page has it): the symbol and temperature, at least 40 px tall, then
-        // the word, the range, the wind, the room.
-        CHECK(bands.size() >= 5);
-        if (bands.size() < 5) continue;
+        // the word, the range on one line, the wind, and the room set a little apart.
+        CHECK(bands.size() == 5);
+        if (bands.size() != 5) continue;
         CHECK(bands[0].second - bands[0].first + 1 >= 40);
         for (size_t i = 1; i < bands.size(); ++i) CHECK(bands[i].second - bands[i].first + 1 >= kFontHeight * 2 - 1);
+        const int line_gap = bands[3].first - bands[2].second;
+        CHECK(bands[4].first - bands[3].second >= line_gap + 3);
         CHECK(bands.back().second < block.y + block.h - 4);
     }
 }
