@@ -195,6 +195,10 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   change: one commit with README; the rendering test keeps its invariants (inside the frame, black
   and white, legible in both orientations). Acceptance: the `.pgm` pages and the panel show the four
   icons, the same size, in both orientations.
+  Then (owner, same day): the icons 125–150% of the old 32 px square, centred in the row's height.
+  Implemented on `feature/HUD-040-state-icons`: a 44 px ring (2.5 px thick), the signs about 16 by
+  18 px, the `?` drawn twice a pixel apart to be as heavy as the filled signs; the row's words move
+  right of the icon. Remains: the panel in both orientations; ERROR once aHerald sends it.
 
 - [ ] **HUD-039 — One full image at 0x0 and a partition table with NVS after the app.**
   Asked by the owner on 2026-12-04, after pocketplay's install (`pocketplay-full.bin` written at 0x0,

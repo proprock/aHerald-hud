@@ -17,24 +17,36 @@ namespace {
 
 constexpr int kStatusBar = kStatusBarHeight;
 
+// A session's state as a sign in a thin ring (HUD-040): IDLE a pause sign, DONE a stop square,
+// WORKS a play triangle, WAITS a question mark; the signs about the same size.
+constexpr int kBadgeSize = 44;
+
 void badge(Canvas &canvas, int x, int y, State state, GrayLevel ink)
 {
-    constexpr int kSize = 32;
-    switch (state) {
-    case State::NeedsYou:
-        canvas.fill_rect(x, y, kSize, kSize, ink);
-        break;
-    case State::Working:
-        canvas.draw_rect(x, y, kSize, kSize, ink);
-        canvas.fill_rect(x + 8, y + 8, kSize - 16, kSize - 16, ink);
-        break;
-    case State::Done:
-        canvas.draw_rect(x, y, kSize, kSize, ink);
-        canvas.draw_rect(x + 1, y + 1, kSize - 2, kSize - 2, ink);
-        break;
-    case State::Idle:
-        canvas.draw_rect(x, y, kSize, kSize, ink);
-        break;
+    constexpr float kRadius = kBadgeSize / 2.0f;
+    constexpr float kRing = 2.5f;
+    if (state == State::NeedsYou) {
+        // Drawn twice a pixel apart, so its strokes are about as heavy as the filled signs.
+        constexpr int kScale = 3;
+        const int qx = x + (kBadgeSize - kFontWidth * kScale - 1) / 2;
+        const int qy = y + (kBadgeSize - kFontHeight * kScale) / 2;
+        text(canvas, qx, qy, "?", kScale, ink);
+        text(canvas, qx + 1, qy, "?", kScale, ink);
+    }
+    for (int py = 0; py < kBadgeSize; ++py) {
+        for (int px = 0; px < kBadgeSize; ++px) {
+            const float u = static_cast<float>(px) + 0.5f - kRadius;
+            const float v = static_cast<float>(py) + 0.5f - kRadius;
+            const float d = std::sqrt(u * u + v * v);
+            bool on = d <= kRadius && d >= kRadius - kRing;
+            switch (state) {
+            case State::Idle: on = on || (std::abs(u) >= 3 && std::abs(u) <= 8 && std::abs(v) <= 9); break;
+            case State::Done: on = on || (std::abs(u) <= 8 && std::abs(v) <= 8); break;
+            case State::Working: on = on || (u >= -7 && std::abs(v) <= (11 - u) * 10 / 18); break;
+            case State::NeedsYou: break;
+            }
+            if (on) canvas.draw_pixel(x + px, y + py, ink);
+        }
     }
 }
 
@@ -191,12 +203,12 @@ void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_
 {
     constexpr int kTop = 10;
     const Rect spot = mascot ? row_mascot(row, session.harness) : Rect{};
-    int x = row.x + 64;
+    int x = row.x + kMargin + kBadgeSize + kMargin;
     if (spot.w > 0) {
         draw_mascot(canvas, spot.x, spot.y, mascot_for(session.harness, spot.w));
         x = spot.x + spot.w + kMargin;
     } else {
-        badge(canvas, row.x + kMargin, row.y + kTop - 2, session.state, ink);
+        badge(canvas, row.x + kMargin, row.y + (row.h - kBadgeSize) / 2, session.state, ink);
     }
     // The agent (unless its mascot stands for it) and the state, how long at the right; the session
     // name and the folder at either end under them (the owner, 2026-12-04).
