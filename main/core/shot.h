@@ -44,7 +44,7 @@ std::string shot_chunk(const ShotReply &reply, size_t index);
 // The frame line refusing request `id`: `error` is "no_frame" or "busy".
 std::string shot_refusal(uint32_t id, std::string_view error);
 
-// The hello record for firmware version `firmware`, naming the screenshot cap.
+// The hello record for firmware version `firmware`, naming the screenshot and show caps.
 std::string hello_record(std::string_view firmware);
 
 }  // namespace hud

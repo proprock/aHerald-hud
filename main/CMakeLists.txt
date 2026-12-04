@@ -21,6 +21,7 @@ idf_component_register(
         "core/refresh.cpp"
         "core/render.cpp"
         "core/shot.cpp"
+        "core/show.cpp"
         "core/text.cpp"
         "core/weather.cpp"
         "core/touch.cpp"

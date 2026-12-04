@@ -14,6 +14,14 @@ frame it already holds for refreshing the panel. aHerald's
 [privacy notes](https://github.com/proprock/aHerald/blob/master/docs/privacy.md) say what happens to
 it there.
 
+## Showing a page over USB (HUD-019)
+
+When you run `aherald --hud-show` on the computer the cable goes to, the device switches to the page,
+view and orientation asked for and answers with the page, view and orientation it now shows. The
+request and the answer go only over the USB cable (never over Wi-Fi or a relay), and the answer holds
+no data from the page. Nothing is written to flash for the request: a restart returns to the stored
+view and to the accelerometer.
+
 ## Weather (HUD-014)
 
 Off until you choose a city: Settings, CITY, type part of its name, SEARCH, pick it. It works only

@@ -26,6 +26,7 @@
 #include "refresh.h"
 #include "render.h"
 #include "shot.h"
+#include "show.h"
 #include "text.h"
 #include "touch.h"
 #include "weather.h"
@@ -387,7 +388,91 @@ void a_refusal_names_the_request_and_the_reason()
 void the_hello_names_the_screenshot_cap()
 {
     CHECK(hello_record("0.3.0") ==
-          "{\"hello\":{\"fw\":\"0.3.0\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\"]}}");
+          "{\"hello\":{\"fw\":\"0.3.0\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\","
+          "\"show\"]}}");
+}
+
+// --- show a page (HUD-019) -------------------------------------------------------------------
+
+HudState with_data(const char *name, bool working);
+
+void the_show_request_fixture_is_read()
+{
+    const auto json = parse_frame(read_fixture("show/request.txt"));
+    CHECK(json.has_value());
+    const Message m = parse_message(json.value_or(""));
+    CHECK(m.kind == Kind::Show && m.show.id == 3);
+    CHECK(m.show.page == Page::Weather);
+    CHECK(m.show.view == 1);
+    CHECK(m.show.layout == Layout::Portrait);
+}
+
+void a_show_request_takes_what_it_knows_and_needs_an_id()
+{
+    const Message odd = parse_message(
+        "{\"show\":{\"id\":4,\"page\":\"calendar\",\"view\":-1,\"orientation\":\"sideways\",\"x\":1}}");
+    CHECK(odd.kind == Kind::Show && odd.show.id == 4);
+    CHECK(!odd.show.page && !odd.show.view && !odd.show.layout);
+    const Message automatic = parse_message("{\"show\":{\"id\":5,\"orientation\":\"auto\"}}");
+    CHECK(automatic.kind == Kind::Show && automatic.show.layout == Layout::Auto);
+    CHECK(parse_message("{\"show\":{\"id\":6,\"orientation\":\"landscape\"}}").show.layout ==
+          Layout::Landscape);
+    for (const char *bad : {"{\"show\":{\"page\":\"home\"}}", "{\"show\":{\"id\":0}}",
+                            "{\"show\":{\"id\":\"1\"}}", "{\"show\":1}",
+                            "{\"show\":{\"id\":1},\"hb\":2}"}) {
+        CHECK(parse_message(bad).kind == Kind::Invalid);
+    }
+}
+
+void every_page_has_its_protocol_name()
+{
+    CHECK(page_named("home") == Page::Home);
+    for (const Page page : kTiles) CHECK(page_named(page_name(page)) == page);
+    CHECK(std::string(page_name(Page::Weather)) == "weather");
+    CHECK(!page_named("Weather") && !page_named(""));
+}
+
+void a_held_orientation_wins_over_the_accelerometer_until_auto()
+{
+    std::optional<Orientation> held;
+    CHECK(shown_orientation(held, Orientation::PortraitFlipped) == Orientation::PortraitFlipped);
+    held = held_after(held, Layout::Portrait);
+    CHECK(shown_orientation(held, Orientation::LandscapeFlipped) == Orientation::Portrait);
+    held = held_after(held, std::nullopt);
+    CHECK(shown_orientation(held, Orientation::Landscape) == Orientation::Portrait);
+    held = held_after(held, Layout::Landscape);
+    CHECK(shown_orientation(held, Orientation::Portrait) == Orientation::Landscape);
+    held = held_after(held, Layout::Auto);
+    CHECK(shown_orientation(held, Orientation::PortraitFlipped) == Orientation::PortraitFlipped);
+}
+
+void a_requested_view_stays_within_the_page()
+{
+    CHECK(with_view(Prefs{}, Page::Clock, 1).view(Page::Clock) == 1);
+    CHECK(with_view(Prefs{}, Page::Clock, 7).view(Page::Clock) == 1);
+    CHECK(with_view(Prefs{}, Page::Home, 3).view(Page::Home) == 0);
+    const Prefs back = with_view(with_view(Prefs{}, Page::Weather, 1), Page::Weather, 0);
+    CHECK(back.view(Page::Weather) == 0 && back.view(Page::Clock) == 0);
+}
+
+void a_show_request_moves_the_page_and_acknowledges_a_wait()
+{
+    const HudState state = with_data("sessions-and-quota.json", false);
+    Nav nav;
+    nav.on_new_wait();
+    nav.show(Page::Clock);
+    CHECK(nav.page() == Page::Clock && !nav.view(state).takeover);
+    nav.show(Page::Home);
+    CHECK(nav.view(state).tile == 4);  // Clock's tile, as going Home with the buttons
+}
+
+void the_shown_answer_matches_the_fixture()
+{
+    CHECK(make_frame(shown_record(3, Page::Weather, 1, Orientation::Portrait, false)) ==
+          read_file("show/shown.txt"));
+    CHECK(shown_record(9, Page::Home, 0, Orientation::LandscapeFlipped, true) ==
+          "{\"shown\":{\"id\":9,\"page\":\"home\",\"view\":0,\"orientation\":\"landscape_flipped\","
+          "\"auto\":true}}");
 }
 
 // --- state -----------------------------------------------------------------------------------
@@ -2800,6 +2885,16 @@ int main(int argc, char **argv)
          a_whole_incompressible_screen_fits_the_line_limit},
         {"a_refusal_names_the_request_and_the_reason", a_refusal_names_the_request_and_the_reason},
         {"the_hello_names_the_screenshot_cap", the_hello_names_the_screenshot_cap},
+        {"the_show_request_fixture_is_read", the_show_request_fixture_is_read},
+        {"a_show_request_takes_what_it_knows_and_needs_an_id",
+         a_show_request_takes_what_it_knows_and_needs_an_id},
+        {"every_page_has_its_protocol_name", every_page_has_its_protocol_name},
+        {"a_held_orientation_wins_over_the_accelerometer_until_auto",
+         a_held_orientation_wins_over_the_accelerometer_until_auto},
+        {"a_requested_view_stays_within_the_page", a_requested_view_stays_within_the_page},
+        {"a_show_request_moves_the_page_and_acknowledges_a_wait",
+         a_show_request_moves_the_page_and_acknowledges_a_wait},
+        {"the_shown_answer_matches_the_fixture", the_shown_answer_matches_the_fixture},
         {"another_version_or_a_broken_record_is_not_a_snapshot",
          another_version_or_a_broken_record_is_not_a_snapshot},
         {"a_session_in_an_unknown_state_is_left_out", a_session_in_an_unknown_state_is_left_out},
