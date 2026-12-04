@@ -514,10 +514,12 @@ void the_buzzer_cue_fires_only_for_a_new_wait()
 void text_is_folded_to_ascii_and_durations_are_compact()
 {
     CHECK(ascii_fold("caf\xC3\xA9 \xF0\x9F\x98\x80!", 40) == "cafe ?!");
-    // Polish, German and Nordic letters lose their marks; other scripts stay '?'.
+    // Polish, German and Nordic letters lose their marks; Cyrillic is transliterated (HUD-027);
+    // other scripts stay '?'.
     CHECK(ascii_fold("\xC5\x81\xC3\xB3" "d\xC5\xBA Krak\xC3\xB3w", 40) == "Lodz Krakow");
     CHECK(ascii_fold("Stra\xC3\x9F" "e \xC3\x98ster", 40) == "Strasse Oster");
-    CHECK(ascii_fold("\xD0\x9C\xD0\xB8\xD1\x80", 40) == "???");
+    CHECK(ascii_fold("\xD0\x9C\xD0\xB8\xD1\x80", 40) == "Mir");
+    CHECK(ascii_fold("\xCE\xB1\xD7\x90", 40) == "??");
     CHECK(ascii_fold("Stra\xC3\x9F" "e", 5) == "Stras");
     CHECK(ascii_fold("abcdef", 3) == "abc");
     CHECK(ascii_fold("a\tb", 10) == "ab");
@@ -526,6 +528,20 @@ void text_is_folded_to_ascii_and_durations_are_compact()
     CHECK(format_duration(720) == "12m");
     CHECK(format_duration(3 * 3600 + 5 * 60) == "3h05m");
     CHECK(format_duration(2 * 86400 + 4 * 3600) == "2d4h");
+}
+
+// Russian and Ukrainian letters read in Latin (HUD-027): soft and hard signs drop, a capital
+// spelled in two letters stays capital in an upper-case word, and the cut counts the Latin letters.
+// Letters both languages share read the Russian way.
+void cyrillic_is_transliterated()
+{
+    CHECK(ascii_fold("Добавить About", 40) == "Dobavit About");
+    CHECK(ascii_fold("Жёлтый щит", 40) == "Zheltyy shchit");
+    CHECK(ascii_fold("Объект Эхо", 40) == "Obekt Ekho");
+    CHECK(ascii_fold("Цех Чай Юг Яма", 40) == "Tsekh Chay Yug Yama");
+    CHECK(ascii_fold("ЮЛЯ ЩИТ", 40) == "YULYA SHCHIT");
+    CHECK(ascii_fold("Ґанок Європа Їжак Ірпінь", 40) == "Ganok Yevropa Yizhak Irpin");
+    CHECK(ascii_fold("Щит", 2) == "Sh");
 }
 
 // --- pages -----------------------------------------------------------------------------------
@@ -3611,6 +3627,7 @@ int main(int argc, char **argv)
         {"the_buzzer_cue_fires_only_for_a_new_wait", the_buzzer_cue_fires_only_for_a_new_wait},
         {"text_is_folded_to_ascii_and_durations_are_compact",
          text_is_folded_to_ascii_and_durations_are_compact},
+        {"cyrillic_is_transliterated", cyrillic_is_transliterated},
         {"the_waiting_page_shows_before_any_data", the_waiting_page_shows_before_any_data},
         {"the_needs_you_page_takes_over_and_lists_the_waiting_session",
          the_needs_you_page_takes_over_and_lists_the_waiting_session},
