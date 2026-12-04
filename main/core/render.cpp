@@ -629,7 +629,7 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
     size_t first = 0;
     if (device.provisioned && state.city) {
         centered(canvas, body, y, lines[0], 4);
-        y += kFontHeight * 4 + 24;
+        y += kFontHeight * 4 + 16;
         first = 1;
     }
     const bool source = lines.back() == "OPEN-METEO.COM";
@@ -638,7 +638,10 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
         // The symbol and the temperature side by side, as large as the free width and height allow,
         // and with the lines under them in the middle of the free height (HUD-017).
         int rest = 0;
-        for (size_t i = 2; i < end; ++i) rest += kFontHeight * (i == 2 ? 4 : 3) + 16;
+        for (size_t i = 2; i < end; ++i) {
+            rest += kFontHeight * (i == 2 ? 4 : 3) + 16;
+            if (lines[i].rfind("ROOM ", 0) == 0) rest += kFontHeight * 3 / 2;
+        }
         const int free = body.y + body.h - kFontHeight * 2 - 2 * kMargin - y;
         int scale = kWeatherNowScale;
         while (scale > 4 && (weather_now_width(lines[1], scale) > body.w - 2 * kMargin ||
@@ -655,6 +658,8 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
         days_scale = std::min(days_scale, fit(lines[i], 3, body.w - 2 * kMargin));
     for (size_t i = first; i < end; ++i) {
         const int scale = (now && i == 2) ? 4 : i < first + days ? days_scale : 3;
+        // The room half a line apart from the weather above it (HUD-017).
+        if (i > first && lines[i].rfind("ROOM ", 0) == 0) y += kFontHeight * scale / 2;
         if (y + kFontHeight * scale > body.y + body.h - kFontHeight * 2 - kMargin) break;
         centered(canvas, body, y, lines[i], scale);
         y += kFontHeight * scale + 16;

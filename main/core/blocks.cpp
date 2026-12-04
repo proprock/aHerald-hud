@@ -379,7 +379,7 @@ void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_
     int y = area.y + kMargin;
     const int width = area.w - 2 * kMargin;
     if (device.provisioned && state.city && state.weather && lines.size() > 2) {
-        // Under the symbol and temperature: the word, the range, the wind, the room a little apart,
+        // Under the symbol and temperature: the word, the range, the wind, the room half a line apart,
         // the age when old, small; a range too wide for one line goes on two (HUD-017).
         std::vector<std::string> rest;
         for (size_t i = 2; i < lines.size(); ++i) {
@@ -394,7 +394,7 @@ void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_
         }
         constexpr int kLine = kFontHeight * 2 + 6;
         // No city: the Weather page has it, and the block needs the height (the owner, 2026-12-04).
-        const int apart = (kFontHeight * 2 + 3) / 4;  // a quarter of the text height before the room
+        const int apart = kFontHeight * 2 / 2;  // half the text height before the room
         const int free = area.y + area.h - kMargin - y - apart;
         // Drop lines from the end before the symbol and temperature get smaller than scale 3.
         while (rest.size() > 1 && weather_now_height(3) + kMargin + static_cast<int>(rest.size()) * kLine > free)
