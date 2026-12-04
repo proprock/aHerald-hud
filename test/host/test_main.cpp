@@ -2151,6 +2151,64 @@ void the_clock_digits_are_drawn_smooth()
     CHECK(clock_digits_width("?", height) == 0);
 }
 
+// The bands of rows with ink in `image` from `top` to `bottom`: [first row, last row].
+std::vector<std::pair<int, int>> row_bands(const Image &image, int top, int bottom)
+{
+    std::vector<std::pair<int, int>> bands;
+    for (int y = top; y < bottom; ++y) {
+        if (image.black(0, y, image.w, 1) == 0) continue;
+        if (!bands.empty() && bands.back().second == y - 1) bands.back().second = y;
+        else bands.emplace_back(y, y);
+    }
+    return bands;
+}
+
+// In a tall area the time goes on two lines, hours over minutes, each far taller than the one line
+// would be; in a wide one it stays on one line (HUD-017).
+void the_clock_face_stacks_the_time_when_tall()
+{
+    Image tall(480, 750);
+    tall.canvas.clear(GrayLevel::White);
+    clock_face(tall.canvas, Rect{0, 0, 480, 750}, {"07:10", "FRI 4 DEC 2026", "UTC+1"});
+    tall.save("clock-face-tall");
+    const auto bands = row_bands(tall, 0, 750);
+    CHECK(bands.size() == 4);
+    if (bands.size() >= 2) {
+        CHECK(bands[0].second - bands[0].first >= 200 && bands[1].second - bands[1].first >= 200);
+        CHECK(bands[1].second < 750 - kMargin);
+    }
+    Image wide(800, 430);
+    wide.canvas.clear(GrayLevel::White);
+    clock_face(wide.canvas, Rect{0, 0, 800, 430}, {"07:10", "FRI 4 DEC 2026", "UTC+1"});
+    CHECK(row_bands(wide, 0, 430).size() == 3);
+}
+
+WeatherState warsaw_weather();
+
+// The Weather page's symbol and temperature grow to the free width and the page's lines sit in the
+// middle of the free height, in either orientation, with every line shown (HUD-017).
+void the_weather_page_fills_its_space()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        device.provisioned = true;
+        device.weather = warsaw_weather();
+        Image image(w, h);
+        render(image.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, device);
+        image.save(std::string("weather-fill-") + std::to_string(w));
+        const int source = h - kFontHeight * 2 - kMargin;
+        const auto bands = row_bands(image, kStatusBarHeight + 1, h);
+        // The city, the symbol and temperature, the word, the range, the wind, the room, the source.
+        CHECK(bands.size() == 7);
+        if (bands.size() != 7) continue;
+        CHECK(bands[1].second - bands[1].first >= (orientation == Orientation::Portrait ? 140 : 80));
+        CHECK(bands[5].second < source);
+        CHECK(source - bands[5].second < h / 4);
+    }
+}
+
 // The Clock page writes its time with those digits, centred, not with the scaled font (HUD-017).
 void the_clock_face_uses_the_drawn_digits()
 {
@@ -2940,6 +2998,8 @@ int main(int argc, char **argv)
         {"the_clock_page_draws_in_both_views", the_clock_page_draws_in_both_views},
         {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
         {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},
+        {"the_clock_face_stacks_the_time_when_tall", the_clock_face_stacks_the_time_when_tall},
+        {"the_weather_page_fills_its_space", the_weather_page_fills_its_space},
         {"the_forecast_reply_is_read_field_by_field", the_forecast_reply_is_read_field_by_field},
         {"a_bad_forecast_reply_is_refused_and_a_partial_one_cut", a_bad_forecast_reply_is_refused_and_a_partial_one_cut},
         {"the_city_search_reply_lists_the_cities", the_city_search_reply_lists_the_cities},
