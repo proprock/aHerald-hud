@@ -89,8 +89,9 @@ struct ShowRequest {
     std::optional<Layout> layout;
 };
 
-// Shot: the host asks for a screenshot over USB (HUD-018); Show: to show a page (HUD-019).
-enum class Kind { Invalid, UnknownVersion, Snapshot, Heartbeat, Provision, Shot, Show };
+// Shot: the host asks for a screenshot over USB (HUD-018); Show: to show a page (HUD-019);
+// Networks and Forget: for the saved Wi-Fi networks or to forget one (HUD-034).
+enum class Kind { Invalid, UnknownVersion, Snapshot, Heartbeat, Provision, Shot, Show, Networks, Forget };
 
 struct Message {
     Kind kind = Kind::Invalid;
@@ -99,6 +100,7 @@ struct Message {
     Provision provision;
     uint32_t shot_id = 0;  // 1 to 4294967295
     ShowRequest show;
+    std::string forget_ssid;
 };
 
 // Parses one record. A snapshot over kMaxSnapshotBytes, a wrong type or a missing field is Invalid;

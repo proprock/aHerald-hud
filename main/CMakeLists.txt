@@ -15,6 +15,7 @@ idf_component_register(
         "core/links.cpp"
         "core/mascot.cpp"
         "core/message.cpp"
+        "core/networks.cpp"
         "core/nav.cpp"
         "core/orientation.cpp"
         "core/prefs.cpp"

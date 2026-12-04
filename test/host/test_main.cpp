@@ -22,6 +22,7 @@
 #include "mascot.h"
 #include "message.h"
 #include "nav.h"
+#include "networks.h"
 #include "orientation.h"
 #include "prefs.h"
 #include "blocks.h"
@@ -399,7 +400,119 @@ void the_hello_names_the_screenshot_cap()
 {
     CHECK(hello_record("0.3.0") ==
           "{\"hello\":{\"fw\":\"0.3.0\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\","
-          "\"show\"]}}");
+          "\"show\",\"networks\"]}}");
+}
+
+// --- saved Wi-Fi networks (HUD-034) ----------------------------------------------------------
+
+const std::string kUrlA = "http://192.168.1.10:47821";
+const std::string kUrlB = "http://10.0.0.5:47821";
+
+void saving_a_known_ssid_replaces_it_in_place()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    n.save("Office", "password2", kUrlB);
+    n.save("Home", "password3", std::string("http://192.168.1.11:47821"));
+    CHECK(n.list.size() == 2);
+    if (n.list.size() != 2) return;
+    CHECK(n.list[0].ssid == "Home" && n.list[0].psk == "password3");
+    CHECK(n.list[0].url == "http://192.168.1.11:47821");
+    CHECK(n.list[1].ssid == "Office");
+}
+
+void a_full_list_drops_the_network_used_longest_ago()
+{
+    Networks n;
+    for (size_t i = 0; i < kMaxNetworks; ++i) n.save("net" + std::to_string(i), "", kUrlA);
+    n.mark_used("net0");
+    n.save("new", "", kUrlB);
+    CHECK(n.list.size() == kMaxNetworks);
+    CHECK(n.find("net0") != nullptr);
+    CHECK(n.find("net1") == nullptr);
+    CHECK(n.find("new") != nullptr);
+}
+
+void a_forgotten_network_is_gone_and_an_unknown_one_is_refused()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    n.save("Office", "", kUrlB);
+    CHECK(n.forget("Home"));
+    CHECK(!n.forget("Home"));
+    CHECK(n.list.size() == 1);
+    CHECK(!n.list.empty() && n.list[0].ssid == "Office");
+}
+
+void a_network_saved_on_the_device_takes_the_address_used_last()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    n.save("Office", "password2", kUrlB);
+    n.mark_used("Home");
+    n.save("Cafe", "password3", std::nullopt);
+    CHECK(n.find("Cafe") != nullptr && n.find("Cafe")->url == kUrlA);
+    // Saved again on the device, a provisioned network keeps its own address.
+    n.save("Office", "password4", std::nullopt);
+    const Network *office = n.find("Office");
+    CHECK(office != nullptr && office->url == kUrlB && office->psk == "password4");
+}
+
+void the_strongest_saved_network_heard_comes_first()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    n.save("Office", "password2", kUrlB);
+    n.save("Phone", "password3", kUrlB);
+    const std::vector<Heard> heard = {
+        {"Neighbour", -30}, {"Home", -80}, {"Office", -60}, {"Home", -55}, {"Cafe", -40}};
+    const std::vector<Network> order = choose(n, heard);
+    CHECK(order.size() == 2);
+    CHECK(order.size() == 2 && order[0].ssid == "Home" && order[1].ssid == "Office");
+    CHECK(choose(n, {}).empty());
+}
+
+void the_networks_survive_the_blob_and_a_bad_blob_reads_as_nothing()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    n.save("Open cafe", "", std::nullopt);
+    n.mark_used("Open cafe");
+    const std::string blob = encode_networks(n);
+    const auto back = decode_networks(blob);
+    CHECK(back.has_value());
+    if (back) {
+        CHECK(back->list.size() == 2);
+        CHECK(back->list.size() == 2 && back->list[0].ssid == "Home" && back->list[0].psk == "password1" &&
+              back->list[0].url == kUrlA && back->list[1].ssid == "Open cafe" &&
+              back->list[1].url == kUrlA && n.list.size() == 2 &&
+              back->list[1].used == n.list[1].used);
+    }
+    CHECK(!decode_networks(""));
+    CHECK(!decode_networks(blob.substr(0, blob.size() - 1)));
+    std::string other = blob;
+    other[0] = static_cast<char>(other[0] + 1);
+    CHECK(!decode_networks(other));
+    CHECK(!decode_networks(blob + "x"));
+}
+
+void the_networks_records_match_aheralds_fixtures()
+{
+    const auto list = parse_frame(read_fixture("networks/list.txt"));
+    CHECK(list && parse_message(*list).kind == Kind::Networks);
+    const auto forget = parse_frame(read_fixture("networks/forget.txt"));
+    const Message m = parse_message(forget.value_or(""));
+    CHECK(m.kind == Kind::Forget && m.forget_ssid == "Office guest");
+    CHECK(parse_message("{\"forget\":{\"ssid\":\"\"}}").kind == Kind::Invalid);
+    CHECK(parse_message("{\"forget\":\"Home\"}").kind == Kind::Invalid);
+
+    Networks n;
+    n.save("Home", "secret-home", kUrlA);
+    n.save("Office guest", "", kUrlB);
+    CHECK(make_frame(networks_record(n)) == read_fixture("networks/networks.txt") + "\n");
+    CHECK(networks_record(n).find("secret") == std::string::npos);
+    CHECK(make_frame(forgotten_record(true)) == read_fixture("networks/forgotten.txt") + "\n");
+    CHECK(make_frame(forgotten_record(false)) == read_fixture("networks/not-forgotten.txt") + "\n");
 }
 
 // --- show a page (HUD-019) -------------------------------------------------------------------
@@ -3633,6 +3746,18 @@ int main(int argc, char **argv)
          a_whole_incompressible_screen_fits_the_line_limit},
         {"a_refusal_names_the_request_and_the_reason", a_refusal_names_the_request_and_the_reason},
         {"the_hello_names_the_screenshot_cap", the_hello_names_the_screenshot_cap},
+        {"saving_a_known_ssid_replaces_it_in_place", saving_a_known_ssid_replaces_it_in_place},
+        {"a_full_list_drops_the_network_used_longest_ago",
+         a_full_list_drops_the_network_used_longest_ago},
+        {"a_forgotten_network_is_gone_and_an_unknown_one_is_refused",
+         a_forgotten_network_is_gone_and_an_unknown_one_is_refused},
+        {"a_network_saved_on_the_device_takes_the_address_used_last",
+         a_network_saved_on_the_device_takes_the_address_used_last},
+        {"the_strongest_saved_network_heard_comes_first",
+         the_strongest_saved_network_heard_comes_first},
+        {"the_networks_survive_the_blob_and_a_bad_blob_reads_as_nothing",
+         the_networks_survive_the_blob_and_a_bad_blob_reads_as_nothing},
+        {"the_networks_records_match_aheralds_fixtures", the_networks_records_match_aheralds_fixtures},
         {"the_show_request_fixture_is_read", the_show_request_fixture_is_read},
         {"a_show_request_takes_what_it_knows_and_needs_an_id",
          a_show_request_takes_what_it_knows_and_needs_an_id},
