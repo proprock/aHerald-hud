@@ -339,6 +339,75 @@ firmware c15d089).
   unplug and restart: the city is kept and the forecast comes back; CLEAR stops the requests (none in
   half an hour); with the access point off the page says why and retries later.
 
+## Power on battery
+
+Asked by the owner on 2026-12-04: the device should spend less on battery, both in daily use and on
+the way between places, when it has no network and no cable. Both tasks change power behaviour, so
+each needs measurements on hardware on external power and on battery (`AGENTS.md`). Current can be
+read from the BQ27220's average current, so no meter is needed: log it, or show it while measuring.
+Before each change, measure the device as it is: on battery, idle on a ring page, joined to Wi-Fi
+and polling; and on battery with no saved network in reach.
+
+- [ ] **HUD-043 — Light sleep on battery in daily use.**
+  On battery the CPU sleeps whenever no task has work, and wakes for an event: a button, a touch, a
+  frame or reply from Wi-Fi, the cable plugged in, the next minute of the clock, the poll interval,
+  the room reading, the weather. Today power management is off (`CONFIG_PM_ENABLE` unset) because
+  light sleep cut e-paper refreshes short on battery, and the firmware wakes itself far too often for
+  sleep to start. Depends on nothing; independent of HUD-044. Steps, each measured before the next:
+  1. Hold the CPU awake (an `ESP_PM_NO_LIGHT_SLEEP` lock) for a whole panel refresh, its BUSY wait
+     included, and for a buzzer beep (HUD-042's clicks and the wait beep), so neither is cut short.
+     The lock held on external power for the UART stays.
+  2. Enable power management and tickless idle in `sdkconfig.defaults`, with a comment why.
+  3. Buttons: let the button component wake on a GPIO edge instead of scanning every 5 ms while idle
+     (`enable_power_save`; check the cache-safe ISR patch in `components/button/LOCAL_PATCHES.md`
+     under light sleep). Presses keep their order; short and long presses are told apart as before.
+  4. Touch: read the GT911 on its INT line (GPIO 21) instead of polling every 30 ms
+     (`main/app/touch_panel.cpp`); taps and swipes work as before.
+  5. Turns: the accelerometer is read every 100 ms by Seeed's task and the display loop
+     (`kTurnPoll`). Use the LSM6DS3's orientation interrupt if its INT pin reaches the ESP32 (check
+     the board's schematic); otherwise read it less often on battery (about 1 s) and accept a slower
+     turn. Nothing else of the loop wakes faster than once a minute without a reason (`kRedraw` is
+     30 s today).
+  6. The cable plugged in (GPIO 9) wakes the device at once.
+  Acceptance: host tests for any decision that moves to `main/core/` (what wakes the loop and when);
+  `idf.py build`; the average current on battery, idle and joined to Wi-Fi, before and after each
+  step, recorded with dates in `DONE.md`. Hand check on the Sticky on battery (defined before
+  implementing): (1) twenty panel refreshes of different pages, full and partial, none cut short or
+  left with traces; (2) every button press acts, in order, short and long, as on external power;
+  (3) taps and swipes act on every page; (4) turning the device turns the page; (5) the status bar's
+  minute changes on time for ten minutes; (6) a new wait from aHerald over Wi-Fi shows and beeps
+  within one poll interval; (7) clicks (HUD-042) and the wait beep sound whole; (8) plugging the cable
+  in brings USB data within seconds; (9) the same checks pass on external power.
+
+- [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
+  Decided by the owner on 2026-12-04: on the way between places the device has no network and no
+  cable, so nothing new can come; it sleeps until a hardware button or the cable wakes it.
+  - When: on battery, no saved network joined, the reconnect delay has reached 60 s
+    (`hud::reconnect_delay_ms`), the device has waited it once and the round after it failed, and no
+    button or touch came for the last 3 minutes (the owner said 2–3). The decision lives in
+    `main/core/` with host tests, as a sequence of events with controlled time.
+  - Before sleeping: the status bar shows `SLEEPING SINCE HH:MM` (local time of falling asleep) in
+    place of the current time, the rest of the page as it was, with a partial refresh; just
+    `SLEEPING` when the clock is unknown. The e-paper keeps the picture without power.
+  - Wake: only UP, DOWN, OK (GPIO 5, 6, 4) and the cable (GPIO 9, external power). No timer, no
+    touch, no motion. Waking is a restart (about 1.4 s); the press that woke it only wakes it. After
+    waking the device searches for its networks as after any start; with none in reach and no input
+    it sleeps again by the same rule. Settings and its Wi-Fi screen work as usual while awake.
+  - The power-hold pins stay held during deep sleep (Seeed's `board.cpp` already restores them on a
+    deep-sleep wake); check that the panel is not cleared or fully redrawn on waking unless needed.
+  - Never on external power, and never while the Wi-Fi screen waits for a scan or a join.
+  - Depends on nothing; independent of HUD-043.
+  Acceptance: host tests for the sleep rule (battery, delay reached, failed round, quiet minutes;
+  none of these alone suffices; any input or the cable resets it) and for the status bar text;
+  `idf.py build`. Hand check on the Sticky on battery (defined before implementing): (1) with no
+  saved network in reach and no input, the device shows `SLEEPING SINCE` with the right time within
+  about 6 minutes of losing the network and the battery current drops (BQ27220, recorded); (2) a
+  press of UP, DOWN or OK wakes it: the clock comes back, it searches, and it sleeps again after the
+  same time; (3) plugging the cable in wakes it and USB data shows; (4) a touch does not wake it;
+  (5) back in reach of a saved network, a button press wakes it and it joins and polls; (6) pressing
+  a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
+  asleep the battery level is recorded and compared with an hour awake without a network.
+
 ## Diagnostics
 
 - [ ] **HUD-018 — A screenshot over USB.**
