@@ -95,10 +95,14 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     const int middle = area.y + (kStatusBarHeight - 2) / 2;
     const int text_y = middle - kFontHeight * kScale / 2;
 
-    // Left: the link, then STALE when nothing arrived for stale_after.
+    // Left: the link, or STALE and its age once nothing arrived for stale_after: then no link is
+    // live, whichever the data came over (HUD-029).
     int x = area.x + kMargin;
     const int icon_y = middle - kIconHeight / 2;
-    if (transport == Transport::WiFi) {
+    const bool stale = state.freshness(local_ms) == Freshness::Stale;
+    if (stale) {
+        text(canvas, x, text_y, "STALE " + format_duration(state.silent_ms(local_ms) / 1000), kScale);
+    } else if (transport == Transport::WiFi) {
         wifi_icon(canvas, x, icon_y);
         x += kIconWidth + 12;
     } else if (transport == Transport::Usb) {
@@ -108,9 +112,6 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
         const std::string none = "NO LINK";
         text(canvas, x, text_y, none, kScale);
         x += text_width(none, kScale) + 12;
-    }
-    if (state.freshness(local_ms) == Freshness::Stale) {
-        text(canvas, x, text_y, "STALE " + format_duration(state.silent_ms(local_ms) / 1000), kScale);
     }
 
     // Middle: the time, HH:MM, when it is known (HUD-015).
@@ -514,7 +515,9 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport, 
         }
         return hints[0];
     };
-    hint(Page::Settings) = transport == Transport::Usb    ? "USB"
+    const bool live = state.freshness(local_ms) != Freshness::Stale;  // HUD-029
+    hint(Page::Settings) = !live                          ? "NO LINK"
+                            : transport == Transport::Usb  ? "USB"
                             : transport == Transport::WiFi ? "WI-FI"
                                                            : "NO LINK";
     hint(Page::About) = about_hint(device.firmware);

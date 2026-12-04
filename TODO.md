@@ -144,6 +144,15 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   hints read well in both orientations, the time changes at the minute, the weather when a new
   forecast arrives.
 
+- [ ] **HUD-029 — No link shown on stale data; the version alone on About's tile.**
+  Seen by the owner on 2026-12-04: with the cable pulled and no Wi-Fi, the status bar said
+  `STALE 2m` beside the USB icon and the Settings tile still said `USB`; About's tile hint,
+  `VERSION 0.2.0+…`, took two lines. Now stale data shows `STALE 2m` in the icon's place, the
+  Settings tile `NO LINK`, the Settings page `LINK: NONE, LAST USB`; the About tile shows the
+  version number alone. Implemented with host tests on `fix/HUD-029-stale-link`. Remains, on the
+  Sticky: pull the cable and see all three once STALE shows; plug it back and see the USB icon return
+  with the next snapshot; the About hint on one line in both orientations.
+
 - [ ] **HUD-028 — Long session labels wrap instead of being cut.**
   Seen by the owner on 2026-12-04 (Sessions page, portrait, screenshot kept by the owner): a row's
   second line, the name and the folder, was cut at the right edge ("aherald-hud session smoke test

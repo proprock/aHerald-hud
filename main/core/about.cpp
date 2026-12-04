@@ -21,7 +21,7 @@ std::string format_size(uint32_t bytes)
 
 std::string about_hint(const FirmwareInfo &info)
 {
-    return info.version.empty() ? "" : "VERSION " + info.version;
+    return info.version;
 }
 
 std::vector<std::string> about_lines(const FirmwareInfo &info)

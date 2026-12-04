@@ -14,7 +14,7 @@ run a command. The wire format is aHerald's
   live hint (how many sessions, the first session, the first quota, how many wait, the time, the
   temperature and the weather, the link), in
   the order Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings, About. The selected tile has a
-  thick bar down its right side. The About tile shows the version, and a black disc with a white `!`
+  thick bar down its right side. The About tile shows the version number, and a black disc with a white `!`
   while there is a problem (no data yet, token refused, update firmware).
 - **Agent**: the first session (waiting ones come first) with the harness, what it does and for how
   long, its session name and folder (when aHerald is allowed to send them), and how many other
@@ -72,8 +72,9 @@ run a command. The wire format is aHerald's
   going on does not cover the screen or beep again.
 - The status bar is white, like the stock firmware's. At its left, an icon shows the link the data
   last came over (Wi-Fi or USB; after the cable is pulled, the first Wi-Fi poll turns it to Wi-Fi even
-  when nothing changed), or `NO LINK`, and **STALE** follows once nothing arrived for `stale_after`
-  seconds. In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
+  when nothing changed), or `NO LINK`. Once nothing arrived for `stale_after` seconds no link is live:
+  **STALE** and how long take the icon's place, the Settings tile says `NO LINK` and the Settings
+  page names the last link. In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
   every page. At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
   be read), with a bolt while external power is in. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).

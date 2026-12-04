@@ -91,7 +91,9 @@ std::vector<std::string> settings_lines(const HudState &state, Transport transpo
     const char *link = transport == Transport::Usb    ? "USB"
                        : transport == Transport::WiFi ? "WI-FI"
                                                       : "NONE";
-    lines.push_back(std::string("LINK: ") + link);
+    // Stale data means no live link; the last one is named (HUD-029).
+    const bool stale = state.freshness(local_ms) == Freshness::Stale && transport != Transport::None;
+    lines.push_back(stale ? std::string("LINK: NONE, LAST ") + link : std::string("LINK: ") + link);
 
     const std::string age = format_duration(state.silent_ms(local_ms) / 1000);
     switch (state.freshness(local_ms)) {
