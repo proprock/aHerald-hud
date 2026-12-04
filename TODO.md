@@ -134,9 +134,7 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   glue (`app/firmware_info.cpp`) on the same branch; `idf.py build` passes (image 0x139d00 of
   0x177000). Remains, on the Sticky in both orientations: the tile, its mark with no data and
   gone with data, and the page's numbers against `idf.py size` and the flashed image. aHerald's
-  protocol has no `about` page name, so `--hud-show` cannot open it and a `shown` answer on About
-  names `home`; adding the name is an aHerald change first (to be filed there as an AH ticket if the
-  owner wants it).
+  AH-351 names the page `about` for `--hud-show`, which the firmware maps.
 
 - [ ] **HUD-024 — Views kept per orientation.**
   Asked by the owner on 2026-12-04: each page keeps the view OK chose separately for landscape and

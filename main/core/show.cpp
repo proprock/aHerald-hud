@@ -14,7 +14,7 @@ struct Named {
 constexpr Named kPageNames[] = {
     {Page::Home, "home"},         {Page::Dashboard, "dashboard"}, {Page::Agent, "agent"},
     {Page::Quota, "quota"},       {Page::Sessions, "sessions"},   {Page::Clock, "clock"},
-    {Page::Weather, "weather"},   {Page::Settings, "settings"},
+    {Page::Weather, "weather"},   {Page::Settings, "settings"},   {Page::About, "about"},
 };
 
 const char *orientation_name(Orientation orientation)
