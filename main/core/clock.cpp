@@ -104,22 +104,6 @@ std::vector<std::string> clock_lines(const std::optional<WallTime> &time)
                 " " + std::to_string(t.year)};
 }
 
-std::vector<std::string> reset_lines(const HudState &state, int64_t local_ms)
-{
-    std::vector<std::string> lines;
-    const Snapshot *snapshot = state.snapshot();
-    if (snapshot == nullptr) return lines;
-    const int64_t now = state.host_now(local_ms);
-    for (const Quota &quota : snapshot->usage) {
-        const std::string agent = upper(ascii_fold(quota.agent, 8));
-        if (quota.five_hour.present && quota.five_hour.has_resets)
-            lines.push_back(agent + " 5H " + format_duration(quota.five_hour.resets - now));
-        if (quota.seven_day.present && quota.seven_day.has_resets)
-            lines.push_back(agent + " 7D " + format_duration(quota.seven_day.resets - now));
-    }
-    return lines;
-}
-
 int64_t ms_to_next_minute(int64_t utc_seconds)
 {
     return (60 - (utc_seconds % 60 + 60) % 60) * 1000;

@@ -23,8 +23,8 @@ int view_count(Page page)
     case Page::Quota:      // bars or figures
     case Page::Weather:    // now, or the next days
         return 2;
-    case Page::Clock:  // the time in digits, on a dial, or when the quota resets (HUD-022)
-        return 3;
+    case Page::Clock:  // the time in digits or on a dial (HUD-022)
+        return 2;
     default:
         return 1;
     }

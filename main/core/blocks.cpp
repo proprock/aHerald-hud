@@ -438,7 +438,7 @@ Dial analog_face(Canvas &canvas, const Rect &area, const std::optional<CivilTime
         const float minutes = static_cast<float>(time->minute);
         const float hours = static_cast<float>(time->hour % 12) + minutes / 60;
         ray(canvas, dial, hours * 30, 0, 0.5f, std::max(2.0f, r / 22));
-        ray(canvas, dial, minutes * 6, 0, 0.72f, std::max(1.5f, r / 34));
+        ray(canvas, dial, minutes * 6, 0, 0.66f, std::max(1.5f, r / 34));
     }
     // The centre the hands turn on.
     stroke(canvas, static_cast<float>(dial.cx), static_cast<float>(dial.cy), static_cast<float>(dial.cx),

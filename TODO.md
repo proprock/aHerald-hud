@@ -117,14 +117,15 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
 
 - [ ] **HUD-022 — An analog clock face.**
   Asked by the owner on 2026-12-04, then changed the same day: no Settings item; the analog face is
-  the Clock page's second view (OK: digits, dial, quota resets), and the Dashboard's clock block
-  draws the face the page chose. A circle, twelve ticks with those at 12, 3, 6 and 9 longer, a
+  the Clock page's second view (OK: digits, dial), and the Dashboard's clock block draws the face
+  the page chose. The quota resets view went the same day (the owner: it no longer makes sense
+  there), and the minute hand was shortened to 0.66 of the radius, clear of the long ticks. A circle, twelve ticks with those at 12, 3, 6 and 9 longer, a
   centre and two hands, black and white. Implemented with host tests on the same branch; seen on the
   Sticky only as the `shown` answer (2026-12-04, USB, external power, firmware `b442ffe`: Clock view
   1 shown about 3 s after the request). Remains, at the panel in both orientations: the dial and
   hands read well, the minute's change moves the hands with a partial refresh without ghosts, and
-  the Dashboard follows the Clock's view. A device that kept the resets view (1) shows the dial
-  after the update.
+  the Dashboard follows the Clock's view. A device that kept the resets view shows digits after
+  the update (a stored view a page no longer has reads as the first).
 
 - [ ] **HUD-023 — An About page.**
   Asked by the owner on 2026-12-04: Home's free eighth tile is ABOUT with the version as its hint
@@ -135,6 +136,13 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   0x177000). Remains, on the Sticky in both orientations: the tile, its mark with no data and
   gone with data, and the page's numbers against `idf.py size` and the flashed image. aHerald's
   AH-351 names the page `about` for `--hud-show`, which the firmware maps.
+
+- [ ] **HUD-026 — The time and the weather on Home's tiles.**
+  Asked by the owner on 2026-12-04: the Clock and Weather tiles had no hint line; the Clock's shows
+  HH:MM, the Weather's the temperature and the weather ("6°C FOG") once a forecast has arrived.
+  Implemented with host tests on `feature/HUD-026-home-clock-weather`. Remains, on the Sticky: both
+  hints read well in both orientations, the time changes at the minute, the weather when a new
+  forecast arrives.
 
 - [ ] **HUD-024 — Views kept per orientation.**
   Asked by the owner on 2026-12-04: each page keeps the view OK chose separately for landscape and

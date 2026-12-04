@@ -11,7 +11,8 @@ run a command. The wire format is aHerald's
 ## Pages
 
 - **Home**: a launcher, like the stock firmware's, with a tile per page: its icon, its name and a
-  live hint (how many sessions, the first session, the first quota, how many wait, the link), in
+  live hint (how many sessions, the first session, the first quota, how many wait, the time, the
+  temperature and the weather, the link), in
   the order Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings, About. The selected tile has a
   thick bar down its right side. The About tile shows the version, and a black disc with a white `!`
   while there is a problem (no data yet, token refused, update firmware).
@@ -42,10 +43,9 @@ run a command. The wire format is aHerald's
   under it, from the computer's clock and its offset from UTC (aHerald 0.21 and later send the
   offset; before that the clock shows UTC). Between snapshots and without data it runs on the board's
   real-time clock, which aHerald's time sets, so it shows the time after a restart too; over a
-  problem it still shows. OK cycles three views: digits, an analog dial (twelve ticks, the four at
-  12, 3, 6 and 9 longer, an hour and a minute hand) with the date under it, and when each quota
-  window resets. The Dashboard's clock block shows the dial while the Clock page does, digits
-  otherwise. The page redraws at each new minute with a partial refresh.
+  problem it still shows. OK switches between digits and an analog dial (twelve ticks, the four at
+  12, 3, 6 and 9 longer, an hour and a minute hand) with the date under it. The Dashboard's clock
+  block shows the face the Clock page shows. The page redraws at each new minute with a partial refresh.
 - **Weather**: for a city you choose in Settings (CITY: type part of its name on the keys, SEARCH,
   pick it from the list), the device asks [Open-Meteo](https://open-meteo.com/) itself over Wi-Fi:
   now with a symbol, the temperature, today's high and low and the wind; the second view the next

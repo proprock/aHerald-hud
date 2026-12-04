@@ -621,8 +621,8 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const F
     const std::string title = "aHerald HUD";
     const int title_scale = fit(title, 10, width);
     const int third = body.h / 3;
-    text(canvas, body.x + (body.w - text_width(title, title_scale)) / 2,
-         body.y + (third - kFontHeight * title_scale) / 2, title, title_scale);
+    const int title_top = body.y + (third - kFontHeight * title_scale) / 2;
+    text(canvas, body.x + (body.w - text_width(title, title_scale)) / 2, title_top, title, title_scale);
 
     const std::string problem = problem_line(state);
     constexpr int kLine = (kFontHeight + 4) * 2;
@@ -638,7 +638,13 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const F
     int block = 0;
     for (size_t i = 0; i < lines.size(); ++i) block += kFontHeight * (i == 0 ? large : small) + kGap;
     block -= kGap;
+    // Centred in the room under the title; in portrait, where that leaves a tall gap, half as far
+    // from the title (the owner, 2026-12-04).
     int y = body.y + third + (bottom - body.y - third - block) / 2;
+    if (body.h > body.w) {
+        const int under_title = title_top + kFontHeight * title_scale;
+        y = under_title + (y - under_title) / 2;
+    }
     for (size_t i = 0; i < lines.size(); ++i) {
         const int scale = fit(lines[i], i == 0 ? large : small, width);
         centered(canvas, body, y, lines[i], scale);
@@ -654,25 +660,11 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const F
 
 }  // namespace
 
-// The time large in digits or on a dial with the date under it, or (third view) when each quota
-// window resets (HUD-022).
+// The time large in digits or on a dial with the date under it (HUD-022).
 void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t local_ms,
                 const Device &device)
 {
     const int view = device.prefs.view(Page::Clock);
-    if (view == kResetsView) {
-        std::vector<std::string> lines = reset_lines(state, local_ms);
-        if (lines.empty()) lines.push_back("NO QUOTA RESETS");
-        int y = body.y + 2 * kMargin;
-        centered(canvas, body, y, "RESETS", 4);
-        y += kFontHeight * 4 + 30;
-        for (const std::string &line : lines) {
-            if (y + kFontHeight * 3 > body.y + body.h) break;
-            centered(canvas, body, y, line, 3);
-            y += kFontHeight * 3 + 16;
-        }
-        return;
-    }
     time_face(canvas, body, wall_time(state, device.clock, device.utc_offset, local_ms), view);
 }
 
