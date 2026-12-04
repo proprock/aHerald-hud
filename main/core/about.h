@@ -20,7 +20,29 @@ struct FirmwareInfo {
     // The battery's average current from the fuel gauge, mA: negative drawn, positive charging;
     // empty when there is no reading (HUD-043). Not firmware, but About is where it is shown.
     std::optional<int> current_ma;
+    std::string run;  // battery_run_line() for the last run on battery; empty for none (HUD-043)
 };
+
+// A run on battery (HUD-043): from the cable going to its coming back, by the RTC's UTC seconds and
+// the fuel gauge's remaining charge (mAh); the end is empty while it goes on.
+struct BatteryRun {
+    int64_t start_utc = 0;
+    int start_mah = 0;
+    std::optional<int64_t> end_utc;
+    std::optional<int> end_mah;
+};
+
+// Starts a run when the device is seen on battery without an open one, ends the open one when it is
+// seen on the cable; needs both readings. True when `run` changed (to be saved).
+bool battery_run_update(std::optional<BatteryRun> &run, bool external, std::optional<int64_t> utc,
+                        std::optional<int> mah);
+// "NOW 2H10M -54 MAH AVG -25 MA" while it goes on (measured to now), "LAST ..." once it ended; the
+// charge only with a reading, the average from a minute on; empty without a run.
+std::string battery_run_line(const std::optional<BatteryRun> &run, int64_t now_utc,
+                             std::optional<int> now_mah);
+// For NVS: 24 bytes, little-endian; anything else decodes as no run.
+std::vector<uint8_t> encode_battery_run(const BatteryRun &run);
+std::optional<BatteryRun> decode_battery_run(const std::vector<uint8_t> &bytes);
 
 // Bytes in binary units: "512B", "277K" (rounded), "1.2M" (to a tenth, "2M" when whole).
 std::string format_size(uint32_t bytes);

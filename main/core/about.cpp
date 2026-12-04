@@ -48,3 +48,27 @@ std::vector<std::string> about_lines(const FirmwareInfo &info)
 }
 
 }  // namespace hud
+
+namespace hud {
+
+bool battery_run_update(std::optional<BatteryRun> &, bool, std::optional<int64_t>, std::optional<int>)
+{
+    return false;
+}
+
+std::string battery_run_line(const std::optional<BatteryRun> &, int64_t, std::optional<int>)
+{
+    return {};
+}
+
+std::vector<uint8_t> encode_battery_run(const BatteryRun &)
+{
+    return {};
+}
+
+std::optional<BatteryRun> decode_battery_run(const std::vector<uint8_t> &)
+{
+    return std::nullopt;
+}
+
+}  // namespace hud
