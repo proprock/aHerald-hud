@@ -31,6 +31,39 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-04 — pull request #29 (`fix/HUD-041-long-press`)
+
+- [x] **HUD-041 — A shorter long press of OK.**
+  Asked by the owner on 2026-12-04: holding OK took about 2–3 s to act (Seeed's 2000 ms from the
+  press, then the page's refresh). The long press now fires at 800 ms, inside the owner's
+  750–1000 ms; short presses keep their 180 ms wait. The timings live in `main/core/buttons.h`,
+  which Seeed's `sticky_buttons.cpp` takes them from (listed in `NOTICE.md`); README's button table
+  says 0.8 s. Commits: `2c1fa24` (refactor), `a1d636c` (red), `7198b58` (green).
+  - `make -C test/host test`: 184 tests, 0 failed (ran locally, Apple clang with
+    `-Wno-unused-const-variable` for the unused `kCityTop` already on master); `idf.py build`
+    (ran locally).
+  - 2026-12-04 **checked by hand on hardware** by the owner (Sticky, firmware `f155ad2` app-flashed,
+    macOS, aHerald 0.27.3, USB, external power): OK held acts after about 0.8 s; quick and ordinary
+    presses are never taken as held.
+
+- [x] **HUD-042 — A click sound for presses and gestures.**
+  Decided by the owner on 2026-12-04: CLICK SOUND in Settings, off by default, a new "on" bit in the
+  existing NVS prefs byte. When on: 20 ms for each press of UP, DOWN or OK and each recognised
+  gesture (taps and swipes), 70 ms when a long press of OK fires; a press acknowledging Needs you
+  clicks too. Settings items in the owner's order: MASCOTS, WAIT SOUND, CLICK SOUND, CITY, WI-FI.
+  Seeed's buzzer gets `sticky_buzzer_beep_ms()` (listed in `NOTICE.md`); the wait beep stays 60 ms.
+  Commits: `889b481` (red), `f155ad2` (green).
+  - Host tests and build as for HUD-041; the five framed rows and a problem line clear the link
+    lines in landscape (rendered pages looked at).
+  - 2026-12-04 **checked by hand on hardware** (same setup as HUD-041): after app-flash over a
+    provisioned device, a USB screenshot shows MASCOTS ON, WAIT SOUND ON, CLICK SOUND OFF, CITY LODZ,
+    Wi-Fi rejoined and the token set; by the owner: with CLICK SOUND off nothing clicks, with it on
+    the buttons, taps and swipes click; the five rows fit in both orientations and a tap acts on its
+    row.
+  - **Not checked**: a press on Needs you clicks once without repeating the wait beep (no wait came
+    up), and the setting surviving a restart. The owner closed the task on 2026-12-04 and will
+    reopen it with a fix if either shows a problem.
+
 ## 2026-12-04 — branch `docs/HUD-038-release-image-nvs`
 
 - [x] **HUD-038 — The release image wipes the device's settings.**
