@@ -144,6 +144,18 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   hints read well in both orientations, the time changes at the minute, the weather when a new
   forecast arrives.
 
+- [ ] **HUD-028 — Long session labels wrap instead of being cut.**
+  Seen by the owner on 2026-12-04 (Sessions page, portrait, screenshot kept by the owner): a row's
+  second line, the name and the folder, was cut at the right edge ("aherald-hud session smoke test
+  /"), with the folder lost. `fit_lines` in `main/core/draw.cpp` already shrinks and wraps text to a
+  width (the Dashboard and the Agent page use it); the Sessions and Needs-you rows (`session_row`)
+  do not. A row is to use the width it gets in either orientation, wrap a long label onto a further
+  line or shrink it, and end a still too long one visibly (an ellipsis) rather than mid-word, with the
+  rows' height following. Acceptance: host tests rendering a long name and folder in both
+  orientations that assert the whole folder or an ellipsis is drawn within the row; `.pgm` pages
+  inspected; `idf.py build` passes; on the Sticky the same session reads whole in both
+  orientations. Related: aHerald's AH-354 (the same session listed twice).
+
 - [ ] **HUD-027 — Cyrillic in Latin.**
   Seen by the owner on 2026-12-04: a session named in Russian showed as "???????? About ?" on the
   Dashboard, as the 5x7 font has ASCII only. `ascii_fold` now spells Russian and Ukrainian letters
