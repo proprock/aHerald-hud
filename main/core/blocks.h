@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "canvas.h"
+#include "clock.h"
 #include "message.h"
 #include "prefs.h"
 #include "render.h"
@@ -77,6 +78,16 @@ void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool rema
 // The time as large as fits `area` in drawn digits (digits.h), hours over minutes where `area` is
 // tall enough for that to be larger; the date and the zone under it; all centred.
 void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines);
+
+// Where an analog face put its dial: the centre and the outer radius.
+struct Dial {
+    int cx = 0;
+    int cy = 0;
+    int r = 0;
+};
+// The analog face (HUD-022): a circle, twelve ticks (those at 12, 3, 6 and 9 longer), the centre,
+// and the hour and minute hands at `time` (none without one); `date` under it as clock_face writes it.
+Dial analog_face(Canvas &canvas, const Rect &area, const std::optional<CivilTime> &time, const std::string &date);
 // The weather symbol and the temperature side by side, centred in `area` at `y`; returns their
 // height.
 int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::string &temperature,

@@ -56,7 +56,16 @@ std::optional<WallTime> wall_time(const HudState &state, const Clock &kept, std:
 // offset but without naming it (HUD-021); "--:--" and "NO TIME YET" without any.
 std::vector<std::string> clock_lines(const std::optional<WallTime> &time);
 
-// The Clock page's second view: when each quota window resets, "CLAUDE 5H 2h05m", in the
+// The Clock page's views, in OK's order (HUD-022); the Dashboard's clock block draws the face the
+// page last chose, digital for the resets.
+constexpr int kDigitalView = 0;
+constexpr int kAnalogView = 1;
+constexpr int kResetsView = 2;
+
+// The local calendar time of `time`; none without one.
+std::optional<CivilTime> local_time(const std::optional<WallTime> &time);
+
+// The Clock page's third view: when each quota window resets, "CLAUDE 5H 2h05m", in the
 // snapshot's order; empty without quota.
 std::vector<std::string> reset_lines(const HudState &state, int64_t local_ms);
 

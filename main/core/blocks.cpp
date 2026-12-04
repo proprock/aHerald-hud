@@ -372,6 +372,8 @@ void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string>
     }
 }
 
+Dial analog_face(Canvas &, const Rect &, const std::optional<CivilTime> &, const std::string &) { return {}; }
+
 int weather_now_width(const std::string &temperature, int scale)
 {
     return kFontHeight * scale * 8 / 5 + kMargin + big_temperature_width(temperature, scale);

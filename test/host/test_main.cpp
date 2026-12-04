@@ -1,6 +1,7 @@
 // Host tests of the firmware core against aHerald's HUD fixtures. Every page is rendered to a PGM
 // image in the build directory for a person to look at, and checked by its pixels here.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -2304,33 +2305,133 @@ void the_clock_second_view_lists_the_quota_resets()
     CHECK(reset_lines(HudState{}, kNow).empty());
 }
 
-// The Clock page is drawn in both views and orientations from the device's own time too.
-void the_clock_page_draws_in_both_views()
+// The Clock page is drawn in its three views, digital, analog and the resets (HUD-022), in both
+// orientations, from the device's own time too.
+void the_clock_page_draws_in_its_three_views()
 {
     const HudState state = with_data();
-    CHECK(view_count(Page::Clock) == 2);
+    CHECK(view_count(Page::Clock) == 3);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
-        Device second;
-        second.prefs = change_view(second.prefs, Page::Clock);
-        Image a(w, h);
-        Image b(w, h);
-        render(a.canvas, state, View{Page::Clock}, Transport::Usb, kNow, Power{}, Device{});
-        render(b.canvas, state, View{Page::Clock}, Transport::Usb, kNow, Power{}, second);
-        a.save(std::string("clock-") + std::to_string(w));
-        b.save(std::string("clock-resets-") + std::to_string(w));
-        CHECK(a.only_black_and_white() && b.only_black_and_white());
-        CHECK(a.buffer != b.buffer);
-        CHECK(a.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
-        // Without data the RTC's time is shown, not the "no time" lines.
-        Device rtc;
-        rtc.clock.set(kHostNow, 0);
-        Image c(w, h);
-        Image d(w, h);
-        render(c.canvas, HudState{}, View{Page::Clock}, Transport::Usb, 0, Power{}, rtc);
-        render(d.canvas, HudState{}, View{Page::Clock}, Transport::Usb, 0, Power{}, Device{});
-        CHECK(c.buffer != d.buffer);
+        std::vector<Image> views;
+        Device device;
+        for (const char *name : {"clock-", "clock-analog-", "clock-resets-"}) {
+            views.emplace_back(w, h);
+            render(views.back().canvas, state, View{Page::Clock}, Transport::Usb, kNow, Power{}, device);
+            views.back().save(name + std::to_string(w));
+            CHECK(views.back().only_black_and_white());
+            CHECK(views.back().black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
+            device.prefs = change_view(device.prefs, Page::Clock);
+        }
+        CHECK(device.prefs.view(Page::Clock) == kDigitalView);
+        CHECK(views[0].buffer != views[1].buffer && views[1].buffer != views[2].buffer &&
+              views[0].buffer != views[2].buffer);
+        // Without data the RTC's time is shown, not the "no time" lines, on either face.
+        for (int view : {kDigitalView, kAnalogView}) {
+            Device rtc;
+            rtc.clock.set(kHostNow, 0);
+            Device none;
+            for (int i = 0; i < view; ++i) {
+                rtc.prefs = change_view(rtc.prefs, Page::Clock);
+                none.prefs = change_view(none.prefs, Page::Clock);
+            }
+            Image c(w, h);
+            Image d(w, h);
+            render(c.canvas, HudState{}, View{Page::Clock}, Transport::Usb, 0, Power{}, rtc);
+            render(d.canvas, HudState{}, View{Page::Clock}, Transport::Usb, 0, Power{}, none);
+            CHECK(c.buffer != d.buffer);
+        }
+    }
+}
+
+// Whether the pixel at `distance` times the dial's radius from its centre, `degrees` clockwise from
+// 12, is black.
+bool ink_at(const Image &image, const Dial &dial, double degrees, double distance)
+{
+    const double a = degrees * 3.14159265358979323846 / 180;
+    const int x = dial.cx + static_cast<int>(std::lround(dial.r * distance * std::sin(a)));
+    const int y = dial.cy - static_cast<int>(std::lround(dial.r * distance * std::cos(a)));
+    return image.pixel(x, y) == 0;
+}
+
+// The analog face: a circle, twelve ticks with the four at 12, 3, 6 and 9 longer, the centre, black
+// and white only, the date under the dial (HUD-022).
+void the_analog_face_has_twelve_ticks_four_longer()
+{
+    Image image(480, 600);
+    image.canvas.clear(GrayLevel::White);
+    const Dial dial = analog_face(image.canvas, Rect{0, 0, 480, 600}, std::nullopt, "FRI 4 DEC 2026");
+    image.save("analog-face");
+    CHECK(dial.r >= 150);
+    CHECK(image.only_black_and_white());
+    CHECK(image.pixel(dial.cx, dial.cy) == 0);
+    for (int i = 0; i < 48; ++i) CHECK(ink_at(image, dial, i * 7.5, 0.99));
+    for (int i = 0; i < 12; ++i) {
+        CHECK(ink_at(image, dial, i * 30, 0.88));
+        CHECK(!ink_at(image, dial, i * 30 + 15, 0.88));
+        CHECK(ink_at(image, dial, i * 30, 0.80) == (i % 3 == 0));
+    }
+    // Nothing else inside the dial without a time: no hands.
+    CHECK(!ink_at(image, dial, 0, 0.5) && !ink_at(image, dial, 90, 0.5));
+    // The date under it.
+    CHECK(dial.cy + dial.r < 600 - kFontHeight * 3);
+    CHECK(image.black(0, dial.cy + dial.r + 2, 480, 600 - dial.cy - dial.r - 2) > 200);
+}
+
+// The hands point at the time: the minute hand longer, the hour hand between its hours.
+void the_analog_face_points_its_hands()
+{
+    const auto at = [](int hour, int minute) {
+        CivilTime t;
+        t.hour = hour;
+        t.minute = minute;
+        return t;
+    };
+    Image three(480, 600);
+    three.canvas.clear(GrayLevel::White);
+    const Dial dial = analog_face(three.canvas, Rect{0, 0, 480, 600}, at(15, 0), "FRI 4 DEC 2026");
+    three.save("analog-face-1500");
+    CHECK(ink_at(three, dial, 0, 0.7));    // the minute hand at 12
+    CHECK(ink_at(three, dial, 90, 0.4));   // the hour hand at 3
+    CHECK(!ink_at(three, dial, 90, 0.7));  // and shorter
+    CHECK(!ink_at(three, dial, 270, 0.4) && !ink_at(three, dial, 180, 0.4));
+    Image half(480, 600);
+    half.canvas.clear(GrayLevel::White);
+    analog_face(half.canvas, Rect{0, 0, 480, 600}, at(9, 30), "FRI 4 DEC 2026");
+    half.save("analog-face-0930");
+    CHECK(ink_at(half, dial, 180, 0.7));    // the minute hand at 6
+    CHECK(ink_at(half, dial, 285, 0.4));    // the hour hand half way from 9 to 10
+    CHECK(!ink_at(half, dial, 270, 0.45) && !ink_at(half, dial, 300, 0.45));
+    CHECK(!ink_at(half, dial, 0, 0.7) && !ink_at(half, dial, 90, 0.4));
+}
+
+// The Dashboard's clock block draws the face the Clock page last chose; the resets view leaves it
+// digital (HUD-022).
+void the_dashboard_clock_follows_the_clock_view()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect block = dashboard_layout(Rect{0, 0, w, h}).clock;
+        std::vector<Image> views;
+        Device device;
+        for (int view = 0; view < 3; ++view) {
+            views.emplace_back(w, h);
+            render(views.back().canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, device);
+            device.prefs = change_view(device.prefs, Page::Clock);
+        }
+        views[1].save(std::string("dashboard-analog-") + std::to_string(w));
+        const auto same_block = [&](const Image &a, const Image &b) {
+            for (int y = block.y; y < block.y + block.h; ++y)
+                for (int x = block.x; x < block.x + block.w; ++x)
+                    if (a.pixel(x, y) != b.pixel(x, y)) return false;
+            return true;
+        };
+        CHECK(!same_block(views[0], views[1]));
+        CHECK(same_block(views[0], views[2]));
+        CHECK(views[1].only_black_and_white());
     }
 }
 
@@ -3387,7 +3488,10 @@ int main(int argc, char **argv)
         {"the_wall_time_comes_from_the_host_else_the_rtc", the_wall_time_comes_from_the_host_else_the_rtc},
         {"the_clock_shows_local_time_and_date", the_clock_shows_local_time_and_date},
         {"the_clock_second_view_lists_the_quota_resets", the_clock_second_view_lists_the_quota_resets},
-        {"the_clock_page_draws_in_both_views", the_clock_page_draws_in_both_views},
+        {"the_clock_page_draws_in_its_three_views", the_clock_page_draws_in_its_three_views},
+        {"the_analog_face_has_twelve_ticks_four_longer", the_analog_face_has_twelve_ticks_four_longer},
+        {"the_analog_face_points_its_hands", the_analog_face_points_its_hands},
+        {"the_dashboard_clock_follows_the_clock_view", the_dashboard_clock_follows_the_clock_view},
         {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
         {"a_stroke_covers_the_pixels_within_its_radius", a_stroke_covers_the_pixels_within_its_radius},
         {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},

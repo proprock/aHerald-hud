@@ -97,6 +97,8 @@ std::vector<std::string> clock_lines(const std::optional<WallTime> &time)
                 " " + std::to_string(t.year)};
 }
 
+std::optional<CivilTime> local_time(const std::optional<WallTime> &) { return std::nullopt; }
+
 std::vector<std::string> reset_lines(const HudState &state, int64_t local_ms)
 {
     std::vector<std::string> lines;
