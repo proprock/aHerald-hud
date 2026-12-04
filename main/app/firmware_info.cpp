@@ -1,4 +1,5 @@
 #include "firmware_info.h"
+#include "build_info.h"
 
 #include "esp_image_format.h"
 #include "esp_log.h"

@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "build_info.h"
 #include "crc32.h"
 #include "driver/uart.h"
 #include "esp_heap_caps.h"

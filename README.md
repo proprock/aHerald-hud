@@ -60,7 +60,8 @@ run a command. The wire format is aHerald's
   again keeps them. Below them: the
   link, how old the data is, and whether Wi-Fi is provisioned or why it is off. The Wi-Fi password
   and the token are never shown.
-- **About**: opened from its tile on Home, over any problem like Settings: the firmware's version,
+- **About**: opened from its tile on Home, over any problem like Settings: the firmware's version with
+  its commit (see Build),
   its commit's date in UTC (a reproducible build has no build time), the app partition's size, the
   image's share of it and the free room ("APP 1.2M OF 1.5M", "277K FREE"), how full NVS is, and at the
   bottom the problem, if any. OK held goes Home.
@@ -163,6 +164,11 @@ idf.py set-target esp32s3
 idf.py build
 idf.py -p /dev/ttyACM0 flash
 ```
+
+Every build names its commit in the version, `0.2.0+2ade1f3` (`version.txt`, then the first seven
+digits of the commit), with `.dirty` after it when tracked files differ from that commit; the hello
+and the About page show it, so a flashed image can be traced to its source. Without git the version
+is plain.
 
 Host tests of the pure core (framing, records, state and every page, rendered against aHerald's
 fixtures into `test/host/build/*.pgm`):

@@ -7,6 +7,7 @@
 
 #include "app_event.h"
 #include "board.h"
+#include "build_info.h"
 #include "canvas.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"

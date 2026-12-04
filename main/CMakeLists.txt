@@ -1,5 +1,3 @@
-file(READ "${CMAKE_CURRENT_LIST_DIR}/../version.txt" AHUD_VERSION)
-string(STRIP "${AHUD_VERSION}" AHUD_VERSION)
 
 idf_component_register(
     SRCS
@@ -72,28 +70,19 @@ idf_component_register(
         nvs_flash
         seeed_epaper
 )
-target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_FIRMWARE_VERSION="${AHUD_VERSION}")
-# The About page's date (HUD-023): the commit's, in UTC, which a reproducible build keeps, unlike the
-# build's time; empty without git. A new commit or checkout configures again to pick it up.
-execute_process(
-    COMMAND ${CMAKE_COMMAND} -E env TZ=UTC git log -1 --format=%cd "--date=format-local:%Y-%m-%d %H:%M"
-    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
-    OUTPUT_VARIABLE AHUD_COMMIT_DATE
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET)
-if(NOT AHUD_COMMIT_DATE MATCHES "^[0-9-]+ [0-9:]+$")
-    set(AHUD_COMMIT_DATE "")
-endif()
-execute_process(
-    COMMAND git rev-parse --absolute-git-dir
-    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
-    OUTPUT_VARIABLE AHUD_GIT_DIR
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET)
-if(AHUD_GIT_DIR AND EXISTS "${AHUD_GIT_DIR}/logs/HEAD")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${AHUD_GIT_DIR}/logs/HEAD")
-endif()
-target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_COMMIT_DATE="${AHUD_COMMIT_DATE}")
+# The version with its commit and the commit's date (HUD-025), from git at every build into
+# build_info.h, so a new commit or an edit shows without configuring again.
+set(AHUD_BUILD_INFO "${CMAKE_CURRENT_BINARY_DIR}/build_info.h")
+add_custom_target(ahud_build_info
+    COMMAND ${CMAKE_COMMAND}
+        "-DSOURCE_DIR=${CMAKE_CURRENT_LIST_DIR}"
+        "-DVERSION_FILE=${CMAKE_CURRENT_LIST_DIR}/../version.txt"
+        "-DOUTPUT=${AHUD_BUILD_INFO}"
+        -P "${CMAKE_CURRENT_LIST_DIR}/build_info.cmake"
+    BYPRODUCTS "${AHUD_BUILD_INFO}"
+    VERBATIM)
+add_dependencies(${COMPONENT_LIB} ahud_build_info)
+target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 # `idf.py -DAHUD_MEASURE=ON build` logs the time of each draw's steps (HUD-008).
 option(AHUD_MEASURE "Log draw timings" OFF)
 if(AHUD_MEASURE)

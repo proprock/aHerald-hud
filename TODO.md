@@ -147,6 +147,16 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   back the views per orientation, the old word's migration, and the Dashboard following the Clock
   per orientation; renders in both orientations; `idf.py build` passes. Depends on HUD-022.
 
+- [ ] **HUD-025 — The commit in the firmware's version.**
+  Asked by the owner on 2026-12-04, so each image can be traced to its source: the version reads
+  `0.2.0+<seven digits of the commit>` (semver build metadata, which version comparisons ignore),
+  `.dirty` after it when tracked files differ from the commit; the hello's `fw`, Home's About hint
+  and the About page show it. `main/build_info.cmake` writes `build_info.h` at every build, so a new
+  commit or an edit shows without configuring again; CI marks its checkout safe for git as the
+  release workflow does. aHerald's side is AH-352. Acceptance: a build of a clean tree, an edited
+  tree and the next commit gives `+<hash>`, `+<hash>.dirty` and the new hash without
+  reconfiguring; the hello and the About page on the Sticky show it.
+
 ## New pages
 
 - [ ] **HUD-014 — Weather page.**
