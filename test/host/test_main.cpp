@@ -2281,15 +2281,15 @@ void the_wall_time_comes_from_the_host_else_the_rtc()
     CHECK(!Clock{}.utc(0));
 }
 
-// The page writes the local time, the date and the zone; without a time it says so.
-void the_clock_shows_local_time_date_and_zone()
+// The page writes the local time and the date, without the zone (HUD-021); without a time it says so.
+void the_clock_shows_local_time_and_date()
 {
     using Lines = std::vector<std::string>;
-    CHECK((clock_lines(WallTime{kHostNow, 60}) == Lines{"11:40", "TUE 2 DEC 2025", "UTC+1"}));
-    CHECK((clock_lines(WallTime{kHostNow, 330}) == Lines{"16:10", "TUE 2 DEC 2025", "UTC+5:30"}));
-    CHECK((clock_lines(WallTime{kHostNow, -570}) == Lines{"01:10", "TUE 2 DEC 2025", "UTC-9:30"}));
-    CHECK((clock_lines(WallTime{1764633600, -60}) == Lines{"23:00", "MON 1 DEC 2025", "UTC-1"}));
-    CHECK((clock_lines(WallTime{kHostNow, std::nullopt}) == Lines{"10:40", "TUE 2 DEC 2025", "UTC"}));
+    CHECK((clock_lines(WallTime{kHostNow, 60}) == Lines{"11:40", "TUE 2 DEC 2025"}));
+    CHECK((clock_lines(WallTime{kHostNow, 330}) == Lines{"16:10", "TUE 2 DEC 2025"}));
+    CHECK((clock_lines(WallTime{kHostNow, -570}) == Lines{"01:10", "TUE 2 DEC 2025"}));
+    CHECK((clock_lines(WallTime{1764633600, -60}) == Lines{"23:00", "MON 1 DEC 2025"}));
+    CHECK((clock_lines(WallTime{kHostNow, std::nullopt}) == Lines{"10:40", "TUE 2 DEC 2025"}));
     CHECK((clock_lines(std::nullopt) == Lines{"--:--", "NO TIME YET"}));
     CHECK(ms_to_next_minute(kHostNow) == 60'000);
     CHECK(ms_to_next_minute(kHostNow + 59) == 1'000);
@@ -2434,18 +2434,60 @@ void the_clock_face_stacks_the_time_when_tall()
 {
     Image tall(480, 750);
     tall.canvas.clear(GrayLevel::White);
-    clock_face(tall.canvas, Rect{0, 0, 480, 750}, {"07:10", "FRI 4 DEC 2026", "UTC+1"});
+    clock_face(tall.canvas, Rect{0, 0, 480, 750}, {"07:10", "FRI 4 DEC 2026"});
     tall.save("clock-face-tall");
     const auto bands = row_bands(tall, 0, 750);
-    CHECK(bands.size() == 4);
+    CHECK(bands.size() == 3);
     if (bands.size() >= 2) {
         CHECK(bands[0].second - bands[0].first >= 200 && bands[1].second - bands[1].first >= 200);
         CHECK(bands[1].second < 750 - kMargin);
     }
     Image wide(800, 430);
     wide.canvas.clear(GrayLevel::White);
-    clock_face(wide.canvas, Rect{0, 0, 800, 430}, {"07:10", "FRI 4 DEC 2026", "UTC+1"});
-    CHECK(row_bands(wide, 0, 430).size() == 3);
+    clock_face(wide.canvas, Rect{0, 0, 800, 430}, {"07:10", "FRI 4 DEC 2026"});
+    CHECK(row_bands(wide, 0, 430).size() == 2);
+}
+
+// The date under the time is drawn larger than the 4x (page) and 2x (Dashboard) it had beside the
+// zone, and nothing follows it: the Clock page's body and the Dashboard's clock block, in both
+// orientations (HUD-021).
+void the_clock_face_draws_the_date_large()
+{
+    struct Case {
+        Rect area;
+        int date;  // the least height of the date's ink, in pixels
+        const char *name;
+    };
+    const Rect landscape{0, 0, frame_width(Orientation::Landscape), frame_height(Orientation::Landscape)};
+    const Rect portrait{0, 0, frame_width(Orientation::Portrait), frame_height(Orientation::Portrait)};
+    const auto body = [](const Rect &a) { return Rect{0, 0, a.w, a.h - kStatusBarHeight}; };
+    const auto block = [](const Rect &a) {
+        const Rect r = dashboard_layout(a).clock;
+        return Rect{0, 0, r.w, r.h};
+    };
+    const Case cases[] = {
+        {body(landscape), kFontHeight * 6, "clock-date-800"},
+        {body(portrait), kFontHeight * 5, "clock-date-480"},
+        {block(landscape), kFontHeight * 3, "clock-date-block-800"},
+        {block(portrait), kFontHeight * 3, "clock-date-block-480"},
+    };
+    for (const Case &c : cases) {
+        Image image(c.area.w, c.area.h);
+        image.canvas.clear(GrayLevel::White);
+        clock_face(image.canvas, c.area, {"07:10", "FRI 4 DEC 2026"});
+        image.save(c.name);
+        const auto bands = row_bands(image, 0, c.area.h);
+        CHECK(bands.size() >= 2);
+        if (bands.size() < 2) continue;
+        // The date: the bands below the time (one, or two when it wraps), the time the tallest.
+        size_t time = 0;
+        for (size_t i = 0; i < bands.size(); ++i)
+            if (bands[i].second - bands[i].first > bands[time].second - bands[time].first) time = i;
+        CHECK(time + 1 < bands.size() && bands.size() - time - 1 <= 2);
+        if (time + 1 >= bands.size()) continue;
+        CHECK(bands[time + 1].second - bands[time + 1].first + 1 >= c.date);
+        CHECK(bands.back().second < c.area.h - kMargin / 2);
+    }
 }
 
 WeatherState warsaw_weather();
@@ -2491,7 +2533,7 @@ void the_clock_face_uses_the_drawn_digits()
 {
     Image image(800, 400);
     image.canvas.clear(GrayLevel::White);
-    clock_face(image.canvas, Rect{0, 0, 800, 400}, {"10:00", "TUE 2 DEC 2025", "UTC+1"});
+    clock_face(image.canvas, Rect{0, 0, 800, 400}, {"10:00", "TUE 2 DEC 2025"});
     image.save("clock-face-digits");
     // The time's rows: from the first ink down to the first blank row after it.
     int top = 0;
@@ -3343,13 +3385,14 @@ int main(int argc, char **argv)
         {"the_calendar_matches_known_dates", the_calendar_matches_known_dates},
         {"a_snapshot_carries_the_host_utc_offset", a_snapshot_carries_the_host_utc_offset},
         {"the_wall_time_comes_from_the_host_else_the_rtc", the_wall_time_comes_from_the_host_else_the_rtc},
-        {"the_clock_shows_local_time_date_and_zone", the_clock_shows_local_time_date_and_zone},
+        {"the_clock_shows_local_time_and_date", the_clock_shows_local_time_and_date},
         {"the_clock_second_view_lists_the_quota_resets", the_clock_second_view_lists_the_quota_resets},
         {"the_clock_page_draws_in_both_views", the_clock_page_draws_in_both_views},
         {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
         {"a_stroke_covers_the_pixels_within_its_radius", a_stroke_covers_the_pixels_within_its_radius},
         {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},
         {"the_clock_face_stacks_the_time_when_tall", the_clock_face_stacks_the_time_when_tall},
+        {"the_clock_face_draws_the_date_large", the_clock_face_draws_the_date_large},
         {"the_weather_page_fills_its_space", the_weather_page_fills_its_space},
         {"the_dashboard_weather_block_shows_the_day", the_dashboard_weather_block_shows_the_day},
         {"the_forecast_reply_is_read_field_by_field", the_forecast_reply_is_read_field_by_field},
