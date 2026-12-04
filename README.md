@@ -179,16 +179,19 @@ stays in landscape.
 
 ## Install
 
-Each [release](https://github.com/proprock/aHerald-hud/releases) has one image to flash at offset 0
-(its `CHANGELOG.md` section names the aHerald version it needs). With the Sticky on USB:
+Each [release](https://github.com/proprock/aHerald-hud/releases) has one image, an Intel HEX file
+with the bootloader, the partition table and the app at their offsets (its `CHANGELOG.md` section
+names the aHerald version it needs). With the Sticky on USB:
 
 ```sh
-sha256sum -c aherald-hud-vX.Y.Z.bin.sha256
-esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin
+sha256sum -c aherald-hud-vX.Y.Z.hex.sha256
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.hex
 ```
 
-Free the port first: quit aHerald or, from aHerald 0.21, switch the HUD off in the tray. Settings
-in NVS stay; run `esptool.py erase_flash` first for a clean start.
+Free the port first: quit aHerald or, from aHerald 0.21, switch the HUD off in the tray. The image
+leaves the NVS partition alone, so saved networks, the token, the city and the page settings stay;
+run `esptool.py erase_flash` first for a clean start. (Up to v0.20.1 the image was a `.bin` that
+covered NVS and erased them.)
 
 ## Build
 

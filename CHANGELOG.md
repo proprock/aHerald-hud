@@ -6,6 +6,14 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+### Fixed
+
+- The release image no longer erases the device's settings: it is now an Intel HEX file
+  (`aherald-hud-vX.Y.Z.hex`) that writes the bootloader, the partition table and the app and leaves
+  NVS alone, so saved networks, the token, the city and the page settings survive an update. The
+  `.bin` up to 0.20.1 covered NVS with blank bytes (HUD-038). 0.20.1 was tagged but not published
+  for this reason.
+
 ## [0.20.1] - 2026-12-04
 
 Needs aHerald 0.21.0 or newer, as 0.2.0 did; aHerald 0.27.3 or newer for the screenshot, the show
