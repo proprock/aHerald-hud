@@ -183,6 +183,18 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
      restart: checked on 2026-12-04, firmware 0.2.0+69c66fa);
   3. on a device with nothing saved the screen starts the radio and lists networks.
 
+- [ ] **HUD-040 — State icons in a thin ring with a sign inside.**
+  Asked by the owner on 2026-12-04: the square badges beside a session (Sessions and wherever the
+  badge is drawn; `badge` in `main/core/blocks.cpp`) become a thin round frame with a sign inside,
+  all signs about the same visual size: IDLE a pause sign `||`; DONE a stop sign, a black square;
+  WORKS a play sign, a black triangle; WAITS a question mark `?`; ERROR an exclamation mark `!`.
+  The protocol has no error state today (`done` covers a turn that ended with an error or an
+  interrupt, `docs/hud-protocol.md`), so ERROR needs aHerald to send one first (an AH ticket, the
+  protocol doc and fixtures, then here); until then the four states get their icons. A design
+  change: one commit with README; the rendering test keeps its invariants (inside the frame, black
+  and white, legible in both orientations). Acceptance: the `.pgm` pages and the panel show the four
+  icons, the same size, in both orientations.
+
 - [ ] **HUD-039 — One full image at 0x0 and a partition table with NVS after the app.**
   Asked by the owner on 2026-12-04, after pocketplay's install (`pocketplay-full.bin` written at 0x0,
   saves kept): publish one `.bin` for `write_flash 0x0`, as the Sticky's other firmware does, with a
