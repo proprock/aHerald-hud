@@ -312,14 +312,29 @@ constexpr int kClockHeight = 140;
 // The tallest the time is drawn on two lines, hours over minutes, in a tall area.
 constexpr int kStackedClockHeight = 300;
 
+// The largest the date under the time is drawn, and the share of the area's height that sets it.
+constexpr int kDateScale = 7;
+constexpr int kDateShare = 60;
+
+// The date as large as the area allows (HUD-021): on one line while that keeps it at least 3x, else
+// on two.
+Fitted date_fit(const std::string &date, const Rect &area)
+{
+    const int width = area.w - 2 * kMargin;
+    const int scale = std::clamp(area.h / kDateShare, 2, kDateScale);
+    const int one = fit(date, scale, width);
+    if (one >= std::min(scale, 3)) return Fitted{one, {date}};
+    return fit_lines(date, std::min(scale, 3), 2, width, 2);
+}
+
 void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines)
 {
     if (lines.empty()) return;
-    const int sub = std::min(4, std::max(2, area.h / 100));
     const int gap = std::min(30, area.h / 14);
-    const int small_gap = std::min(20, area.h / 20);
-    const int under = lines.size() > 2 ? kFontHeight * sub + small_gap + kFontHeight * std::max(2, sub - 1)
-                                       : kFontHeight * sub;
+    const int line_gap = 8;
+    const Fitted date = lines.size() > 1 ? date_fit(lines[1], area) : Fitted{};
+    const int date_lines = static_cast<int>(date.lines.size());
+    const int under = date_lines * kFontHeight * date.scale + std::max(0, date_lines - 1) * line_gap;
     const int width = area.w - 2 * kMargin;
     const int height = area.h - kMargin - gap - under;
     // The time in drawn digits (HUD-017), as tall as fits: on one line up to kClockHeight, or, where
@@ -343,16 +358,18 @@ void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string>
             rows = {hours, minutes};
         }
     }
-    const int line_gap = big / 8;
-    const int block = static_cast<int>(rows.size()) * big + (static_cast<int>(rows.size()) - 1) * line_gap;
+    const int row_gap = big / 8;
+    const int block = static_cast<int>(rows.size()) * big + (static_cast<int>(rows.size()) - 1) * row_gap;
     int y = area.y + (area.h - block - gap - under) / 2;
     for (const std::string &row : rows) {
         clock_digits(canvas, area.x + (area.w - clock_digits_width(row, big)) / 2, y, row, big);
-        y += big + line_gap;
+        y += big + row_gap;
     }
-    y += gap - line_gap;
-    if (lines.size() > 1) centered(canvas, area, y, lines[1], sub);
-    if (lines.size() > 2) centered(canvas, area, y + kFontHeight * sub + small_gap, lines[2], std::max(2, sub - 1));
+    y += gap - row_gap;
+    for (const std::string &line : date.lines) {
+        centered(canvas, area, y, line, date.scale);
+        y += kFontHeight * date.scale + line_gap;
+    }
 }
 
 int weather_now_width(const std::string &temperature, int scale)

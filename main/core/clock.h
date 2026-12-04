@@ -52,8 +52,8 @@ struct WallTime {
 std::optional<WallTime> wall_time(const HudState &state, const Clock &kept, std::optional<int> stored,
                                   int64_t local_ms);
 
-// The Clock page's lines: the time, the date, the zone ("14:05", "TUE 2 DEC 2025", "UTC+1");
-// "--:--" and "NO TIME YET" without any.
+// The Clock page's lines: the time and the date ("14:05", "TUE 2 DEC 2025"), in the zone of the
+// offset but without naming it (HUD-021); "--:--" and "NO TIME YET" without any.
 std::vector<std::string> clock_lines(const std::optional<WallTime> &time);
 
 // The Clock page's second view: when each quota window resets, "CLAUDE 5H 2h05m", in the

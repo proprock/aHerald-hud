@@ -40,15 +40,6 @@ std::string two_digits(int value)
     return std::string(1, static_cast<char>('0' + value / 10)) + static_cast<char>('0' + value % 10);
 }
 
-std::string zone(const std::optional<int> &offset)
-{
-    if (!offset || *offset == 0) return "UTC";
-    const int minutes = *offset < 0 ? -*offset : *offset;
-    std::string out = std::string("UTC") + (*offset < 0 ? "-" : "+") + std::to_string(minutes / 60);
-    if (minutes % 60 != 0) out += ":" + two_digits(minutes % 60);
-    return out;
-}
-
 }  // namespace
 
 CivilTime civil_time(int64_t seconds)
@@ -103,8 +94,7 @@ std::vector<std::string> clock_lines(const std::optional<WallTime> &time)
     const CivilTime t = civil_time(time->utc + int64_t{time->offset.value_or(0)} * 60);
     return {two_digits(t.hour) + ":" + two_digits(t.minute),
             std::string(kDays[t.weekday]) + " " + std::to_string(t.day) + " " + kMonths[t.month - 1] +
-                " " + std::to_string(t.year),
-            zone(time->offset)};
+                " " + std::to_string(t.year)};
 }
 
 std::vector<std::string> reset_lines(const HudState &state, int64_t local_ms)
