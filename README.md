@@ -185,7 +185,12 @@ names the aHerald version it needs). With the Sticky on USB:
 
 ```sh
 sha256sum -c aherald-hud-vX.Y.Z.hex.sha256
+# Save the settings first (NVS at 0x9000, 24K); the file holds the Wi-Fi passwords and the token,
+# so keep it private and never commit it.
+esptool.py --chip esp32s3 -p /dev/ttyACM0 read_flash 0x9000 0x6000 sticky-nvs-backup.bin
 esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.hex
+# Only if the settings are gone:
+# esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x9000 sticky-nvs-backup.bin
 ```
 
 Free the port first: quit aHerald or, from aHerald 0.21, switch the HUD off in the tray. The image

@@ -31,8 +31,13 @@ nothing. Example: 0.2.0 with eighteen features and one fix becomes 0.20.1.
 
    ```sh
    sha256sum -c aherald-hud-vX.Y.Z.hex.sha256
+   esptool.py --chip esp32s3 -p /dev/ttyACM0 read_flash 0x9000 0x6000 sticky-nvs-YYYYMMDD.bin
    esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.hex
    ```
+
+   The settings are always saved by hand before flashing (owner, 2026-12-04): the NVS dump goes to
+   the repository root, where `.gitignore` keeps `sticky-nvs*.bin` out of commits, and is written
+   back at 0x9000 if anything went wrong.
 
    On a provisioned Sticky, check too that the saved networks, the token and the city are still
    there after the flash.
