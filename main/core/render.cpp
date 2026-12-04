@@ -179,7 +179,9 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
     const bool wide = body.w > body.h;
     const int room_h = body.h - 56 - title_h - 2 * kMargin;
     const Mascot mascot =
-        mascots ? mascot_for(first->harness, wide ? std::min(room_h, 200) : std::min(body.h / 4, 200)) : Mascot{};
+        mascots ? mascot_for(first->harness, wide ? std::min(room_h, 200)
+                                                    : std::min(body.w - 4 * kMargin, body.h * 2 / 5))
+                : Mascot{};
     int x = body.x + 2 * kMargin;
     int width = body.w - 4 * kMargin;
     if (mascot && wide) {
