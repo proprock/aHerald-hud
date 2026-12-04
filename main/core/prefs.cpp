@@ -6,9 +6,11 @@ namespace hud {
 
 namespace {
 
-// Bits set mean "off", so a stored 0 and nothing stored both read as the defaults.
+// Bits set mean "off" for what is on by default and "on" for what is off by default, so a stored 0
+// and nothing stored both read as the defaults, and a byte from before a new bit keeps its values.
 constexpr uint8_t kSoundOff = 1;
 constexpr uint8_t kMascotsOff = 2;
+constexpr uint8_t kClickOn = 4;  // HUD-042
 
 const char *on_off(bool on) { return on ? "ON" : "OFF"; }
 
@@ -61,20 +63,22 @@ void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional
 
 Prefs change_setting(Prefs prefs, int item)
 {
-    if (item == 0) prefs.sound = !prefs.sound;
-    if (item == 1) prefs.mascots = !prefs.mascots;
+    if (item == 0) prefs.mascots = !prefs.mascots;
+    if (item == 1) prefs.sound = !prefs.sound;
+    if (item == 2) prefs.click = !prefs.click;
     return prefs;
 }
 
 uint8_t encode_prefs(const Prefs &prefs)
 {
-    return static_cast<uint8_t>((prefs.sound ? 0 : kSoundOff) | (prefs.mascots ? 0 : kMascotsOff));
+    return static_cast<uint8_t>((prefs.sound ? 0 : kSoundOff) | (prefs.mascots ? 0 : kMascotsOff) |
+                                (prefs.click ? kClickOn : 0));
 }
 
 Prefs decode_prefs(std::optional<uint8_t> stored)
 {
     const uint8_t bits = stored.value_or(0);
-    return Prefs{(bits & kSoundOff) == 0, (bits & kMascotsOff) == 0};
+    return Prefs{(bits & kSoundOff) == 0, (bits & kMascotsOff) == 0, (bits & kClickOn) != 0};
 }
 
 std::vector<std::string> settings_lines(const HudState &state, Transport transport,
@@ -82,8 +86,9 @@ std::vector<std::string> settings_lines(const HudState &state, Transport transpo
 {
     std::vector<std::string> lines;
     const std::string items[kSettingItems] = {
-        std::string("WAIT SOUND: ") + on_off(device.prefs.sound),
         std::string("MASCOTS: ") + on_off(device.prefs.mascots),
+        std::string("WAIT SOUND: ") + on_off(device.prefs.sound),
+        std::string("CLICK SOUND: ") + on_off(device.prefs.click),
         "CITY: " + (device.weather.city ? device.weather.city->name : std::string("NONE")),
         "WI-FI: " + (!device.wifi_problem.empty() ? "OFF, " + ascii_fold(device.wifi_problem, 60)
                      : !device.wifi_joined.empty() ? ascii_fold(device.wifi_joined, 32)

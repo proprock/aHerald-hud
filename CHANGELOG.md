@@ -6,6 +6,16 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+### Added
+
+- CLICK SOUND in Settings, off by default: a short click for each button press, tap and swipe, a
+  longer one when OK held fires (HUD-042). Settings items are now MASCOTS, WAIT SOUND, CLICK SOUND,
+  CITY, WI-FI.
+
+### Changed
+
+- OK held acts after 0.8 s instead of 2 s (HUD-041).
+
 ## [0.20.2] - 2026-12-04
 
 Needs aHerald 0.21.0 or newer; aHerald 0.27.3 or newer for the screenshot, the show request,

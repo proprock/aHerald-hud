@@ -27,6 +27,7 @@
 #include "orientation.h"
 #include "prefs.h"
 #include "blocks.h"
+#include "buttons.h"
 #include "draw.h"
 #include "font.h"
 #include "refresh.h"
@@ -1632,6 +1633,41 @@ void open_from_home(Nav &nav, const HudState &state, Page page)
     nav.press(Button::Ok, state, kSettingItems);
 }
 
+// OK held from 0.75 s to 1 s is a long press (HUD-041, asked by the owner on 2026-12-04: 2 s plus
+// the refresh felt like 3 s; the owner's range is 750-1000 ms). An ordinary press, released by
+// 500 ms, stays a short one, and the wait after a release for a second click is unchanged.
+void ok_held_under_a_second_is_a_long_press()
+{
+    CHECK(is_long_press(1000));
+    CHECK(!is_long_press(500));
+    CHECK(!is_long_press(100));
+    CHECK(kLongPressMs >= 750 && kLongPressMs <= 1000);
+    CHECK(kShortPressMs == 180);
+    CHECK(kLongPressMs > kShortPressMs);
+}
+
+// With the click sound on (HUD-042, the owner's choice on 2026-12-04), every press of UP, DOWN or
+// OK and every gesture clicks short, taps and swipes alike; a long press of OK clicks longer, so
+// the holder knows to let go. Off, the default, nothing clicks; a stroke that is no gesture never.
+void presses_and_gestures_click_when_the_click_sound_is_on()
+{
+    const Prefs off;
+    Prefs on;
+    on.click = true;
+    for (Button button : {Button::Up, Button::Down, Button::Ok, Button::LongOk}) {
+        CHECK(click_for(off, button) == Click::None);
+        CHECK(click_for(on, button) == (button == Button::LongOk ? Click::Long : Click::Short));
+    }
+    for (GestureKind gesture : {GestureKind::Tap, GestureKind::Home, GestureKind::Next, GestureKind::Previous}) {
+        CHECK(click_for(off, gesture) == Click::None);
+        CHECK(click_for(on, gesture) == Click::Short);
+    }
+    CHECK(click_for(on, GestureKind::None) == Click::None);
+    CHECK(click_ms(Click::None) == 0);
+    CHECK(click_ms(Click::Short) == 20);
+    CHECK(click_ms(Click::Long) == 70);
+}
+
 // Home is a launcher: UP and DOWN move over the tiles, wrapping, and OK opens the one selected.
 void on_home_the_buttons_pick_a_tile_and_ok_opens_it()
 {
@@ -2223,47 +2259,57 @@ void the_dashboard_second_view_writes_agents_as_lines()
 
 // --- Settings (HUD-006) -----------------------------------------------------------------------
 
-// A device that never stored preferences beeps and shows mascots; stored ones read back as they
-// were.
+// A device that never stored preferences beeps and shows mascots, without clicks; stored ones read
+// back as they were. A byte stored before the click sound (HUD-042) keeps its values, clicks off.
 void preferences_default_on_and_read_back_as_stored()
 {
     const Prefs defaults = decode_prefs(std::nullopt);
-    CHECK(defaults.sound && defaults.mascots);
+    CHECK(defaults.sound && defaults.mascots && !defaults.click);
     for (bool sound : {false, true}) {
         for (bool mascots : {false, true}) {
-            const Prefs back = decode_prefs(encode_prefs(Prefs{sound, mascots}));
-            CHECK(back.sound == sound && back.mascots == mascots);
+            for (bool click : {false, true}) {
+                const Prefs back = decode_prefs(encode_prefs(Prefs{sound, mascots, click}));
+                CHECK(back.sound == sound && back.mascots == mascots && back.click == click);
+            }
         }
     }
+    const Prefs older = decode_prefs(uint8_t{3});  // sound and mascots off, from before HUD-042
+    CHECK(!older.sound && !older.mascots && !older.click);
 }
 
 void ok_on_settings_switches_the_selected_item_only()
 {
+    // The owner's order (2026-12-04, HUD-042): mascots, wait sound, click sound, city, Wi-Fi.
     const Prefs on;
-    const Prefs quiet = change_setting(on, 0);
-    CHECK(!quiet.sound && quiet.mascots);
-    const Prefs plain = change_setting(on, 1);
-    CHECK(plain.sound && !plain.mascots);
-    CHECK(change_setting(quiet, 0).sound);
-    const Prefs same = change_setting(on, kSettingItems);
-    CHECK(same.sound && same.mascots);
+    const Prefs plain = change_setting(on, 0);
+    CHECK(plain.sound && !plain.mascots && !plain.click);
+    const Prefs quiet = change_setting(on, 1);
+    CHECK(!quiet.sound && quiet.mascots && !quiet.click);
+    CHECK(change_setting(quiet, 1).sound);
+    const Prefs clicking = change_setting(on, 2);
+    CHECK(clicking.sound && clicking.mascots && clicking.click);
+    CHECK(!change_setting(clicking, 2).click);
+    for (int item : {kCityItem, kWifiItem, kSettingItems}) {
+        const Prefs same = change_setting(on, item);
+        CHECK(same.sound && same.mascots && !same.click);
+    }
 }
 
 void settings_lists_the_items_and_the_link()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    const Device device = device_with(Prefs{false, true}, true, "");
+    const Device device = device_with(Prefs{false, true, true}, true, "");
     const std::vector<std::string> usb = settings_lines(state, Transport::Usb, kNow + 12'000, device, 1);
-    const std::vector<std::string> expected = {"  WAIT SOUND: OFF", "> MASCOTS: ON", "  CITY: NONE",
-                                               "  WI-FI: NOT JOINED", "LINK: USB", "DATA: 12s AGO",
-                                               "AHERALD TOKEN: SET"};
+    const std::vector<std::string> expected = {"  MASCOTS: ON",     "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
+                                               "  CITY: NONE",      "  WI-FI: NOT JOINED", "LINK: USB",
+                                               "DATA: 12s AGO",     "AHERALD TOKEN: SET"};
     CHECK(usb == expected);
     const std::vector<std::string> stale =
         settings_lines(state, Transport::WiFi, kNow + 120'000, Device{}, 0);
     // Stale data means no live link; the page names the last one (HUD-029).
-    const std::vector<std::string> expected_stale = {"> WAIT SOUND: ON", "  MASCOTS: ON", "  CITY: NONE",
-                                                     "  WI-FI: NONE SAVED", "LINK: NONE, LAST WI-FI",
+    const std::vector<std::string> expected_stale = {"> MASCOTS: ON", "  WAIT SOUND: ON", "  CLICK SOUND: OFF",
+                                                     "  CITY: NONE", "  WI-FI: NONE SAVED", "LINK: NONE, LAST WI-FI",
                                                      "DATA: STALE, 2m AGO", "AHERALD TOKEN: NOT SET"};
     CHECK(stale == expected_stale);
 }
@@ -2274,10 +2320,10 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
     const HudState nothing;
     const std::vector<std::string> lines =
         settings_lines(nothing, Transport::None, kNow, device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM"), 0);
-    CHECK(lines.size() == 7);
-    CHECK(lines.size() == 7 && lines[3] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
-    CHECK(lines.size() == 7 && lines[4] == "LINK: NONE");
-    CHECK(lines.size() == 7 && lines[5] == "DATA: NONE YET");
+    CHECK(lines.size() == 8);
+    CHECK(lines.size() == 8 && lines[4] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK(lines.size() == 8 && lines[5] == "LINK: NONE");
+    CHECK(lines.size() == 8 && lines[6] == "DATA: NONE YET");
 }
 
 // With the sound off a new wait still takes the screen over; it only does not beep.
@@ -3420,18 +3466,18 @@ Action press_city(Nav &nav, const HudState &state, KeyKind kind, char c = 0)
     return press_entry(nav, state, city_entry(nav, state, kind, c));
 }
 
-// Settings lists the city as its third item; OK on it opens the picker on the keyboard of the
+// Settings lists the city as its fourth item; OK on it opens the picker on the keyboard of the
 // Wi-Fi password, with SEARCH for JOIN (HUD-037); OK held closes it again.
 void settings_has_a_city_item_that_opens_the_picker()
 {
-    CHECK(kSettingItems == 4 && kCityItem == 2 && kWifiItem == 3);
+    CHECK(kSettingItems == 5 && kCityItem == 3 && kWifiItem == 4);
     const HudState state = with_data();
     Device device;
     std::vector<std::string> lines = settings_lines(state, Transport::Usb, kNow, device, kCityItem);
-    CHECK(lines.size() > 2 && lines[2] == "> CITY: NONE");
+    CHECK(lines.size() > 3 && lines[3] == "> CITY: NONE");
     device.weather.city = City{"WARSAW", "MAZOVIA", "PL", 52.22977, 21.01178};
     lines = settings_lines(state, Transport::Usb, kNow, device, 0);
-    CHECK(lines.size() > 2 && lines[2] == "  CITY: WARSAW");
+    CHECK(lines.size() > 3 && lines[3] == "  CITY: WARSAW");
     CHECK(change_setting(Prefs{}, kCityItem).sound == Prefs{}.sound);
 
     Nav nav;
@@ -3955,6 +4001,10 @@ void a_tap_on_settings_acts_on_the_item_it_hits()
             CHECK(r.h > 30 && inside(r, area) && r.y >= kStatusBarHeight);
             CHECK(tap_target(view, area, r.x + r.w / 2, r.y + r.h / 2) == i);
             for (int j = 0; j < i; ++j) CHECK(!overlaps(r, settings_row(area, j)));
+            // The link lines at the bottom stay clear of every item (HUD-042: five items).
+            for (int j = kSettingItems; j < kSettingItems + 3; ++j) {
+                CHECK(!overlaps(r, settings_row(area, j)) && r.y < settings_row(area, j).y);
+            }
         }
         const Rect mascots = settings_row(area, 1);
         CHECK(nav.tap(tap_target(view, area, mascots.x + 4, mascots.y + 4), state, kSettingItems) ==
@@ -4238,6 +4288,8 @@ int main(int argc, char **argv)
         {"with_mascots_off_agent_draws_none", with_mascots_off_agent_draws_none},
         {"the_settings_page_draws_its_lines", the_settings_page_draws_its_lines},
         {"a_mascot_draws_the_same_pixels_wherever_it_lands", a_mascot_draws_the_same_pixels_wherever_it_lands},
+        {"ok_held_under_a_second_is_a_long_press", ok_held_under_a_second_is_a_long_press},
+        {"presses_and_gestures_click_when_the_click_sound_is_on", presses_and_gestures_click_when_the_click_sound_is_on},
         {"on_home_the_buttons_pick_a_tile_and_ok_opens_it", on_home_the_buttons_pick_a_tile_and_ok_opens_it},
         {"the_ring_goes_round_the_four_pages_without_home_or_settings", the_ring_goes_round_the_four_pages_without_home_or_settings},
         {"ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept", ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept},

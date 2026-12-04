@@ -324,7 +324,6 @@ firmware c15d089).
   release workflow does. aHerald's side is AH-352. Acceptance: a build of a clean tree, an edited
   tree and the next commit gives `+<hash>`, `+<hash>.dirty` and the new hash without
   reconfiguring; the hello and the About page on the Sticky show it.
-
 ## New pages
 
 - [ ] **HUD-014 — Weather page.**
