@@ -605,26 +605,44 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
     }
 }
 
-// The About page (HUD-023): "aHerald", the firmware's lines, and at the bottom what is wrong.
+// The About page (HUD-023), in the owner's layout: "aHerald HUD" large in the middle of the top
+// third, then the version a little larger than the lines under it, all centred in the room between
+// the title and the problem, which is boxed at the bottom when there is one.
 void about_page(Canvas &canvas, const Rect &body, const HudState &state, const FirmwareInfo &firmware)
 {
-    int y = body.y + 16;
-    text(canvas, body.x + kMargin, y, "aHerald", 5);
-    y += kFontHeight * 5 + 24;
     const int width = body.w - 2 * kMargin;
-    for (const std::string &line : about_lines(firmware)) {
-        text(canvas, body.x + kMargin, y, line, fit(line, 3, width));
-        y += kFontHeight * 3 + 16;
-    }
+    const std::string title = "aHerald HUD";
+    const int title_scale = fit(title, 10, width);
+    const int third = body.h / 3;
+    text(canvas, body.x + (body.w - text_width(title, title_scale)) / 2,
+         body.y + (third - kFontHeight * title_scale) / 2, title, title_scale);
+
     const std::string problem = problem_line(state);
-    if (problem.empty()) return;
     constexpr int kLine = (kFontHeight + 4) * 2;
-    const int count = static_cast<int>(lines_of(problem, chars_in(width - 24, 2)).size());
-    const int top = body.y + body.h - kMargin - count * kLine - 24;
-    const Rect box{body.x + kMargin, top, width, 0};
-    const int bottom = paragraph(canvas, Rect{box.x, top + 12, box.w, 0}, top + 12, problem, 2);
-    canvas.draw_rect(box.x, top, box.w, bottom - top + 4);
-    canvas.draw_rect(box.x + 1, top + 1, box.w - 2, bottom - top + 2);
+    const int problem_lines =
+        problem.empty() ? 0 : static_cast<int>(lines_of(problem, chars_in(width - 24, 2)).size());
+    const int problem_top = body.y + body.h - kMargin - problem_lines * kLine - 24;
+    const int bottom = problem.empty() ? body.y + body.h - kMargin : problem_top - kMargin;
+
+    const std::vector<std::string> lines = about_lines(firmware);
+    const int small = std::max(2, std::min(3, body.h / 140));
+    const int large = small + 1;
+    constexpr int kGap = 14;
+    int block = 0;
+    for (size_t i = 0; i < lines.size(); ++i) block += kFontHeight * (i == 0 ? large : small) + kGap;
+    block -= kGap;
+    int y = body.y + third + (bottom - body.y - third - block) / 2;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const int scale = fit(lines[i], i == 0 ? large : small, width);
+        centered(canvas, body, y, lines[i], scale);
+        y += kFontHeight * (i == 0 ? large : small) + kGap;
+    }
+
+    if (problem.empty()) return;
+    const Rect box{body.x + kMargin, problem_top, width, 0};
+    const int end = paragraph(canvas, Rect{box.x, problem_top + 12, box.w, 0}, problem_top + 12, problem, 2);
+    canvas.draw_rect(box.x, problem_top, box.w, end - problem_top + 4);
+    canvas.draw_rect(box.x + 1, problem_top + 1, box.w - 2, end - problem_top + 2);
 }
 
 }  // namespace

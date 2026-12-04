@@ -2761,9 +2761,9 @@ void the_about_page_shows_its_lines_and_the_problem()
         // The title and five lines.
         const auto bands = row_bands(fine, kStatusBarHeight + 1, h);
         CHECK(bands.size() == 6);
-        // The problem in the bottom quarter, which is empty without one.
-        CHECK(fine.black(0, h * 3 / 4, w, h / 4) == 0);
-        CHECK(problem.black(0, h * 3 / 4, w, h / 4) > 300);
+        // The problem boxed at the bottom, which is empty without one.
+        CHECK(fine.black(0, h - 56, w, 56) == 0);
+        CHECK(problem.black(0, h - 56, w, 56) > 300);
     }
 }
 
