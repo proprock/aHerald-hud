@@ -124,6 +124,12 @@ stays in landscape.
   than 0.21.0). The device sends the frame last drawn on the panel only on that request and only over
   the cable, a chunk at a time between the frames it reads, so a typical screen takes 1–3 s and data
   keeps arriving meanwhile.
+- **Show a page**: with the device on USB, `aherald --hud-show weather --view 1 --orientation portrait`
+  switches the page, its view and the orientation, like the buttons would (HUD-019, aHerald's AH-348).
+  Every part is optional (`current` keeps the page). An orientation is held until `--orientation auto`
+  or a restart; the view lasts until a restart unless a button change saves it. Nothing is written to
+  flash for the request itself. The device answers once the page is on the panel, so
+  `--hud-screenshot` can follow in the same command.
 
 ## Install
 

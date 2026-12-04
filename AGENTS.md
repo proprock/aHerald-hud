@@ -14,7 +14,8 @@ do not duplicate them here, link them.
 - **Read-only (firm).** The device never answers an agent, dismisses a card, runs a command or sends
   anything back except what the protocol defines (its hello over USB, `GET /v1/hud` over Wi-Fi, and,
   agreed by the owner on 2026-12-03 for HUD-018, the frame on its panel in reply to aHerald's
-  screenshot request over USB only, never over Wi-Fi).
+  screenshot request over USB only, never over Wi-Fi; and, agreed on 2026-12-04 for HUD-019, the
+  `shown` answer to aHerald's request to show a page, view and orientation, over USB only).
   The one other request the owner agreed (2026-12-03, HUD-014) is the Weather page's: Open-Meteo's
   city search and forecast over plain HTTP, off until a city is chosen, as `docs/privacy.md` lists. Any
   further outbound request is a product decision for the owner and goes into `docs/privacy.md` in

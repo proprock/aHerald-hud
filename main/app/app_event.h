@@ -17,6 +17,8 @@ enum class AppEvent {
     Touched,
     // A weather request finished; app::weather_link_take() has it (HUD-014).
     WeatherReady,
+    // aHerald asked over USB to show a page; app::usb_link_take_show() has it (HUD-019).
+    Show,
 };
 
 esp_err_t app_event_init();
