@@ -454,7 +454,7 @@ void a_held_orientation_wins_over_the_accelerometer_until_auto()
 void a_requested_view_stays_within_the_page()
 {
     CHECK(with_view(Prefs{}, Page::Clock, 1).view(Page::Clock) == 1);
-    CHECK(with_view(Prefs{}, Page::Clock, 7).view(Page::Clock) == 2);
+    CHECK(with_view(Prefs{}, Page::Clock, 7).view(Page::Clock) == 1);
     CHECK(with_view(Prefs{}, Page::Home, 3).view(Page::Home) == 0);
     const Prefs back = with_view(with_view(Prefs{}, Page::Weather, 1), Page::Weather, 0);
     CHECK(back.view(Page::Weather) == 0 && back.view(Page::Clock) == 0);
@@ -2327,26 +2327,18 @@ void the_clock_shows_local_time_and_date()
     CHECK(ms_to_next_minute(kHostNow - 1) == 1'000);
 }
 
-// The second view lists when each quota window resets.
-void the_clock_second_view_lists_the_quota_resets()
+// The Clock page is drawn in its two views, digital and analog (HUD-022; the quota resets view
+// went on 2026-12-04), in both orientations, from the device's own time too.
+void the_clock_page_draws_in_its_two_views()
 {
     const HudState state = with_data();
-    CHECK((reset_lines(state, kNow) == std::vector<std::string>{"CLAUDE 5H 2h13m", "CLAUDE 7D 3d19h"}));
-    CHECK(reset_lines(HudState{}, kNow).empty());
-}
-
-// The Clock page is drawn in its three views, digital, analog and the resets (HUD-022), in both
-// orientations, from the device's own time too.
-void the_clock_page_draws_in_its_three_views()
-{
-    const HudState state = with_data();
-    CHECK(view_count(Page::Clock) == 3);
+    CHECK(view_count(Page::Clock) == 2);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
         std::vector<Image> views;
         Device device;
-        for (const char *name : {"clock-", "clock-analog-", "clock-resets-"}) {
+        for (const char *name : {"clock-", "clock-analog-"}) {
             views.emplace_back(w, h);
             render(views.back().canvas, state, View{Page::Clock}, Transport::Usb, kNow, Power{}, device);
             views.back().save(name + std::to_string(w));
@@ -2355,8 +2347,7 @@ void the_clock_page_draws_in_its_three_views()
             device.prefs = change_view(device.prefs, Page::Clock);
         }
         CHECK(device.prefs.view(Page::Clock) == kDigitalView);
-        CHECK(views[0].buffer != views[1].buffer && views[1].buffer != views[2].buffer &&
-              views[0].buffer != views[2].buffer);
+        CHECK(views[0].buffer != views[1].buffer);
         // Without data the RTC's time is shown, not the "no time" lines, on either face.
         for (int view : {kDigitalView, kAnalogView}) {
             Device rtc;
@@ -2422,7 +2413,8 @@ void the_analog_face_points_its_hands()
     three.canvas.clear(GrayLevel::White);
     const Dial dial = analog_face(three.canvas, Rect{0, 0, 480, 600}, at(15, 0), "FRI 4 DEC 2026");
     three.save("analog-face-1500");
-    CHECK(ink_at(three, dial, 0, 0.7));    // the minute hand at 12
+    CHECK(ink_at(three, dial, 0, 0.62));   // the minute hand at 12
+    CHECK(!ink_at(three, dial, 0, 0.71));  // clear of the long tick (shortened on 2026-12-04)
     CHECK(ink_at(three, dial, 90, 0.4));   // the hour hand at 3
     CHECK(!ink_at(three, dial, 90, 0.7));  // and shorter
     CHECK(!ink_at(three, dial, 270, 0.4) && !ink_at(three, dial, 180, 0.4));
@@ -2430,14 +2422,13 @@ void the_analog_face_points_its_hands()
     half.canvas.clear(GrayLevel::White);
     analog_face(half.canvas, Rect{0, 0, 480, 600}, at(9, 30), "FRI 4 DEC 2026");
     half.save("analog-face-0930");
-    CHECK(ink_at(half, dial, 180, 0.7));    // the minute hand at 6
+    CHECK(ink_at(half, dial, 180, 0.62));   // the minute hand at 6
     CHECK(ink_at(half, dial, 285, 0.4));    // the hour hand half way from 9 to 10
     CHECK(!ink_at(half, dial, 270, 0.45) && !ink_at(half, dial, 300, 0.45));
-    CHECK(!ink_at(half, dial, 0, 0.7) && !ink_at(half, dial, 90, 0.4));
+    CHECK(!ink_at(half, dial, 0, 0.62) && !ink_at(half, dial, 90, 0.4));
 }
 
-// The Dashboard's clock block draws the face the Clock page last chose; the resets view leaves it
-// digital (HUD-022).
+// The Dashboard's clock block draws the face the Clock page last chose (HUD-022).
 void the_dashboard_clock_follows_the_clock_view()
 {
     const HudState state = with_data();
@@ -2447,7 +2438,7 @@ void the_dashboard_clock_follows_the_clock_view()
         const Rect block = dashboard_layout(Rect{0, 0, w, h}).clock;
         std::vector<Image> views;
         Device device;
-        for (int view = 0; view < 3; ++view) {
+        for (int view = 0; view < 2; ++view) {
             views.emplace_back(w, h);
             render(views.back().canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, device);
             device.prefs = change_view(device.prefs, Page::Clock);
@@ -2460,7 +2451,6 @@ void the_dashboard_clock_follows_the_clock_view()
             return true;
         };
         CHECK(!same_block(views[0], views[1]));
-        CHECK(same_block(views[0], views[2]));
         bool grey = false;
         for (int y = block.y; y < block.y + block.h; ++y)
             for (int x = block.x; x < block.x + block.w; ++x) grey = grey || (views[1].pixel(x, y) % 3 != 0);
@@ -2826,8 +2816,10 @@ void the_about_page_centres_its_title_and_lines()
         // The title in the top third, the largest, centred.
         CHECK(bands[0].second < kStatusBarHeight + body / 3);
         CHECK(height(0) >= kFontHeight * 6);
-        // Room before the lines, which are centred, the version larger than the rest.
+        // Room before the lines, which are centred, the version larger than the rest; in portrait
+        // half the room the centred block left (the owner, 2026-12-04).
         CHECK(bands[1].first - bands[0].second >= 2 * (bands[2].first - bands[1].second));
+        if (h > w) CHECK(bands[1].first - bands[0].second <= body / 5);
         for (size_t i = 0; i < bands.size(); ++i) CHECK(std::abs(centre(i) - w / 2) <= 8);
         CHECK(height(1) > height(2));
         for (size_t i = 3; i < bands.size(); ++i) CHECK(height(i) == height(2));
@@ -3672,8 +3664,7 @@ int main(int argc, char **argv)
         {"a_snapshot_carries_the_host_utc_offset", a_snapshot_carries_the_host_utc_offset},
         {"the_wall_time_comes_from_the_host_else_the_rtc", the_wall_time_comes_from_the_host_else_the_rtc},
         {"the_clock_shows_local_time_and_date", the_clock_shows_local_time_and_date},
-        {"the_clock_second_view_lists_the_quota_resets", the_clock_second_view_lists_the_quota_resets},
-        {"the_clock_page_draws_in_its_three_views", the_clock_page_draws_in_its_three_views},
+        {"the_clock_page_draws_in_its_two_views", the_clock_page_draws_in_its_two_views},
         {"the_analog_face_has_twelve_ticks_four_longer", the_analog_face_has_twelve_ticks_four_longer},
         {"the_analog_face_points_its_hands", the_analog_face_points_its_hands},
         {"the_dashboard_clock_follows_the_clock_view", the_dashboard_clock_follows_the_clock_view},
