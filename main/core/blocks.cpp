@@ -377,12 +377,39 @@ void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_
     const WeatherState &state = device.weather;
     const std::vector<std::string> lines = weather_lines(state, device.provisioned, local_ms, 0);
     int y = area.y + kMargin;
+    const int width = area.w - 2 * kMargin;
     if (device.provisioned && state.city && state.weather && lines.size() > 2) {
+        // Under the symbol and temperature: the word, the range, the wind, the room, the age when
+        // old, small; a range too wide for one line goes on two (HUD-017).
+        std::vector<std::string> rest;
+        for (size_t i = 2; i < lines.size(); ++i) {
+            if (lines[i] == "OPEN-METEO.COM") continue;
+            const size_t bullet = lines[i].find(kBullet);
+            if (bullet != std::string::npos && text_width(lines[i], 2) > width + kFontSpacing * 2) {
+                rest.push_back(lines[i].substr(0, bullet - 1));
+                rest.push_back(lines[i].substr(bullet + 2));
+            } else {
+                rest.push_back(lines[i]);
+            }
+        }
+        constexpr int kLine = kFontHeight * 2 + 6;
         centered(canvas, area, y, lines[0], 3);
         y += kFontHeight * 3 + kMargin;
-        const int scale = std::max(2, std::min(6, (area.h - 2 * kFontHeight * 3 - 4 * kMargin) * 5 / (kFontHeight * 8)));
+        const int free = area.y + area.h - kMargin - y;
+        // Drop lines from the end before the symbol and temperature get smaller than scale 3.
+        while (rest.size() > 1 && weather_now_height(3) + kMargin + static_cast<int>(rest.size()) * kLine > free)
+            rest.pop_back();
+        const int below = static_cast<int>(rest.size()) * kLine;
+        int scale = 8;
+        while (scale > 2 && (weather_now_width(lines[1], scale) > width ||
+                             weather_now_height(scale) + kMargin + below > free))
+            --scale;
+        y += std::max(0, (free - weather_now_height(scale) - kMargin - below) / 2);
         y += weather_now(canvas, area, y, state.weather->code, lines[1], scale) + kMargin;
-        centered(canvas, area, y, lines[2], 2);
+        for (const std::string &line : rest) {
+            centered(canvas, area, y, line, 2);
+            y += kLine;
+        }
         return;
     }
     // What to do: the lines wrapped small, without the source.

@@ -2541,7 +2541,7 @@ void the_dashboard_weather_block_shows_the_day()
         device.provisioned = true;
         device.weather = warsaw_weather();
         Image image(w, h);
-        render(image.canvas, HudState{}, View{Page::Dashboard}, Transport::None, 1000, Power{}, device);
+        render(image.canvas, with_data(), View{Page::Dashboard}, Transport::Usb, kNow, Power{}, device);
         image.save(std::string("dashboard-weather-") + std::to_string(w));
         const Rect block = dashboard_layout(Rect{0, 0, w, h}).weather;
         std::vector<std::pair<int, int>> bands;
