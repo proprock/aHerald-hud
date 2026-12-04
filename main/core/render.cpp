@@ -349,6 +349,13 @@ void icon_weather(Canvas &canvas, int x, int y, GrayLevel ink)
     fill(canvas, Rect{x + 6, y + 34, 34, 10}, ink);
 }
 
+void icon_about(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    ring(canvas, x + 24, y + 24, 21, 17, ink);
+    disc(canvas, x + 24, y + 13, 3, ink);
+    fill(canvas, Rect{x + 21, y + 20, 6, 17}, ink);
+}
+
 void icon_settings(Canvas &canvas, int x, int y, GrayLevel ink)
 {
     ring(canvas, x + 24, y + 24, 15, 7, ink);
@@ -366,7 +373,7 @@ const char *tile_name(Page page)
     case Page::Clock: return "CLOCK";
     case Page::Weather: return "WEATHER";
     case Page::Settings: return "SETTINGS";
-    case Page::About:
+    case Page::About: return "ABOUT";
     case Page::Home: break;
     }
     return "";
@@ -382,7 +389,7 @@ void tile_icon(Canvas &canvas, Page page, int x, int y, GrayLevel ink)
     case Page::Clock: icon_clock(canvas, x, y, ink); break;
     case Page::Weather: icon_weather(canvas, x, y, ink); break;
     case Page::Settings: icon_settings(canvas, x, y, ink); break;
-    case Page::About:
+    case Page::About: icon_about(canvas, x, y, ink); break;
     case Page::Home: break;
     }
 }
@@ -496,7 +503,7 @@ int home_tile_at(const Rect &area, int x, int y)
     return -1;
 }
 
-std::vector<std::string> home_hints(const HudState &state, Transport transport, const FirmwareInfo &)
+std::vector<std::string> home_hints(const HudState &state, Transport transport, const FirmwareInfo &firmware)
 {
     std::vector<std::string> hints(kTileCount);
     // Each hint goes to its page's tile, wherever the order puts it.
@@ -509,6 +516,7 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport, 
     hint(Page::Settings) = transport == Transport::Usb    ? "USB"
                             : transport == Transport::WiFi ? "WI-FI"
                                                            : "NO LINK";
+    hint(Page::About) = about_hint(firmware);
     const Snapshot *snapshot = state.snapshot();
     if (snapshot == nullptr) return hints;
     if (!snapshot->sessions.empty()) {
@@ -552,10 +560,23 @@ Rect agent_mascot(const Rect &area, std::string_view harness, int view)
 
 namespace {
 
-void home(Canvas &canvas, const Rect &area, const HudState &state, Transport transport, int selected)
+// The About tile's mark while something is wrong (HUD-023): a black disc with a white '!' at the
+// tile's top right; the About page says what.
+void problem_mark(Canvas &canvas, const Rect &tile)
+{
+    const int cx = tile.x + tile.w - 44;
+    const int cy = tile.y + 34;
+    disc(canvas, cx, cy, 22, GrayLevel::Black);
+    fill(canvas, Rect{cx - 3, cy - 14, 6, 18}, GrayLevel::White);
+    fill(canvas, Rect{cx - 3, cy + 8, 6, 6}, GrayLevel::White);
+}
+
+void home(Canvas &canvas, const Rect &area, const HudState &state, Transport transport, int selected,
+          const FirmwareInfo &firmware)
 {
     constexpr int char_width = kFontWidth + kFontSpacing;
-    const std::vector<std::string> hints = home_hints(state, transport);
+    const std::vector<std::string> hints = home_hints(state, transport, firmware);
+    const bool problem = !std::string(problem_line(state)).empty();
     for (int i = 0; i < kTileCount; ++i) {
         const Rect t = home_tile(area, i);
         const GrayLevel ink = GrayLevel::Black;
@@ -564,6 +585,7 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
         if (i == selected) fill(canvas, Rect{t.x + t.w - 15, t.y, 15, t.h}, GrayLevel::Black);
         constexpr int kPad = 10;
         tile_icon(canvas, kTiles[i], t.x + kPad + 4, t.y + kPad + 4, ink);
+        if (kTiles[i] == Page::About && problem) problem_mark(canvas, t);
         const int room = t.w - 2 * kPad;
         // The name, then the hint under it on up to two lines (room for two is always kept, so the
         // names line up).
@@ -581,16 +603,28 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
             y += kHintLine;
         }
     }
-    // The free slot after the last tile names a problem, if there is one.
-    const char *problem = state.problem() == Problem::UpdateFirmware ? "UPDATE FIRMWARE"
-                          : state.problem() == Problem::Reprovision  ? "TOKEN REFUSED"
-                          : state.snapshot() == nullptr               ? "NO DATA YET"
-                                                                      : "";
-    if (*problem != '\0') {
-        const Rect slot = home_tile(area, kTileCount);
-        const int scale = fit(problem, 3, slot.w - 28);
-        text(canvas, slot.x + 14, slot.y + slot.h / 2 - kFontHeight * scale / 2, problem, scale);
+}
+
+// The About page (HUD-023): "aHerald", the firmware's lines, and at the bottom what is wrong.
+void about_page(Canvas &canvas, const Rect &body, const HudState &state, const FirmwareInfo &firmware)
+{
+    int y = body.y + 16;
+    text(canvas, body.x + kMargin, y, "aHerald", 5);
+    y += kFontHeight * 5 + 24;
+    const int width = body.w - 2 * kMargin;
+    for (const std::string &line : about_lines(firmware)) {
+        text(canvas, body.x + kMargin, y, line, fit(line, 3, width));
+        y += kFontHeight * 3 + 16;
     }
+    const std::string problem = problem_line(state);
+    if (problem.empty()) return;
+    constexpr int kLine = (kFontHeight + 4) * 2;
+    const int count = static_cast<int>(lines_of(problem, chars_in(width - 24, 2)).size());
+    const int top = body.y + body.h - kMargin - count * kLine - 24;
+    const Rect box{body.x + kMargin, top, width, 0};
+    const int bottom = paragraph(canvas, Rect{box.x, top + 12, box.w, 0}, top + 12, problem, 2);
+    canvas.draw_rect(box.x, top, box.w, bottom - top + 4);
+    canvas.draw_rect(box.x + 1, top + 1, box.w - 2, bottom - top + 2);
 }
 
 }  // namespace
@@ -737,6 +771,8 @@ Screen screen_for(const HudState &state, const View &view)
     const Problem problem = state.problem();
     if (view.takeover && problem == Problem::None && state.any_needs_you()) return Screen::NeedsYou;
     if (view.page == Page::Settings) return view.city ? Screen::City : Screen::Settings;
+    // About says what is wrong, so it shows over every problem too (HUD-023).
+    if (view.page == Page::About) return Screen::About;
     if (view.page == Page::Home) return Screen::Home;
     // The clock runs on the board's RTC without data and over a problem (HUD-013).
     if (view.page == Page::Clock) return Screen::Clock;
@@ -776,7 +812,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
                 "Wi-Fi: run aherald --hud-provision once over USB"});
         break;
     case Screen::Home:
-        home(canvas, area, state, transport, view.tile);
+        home(canvas, area, state, transport, view.tile, device.firmware);
         break;
     case Screen::Clock:
         clock_page(canvas, body, state, local_ms, device);
@@ -809,6 +845,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota));
         break;
     case Screen::About:
+        about_page(canvas, body, state, device.firmware);
         break;
     }
 }

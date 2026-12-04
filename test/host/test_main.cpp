@@ -431,7 +431,9 @@ void a_show_request_takes_what_it_knows_and_needs_an_id()
 void every_page_has_its_protocol_name()
 {
     CHECK(page_named("home") == Page::Home);
-    for (const Page page : kTiles) CHECK(page_named(page_name(page)) == page);
+    // About (HUD-023) has no name in aHerald's protocol yet; aHerald defines the names first.
+    for (const Page page : kTiles)
+        if (page != Page::About) CHECK(page_named(page_name(page)) == page);
     CHECK(std::string(page_name(Page::Weather)) == "weather");
     CHECK(!page_named("Weather") && !page_named(""));
 }

@@ -70,6 +70,9 @@ Action Nav::press(Button button, const HudState &state, int settings)
             setting_ = wrap(setting_ + step, settings);
         }
         return Action::None;
+    case Page::About:  // one view, nothing to change (HUD-023)
+        if (button == Button::LongOk) move_to(Page::Home);
+        return Action::None;
     default:
         if (button == Button::Ok) return Action::ChangeView;
         if (button == Button::LongOk) {
