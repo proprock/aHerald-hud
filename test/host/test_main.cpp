@@ -721,6 +721,7 @@ void stale_data_is_marked_in_the_status_bar()
           fresh.black(0, 0, kWidth / 2, kStatusBarHeight) + 100);
 }
 
+
 // --- status bar (AH-343) ---------------------------------------------------------------------
 
 // The left corner of the status bar, where the link icon goes.
@@ -732,6 +733,20 @@ bool same(const Image &a, const Image &b, int x, int y, int w, int h)
         for (int i = x; i < x + w; ++i)
             if (a.pixel(i, j) != b.pixel(i, j)) return false;
     return true;
+}
+
+// With stale data the status bar shows no link, only STALE and its age, whichever link the data
+// came over (HUD-029: the USB icon stayed after the cable was pulled).
+void stale_data_shows_no_link()
+{
+    HudState state;
+    state.on_snapshot(fixture("empty.json"), kNow);
+    const Image usb = draw(state, Page::Sessions, Transport::Usb, kNow + 120'000, "stale-usb");
+    const Image wifi = draw(state, Page::Sessions, Transport::WiFi, kNow + 120'000, "stale-wifi");
+    const Image none = draw(state, Page::Sessions, Transport::None, kNow + 120'000, "stale-none");
+    CHECK(same(usb, wifi, 0, 0, kWidth / 2, kStatusBarHeight));
+    CHECK(same(usb, none, 0, 0, kWidth / 2, kStatusBarHeight));
+    CHECK(usb.black(0, 0, kWidth / 2, kStatusBarHeight) > 100);  // "STALE 2m"
 }
 
 // Like the stock firmware: a white bar with the link icon at the left and the battery and its
@@ -1662,7 +1677,11 @@ void home_tiles_carry_live_hints()
     Device device;
     device.firmware.version = "0.2.0";
     const std::vector<std::string> about = home_hints(HudState{}, Transport::None, device);
-    CHECK(about.size() == 8 && about.back() == "VERSION 0.2.0");
+    // The version alone, one line on the tile (the owner, 2026-12-04).
+    CHECK(about.size() == 8 && about.back() == "0.2.0");
+    // Once the data is stale no link is live: Settings says so (HUD-029).
+    const std::vector<std::string> stale = home_hints(state, Transport::Usb, Device{}, kNow + 120'000);
+    CHECK(stale.size() == kTileCount && stale[6] == "NO LINK");
 }
 
 
@@ -2064,8 +2083,9 @@ void settings_lists_the_items_and_the_link()
     CHECK(usb == expected);
     const std::vector<std::string> stale =
         settings_lines(state, Transport::WiFi, kNow + 120'000, Device{}, 0);
+    // Stale data means no live link; the page names the last one (HUD-029).
     const std::vector<std::string> expected_stale = {"> WAIT SOUND: ON", "  MASCOTS: ON", "  CITY: NONE",
-                                                     "LINK: WI-FI", "DATA: STALE, 2m AGO",
+                                                     "LINK: NONE, LAST WI-FI", "DATA: STALE, 2m AGO",
                                                      "WI-FI: NOT PROVISIONED"};
     CHECK(stale == expected_stale);
 }
@@ -2767,7 +2787,7 @@ void about_lists_the_firmware_and_its_flash()
     info.nvs_total = 630;
     CHECK((about_lines(info) == std::vector<std::string>{"VERSION 0.2.0", "2026-12-04 09:32 UTC",
                                                          "APP 1.2M OF 1.5M", "277K FREE", "NVS 6% USED"}));
-    CHECK(about_hint(info) == "VERSION 0.2.0");
+    CHECK(about_hint(info) == "0.2.0");
     CHECK((about_lines(FirmwareInfo{}) == std::vector<std::string>{"VERSION ?", "APP SIZE UNKNOWN", "NVS UNKNOWN"}));
     CHECK(about_hint(FirmwareInfo{}).empty());
 }
@@ -3637,6 +3657,7 @@ int main(int argc, char **argv)
         {"the_quota_page_fills_each_bar_to_its_percentage",
          the_quota_page_fills_each_bar_to_its_percentage},
         {"stale_data_is_marked_in_the_status_bar", stale_data_is_marked_in_the_status_bar},
+        {"stale_data_shows_no_link", stale_data_shows_no_link},
         {"the_status_bar_is_white_with_the_link_left_and_the_battery_right",
          the_status_bar_is_white_with_the_link_left_and_the_battery_right},
         {"the_link_icon_tells_usb_from_wifi_and_says_when_there_is_none",
