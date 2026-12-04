@@ -4,6 +4,7 @@
 #include <atomic>
 
 #include "app_event.h"
+#include "buttons.h"
 #include "button_gpio.h"
 #include "iot_button.h"
 #include "pin_config.h"
@@ -11,8 +12,8 @@
 
 namespace {
 
-constexpr uint16_t kLongPressTimeMs = 2000;
-constexpr uint16_t kShortPressTimeMs = 180;
+constexpr uint16_t kLongPressTimeMs = hud::kLongPressMs;
+constexpr uint16_t kShortPressTimeMs = hud::kShortPressMs;
 button_handle_t s_up_button = nullptr;
 button_handle_t s_down_button = nullptr;
 button_handle_t s_refresh_button = nullptr;

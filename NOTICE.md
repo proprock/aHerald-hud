@@ -20,7 +20,8 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
   `sticky_charger`, `sticky_display`, `sticky_imu` and `sticky_sht40` from
   `examples/esp-idf/dashboard/main`, unchanged except that `canvas.h` exposes the buffer's
   `capacity()`; `sticky_buttons` and `sticky_imu` post to this
-  project's `main/app/app_event.h`.
+  project's `main/app/app_event.h`; `sticky_buttons` takes its press timings from
+  `main/core/buttons.h` (HUD-041).
 
 The MIT License text of that repository:
 

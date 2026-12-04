@@ -324,6 +324,25 @@ firmware c15d089).
   release workflow does. aHerald's side is AH-352. Acceptance: a build of a clean tree, an edited
   tree and the next commit gives `+<hash>`, `+<hash>.dirty` and the new hash without
   reconfiguring; the hello and the About page on the Sticky show it.
+## Buttons (branch `fix/HUD-041-long-press`)
+
+- [ ] **HUD-041 — A shorter long press of OK.**
+  Asked by the owner on 2026-12-04: holding OK takes about 2–3 s to act, too long; short presses
+  work well and stay as they are. The long press fired 2000 ms after the press went down (Seeed's
+  value), and the page then needs its refresh (a partial one about 1 s), so the screen answered
+  about 3 s after the press. Depends on nothing. Acceptance:
+  - The timings live in `main/core/buttons.h` and the Seeed button code takes them from there
+    (local change listed in `NOTICE.md`).
+  - Host test: a press held 650 ms is a long one; one released at 400 ms or sooner stays a short
+    one; the short-press wait stays 180 ms.
+  - README's button table names the new hold time.
+  - Hand check on the Sticky (defined before implementing), with firmware from this branch, external
+    power, any link: (1) on a ring page, hold OK and count: Home starts drawing well under a second
+    after the press; (2) ten quick OK presses on a ring page each switch the view, none goes Home;
+    (3) ten ordinary unhurried OK presses on Home each open the tile, none is taken as held;
+    (4) in Settings, OK still changes the item and holding OK goes Home; in the city picker holding
+    OK leaves the keys; (5) UP and DOWN unchanged; (6) a held OK while Needs you shows only
+    acknowledges it.
 
 ## New pages
 
