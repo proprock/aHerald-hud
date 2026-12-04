@@ -144,6 +144,13 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   hints read well in both orientations, the time changes at the minute, the weather when a new
   forecast arrives.
 
+- [ ] **HUD-027 — Cyrillic in Latin.**
+  Seen by the owner on 2026-12-04: a session named in Russian showed as "???????? About ?" on the
+  Dashboard, as the 5x7 font has ASCII only. `ascii_fold` now spells Russian and Ukrainian letters
+  in Latin ("Добавить" is "Dobavit", "ЮЛЯ" is "YULYA"); other scripts stay '?'. Implemented with host
+  tests on `feature/HUD-027-cyrillic-transliteration`. Remains, on the Sticky: a session named in
+  Russian reads in Latin on the Dashboard, Agent and Sessions pages.
+
 - [ ] **HUD-024 — Views kept per orientation.**
   Asked by the owner on 2026-12-04: each page keeps the view OK chose separately for landscape and
   portrait, so the Clock can show digits standing wide and the dial standing tall; the Dashboard's

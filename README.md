@@ -31,6 +31,8 @@ run a command. The wire format is aHerald's
   `NO SESSION`. The second view writes each agent as lines: the agent, name and state; the folder;
   a line per quota window. The Clock and Weather blocks are those of their pages, smaller; the
   Weather block leaves out the city.
+- **Text** from aHerald is drawn in ASCII: Latin letters lose their marks, Russian and Ukrainian
+  ones are spelled in Latin ("Добавить" reads "Dobavit"), and any other character is a `?`.
 - **Sessions**: two lines per session: the harness (or, in the second view, its mascot), the state
   and for how long; under them the session name and folder.
 - **Quota**: what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
