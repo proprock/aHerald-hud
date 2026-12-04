@@ -182,6 +182,11 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   Implemented on `feature/HUD-034-known-networks` with a host test for the tap. Remains, on the
   Sticky: the page in both orientations, with buttons and taps, and with a problem shown.
   The Wi-Fi keyboard stays as it is (owner, 2026-12-04).
+  Open decision (owner, 2026-12-04: "choose later which is better"), after seeing it on the panel:
+  Settings as now (pocketplay's rows), after the stock firmware (rules between rows, On/Off pills,
+  ">" for a screen below), or a mix; and the keyboard as now or exactly as pocketplay's (SHIFT, SYM,
+  SPACE, DEL, JOIN in the bottom row, BACK beside the network's name). Photos of both firmwares were
+  sent in the session of 2026-12-04; the decision is to be recorded here.
 
 - [ ] **HUD-033 — A wait dismissed in aHerald takes Needs you down.**
   Asked by the owner on 2026-12-04. aHerald's AH-355 marks a waiting session `"dismissed": true` once
