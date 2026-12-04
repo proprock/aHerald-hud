@@ -188,11 +188,15 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   password's keyboard (one layout, SEARCH for JOIN, 2 to 24 characters); CLEAR is a button of the
   screen at the right of the field on both screens, reached after the last key: on the picker it
   turns the weather off, on the password it empties the field. Then (owner, same day): BACK leaves
-  the keyboard's bottom row for the screen, at the right of CLEAR, both as wide as their word; DEL
+  the keyboard's bottom row for the screen, at the left of the field, CLEAR at its right, both as
+  wide as their word; DEL
   becomes a backspace icon and SHIFT an arrow icon; the bottom row is SYM, SPACE, JOIN or SEARCH.
   Depends on HUD-035.
-  Implemented on `feature/HUD-034-known-networks` with host tests. Remains, on the Sticky: a city
-  found and chosen with buttons and with taps in both orientations, CLEAR on both screens.
+  Then BACK moved to the left of the field, CLEAR staying at its right (owner, same day: back is
+  looked for at the left, and the two are harder to mix up).
+  Implemented on `feature/HUD-034-known-networks` with host tests. Checked by the owner on the
+  panel on 2026-12-04 (firmware ea086d8): the keyboard screens, icons and buttons are fine apart
+  from BACK's place. Remains: BACK at the left of the field on both screens.
 
 - [ ] **HUD-036 — Settings redesigned after pocketplay's settings screen.**
   Asked by the owner on 2026-12-04 after photos of the stock firmware and pocketplay: pocketplay's

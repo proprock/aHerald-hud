@@ -78,7 +78,8 @@ Rect settings_row(const Rect &area, int i);
 Rect wifi_row(const Rect &area, int i);
 // The Wi-Fi list's buttons in one row at the bottom: 0 BACK at the left, 1 SCAN AGAIN at the right.
 Rect wifi_button(const Rect &area, int i);
-// The keyboard's key `i` and the screen's buttons at the right of the field (0 CLEAR, 1 BACK), on
+// The keyboard's key `i` and the screen's buttons beside the field (0 CLEAR at its right, 1 BACK at
+// its left), on
 // the Wi-Fi password and the city picker alike (HUD-037).
 Rect keyboard_key(const Rect &area, const Keyboard &keyboard, int i);
 Rect keyboard_button(const Rect &area, int i);

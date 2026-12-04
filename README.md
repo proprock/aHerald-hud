@@ -74,8 +74,8 @@ run a command. The wire format is aHerald's
   bottom (UP and DOWN reach them after the networks, BACK first). A saved or open network joins at once; a
   locked one opens a keyboard (digits, letters, SHIFT for one capital and backspace as icons, SYM
   for symbols, SPACE, JOIN once 8 to 63 characters are typed). UP and DOWN step over the keys, OK
-  presses one, a tap hits it. CLEAR and BACK stand at the right of the field, reached after the
-  last key: CLEAR empties it, BACK (or OK held) goes back to the list. The password shows as stars but for its last character. A network
+  presses one, a tap hits it. BACK stands at the left of the field and CLEAR at its right, both
+  reached after the last key: CLEAR empties it, BACK (or OK held) goes back to the list. The password shows as stars but for its last character. A network
   joined from the device is saved with the address of the network used last; aHerald's data still
   needs `aherald --hud-provision` once over USB for the token. A failed join offers TRY AGAIN,
   PASSWORD and BACK.

@@ -544,18 +544,19 @@ Rect wifi_button(const Rect &area, int i)
 
 namespace {
 
-// CLEAR and BACK at the right of a keyboard screen's field, each as wide as its word.
+// BACK at the left of a keyboard screen's field and CLEAR at its right, each as wide as its word.
 constexpr const char *kKeyboardButtons[2] = {"CLEAR", "BACK"};
 int keyboard_button_width(int i) { return text_width(kKeyboardButtons[i], 2) + 24; }
 
-// The field of a keyboard screen, CLEAR and BACK at its right: under the title, above the hint and
-// the keys.
+// The field of a keyboard screen, between BACK and CLEAR: under the title, above the hint and the
+// keys.
 Rect keyboard_field(const Rect &area)
 {
     const int top = area.y + kStatusBarHeight + 40;
     const int height = kFontHeight * 4 + 16;
-    const int buttons = keyboard_button_width(0) + keyboard_button_width(1) + 2 * kKeyGap;
-    return Rect{area.x + kMargin, top, area.w - 2 * kMargin - buttons, height};
+    const int left = area.x + kMargin + keyboard_button_width(1) + kKeyGap;
+    const int right = area.x + area.w - kMargin - keyboard_button_width(0) - kKeyGap;
+    return Rect{left, top, right - left, height};
 }
 
 }  // namespace
@@ -563,8 +564,9 @@ Rect keyboard_field(const Rect &area)
 Rect keyboard_button(const Rect &area, int i)
 {
     const Rect field = keyboard_field(area);
-    const int left = field.x + field.w + kKeyGap + (i == 1 ? keyboard_button_width(0) + kKeyGap : 0);
-    return Rect{left, field.y, keyboard_button_width(i), field.h};
+    const int width = keyboard_button_width(i);
+    const int left = i == 0 ? field.x + field.w + kKeyGap : field.x - kKeyGap - width;
+    return Rect{left, field.y, width, field.h};
 }
 
 Rect keyboard_key(const Rect &area, const Keyboard &keyboard, int i)

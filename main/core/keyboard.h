@@ -3,7 +3,7 @@
 // The on-device keyboard (HUD-035), laid out after pocketplay's (MIT; its layout only, no code):
 // digits, three rows of letters, SHIFT for one letter, SYM for the symbols, SPACE, backspace and
 // JOIN, which is SEARCH for a city (HUD-037). After the keys come the screen's CLEAR and BACK, at
-// the right of the field: the buttons step over the keys and then them, a tap hits one. Pure.
+// the right and the left of the field: the buttons step over the keys and then them, a tap hits one. Pure.
 
 #include <string>
 #include <vector>
