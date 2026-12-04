@@ -2529,6 +2529,35 @@ void the_forecast_days_share_one_size()
     }
 }
 
+// The Dashboard's weather block shows the day's range, the wind and the room under the word, all
+// at the small text size and inside the block, in either orientation; where "HIGH … • LOW …" is
+// too wide it takes two lines rather than a smaller size (HUD-017).
+void the_dashboard_weather_block_shows_the_day()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        device.provisioned = true;
+        device.weather = warsaw_weather();
+        Image image(w, h);
+        render(image.canvas, HudState{}, View{Page::Dashboard}, Transport::None, 1000, Power{}, device);
+        image.save(std::string("dashboard-weather-") + std::to_string(w));
+        const Rect block = dashboard_layout(Rect{0, 0, w, h}).weather;
+        std::vector<std::pair<int, int>> bands;
+        for (int y = block.y; y < block.y + block.h; ++y) {
+            if (image.black(block.x + 4, y, block.w - 8, 1) == 0) continue;
+            if (!bands.empty() && bands.back().second == y - 1) bands.back().second = y;
+            else bands.emplace_back(y, y);
+        }
+        // The city, the symbol and temperature, the word, the range, the wind, the room.
+        CHECK(bands.size() >= 6);
+        if (bands.size() < 6) continue;
+        for (size_t i = 3; i < bands.size(); ++i) CHECK(bands[i].second - bands[i].first + 1 >= kFontHeight * 2 - 1);
+        CHECK(bands.back().second < block.y + block.h - 4);
+    }
+}
+
 // --- the city picker (HUD-014) ----------------------------------------------------------------
 
 // Opens Settings, selects CITY and presses OK.
@@ -3000,6 +3029,7 @@ int main(int argc, char **argv)
         {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},
         {"the_clock_face_stacks_the_time_when_tall", the_clock_face_stacks_the_time_when_tall},
         {"the_weather_page_fills_its_space", the_weather_page_fills_its_space},
+        {"the_dashboard_weather_block_shows_the_day", the_dashboard_weather_block_shows_the_day},
         {"the_forecast_reply_is_read_field_by_field", the_forecast_reply_is_read_field_by_field},
         {"a_bad_forecast_reply_is_refused_and_a_partial_one_cut", a_bad_forecast_reply_is_refused_and_a_partial_one_cut},
         {"the_city_search_reply_lists_the_cities", the_city_search_reply_lists_the_cities},
