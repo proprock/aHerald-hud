@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "build_info.h"
 #include "crc32.h"
 #include "driver/uart.h"
 #include "esp_heap_caps.h"
@@ -17,6 +18,7 @@
 #include "screen.h"
 #include "settings.h"
 #include "shot.h"
+#include "wifi_link.h"
 
 namespace app {
 
@@ -111,14 +113,27 @@ void provision(const hud::Provision &record)
         send("{\"provisioned\":false,\"reason\":\"" + problem + "\"}");
         return;
     }
-    if (settings_save(record) != ESP_OK) {
+    // Added to the saved networks, or replacing the one with its SSID (HUD-034).
+    if (networks_provision(record) != ESP_OK) {
         send("{\"provisioned\":false,\"reason\":\"cannot store the settings\"}");
         return;
     }
     send("{\"provisioned\":true}");
     uart_wait_tx_done(kPort, pdMS_TO_TICKS(500));
-    // Start again on the new network.
+    // Start again with the new network among the saved ones.
     esp_restart();
+}
+
+// Forgets a saved network (HUD-034); the device leaves it when it is the one joined.
+void forget(const std::string &ssid)
+{
+    bool forgotten = false;
+    if (networks_forget(ssid, forgotten) != ESP_OK) {
+        send("{\"forgotten\":false,\"reason\":\"cannot store the settings\"}");
+        return;
+    }
+    send(hud::forgotten_record(forgotten));
+    if (forgotten) wifi_link_forgotten(ssid);
 }
 
 void task(void *)
@@ -141,6 +156,11 @@ void task(void *)
                 last_frame = now_ms();
                 if (message.kind == hud::Kind::Provision) {
                     provision(message.provision);
+                } else if (message.kind == hud::Kind::Networks) {
+                    // Only here, on the cable; never a password.
+                    send(hud::networks_record(networks_copy()));
+                } else if (message.kind == hud::Kind::Forget) {
+                    forget(message.forget_ssid);
                 } else if (message.kind == hud::Kind::Show) {
                     // Only here, on the cable, like the screenshot.
                     post_show(message.show);

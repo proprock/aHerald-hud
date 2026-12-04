@@ -19,6 +19,7 @@ namespace hud {
 // What fills the screen below the status bar.
 enum class Screen {
     City,
+    Wifi,  // the Wi-Fi screen over Settings (HUD-035)
     Waiting,
     UpdateFirmware,
     Reprovision,
@@ -31,6 +32,7 @@ enum class Screen {
     Clock,
     Weather,
     Settings,
+    About,
 };
 
 constexpr int kWidth = 800;
@@ -52,6 +54,9 @@ struct Rect {
     int h = 0;
 };
 
+// How `area` stands: portrait when taller than wide (HUD-024).
+inline Stand stand_of(const Rect &area) { return area.h > area.w ? Stand::Portrait : Stand::Landscape; }
+
 // The screen for this state and what the buttons left: a takeover by a new wait first, then
 // Settings, which every problem leaves reachable, then a problem, then waiting for data, then the
 // chosen page.
@@ -65,17 +70,29 @@ Rect agent_mascot(const Rect &area, std::string_view harness, int view = 0);
 Rect home_tile(const Rect &area, int index);
 
 // The city picker's key `i` and listed city `i` in `area` (HUD-014).
-Rect city_key(const Rect &area, int i);
 Rect city_row(const Rect &area, int i);
+// Settings' row `i` in `area`: its items, then the lines about the links (HUD-036).
+Rect settings_row(const Rect &area, int i);
+// The Wi-Fi screen's row `i` (a network, or an entry under a join's result)
+// and keyboard key `i` in `area` (HUD-035).
+Rect wifi_row(const Rect &area, int i);
+// The Wi-Fi list's buttons in one row at the bottom: 0 BACK at the left, 1 SCAN AGAIN at the right.
+Rect wifi_button(const Rect &area, int i);
+// The keyboard's key `i` and the screen's buttons beside the field (0 CLEAR at its right, 1 BACK at
+// its left), on
+// the Wi-Fi password and the city picker alike (HUD-037).
+Rect keyboard_key(const Rect &area, const Keyboard &keyboard, int i);
+Rect keyboard_button(const Rect &area, int i);
 // What a tap at (x, y) of `area` hits for Nav::tap(): the Home tile, the picker's key or listed
-// city; -1 for none.
+// city, the Wi-Fi screen's row or key; -1 for none.
 int tap_target(const View &view, const Rect &area, int x, int y);
 
 // The Home tile at upright point (x, y) of `area`; -1 when it is on none.
 int home_tile_at(const Rect &area, int x, int y);
 
 // The live hint under each Home tile, in kTiles order.
-std::vector<std::string> home_hints(const HudState &state, Transport transport);
+std::vector<std::string> home_hints(const HudState &state, Transport transport, const Device &device = Device{},
+                                    int64_t local_ms = 0);
 
 // Draws the page into `area`, laid out for its size (landscape 800 x 480 or portrait 480 x 800);
 // nothing is drawn outside it.

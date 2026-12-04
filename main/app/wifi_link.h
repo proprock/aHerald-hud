@@ -1,10 +1,16 @@
 #pragma once
 
+#include <optional>
+#include <string>
+#include <vector>
+
 #include "esp_err.h"
+#include "networks.h"
 
 namespace app {
 
-// With stored settings: joins the network and polls GET <url>/v1/hud?rev=N with the HUD token,
+// With a network saved (HUD-034): scans, joins the strongest saved network heard (the next one when
+// it fails, then again after a growing pause), and polls GET <url>/v1/hud?rev=N with the HUD token,
 // every 15 s on external power and every 60 s on battery. Paused while USB data is fresh; stopped
 // after a current `401` until the device is provisioned again.
 // A failure releases what was created and leaves the device on USB; wifi_link_problem() then names
@@ -12,6 +18,24 @@ namespace app {
 esp_err_t wifi_link_start();
 // Why Wi-Fi is off, as "<stage>: <error>"; empty when it started or was never provisioned.
 const char *wifi_link_problem();
+// A network was forgotten over USB: leaves it when it is the one joined.
+void wifi_link_forgotten(const std::string &ssid);
+// The Wi-Fi screen's requests (HUD-035), served by the Wi-Fi task, which starts first when it is
+// off; false when it could not start. The answer comes as AppEvent::WifiReady.
+// A scan of the networks around.
+bool wifi_link_scan();
+// Joins `ssid` with the password typed, or without `psk` with the saved one or none. A network
+// joined with a password typed, or an open one not saved, is saved once it joins.
+bool wifi_link_join(const std::string &ssid, std::optional<std::string> psk);
+struct WifiReply {
+    bool scan = false;              // a scan's answer, or else a join's
+    std::vector<hud::Heard> heard;  // what the scan heard
+    bool joined = false;            // whether the join took
+};
+// The latest answer, once; false when none waits.
+bool wifi_link_take(WifiReply &reply);
+// The network joined; empty when none.
+std::string wifi_link_joined();
 // Whether the device has joined the network and holds an address.
 bool wifi_link_connected();
 

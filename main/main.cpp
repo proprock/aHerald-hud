@@ -7,11 +7,13 @@
 
 #include "app_event.h"
 #include "board.h"
+#include "build_info.h"
 #include "canvas.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_pm.h"
 #include "esp_timer.h"
+#include "firmware_info.h"
 #include "frame.h"
 #include "model.h"
 #include "nav.h"
@@ -97,6 +99,7 @@ std::optional<hud::Button> button_of(AppEvent event)
     case AppEvent::OrientationChanged:
     case AppEvent::Touched:
     case AppEvent::WeatherReady:
+    case AppEvent::WifiReady:
     case AppEvent::Show: break;
     }
     return std::nullopt;
@@ -114,6 +117,7 @@ const char *event_name(AppEvent event)
     case AppEvent::Touched: return "touch";
     case AppEvent::WeatherReady: return "weather";
     case AppEvent::Show: return "show";
+    case AppEvent::WifiReady: return "wifi";
     }
     return "?";
 }
@@ -255,10 +259,9 @@ extern "C" void app_main()
     hud::Nav nav;
     hud::Device device;
     device.prefs = app::prefs_load();
-    {
-        hud::Provision provision;
-        device.provisioned = app::settings_load(provision);
-    }
+    device.firmware = app::firmware_info();
+    device.provisioned = !app::networks_copy().list.empty();
+    device.token_set = !app::hud_token().empty();
     device.wifi_problem = app::wifi_link_problem();
     // The Clock's time before any data comes (HUD-013).
     device.utc_offset = app::utc_offset_load();
@@ -292,6 +295,10 @@ extern "C" void app_main()
     const char *cause = "boot";
     while (true) {
         if (draw) {
+            // Settings saved since boot change NVS's use, which About shows (HUD-023).
+            if (nav.page() == hud::Page::About) app::firmware_nvs(device.firmware);
+            device.wifi_joined = app::wifi_link_joined();
+            device.wifi_problem = app::wifi_link_problem();
 #if AHUD_MEASURE
             const int64_t t_start = esp_timer_get_time();
             int64_t t_locked = 0;
@@ -374,7 +381,8 @@ extern "C" void app_main()
             if (answer_show != 0) {
                 const hud::Page page = nav.page();
                 app::usb_link_send(hud::make_frame(hud::shown_record(
-                    answer_show, page, device.prefs.view(page), orientation, !held.has_value())));
+                    answer_show, page, device.prefs.view(page, hud::stand_of(orientation)), orientation,
+                    !held.has_value())));
                 answer_show = 0;
             }
         }
@@ -447,18 +455,37 @@ extern "C" void app_main()
             if (action == hud::Action::ChangeView) {
                 // The page's other view, drawn with a full refresh, which also clears any trace of
                 // earlier partial ones; the choice is the page's default from now on.
-                device.prefs = hud::change_view(device.prefs, nav.page());
+                device.prefs = hud::change_view(device.prefs, nav.page(), hud::stand_of(orientation));
                 optional("Saving the view", app::prefs_save(device.prefs));
                 full = true;
             }
             apply_city_action(action, after, device, weather_poll);
+            // The Wi-Fi screen (HUD-035): a radio that cannot start answers at once.
+            if (action == hud::Action::ScanWifi && !app::wifi_link_scan()) nav.on_wifi_scan({});
+            if (action == hud::Action::JoinWifi &&
+                !app::wifi_link_join(after.wifi_ssid, after.with_password
+                                                          ? std::optional<std::string>(after.keyboard.typed)
+                                                          : std::nullopt)) {
+                nav.on_wifi_join(false);
+            }
+            app::WifiReply wifi;
+            if (event == AppEvent::WifiReady && app::wifi_link_take(wifi)) {
+                if (wifi.scan) {
+                    nav.on_wifi_scan(hud::wifi_list(app::networks_copy(), wifi.heard));
+                } else {
+                    nav.on_wifi_join(wifi.joined);
+                    device.provisioned = !app::networks_copy().list.empty();
+                }
+            }
             hud::ShowRequest show;
             if (event == AppEvent::Show && app::usb_link_take_show(show)) {
                 if (show.page) nav.show(*show.page);
                 // In memory only: the buttons' choice stays the one kept in NVS.
-                if (show.view) device.prefs = hud::with_view(device.prefs, nav.page(), *show.view);
                 held = hud::held_after(held, show.layout);
                 orientation = hud::shown_orientation(held, sensed);
+                // In the orientation the page is shown in (HUD-024).
+                if (show.view)
+                    device.prefs = hud::with_view(device.prefs, nav.page(), *show.view, hud::stand_of(orientation));
                 // A full refresh, as for OK's view change, so the screenshot after it is clean.
                 full = true;
                 answer_show = show.id;

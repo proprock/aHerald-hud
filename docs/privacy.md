@@ -4,6 +4,21 @@ The HUD firmware talks to aHerald only, over USB or, once provisioned, over Wi-F
 `GET /v1/hud` (aHerald's [privacy notes](https://github.com/proprock/aHerald/blob/master/docs/privacy.md)
 cover that link). The one exception is the Weather page.
 
+## Saved Wi-Fi networks (HUD-034)
+
+- The networks you provision with `aherald --hud-provision` (name, password and the address aHerald
+  answers on there, up to eight) and the HUD token are kept in the device's NVS (`ahud/nets`,
+  `ahud/token`). The Wi-Fi driver keeps no copy of its own in flash; the first boot after HUD-034
+  erases the copy that earlier firmware let it keep.
+- A network can also be joined from the device's Wi-Fi screen (HUD-035): its name and the password
+  typed on the device's keyboard are saved, once it joins, with the others. The password shows as
+  stars but for its last character and is never logged or sent anywhere but to the access point.
+- To find a saved network, the device scans: it listens to the networks around and sends probe
+  requests that name no network. It sends nothing else until it joins one of the saved networks.
+- `aherald --hud-networks` reads back the names and addresses over the USB cable, never a password;
+  `aherald --hud-forget-wifi NAME` erases one. Erasing the flash (`esptool.py erase_flash`) removes
+  them all.
+
 ## Screenshot over USB (HUD-018)
 
 When you run `aherald --hud-screenshot` on the computer the cable goes to, aHerald asks the device for
@@ -41,7 +56,7 @@ on a device provisioned for Wi-Fi.
 - Replies are read up to 4 KiB and dropped when larger; each request gives up after 10 seconds.
 - The city (its name, region, country code and coordinates) is kept in the device's NVS
   (`ahud_prefs/city`), apart from the Wi-Fi settings.
-- To stop it: Settings, CITY, CLEAR. The city is erased and nothing is asked any more. Erasing the
+- To stop it: Settings, CITY, CLEAR (beside the field). The city is erased and nothing is asked any more. Erasing the
   flash (`esptool.py erase_flash`) removes it too.
 - The room's temperature and humidity come from the board's own SHT40 sensor and stay on the device.
 

@@ -108,6 +108,198 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   well and sharp; the minute's change on the Clock page and the Dashboard stays a partial refresh
   without ghosting around the curves.
 
+- [ ] **HUD-021 — The Clock without its zone, the date larger.**
+  Asked by the owner on 2026-12-04: the Clock page and the Dashboard's clock block drop the
+  "UTC+1" line and draw the date larger in the room it frees. Implemented with host tests on branch
+  `feature/HUD-020-023-clock-about`: the date at 7x on the landscape page, 5x in portrait, 3x in the
+  Dashboard's block (two lines in portrait). Remains, at the panel in both orientations: the date
+  reads well at its new size and the minute's change stays a partial refresh.
+
+- [ ] **HUD-022 — An analog clock face.**
+  Asked by the owner on 2026-12-04, then changed the same day: no Settings item; the analog face is
+  the Clock page's second view (OK: digits, dial), and the Dashboard's clock block draws the face
+  the page chose. The quota resets view went the same day (the owner: it no longer makes sense
+  there), and the minute hand was shortened to 0.66 of the radius, clear of the long ticks. A circle, twelve ticks with those at 12, 3, 6 and 9 longer, a
+  centre and two hands, black and white. Implemented with host tests on the same branch; seen on the
+  Sticky only as the `shown` answer (2026-12-04, USB, external power, firmware `b442ffe`: Clock view
+  1 shown about 3 s after the request). Remains, at the panel in both orientations: the dial and
+  hands read well, the minute's change moves the hands with a partial refresh without ghosts, and
+  the Dashboard follows the Clock's view. A device that kept the resets view shows digits after
+  the update (a stored view a page no longer has reads as the first).
+
+- [ ] **HUD-023 — An About page.**
+  Asked by the owner on 2026-12-04: Home's free eighth tile is ABOUT with the version as its hint
+  and a mark while there is a problem; OK opens a page outside the ring with "aHerald", the
+  version, the commit's date (UTC; the build is reproducible), the app partition's use and free
+  room, how full NVS is, and the problem at the bottom. Implemented with host tests and the device
+  glue (`app/firmware_info.cpp`) on the same branch; `idf.py build` passes (image 0x139d00 of
+  0x177000). Remains, on the Sticky in both orientations: the tile, its mark with no data and
+  gone with data, and the page's numbers against `idf.py size` and the flashed image. aHerald's
+  AH-351 names the page `about` for `--hud-show`, which the firmware maps.
+
+- [ ] **HUD-026 — The time and the weather on Home's tiles.**
+  Asked by the owner on 2026-12-04: the Clock and Weather tiles had no hint line; the Clock's shows
+  HH:MM, the Weather's the temperature and the weather ("6°C FOG") once a forecast has arrived.
+  Implemented with host tests on `feature/HUD-026-home-clock-weather`. Remains, on the Sticky: both
+  hints read well in both orientations, the time changes at the minute, the weather when a new
+  forecast arrives.
+
+- [ ] **HUD-034 — Several saved Wi-Fi networks, the strongest joined.**
+  Asked by the owner on 2026-12-04: the Sticky moves between places with different networks. The
+  device keeps up to eight networks, each with its own aHerald address (`ahud/nets`, one blob), and
+  one token; `provision` adds a network or replaces the one with its SSID; the device scans, joins
+  the strongest saved network heard and tries the next when a join fails. Over the cable only,
+  `{"networks":{}}` lists them (never a password) and `{"forget":{"ssid"}}` removes one, as
+  aHerald's AH-356 (`--hud-networks`, `--hud-forget-wifi`). The single network of older firmware is
+  moved into the list at the first boot; the driver keeps no copy in flash
+  (`WIFI_STORAGE_RAM`). Implemented with host tests on `feature/HUD-034-known-networks`; `idf.py
+  build` passes. Checked by hand on 2026-12-04 (firmware 0.2.0+40f1463, Linux, USB, external
+  power): after the update the device kept its network without provisioning again (`--hud-networks`
+  listed it with its address). Remains, on the Sticky with aHerald from
+  `feature/AH-356-hud-networks`:
+  1. two networks provisioned with their addresses: it joins whichever is on, the stronger when both
+     are, and polls that network's address;
+  2. provisioning a saved name again replaces it (`--hud-networks`);
+  3. forgetting the network in use moves it to the other or to NO LINK, without a restart;
+  USB kept working through the Wi-Fi failures seen so far (owner, 2026-12-04).
+  Also checked on 2026-12-04 from an NVS dump read by key names only and deleted: `ahud` holds `nets`
+  and `token` (the old `ssid`, `psk`, `url` are gone) and `nvs.net80211` holds only `ap.sndchan`,
+  no `sta.ssid` or `sta.pswd`.
+
+- [ ] **HUD-035 — Join a network from the device.**
+  Asked by the owner on 2026-12-04. Settings gains WI-FI (the network joined); OK on it scans and
+  lists the networks heard by signal, marked SAVED or OPEN, then SCAN AGAIN and BACK; a saved or open
+  network joins at once, a locked one opens a keyboard laid out after pocketplay's (MIT, layout only):
+  digits, letters, one-letter SHIFT, SYM, SPACE, DEL, BACK, JOIN (8 to 63 characters). The password
+  shows as stars but for its last character. A network joined is saved with the address used last;
+  the address and token stay USB-only (AGENTS.md "Network" changed). Implemented with host tests on
+  `feature/HUD-034-known-networks`; `idf.py build` passes. Checked by hand on 2026-12-04 (firmware
+  0.2.0+40f1463, Linux, aHerald 0.21.0 over USB): a phone's hotspot joined from the device with the
+  keyboard, and the forecast then came over it; the keyboard works in portrait with buttons and with
+  taps; a wrong password ends in COULD NOT JOIN; a screenshot shows no more of the password than its
+  last character. Remains, on the Sticky:
+  1. the list, keyboard and results in landscape;
+  2. a network joined from the device is listed by `aherald --hud-networks` (joined again after a
+     restart: checked on 2026-12-04, firmware 0.2.0+69c66fa);
+  3. on a device with nothing saved the screen starts the radio and lists networks.
+
+- [ ] **HUD-037 — The city picker on the Wi-Fi keyboard.**
+  Asked by the owner on 2026-12-04: the city picker's alphabetical keys give way to the Wi-Fi
+  password's keyboard (one layout, SEARCH for JOIN, 2 to 24 characters); CLEAR is a button of the
+  screen at the right of the field on both screens, reached after the last key: on the picker it
+  turns the weather off, on the password it empties the field. Then (owner, same day): BACK leaves
+  the keyboard's bottom row for the screen, at the left of the field, CLEAR at its right, both as
+  wide as their word; DEL
+  becomes a backspace icon and SHIFT an arrow icon; the bottom row is SYM, SPACE, JOIN or SEARCH.
+  Depends on HUD-035.
+  Then BACK moved to the left of the field, CLEAR staying at its right (owner, same day: back is
+  looked for at the left, and the two are harder to mix up).
+  Implemented on `feature/HUD-034-known-networks` with host tests. Checked by the owner on the
+  panel on 2026-12-04 (firmware ea086d8): the keyboard screens, icons and buttons are fine apart
+  from BACK's place; BACK at the left of the field then checked on both screens (owner, 2026-12-04,
+firmware c15d089).
+
+- [ ] **HUD-036 — Settings redesigned after pocketplay's settings screen.**
+  Asked by the owner on 2026-12-04 after photos of the stock firmware and pocketplay: pocketplay's
+  framed rows (name left, value right), without its title band, below our status bar; the three lines
+  about the links, which cannot be changed, at the bottom without frames, two rules between them as
+  on the stock firmware (owner, 2026-12-04); the problem box below the items. A tap acts on the row it hits.
+  Implemented on `feature/HUD-034-known-networks` with a host test for the tap. Remains, on the
+  Sticky: the page in both orientations, with buttons and taps, and with a problem shown.
+  The Wi-Fi keyboard stays as it is (owner, 2026-12-04).
+  Open decision (owner, 2026-12-04: "choose later which is better"), after seeing it on the panel:
+  Settings as now (pocketplay's rows), after the stock firmware (rules between rows, On/Off pills,
+  ">" for a screen below), or a mix; and the keyboard as now or exactly as pocketplay's (SHIFT, SYM,
+  SPACE, DEL, JOIN in the bottom row, BACK beside the network's name). Photos of both firmwares were
+  sent in the session of 2026-12-04; the decision is to be recorded here.
+
+- [ ] **HUD-033 — A wait dismissed in aHerald takes Needs you down.**
+  Asked by the owner on 2026-12-04. aHerald's AH-355 marks a waiting session `"dismissed": true` once
+  its card is closed; the firmware reads it, does not take the screen over (or beep) for such a wait,
+  and ends a takeover it shows when its wait becomes dismissed. Implemented with host tests on
+  `feature/HUD-033-dismissed-wait`. Remains, on the Sticky with an aHerald built from
+  `feature/AH-355-hud-dismissed`: a wait shows Needs you; closing its card in aHerald takes it down
+  within a snapshot; a second wait of the session shows it again.
+
+- [ ] **HUD-032 — Needs you redesigned, with the mascot.**
+  Asked by the owner on 2026-12-04: the title a little lower; the first waiting session at the middle
+  of the room under it, the agent and WAITS at the left and how long at the right, then its name and
+  its folder, then how many others wait; the mascot (Settings, MASCOTS) beside the words in landscape,
+  above the title in portrait, and then no agent name. After the first look the page turned white
+  like the others (the mascot looked odd on black). The wait sound setting already chose the beep. Implemented on
+  `feature/HUD-032-needs-you`. Remains, on the Sticky: a real wait in both orientations, with
+  mascots on and off, and the greyscale refresh of the mascot on black.
+
+- [ ] **HUD-031 — Agent standing wide centres its words.**
+  Seen by the owner on 2026-12-04: standing wide, Agent's words sat at the top with much room under
+  them. Now, in landscape on the first view only, the state, the session name and the folder sit at
+  the middle of the card's height, with a blank line after the state and the labels up to scale 4.
+  Implemented with a host test on `feature/HUD-031-agent-wide-centred`. Remains, on the Sticky: the
+  landscape Agent page reads balanced, with a long name too.
+
+- [ ] **HUD-030 — One session layout on Sessions, Agent and the Dashboard.**
+  Asked by the owner on 2026-12-04: Sessions writes the agent (when shown) and the state at the left
+  and how long at the right, then the session name at the left and the folder at the right; Agent
+  standing tall puts the mascot at the top centre, the agent's name centred under it, then the state
+  and how long at either end, the session name and the folder; standing wide the mascot and its name
+  in a left column and the rest to the right; the second view's halves the same without the agent's
+  name (kept where no mascot stands for it); the Dashboard keeps its mascot at the right and writes
+  the state and how long, the name, the folder in that order. Implemented with host tests on
+  `feature/HUD-030-session-layout`. Remains, on the Sticky: each page in both orientations and both
+  views reads as described, with a long name and folder too. A long label's wrap on Sessions is
+  HUD-028.
+
+- [ ] **HUD-029 — No link shown on stale data; the version alone on About's tile.**
+  Seen by the owner on 2026-12-04: with the cable pulled and no Wi-Fi, the status bar said
+  `STALE 2m` beside the USB icon and the Settings tile still said `USB`; About's tile hint,
+  `VERSION 0.2.0+…`, took two lines. Now stale data shows `STALE 2m` in the icon's place, the
+  Settings tile `NO LINK`, the Settings page `LINK: NONE, LAST USB`; the About tile shows the
+  version number alone. Implemented with host tests on `fix/HUD-029-stale-link`. Remains, on the
+  Sticky: pull the cable and see all three once STALE shows; plug it back and see the USB icon return
+  with the next snapshot; the About hint on one line in both orientations.
+
+- [ ] **HUD-028 — Long session labels wrap instead of being cut.**
+  Seen by the owner on 2026-12-04 (Sessions page, portrait, screenshot kept by the owner): a row's
+  second line, the name and the folder, was cut at the right edge ("aherald-hud session smoke test
+  /"), with the folder lost. `fit_lines` in `main/core/draw.cpp` already shrinks and wraps text to a
+  width (the Dashboard and the Agent page use it); the Sessions and Needs-you rows (`session_row`)
+  do not. A row is to use the width it gets in either orientation, wrap a long label onto a further
+  line or shrink it, and end a still too long one visibly (an ellipsis) rather than mid-word, with the
+  rows' height following. Acceptance: host tests rendering a long name and folder in both
+  orientations that assert the whole folder or an ellipsis is drawn within the row; `.pgm` pages
+  inspected; `idf.py build` passes; on the Sticky the same session reads whole in both
+  orientations. Related: aHerald's AH-354 (the same session listed twice).
+
+- [ ] **HUD-027 — Cyrillic in Latin.**
+  Seen by the owner on 2026-12-04: a session named in Russian showed as "???????? About ?" on the
+  Dashboard, as the 5x7 font has ASCII only. `ascii_fold` now spells Russian and Ukrainian letters
+  in Latin ("Добавить" is "Dobavit", "ЮЛЯ" is "YULYA"); other scripts stay '?'. Implemented with host
+  tests on `feature/HUD-027-cyrillic-transliteration`. Remains, on the Sticky: a session named in
+  Russian reads in Latin on the Dashboard, Agent and Sessions pages.
+
+- [ ] **HUD-024 — Views kept per orientation.**
+  Asked by the owner on 2026-12-04: each page keeps the view OK chose separately for landscape and
+  portrait, so the Clock can show digits standing wide and the dial standing tall; the Dashboard's
+  clock block follows the Clock's view for the orientation shown. Decided when the owner hit it
+  the same day (the dial chosen standing tall showed on the Dashboard standing wide too): a view
+  from aHerald's show request (HUD-019) applies to the orientation the page is shown in, and the
+  views a device kept become both orientations'. Implemented with host tests on
+  `feature/HUD-024-views-per-orientation`: landscape's word stays under the NVS key `views`,
+  portrait's goes under `views_p`. Remains, on the Sticky: choose the dial standing tall and digits
+  standing wide, turn, restart, and see each orientation keep its own. Acceptance: host tests for choosing, keeping and reading
+  back the views per orientation, the old word's migration, and the Dashboard following the Clock
+  per orientation; renders in both orientations; `idf.py build` passes. Depends on HUD-022.
+
+- [ ] **HUD-025 — The commit in the firmware's version.**
+  Asked by the owner on 2026-12-04, so each image can be traced to its source: the version reads
+  `0.2.0+<seven digits of the commit>` (semver build metadata, which version comparisons ignore),
+  `.dirty` after it when tracked files differ from the commit; the hello's `fw`, Home's About hint
+  and the About page show it. `main/build_info.cmake` writes `build_info.h` at every build, so a new
+  commit or an edit shows without configuring again; CI marks its checkout safe for git as the
+  release workflow does. aHerald's side is AH-352. Acceptance: a build of a clean tree, an edited
+  tree and the next commit gives `+<hash>`, `+<hash>.dirty` and the new hash without
+  reconfiguring; the hello and the About page on the Sticky show it.
+
 ## New pages
 
 - [ ] **HUD-014 — Weather page.**

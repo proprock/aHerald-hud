@@ -7,9 +7,11 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "canvas.h"
+#include "clock.h"
 #include "message.h"
 #include "prefs.h"
 #include "render.h"
@@ -22,9 +24,34 @@ const Session *first_session(const Snapshot &snapshot, std::string_view harness)
 // Agent's second view: the page below the status bar halved, Claude's half (index 0) then Codex's,
 // side by side in landscape and stacked in portrait.
 Rect agent_half(const Rect &area, int index);
-// Where a half draws `harness`'s mascot: a quarter of the page's height at its top left; empty
-// without one.
+// Where a half draws `harness`'s mascot, as its agent card stands it; empty without one.
 Rect half_mascot(const Rect &half, std::string_view harness);
+
+// A session's first line the same way on every page (the owner, 2026-12-04): the agent's name when
+// `harness` (no mascot stands for it) and the state at the left, how long at the right.
+std::pair<std::string, std::string> session_status(const Session &session, int64_t now, bool harness);
+// Two labels sharing a line of `chars` characters, one at each end with a space at least between:
+// as they are when they fit; otherwise the right one keeps up to half, the left the rest, each cut
+// marked "..".
+std::pair<std::string, std::string> fit_pair(const std::string &left, const std::string &right, int chars);
+
+// Where an agent card puts its parts (the owner, 2026-12-04). Standing tall (or without a mascot):
+// the mascot at the top centre, the agent's name centred under it, then the words. Standing wide:
+// the mascot at the top left with the name centred under it, the words to the right. `mascot` is
+// the mascot's size (0 for none), `name_scale` the name's (0 for no name).
+struct AgentCard {
+    Rect mascot;
+    Rect name;
+    Rect words;  // the state and how long, the session name and the folder
+    bool wide = false;  // the words beside the mascot: centred in their height, roomier (HUD-031)
+};
+AgentCard agent_card(const Rect &card, int mascot, int name_scale);
+// A session in its card: the mascot, the agent's name, then the state at the left and how long at
+// the right, the session name and the folder as large as two lines each allow, and how many others
+// wait.
+// `roomy` (Agent's first view): standing wide, the words centred and larger (HUD-031).
+void draw_agent_card(Canvas &canvas, const Rect &card, const Session &session, int64_t now, int mascot,
+                     int name_scale, size_t others, bool roomy = false);
 
 // A Sessions row: two lines, the agent (its name, or its mascot on the second view) and the state
 // on the first, the session name and folder under them.
@@ -33,8 +60,8 @@ constexpr int kSessionRowHeight = 84;
 Rect row_mascot(const Rect &row, std::string_view harness);
 
 // One session in `row`: its state's badge and its agent's name, or with `mascot` the agent's
-// mascot where it has one, and the state and how long on the first line; "name / folder" under
-// them.
+// mascot where it has one, and the state, with how long at the right; the session name at the left
+// and the folder at the right under them.
 void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_t now, GrayLevel ink,
                  bool mascot);
 
@@ -77,6 +104,18 @@ void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool rema
 // The time as large as fits `area` in drawn digits (digits.h), hours over minutes where `area` is
 // tall enough for that to be larger; the date and the zone under it; all centred.
 void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines);
+
+// Where an analog face put its dial: the centre and the outer radius.
+struct Dial {
+    int cx = 0;
+    int cy = 0;
+    int r = 0;
+};
+// The analog face (HUD-022): a circle, twelve ticks (those at 12, 3, 6 and 9 longer), the centre,
+// and the hour and minute hands at `time` (none without one); `date` under it as clock_face writes it.
+Dial analog_face(Canvas &canvas, const Rect &area, const std::optional<CivilTime> &time, const std::string &date);
+// The time and date at `time` on the face `view` chose: the dial for kAnalogView, else digits.
+void time_face(Canvas &canvas, const Rect &area, const std::optional<WallTime> &time, int view);
 // The weather symbol and the temperature side by side, centred in `area` at `y`; returns their
 // height.
 int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::string &temperature,

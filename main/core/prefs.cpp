@@ -21,34 +21,41 @@ int view_count(Page page)
     case Page::Dashboard:  // with or without the session rows
     case Page::Sessions:   // with or without labels
     case Page::Quota:      // bars or figures
-    case Page::Clock:      // the time, or when the quota resets
     case Page::Weather:    // now, or the next days
+        return 2;
+    case Page::Clock:  // the time in digits or on a dial (HUD-022)
         return 2;
     default:
         return 1;
     }
 }
 
-Prefs change_view(Prefs prefs, Page page)
+Prefs change_view(Prefs prefs, Page page, Stand stand)
 {
-    uint8_t &view = prefs.views[static_cast<size_t>(page)];
+    uint8_t &view = prefs.views[static_cast<size_t>(stand)][static_cast<size_t>(page)];
     view = static_cast<uint8_t>((view + 1) % view_count(page));
     return prefs;
 }
 
-uint32_t encode_views(const Prefs &prefs)
+// The pages whose view is kept: four bits each fill the word. About, the ninth, has one view.
+constexpr size_t kStoredViews = 8;
+
+uint32_t encode_views(const Prefs &prefs, Stand stand)
 {
+    const auto &views = prefs.views[static_cast<size_t>(stand)];
     uint32_t word = 0;
-    for (size_t i = 0; i < prefs.views.size(); ++i) word |= (prefs.views[i] & 0xFu) << (i * 4);
+    for (size_t i = 0; i < kStoredViews; ++i) word |= (views[i] & 0xFu) << (i * 4);
     return word;
 }
 
-void decode_views(Prefs &prefs, std::optional<uint32_t> stored)
+void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional<uint32_t> portrait)
 {
-    const uint32_t word = stored.value_or(0);
-    for (size_t i = 0; i < prefs.views.size(); ++i) {
-        const uint8_t view = static_cast<uint8_t>((word >> (i * 4)) & 0xFu);
-        prefs.views[i] = view < view_count(static_cast<Page>(i)) ? view : 0;
+    const uint32_t words[2] = {landscape.value_or(0), portrait.value_or(landscape.value_or(0))};
+    for (size_t stand = 0; stand < 2; ++stand) {
+        for (size_t i = 0; i < kStoredViews; ++i) {
+            const uint8_t view = static_cast<uint8_t>((words[stand] >> (i * 4)) & 0xFu);
+            prefs.views[stand][i] = view < view_count(static_cast<Page>(i)) ? view : 0;
+        }
     }
 }
 
@@ -78,13 +85,19 @@ std::vector<std::string> settings_lines(const HudState &state, Transport transpo
         std::string("WAIT SOUND: ") + on_off(device.prefs.sound),
         std::string("MASCOTS: ") + on_off(device.prefs.mascots),
         "CITY: " + (device.weather.city ? device.weather.city->name : std::string("NONE")),
+        "WI-FI: " + (!device.wifi_problem.empty() ? "OFF, " + ascii_fold(device.wifi_problem, 60)
+                     : !device.wifi_joined.empty() ? ascii_fold(device.wifi_joined, 32)
+                     : device.provisioned          ? std::string("NOT JOINED")
+                                                   : std::string("NONE SAVED")),
     };
     for (int i = 0; i < kSettingItems; ++i) lines.push_back((i == selected ? "> " : "  ") + items[i]);
 
     const char *link = transport == Transport::Usb    ? "USB"
                        : transport == Transport::WiFi ? "WI-FI"
                                                       : "NONE";
-    lines.push_back(std::string("LINK: ") + link);
+    // Stale data means no live link; the last one is named (HUD-029).
+    const bool stale = state.freshness(local_ms) == Freshness::Stale && transport != Transport::None;
+    lines.push_back(stale ? std::string("LINK: NONE, LAST ") + link : std::string("LINK: ") + link);
 
     const std::string age = format_duration(state.silent_ms(local_ms) / 1000);
     switch (state.freshness(local_ms)) {
@@ -93,11 +106,8 @@ std::vector<std::string> settings_lines(const HudState &state, Transport transpo
     case Freshness::Stale: lines.push_back("DATA: STALE, " + age + " AGO"); break;
     }
 
-    if (!device.wifi_problem.empty()) {
-        lines.push_back("WI-FI: OFF, " + ascii_fold(device.wifi_problem, 60));
-    } else {
-        lines.push_back(device.provisioned ? "WI-FI: PROVISIONED" : "WI-FI: NOT PROVISIONED");
-    }
+    // Whether it is set, never the token itself.
+    lines.push_back(device.token_set ? "AHERALD TOKEN: SET" : "AHERALD TOKEN: NOT SET");
     return lines;
 }
 

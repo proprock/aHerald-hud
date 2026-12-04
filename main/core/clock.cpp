@@ -40,15 +40,6 @@ std::string two_digits(int value)
     return std::string(1, static_cast<char>('0' + value / 10)) + static_cast<char>('0' + value % 10);
 }
 
-std::string zone(const std::optional<int> &offset)
-{
-    if (!offset || *offset == 0) return "UTC";
-    const int minutes = *offset < 0 ? -*offset : *offset;
-    std::string out = std::string("UTC") + (*offset < 0 ? "-" : "+") + std::to_string(minutes / 60);
-    if (minutes % 60 != 0) out += ":" + two_digits(minutes % 60);
-    return out;
-}
-
 }  // namespace
 
 CivilTime civil_time(int64_t seconds)
@@ -94,33 +85,23 @@ std::optional<WallTime> wall_time(const HudState &state, const Clock &kept, std:
     return std::nullopt;
 }
 
+std::optional<CivilTime> local_time(const std::optional<WallTime> &time)
+{
+    if (!time) return std::nullopt;
+    return civil_time(time->utc + int64_t{time->offset.value_or(0)} * 60);
+}
+
 std::vector<std::string> clock_lines(const std::optional<WallTime> &time)
 {
-    if (!time) return {"--:--", "NO TIME YET"};
+    const std::optional<CivilTime> local = local_time(time);
+    if (!local) return {"--:--", "NO TIME YET"};
     static const char *const kDays[] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
     static const char *const kMonths[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
                                           "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
-    const CivilTime t = civil_time(time->utc + int64_t{time->offset.value_or(0)} * 60);
+    const CivilTime &t = *local;
     return {two_digits(t.hour) + ":" + two_digits(t.minute),
             std::string(kDays[t.weekday]) + " " + std::to_string(t.day) + " " + kMonths[t.month - 1] +
-                " " + std::to_string(t.year),
-            zone(time->offset)};
-}
-
-std::vector<std::string> reset_lines(const HudState &state, int64_t local_ms)
-{
-    std::vector<std::string> lines;
-    const Snapshot *snapshot = state.snapshot();
-    if (snapshot == nullptr) return lines;
-    const int64_t now = state.host_now(local_ms);
-    for (const Quota &quota : snapshot->usage) {
-        const std::string agent = upper(ascii_fold(quota.agent, 8));
-        if (quota.five_hour.present && quota.five_hour.has_resets)
-            lines.push_back(agent + " 5H " + format_duration(quota.five_hour.resets - now));
-        if (quota.seven_day.present && quota.seven_day.has_resets)
-            lines.push_back(agent + " 7D " + format_duration(quota.seven_day.resets - now));
-    }
-    return lines;
+                " " + std::to_string(t.year)};
 }
 
 int64_t ms_to_next_minute(int64_t utc_seconds)

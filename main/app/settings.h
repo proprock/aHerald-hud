@@ -1,20 +1,36 @@
 #pragma once
 
-// Wi-Fi provisioning kept in NVS (namespace "ahud"), written only from the USB link, and the
-// device's own preferences.
+// The saved Wi-Fi networks and the HUD token, kept in NVS (namespace "ahud") and written from the
+// USB link (HUD-034), and the device's own preferences.
 
 #include <optional>
+#include <string>
 
 #include "esp_err.h"
 #include "message.h"
+#include "networks.h"
 #include "prefs.h"
 
 namespace app {
 
+// Opens NVS and reads the saved networks; the one network of firmware before HUD-034 becomes the
+// first of the list, and its old keys and the Wi-Fi driver's own copy are erased once the list is
+// written.
 esp_err_t settings_init();
-// The stored values; false when the device was never provisioned.
-bool settings_load(hud::Provision &provision);
-esp_err_t settings_save(const hud::Provision &provision);
+
+// A copy of the saved networks; safe from any task.
+hud::Networks networks_copy();
+// The HUD token, empty when none was provisioned.
+std::string hud_token();
+// Adds the provisioned network with its address, or replaces the one with its SSID, and sets the
+// token; written to NVS before it returns.
+esp_err_t networks_provision(const hud::Provision &provision);
+// Forgets a network; `forgotten` is false when none had that SSID.
+esp_err_t networks_forget(const std::string &ssid, bool &forgotten);
+// Saves a network joined from the device with the address of the network used last (HUD-035).
+esp_err_t networks_save_device(const std::string &ssid, const std::string &psk);
+// Marks the network joined as the one used last.
+esp_err_t networks_mark_used(const std::string &ssid);
 
 // The device's preferences (namespace "ahud_prefs", apart from the provisioning, so provisioning
 // again keeps them); the defaults when none were stored.

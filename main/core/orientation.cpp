@@ -28,6 +28,11 @@ Orientation orientation_for(Gravity gravity, Orientation current)
     return current;
 }
 
+Stand stand_of(Orientation orientation)
+{
+    return frame_width(orientation) < frame_height(orientation) ? Stand::Portrait : Stand::Landscape;
+}
+
 int frame_width(Orientation orientation)
 {
     return orientation == Orientation::Portrait || orientation == Orientation::PortraitFlipped

@@ -20,6 +20,31 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-04 — branch `feature/HUD-020-023-clock-about`
+
+- [x] **HUD-020 — Drawn digits fast enough to switch views.**
+  Reported by the owner on 2026-12-04: OK's view change and a turn of the Clock page took 3 to 5 s
+  with the large time shown. Cause: `digits.cpp` tested every pixel of each stroke's box in `double`,
+  which the ESP32-S3 computes in software. `stroke()` (now public, for HUD-022's analog face too)
+  fills each row's span of the stroke, in float, whole bytes at a time. Host test
+  `a_stroke_covers_the_pixels_within_its_radius` compares it with the old per-pixel rule over ten
+  segments (passed against the old code first, then the new; no red phase, as the behaviour is
+  unchanged); of 103 host renders two differ, each in one pixel column at a vertical stroke's edge
+  (`clock-800`, `dashboard-weather-800`). Measured on the owner's Sticky (SSD1677, USB power,
+  firmware from master `dc030ab` and then this branch, `AHUD_MEASURE` build,
+  `scripts/manual/measure-clock.py` asking each page, view and orientation over USB):
+
+  | Draw | Render before | Render after |
+  | --- | --- | --- |
+  | Clock, large time, landscape | 1416 ms | 53 ms |
+  | Clock, large time, portrait | 5402 ms, task watchdog | 80 ms |
+  | Clock, the minute's redraw, portrait | 6151 ms | — (partial, as before) |
+  | Clock, text view | 6 ms | 6 ms |
+  | Dashboard, portrait / landscape | 424 / 1108 ms | 43 / 43 ms |
+
+  The full refresh OK asks for (1.84 s) now dominates a view change, as for the text view, so the
+  owner's optional `-O2` and 240 MHz were left out.
+
 ## 2026-12-03 — pull request #14 (`feature/HUD-010-grey-mascots`)
 
 - [x] **HUD-011 — Mascot art for Claude and Codex.**

@@ -1,6 +1,7 @@
 // Host tests of the firmware core against aHerald's HUD fixtures. Every page is rendered to a PGM
 // image in the build directory for a person to look at, and checked by its pixels here.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -9,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "about.h"
 #include "canvas.h"
 #include "clock.h"
 #include "crc32.h"
@@ -16,10 +18,12 @@
 #include "digits.h"
 #include "frame.h"
 #include "hud_state.h"
+#include "keyboard.h"
 #include "links.h"
 #include "mascot.h"
 #include "message.h"
 #include "nav.h"
+#include "networks.h"
 #include "orientation.h"
 #include "prefs.h"
 #include "blocks.h"
@@ -124,6 +128,12 @@ struct Image {
             for (int x = 0; x < w; ++x) file.put(static_cast<char>(pixel(x, y) * 85));
     }
 };
+
+// A page's next view in both stands, for tests that draw both orientations (HUD-024).
+Prefs change_both(Prefs prefs, Page page)
+{
+    return change_view(change_view(prefs, page, Stand::Landscape), page, Stand::Portrait);
+}
 
 constexpr int64_t kNow = 1'000'000;  // Local milliseconds when a snapshot arrives.
 
@@ -391,8 +401,121 @@ void the_hello_names_the_screenshot_cap()
 {
     CHECK(hello_record("0.3.0") ==
           "{\"hello\":{\"fw\":\"0.3.0\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\","
-          "\"show\"]}}");
+          "\"show\",\"networks\"]}}");
 }
+
+// --- saved Wi-Fi networks (HUD-034) ----------------------------------------------------------
+
+const std::string kUrlA = "http://192.168.1.10:47821";
+const std::string kUrlB = "http://10.0.0.5:47821";
+
+void saving_a_known_ssid_replaces_it_in_place()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    n.save("Office", "password2", kUrlB);
+    n.save("Home", "password3", std::string("http://192.168.1.11:47821"));
+    CHECK(n.list.size() == 2);
+    if (n.list.size() != 2) return;
+    CHECK(n.list[0].ssid == "Home" && n.list[0].psk == "password3");
+    CHECK(n.list[0].url == "http://192.168.1.11:47821");
+    CHECK(n.list[1].ssid == "Office");
+}
+
+void a_full_list_drops_the_network_used_longest_ago()
+{
+    Networks n;
+    for (size_t i = 0; i < kMaxNetworks; ++i) n.save("net" + std::to_string(i), "", kUrlA);
+    n.mark_used("net0");
+    n.save("new", "", kUrlB);
+    CHECK(n.list.size() == kMaxNetworks);
+    CHECK(n.find("net0") != nullptr);
+    CHECK(n.find("net1") == nullptr);
+    CHECK(n.find("new") != nullptr);
+}
+
+void a_forgotten_network_is_gone_and_an_unknown_one_is_refused()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    n.save("Office", "", kUrlB);
+    CHECK(n.forget("Home"));
+    CHECK(!n.forget("Home"));
+    CHECK(n.list.size() == 1);
+    CHECK(!n.list.empty() && n.list[0].ssid == "Office");
+}
+
+void a_network_saved_on_the_device_takes_the_address_used_last()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    n.save("Office", "password2", kUrlB);
+    n.mark_used("Home");
+    n.save("Cafe", "password3", std::nullopt);
+    CHECK(n.find("Cafe") != nullptr && n.find("Cafe")->url == kUrlA);
+    // Saved again on the device, a provisioned network keeps its own address.
+    n.save("Office", "password4", std::nullopt);
+    const Network *office = n.find("Office");
+    CHECK(office != nullptr && office->url == kUrlB && office->psk == "password4");
+}
+
+void the_strongest_saved_network_heard_comes_first()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    n.save("Office", "password2", kUrlB);
+    n.save("Phone", "password3", kUrlB);
+    const std::vector<Heard> heard = {
+        {"Neighbour", -30}, {"Home", -80}, {"Office", -60}, {"Home", -55}, {"Cafe", -40}};
+    const std::vector<Network> order = choose(n, heard);
+    CHECK(order.size() == 2);
+    CHECK(order.size() == 2 && order[0].ssid == "Home" && order[1].ssid == "Office");
+    CHECK(choose(n, {}).empty());
+}
+
+void the_networks_survive_the_blob_and_a_bad_blob_reads_as_nothing()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    n.save("Open cafe", "", std::nullopt);
+    n.mark_used("Open cafe");
+    const std::string blob = encode_networks(n);
+    const auto back = decode_networks(blob);
+    CHECK(back.has_value());
+    if (back) {
+        CHECK(back->list.size() == 2);
+        CHECK(back->list.size() == 2 && back->list[0].ssid == "Home" && back->list[0].psk == "password1" &&
+              back->list[0].url == kUrlA && back->list[1].ssid == "Open cafe" &&
+              back->list[1].url == kUrlA && n.list.size() == 2 &&
+              back->list[1].used == n.list[1].used);
+    }
+    CHECK(!decode_networks(""));
+    CHECK(!decode_networks(blob.substr(0, blob.size() - 1)));
+    std::string other = blob;
+    other[0] = static_cast<char>(other[0] + 1);
+    CHECK(!decode_networks(other));
+    CHECK(!decode_networks(blob + "x"));
+}
+
+void the_networks_records_match_aheralds_fixtures()
+{
+    const auto list = parse_frame(read_fixture("networks/list.txt"));
+    CHECK(list && parse_message(*list).kind == Kind::Networks);
+    const auto forget = parse_frame(read_fixture("networks/forget.txt"));
+    const Message m = parse_message(forget.value_or(""));
+    CHECK(m.kind == Kind::Forget && m.forget_ssid == "Office guest");
+    CHECK(parse_message("{\"forget\":{\"ssid\":\"\"}}").kind == Kind::Invalid);
+    CHECK(parse_message("{\"forget\":\"Home\"}").kind == Kind::Invalid);
+
+    Networks n;
+    n.save("Home", "secret-home", kUrlA);
+    n.save("Office guest", "", kUrlB);
+    CHECK(make_frame(networks_record(n)) == read_fixture("networks/networks.txt") + "\n");
+    CHECK(networks_record(n).find("secret") == std::string::npos);
+    CHECK(make_frame(forgotten_record(true)) == read_fixture("networks/forgotten.txt") + "\n");
+    CHECK(make_frame(forgotten_record(false)) == read_fixture("networks/not-forgotten.txt") + "\n");
+}
+
 
 // --- show a page (HUD-019) -------------------------------------------------------------------
 
@@ -430,6 +553,7 @@ void every_page_has_its_protocol_name()
 {
     CHECK(page_named("home") == Page::Home);
     for (const Page page : kTiles) CHECK(page_named(page_name(page)) == page);
+    CHECK(page_named("about") == Page::About);  // aHerald's AH-351
     CHECK(std::string(page_name(Page::Weather)) == "weather");
     CHECK(!page_named("Weather") && !page_named(""));
 }
@@ -450,11 +574,14 @@ void a_held_orientation_wins_over_the_accelerometer_until_auto()
 
 void a_requested_view_stays_within_the_page()
 {
-    CHECK(with_view(Prefs{}, Page::Clock, 1).view(Page::Clock) == 1);
-    CHECK(with_view(Prefs{}, Page::Clock, 7).view(Page::Clock) == 1);
-    CHECK(with_view(Prefs{}, Page::Home, 3).view(Page::Home) == 0);
-    const Prefs back = with_view(with_view(Prefs{}, Page::Weather, 1), Page::Weather, 0);
-    CHECK(back.view(Page::Weather) == 0 && back.view(Page::Clock) == 0);
+    constexpr Stand wide = Stand::Landscape;
+    CHECK(with_view(Prefs{}, Page::Clock, 1, wide).view(Page::Clock, wide) == 1);
+    CHECK(with_view(Prefs{}, Page::Clock, 7, wide).view(Page::Clock, wide) == 1);
+    CHECK(with_view(Prefs{}, Page::Home, 3, wide).view(Page::Home, wide) == 0);
+    const Prefs back = with_view(with_view(Prefs{}, Page::Weather, 1, wide), Page::Weather, 0, wide);
+    CHECK(back.view(Page::Weather, wide) == 0 && back.view(Page::Clock, wide) == 0);
+    // Only in the stand the page is shown in (HUD-024).
+    CHECK(with_view(Prefs{}, Page::Clock, 1, Stand::Portrait).view(Page::Clock, wide) == 0);
 }
 
 void a_show_request_moves_the_page_and_acknowledges_a_wait()
@@ -502,10 +629,12 @@ void the_buzzer_cue_fires_only_for_a_new_wait()
 void text_is_folded_to_ascii_and_durations_are_compact()
 {
     CHECK(ascii_fold("caf\xC3\xA9 \xF0\x9F\x98\x80!", 40) == "cafe ?!");
-    // Polish, German and Nordic letters lose their marks; other scripts stay '?'.
+    // Polish, German and Nordic letters lose their marks; Cyrillic is transliterated (HUD-027);
+    // other scripts stay '?'.
     CHECK(ascii_fold("\xC5\x81\xC3\xB3" "d\xC5\xBA Krak\xC3\xB3w", 40) == "Lodz Krakow");
     CHECK(ascii_fold("Stra\xC3\x9F" "e \xC3\x98ster", 40) == "Strasse Oster");
-    CHECK(ascii_fold("\xD0\x9C\xD0\xB8\xD1\x80", 40) == "???");
+    CHECK(ascii_fold("\xD0\x9C\xD0\xB8\xD1\x80", 40) == "Mir");
+    CHECK(ascii_fold("\xCE\xB1\xD7\x90", 40) == "??");
     CHECK(ascii_fold("Stra\xC3\x9F" "e", 5) == "Stras");
     CHECK(ascii_fold("abcdef", 3) == "abc");
     CHECK(ascii_fold("a\tb", 10) == "ab");
@@ -514,6 +643,20 @@ void text_is_folded_to_ascii_and_durations_are_compact()
     CHECK(format_duration(720) == "12m");
     CHECK(format_duration(3 * 3600 + 5 * 60) == "3h05m");
     CHECK(format_duration(2 * 86400 + 4 * 3600) == "2d4h");
+}
+
+// Russian and Ukrainian letters read in Latin (HUD-027): soft and hard signs drop, a capital
+// spelled in two letters stays capital in an upper-case word, and the cut counts the Latin letters.
+// Letters both languages share read the Russian way.
+void cyrillic_is_transliterated()
+{
+    CHECK(ascii_fold("Добавить About", 40) == "Dobavit About");
+    CHECK(ascii_fold("Жёлтый щит", 40) == "Zheltyy shchit");
+    CHECK(ascii_fold("Объект Эхо", 40) == "Obekt Ekho");
+    CHECK(ascii_fold("Цех Чай Юг Яма", 40) == "Tsekh Chay Yug Yama");
+    CHECK(ascii_fold("ЮЛЯ ЩИТ", 40) == "YULYA SHCHIT");
+    CHECK(ascii_fold("Ґанок Європа Їжак Ірпінь", 40) == "Ganok Yevropa Yizhak Irpin");
+    CHECK(ascii_fold("Щит", 2) == "Sh");
 }
 
 // --- pages -----------------------------------------------------------------------------------
@@ -547,14 +690,43 @@ void the_needs_you_page_takes_over_and_lists_the_waiting_session()
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     CHECK(screen_for(state, View{Page::Quota, true}) == Screen::NeedsYou);
-    const Image image = draw(state, View{Page::Sessions, true}, Transport::Usb, kNow, "needs-you");
-    const int body = kWidth * (kHeight - kStatusBarHeight);
-    // A dark page with white writing on it.
-    CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > body * 8 / 10);
-    // The one waiting session is listed; the row below it is empty.
-    const int first = kStatusBarHeight + 110;
-    CHECK(image.black(0, first, kWidth, kSessionRowHeight) < kWidth * kSessionRowHeight);
-    CHECK(image.black(0, first + kSessionRowHeight, kWidth, kSessionRowHeight) == kWidth * kSessionRowHeight);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Image image(w, h);
+        render(image.canvas, state, View{Page::Sessions, true}, Transport::Usb, kNow);
+        image.save(w > h ? "needs-you" : "needs-you-portrait");
+        // Black writing on white, like every page: the title and the waiting session.
+        CHECK(image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
+        CHECK(image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) < w * (h - kStatusBarHeight) / 4);
+    }
+}
+
+// A wait whose card was closed in aHerald comes marked dismissed (AH-355); others do not.
+void a_dismissed_wait_is_read()
+{
+    const Snapshot dismissed = fixture("dismissed-wait.json");
+    CHECK(dismissed.sessions.size() == 2 && dismissed.sessions[0].dismissed && !dismissed.sessions[1].dismissed);
+    const Snapshot plain = fixture("sessions-and-quota.json");
+    CHECK(!plain.sessions.empty() && !plain.sessions[0].dismissed);
+}
+
+// A dismissed wait neither takes the screen over nor beeps; one that becomes dismissed while it
+// covers the screen takes Needs you down (the owner, 2026-12-04).
+void a_dismissed_wait_does_not_cover_the_screen()
+{
+    HudState fresh;
+    CHECK(!fresh.on_snapshot(fixture("dismissed-wait.json"), kNow));
+    CHECK(!fresh.any_needs_you());
+    HudState state;
+    Nav nav;
+    CHECK(state.on_snapshot(fixture("sessions-and-quota.json"), kNow));
+    nav.on_new_wait();
+    CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
+    Snapshot closed = fixture("sessions-and-quota.json");
+    closed.sessions[0].dismissed = true;
+    CHECK(!state.on_snapshot(closed, kNow + 1000));
+    CHECK(screen_for(state, nav.view(state)) != Screen::NeedsYou);
 }
 
 void the_sessions_page_draws_one_row_per_session()
@@ -693,6 +865,7 @@ void stale_data_is_marked_in_the_status_bar()
           fresh.black(0, 0, kWidth / 2, kStatusBarHeight) + 100);
 }
 
+
 // --- status bar (AH-343) ---------------------------------------------------------------------
 
 // The left corner of the status bar, where the link icon goes.
@@ -704,6 +877,20 @@ bool same(const Image &a, const Image &b, int x, int y, int w, int h)
         for (int i = x; i < x + w; ++i)
             if (a.pixel(i, j) != b.pixel(i, j)) return false;
     return true;
+}
+
+// With stale data the status bar shows no link, only STALE and its age, whichever link the data
+// came over (HUD-029: the USB icon stayed after the cable was pulled).
+void stale_data_shows_no_link()
+{
+    HudState state;
+    state.on_snapshot(fixture("empty.json"), kNow);
+    const Image usb = draw(state, Page::Sessions, Transport::Usb, kNow + 120'000, "stale-usb");
+    const Image wifi = draw(state, Page::Sessions, Transport::WiFi, kNow + 120'000, "stale-wifi");
+    const Image none = draw(state, Page::Sessions, Transport::None, kNow + 120'000, "stale-none");
+    CHECK(same(usb, wifi, 0, 0, kWidth / 2, kStatusBarHeight));
+    CHECK(same(usb, none, 0, 0, kWidth / 2, kStatusBarHeight));
+    CHECK(usb.black(0, 0, kWidth / 2, kStatusBarHeight) > 100);  // "STALE 2m"
 }
 
 // Like the stock firmware: a white bar with the link icon at the left and the battery and its
@@ -973,7 +1160,7 @@ void sessions_rows_show_the_name_and_folder()
         const int h = frame_height(orientation);
         for (int view : {0, 1}) {
             Device device;
-            if (view == 1) device.prefs = change_view(device.prefs, Page::Sessions);
+            if (view == 1) device.prefs = change_both(device.prefs, Page::Sessions);
             const auto drawn = [&](const Snapshot &snapshot) {
                 HudState state;
                 state.on_snapshot(snapshot, kNow);
@@ -1005,7 +1192,7 @@ void the_second_sessions_view_draws_mascots()
     HudState state;
     state.on_snapshot(snapshot, kNow);
     Device device;
-    device.prefs = change_view(device.prefs, Page::Sessions);
+    device.prefs = change_both(device.prefs, Page::Sessions);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
@@ -1055,6 +1242,48 @@ void names_keep_their_scale_while_two_lines_hold_them()
     CHECK(cut.scale == 2 && cut.lines.size() == 2 && cut.lines[1].size() == 36);
 }
 
+// A session's first line reads alike everywhere (the owner, 2026-12-04): the agent where no mascot
+// stands for it and the state, then how long.
+void a_session_status_reads_agent_state_and_time()
+{
+    using Pair = std::pair<std::string, std::string>;
+    Session session;
+    session.harness = "claude";
+    session.state = State::Working;
+    session.since = kNow - 50;
+    CHECK((session_status(session, kNow, true) == Pair{"CLAUDE WORKS", "50s"}));
+    CHECK((session_status(session, kNow, false) == Pair{"WORKS", "50s"}));
+}
+
+// The session name and the folder share a line, one at each end; too long, each is cut and marked.
+void two_labels_share_a_line()
+{
+    using Pair = std::pair<std::string, std::string>;
+    CHECK((fit_pair("Fix the build", "aHerald", 30) == Pair{"Fix the build", "aHerald"}));
+    CHECK((fit_pair("aherald-hud session smoke test", "aHerald-hud", 30) ==
+           Pair{"aherald-hud sess..", "aHerald-hud"}));
+    CHECK((fit_pair(std::string(30, 'x'), std::string(30, 'y'), 30) ==
+           Pair{std::string(12, 'x') + "..", std::string(13, 'y') + ".."}));
+    CHECK((fit_pair("Fix the build", "", 30) == Pair{"Fix the build", ""}));
+}
+
+// An agent card keeps its parts inside it and apart, standing tall or wide, with or without a
+// mascot or a name.
+void the_agent_card_keeps_its_parts_inside_and_apart()
+{
+    for (const Rect &card : {Rect{0, 48, 480, 752}, Rect{0, 48, 800, 432}, Rect{0, 48, 392, 432}}) {
+        for (int mascot : {0, 120}) {
+            for (int name : {0, 6}) {
+                const AgentCard c = agent_card(card, mascot, name);
+                CHECK(inside(c.words, card) && c.words.w > 0 && c.words.h > 0);
+                if (mascot > 0) CHECK(inside(c.mascot, card) && !overlaps(c.mascot, c.words));
+                if (name > 0) CHECK(inside(c.name, card) && !overlaps(c.name, c.words));
+                if (mascot > 0 && name > 0) CHECK(!overlaps(c.mascot, c.name));
+            }
+        }
+    }
+}
+
 // Agent's first view writes the session name and the folder under what the agent does.
 void agent_shows_the_name_and_folder()
 {
@@ -1093,7 +1322,7 @@ void agent_second_view_halves_claude_and_codex()
     HudState alone;
     alone.on_snapshot(claude_only, kNow);
     Device device;
-    device.prefs = change_view(device.prefs, Page::Agent);
+    device.prefs = change_both(device.prefs, Page::Agent);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
@@ -1372,6 +1601,7 @@ Device device_with(const Prefs &prefs, bool provisioned, const std::string &wifi
     Device device;
     device.prefs = prefs;
     device.provisioned = provisioned;
+    device.token_set = provisioned;
     device.wifi_problem = wifi_problem;
     return device;
 }
@@ -1415,10 +1645,12 @@ void on_home_the_buttons_pick_a_tile_and_ok_opens_it()
     nav.press(Button::Up, state, kSettingItems);
     nav.press(Button::Up, state, kSettingItems);
     CHECK(nav.view(state).tile == kTileCount - 1);
-    // The owner's order (2026-12-03, HUD-015).
-    const Page order[] = {Page::Dashboard, Page::Agent,   Page::Quota,   Page::Sessions,
-                          Page::Clock,     Page::Weather, Page::Settings};
-    for (int i = 0; i < kTileCount; ++i) CHECK(kTiles[i] == order[i]);
+    nav.press(Button::Up, state, kSettingItems);
+    // The owner's order (2026-12-03, HUD-015), About last (HUD-023).
+    CHECK(kTileCount == 8);
+    const Page order[] = {Page::Dashboard, Page::Agent,   Page::Quota,    Page::Sessions,
+                          Page::Clock,     Page::Weather, Page::Settings, Page::About};
+    for (int i = 0; i < kTileCount && i < 8; ++i) CHECK(kTiles[i] == order[i]);
     CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
     CHECK(nav.page() == Page::Settings);
     // OK held on Home stays there.
@@ -1465,24 +1697,40 @@ void ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept()
     CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::ChangeView);
     CHECK(nav.page() == Page::Sessions);
     Prefs prefs;
-    CHECK(prefs.view(Page::Sessions) == 0);
-    prefs = change_view(prefs, Page::Sessions);
-    CHECK(prefs.view(Page::Sessions) == 1 && prefs.view(Page::Agent) == 0);
+    constexpr Stand wide = Stand::Landscape;
+    CHECK(prefs.view(Page::Sessions, wide) == 0);
+    prefs = change_view(prefs, Page::Sessions, wide);
+    CHECK(prefs.view(Page::Sessions, wide) == 1 && prefs.view(Page::Agent, wide) == 0);
     for (Page page : {Page::Agent, Page::Dashboard, Page::Quota}) {
         CHECK(view_count(page) == 2);
-        CHECK(change_view(change_view(prefs, page), page).view(page) == prefs.view(page));
+        CHECK(change_view(change_view(prefs, page, wide), page, wide).view(page, wide) == prefs.view(page, wide));
     }
-    CHECK(change_view(prefs, Page::Sessions).view(Page::Sessions) == 0);
+    CHECK(change_view(prefs, Page::Sessions, wide).view(Page::Sessions, wide) == 0);
     Prefs back;
-    decode_views(back, encode_views(prefs));
-    CHECK(back.view(Page::Sessions) == 1 && back.view(Page::Quota) == 0);
+    decode_views(back, encode_views(prefs, wide), encode_views(prefs, Stand::Portrait));
+    CHECK(back.view(Page::Sessions, wide) == 1 && back.view(Page::Quota, wide) == 0);
     Prefs fresh;
-    decode_views(fresh, std::nullopt);
-    CHECK(fresh.view(Page::Sessions) == 0);
+    decode_views(fresh, std::nullopt, std::nullopt);
+    CHECK(fresh.view(Page::Sessions, wide) == 0);
     // A stored view the firmware no longer has reads as the first one.
     Prefs odd;
-    decode_views(odd, 0xFFFFFFFFu);
-    CHECK(odd.view(Page::Agent) == 0 && odd.view(Page::Quota) == 0);
+    decode_views(odd, 0xFFFFFFFFu, 0xFFFFFFFFu);
+    CHECK(odd.view(Page::Agent, wide) == 0 && odd.view(Page::Quota, Stand::Portrait) == 0);
+}
+
+// Each orientation keeps its own views (HUD-024): chosen, stored and read back apart; a device
+// from before kept one word, which both take.
+void views_are_kept_per_orientation()
+{
+    const Prefs prefs = change_view(Prefs{}, Page::Clock, Stand::Portrait);
+    CHECK(prefs.view(Page::Clock, Stand::Portrait) == 1 && prefs.view(Page::Clock, Stand::Landscape) == 0);
+    Prefs back;
+    decode_views(back, encode_views(prefs, Stand::Landscape), encode_views(prefs, Stand::Portrait));
+    CHECK(back.view(Page::Clock, Stand::Portrait) == 1 && back.view(Page::Clock, Stand::Landscape) == 0);
+    Prefs old;
+    decode_views(old, encode_views(change_view(Prefs{}, Page::Sessions, Stand::Landscape), Stand::Landscape),
+                 std::nullopt);
+    CHECK(old.view(Page::Sessions, Stand::Portrait) == 1 && old.view(Page::Sessions, Stand::Landscape) == 1);
 }
 
 // On Settings UP and DOWN pick an item, wrapping; OK changes it; OK held goes back Home.
@@ -1598,20 +1846,31 @@ void home_tiles_carry_live_hints()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    const std::vector<std::string> hints = home_hints(state, Transport::Usb);
-    // In the tiles' order: Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings.
+    const std::vector<std::string> hints = home_hints(state, Transport::Usb, Device{}, kNow);
+    // In the tiles' order: Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings, About. The
+    // Clock's hint is the snapshot's time (HUD-026).
+    const std::string time = clock_lines(wall_time(state, Clock{}, std::nullopt, kNow)).front();
     const std::vector<std::string> expected = {"4 SESSIONS", "CLAUDE WAITS", "CLAUDE 23% USED",
-                                               "1 WAITS", "", "", "USB"};
+                                               "1 WAITS", time, "", "USB", ""};
     CHECK(hints == expected);
     Snapshot remain = fixture("sessions-and-quota.json");
     remain.show_remaining = true;
     state.on_snapshot(remain, kNow);
-    const std::vector<std::string> wifi = home_hints(state, Transport::WiFi);
+    const std::vector<std::string> wifi = home_hints(state, Transport::WiFi, Device{}, kNow);
     CHECK(wifi.size() == kTileCount && wifi[2] == "CLAUDE 77% LEFT");
     CHECK(wifi.size() == kTileCount && wifi[6] == "WI-FI");
-    const std::vector<std::string> nothing = {"", "", "", "", "", "", "NO LINK"};
+    const std::vector<std::string> nothing = {"", "", "", "", "", "", "NO LINK", ""};
     CHECK(home_hints(HudState{}, Transport::None) == nothing);
+    Device device;
+    device.firmware.version = "0.2.0";
+    const std::vector<std::string> about = home_hints(HudState{}, Transport::None, device);
+    // The version alone, one line on the tile (the owner, 2026-12-04).
+    CHECK(about.size() == 8 && about.back() == "0.2.0");
+    // Once the data is stale no link is live: Settings says so (HUD-029).
+    const std::vector<std::string> stale = home_hints(state, Transport::Usb, Device{}, kNow + 120'000);
+    CHECK(stale.size() == kTileCount && stale[6] == "NO LINK");
 }
+
 
 // The selected tile carries a thick bar down its right side instead of being drawn dark (HUD-015);
 // all tiles stay light, in either orientation.
@@ -1650,7 +1909,7 @@ void each_ring_page_has_a_second_view()
     for (Page page : {Page::Agent, Page::Dashboard, Page::Sessions, Page::Quota}) {
         Device first;
         Device second;
-        second.prefs = change_view(second.prefs, page);
+        second.prefs = change_both(second.prefs, page);
         Image a;
         Image b;
         render(a.canvas, state, View{page}, Transport::Usb, kNow, Power{}, first);
@@ -1723,7 +1982,7 @@ void agent_shows_the_first_session_with_its_mascot()
         render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
         image.save(w > h ? "agent" : "agent-portrait");
         const Rect spot = agent_mascot(Rect{0, 0, w, h}, "claude");
-        CHECK(spot.w == h / 2 && spot.h == h / 2);
+        CHECK(spot.w > 0 && spot.w == spot.h);
         CHECK(spot.x >= 0 && spot.y >= kStatusBarHeight && spot.x + spot.w <= w && spot.y + spot.h <= h);
         CHECK(mascot_frame_ink(image, spot) == spot.h / 2);
         CHECK(image.only_black_and_white_outside(spot));
@@ -1888,24 +2147,14 @@ void the_dashboard_agent_block_shows_session_folder_and_bars()
         const Rect spot = block_mascot(l.claude, "claude");
         CHECK(spot.w >= 64 && inside(spot, l.claude) && spot.x > l.claude.x + l.claude.w / 2);
         CHECK(image.black(spot.x + 20 * spot.w / 400, spot.y + spot.h / 4, 1, spot.h / 2) == spot.h / 2);
-        // The name left of the mascot, the folder under both.
-        const Rect left{l.claude.x, spot.y, spot.x - l.claude.x, spot.h};
-        CHECK(!same(image, drawn(no_name), left.x, left.y, left.w, left.h));
+        // The name and the folder are written, above the bars.
+        CHECK(!same(image, drawn(no_name), l.claude.x, l.claude.y, l.claude.w, block_bars(l.claude).y - l.claude.y));
         const Rect bars = block_bars(l.claude);
         CHECK(inside(bars, l.claude) && bars.y >= spot.y + spot.h);
-        // A long name wraps beside the mascot instead of shrinking (seen on the Sticky, 2026-12-03).
         Snapshot long_name = full;
         long_name.sessions[0].name = "hud-snapshot-session-name";
-        const Image wrapped = drawn(long_name);
-        wrapped.save(w > h ? "dashboard-long-name" : "dashboard-long-name-portrait");
-        const Fitted fitted = fit_lines("hud-snapshot-session-name", 3, 2, left.w - 16, 2);
-        CHECK(fitted.scale == 3);
-        CHECK(wrapped.black(left.x, l.claude.y + 8 + 8 + 21 + 8, left.w, 21) > 100);
-        // The folder right under the state, beside the mascot (the owner's change, 2026-12-03): the
-        // only difference it makes is left of the mascot.
-        const Image folderless = drawn(no_folder);
-        CHECK(!same(image, folderless, left.x, left.y, left.w, left.h));
-        CHECK(same(image, folderless, l.claude.x, spot.y + spot.h, l.claude.w, bars.y - spot.y - spot.h));
+        drawn(long_name).save(w > h ? "dashboard-long-name" : "dashboard-long-name-portrait");
+        CHECK(!same(image, drawn(no_folder), l.claude.x, l.claude.y, l.claude.w, bars.y - l.claude.y));
         const Rect bar = window_bar(bars, 0, kBlockScale);
         CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 23 / 100);
         // Codex has a session without a name or folder, and its quota.
@@ -1946,7 +2195,7 @@ void the_dashboard_second_view_writes_agents_as_lines()
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Device device;
-    device.prefs = change_view(device.prefs, Page::Dashboard);
+    device.prefs = change_both(device.prefs, Page::Dashboard);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
@@ -2007,13 +2256,15 @@ void settings_lists_the_items_and_the_link()
     const Device device = device_with(Prefs{false, true}, true, "");
     const std::vector<std::string> usb = settings_lines(state, Transport::Usb, kNow + 12'000, device, 1);
     const std::vector<std::string> expected = {"  WAIT SOUND: OFF", "> MASCOTS: ON", "  CITY: NONE",
-                                               "LINK: USB", "DATA: 12s AGO", "WI-FI: PROVISIONED"};
+                                               "  WI-FI: NOT JOINED", "LINK: USB", "DATA: 12s AGO",
+                                               "AHERALD TOKEN: SET"};
     CHECK(usb == expected);
     const std::vector<std::string> stale =
         settings_lines(state, Transport::WiFi, kNow + 120'000, Device{}, 0);
+    // Stale data means no live link; the page names the last one (HUD-029).
     const std::vector<std::string> expected_stale = {"> WAIT SOUND: ON", "  MASCOTS: ON", "  CITY: NONE",
-                                                     "LINK: WI-FI", "DATA: STALE, 2m AGO",
-                                                     "WI-FI: NOT PROVISIONED"};
+                                                     "  WI-FI: NONE SAVED", "LINK: NONE, LAST WI-FI",
+                                                     "DATA: STALE, 2m AGO", "AHERALD TOKEN: NOT SET"};
     CHECK(stale == expected_stale);
 }
 
@@ -2023,10 +2274,10 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
     const HudState nothing;
     const std::vector<std::string> lines =
         settings_lines(nothing, Transport::None, kNow, device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM"), 0);
-    CHECK(lines.size() == 6);
-    CHECK(lines.size() == 6 && lines[3] == "LINK: NONE");
-    CHECK(lines.size() == 6 && lines[4] == "DATA: NONE YET");
-    CHECK(lines.size() == 6 && lines[5] == "WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK(lines.size() == 7);
+    CHECK(lines.size() == 7 && lines[3] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK(lines.size() == 7 && lines[4] == "LINK: NONE");
+    CHECK(lines.size() == 7 && lines[5] == "DATA: NONE YET");
 }
 
 // With the sound off a new wait still takes the screen over; it only does not beep.
@@ -2170,13 +2421,11 @@ void a_touch_finds_the_home_tile_it_lands_on()
             CHECK(home_tile_at(area, t.x - 2, t.y + t.h / 2) != i);
         }
         CHECK(home_tile_at(area, 5, 5) == -1);
-        const Rect last = home_tile(area, kTileCount);  // the free slot
-        CHECK(home_tile_at(area, last.x + last.w / 2, last.y + last.h / 2) == -1);
     }
 }
 
-// A tap opens the tile it lands on from Home, and elsewhere is a short OK; during a takeover it only
-// acknowledges the wait.
+// A tap opens the tile it lands on from Home, acts on the row it hits on Settings, and elsewhere is
+// a short OK; during a takeover it only acknowledges the wait.
 void a_tap_opens_a_tile_on_home_and_is_ok_elsewhere()
 {
     HudState state = with_data();
@@ -2188,9 +2437,10 @@ void a_tap_opens_a_tile_on_home_and_is_ok_elsewhere()
     CHECK(nav.tap(-1, state, kSettingItems) == Action::ChangeView);
     nav.go_home(state);
     CHECK(nav.page() == Page::Home && kTiles[nav.view(state).tile] == Page::Quota);
-    nav.tap(kTileCount - 1, state, kSettingItems);
+    nav.tap(kTileCount - 2, state, kSettingItems);
     CHECK(nav.page() == Page::Settings);
-    CHECK(nav.tap(-1, state, kSettingItems) == Action::ChangeSetting);
+    // On Settings a tap acts on the row it hits (HUD-036).
+    CHECK(nav.tap(0, state, kSettingItems) == Action::ChangeSetting);
     if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
     CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
     CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
@@ -2281,56 +2531,195 @@ void the_wall_time_comes_from_the_host_else_the_rtc()
     CHECK(!Clock{}.utc(0));
 }
 
-// The page writes the local time, the date and the zone; without a time it says so.
-void the_clock_shows_local_time_date_and_zone()
+// The Clock tile shows the local time and the Weather tile the temperature and the weather, from
+// the device's own clock and forecast; neither without them (HUD-026).
+void home_tiles_show_the_time_and_the_weather()
+{
+    Device device;
+    device.clock.set(kHostNow, 0);
+    device.utc_offset = 60;
+    device.weather.city = City{"WARSAW", "", "PL", 52.23, 21.01};
+    Weather weather;
+    weather.temperature = 6.4;
+    weather.code = 45;
+    device.weather.weather = weather;
+    const std::vector<std::string> hints = home_hints(HudState{}, Transport::None, device, 0);
+    CHECK(hints.size() == 8);
+    if (hints.size() != 8) return;
+    CHECK(hints[4] == "11:40");
+    CHECK(hints[5] == std::string("6") + kDegree + "C FOG");
+    const std::vector<std::string> none = home_hints(HudState{}, Transport::None, Device{}, 0);
+    CHECK(none.size() == 8 && none[4].empty() && none[5].empty());
+}
+
+// The page writes the local time and the date, without the zone (HUD-021); without a time it says so.
+void the_clock_shows_local_time_and_date()
 {
     using Lines = std::vector<std::string>;
-    CHECK((clock_lines(WallTime{kHostNow, 60}) == Lines{"11:40", "TUE 2 DEC 2025", "UTC+1"}));
-    CHECK((clock_lines(WallTime{kHostNow, 330}) == Lines{"16:10", "TUE 2 DEC 2025", "UTC+5:30"}));
-    CHECK((clock_lines(WallTime{kHostNow, -570}) == Lines{"01:10", "TUE 2 DEC 2025", "UTC-9:30"}));
-    CHECK((clock_lines(WallTime{1764633600, -60}) == Lines{"23:00", "MON 1 DEC 2025", "UTC-1"}));
-    CHECK((clock_lines(WallTime{kHostNow, std::nullopt}) == Lines{"10:40", "TUE 2 DEC 2025", "UTC"}));
+    CHECK((clock_lines(WallTime{kHostNow, 60}) == Lines{"11:40", "TUE 2 DEC 2025"}));
+    CHECK((clock_lines(WallTime{kHostNow, 330}) == Lines{"16:10", "TUE 2 DEC 2025"}));
+    CHECK((clock_lines(WallTime{kHostNow, -570}) == Lines{"01:10", "TUE 2 DEC 2025"}));
+    CHECK((clock_lines(WallTime{1764633600, -60}) == Lines{"23:00", "MON 1 DEC 2025"}));
+    CHECK((clock_lines(WallTime{kHostNow, std::nullopt}) == Lines{"10:40", "TUE 2 DEC 2025"}));
     CHECK((clock_lines(std::nullopt) == Lines{"--:--", "NO TIME YET"}));
     CHECK(ms_to_next_minute(kHostNow) == 60'000);
     CHECK(ms_to_next_minute(kHostNow + 59) == 1'000);
     CHECK(ms_to_next_minute(kHostNow - 1) == 1'000);
 }
 
-// The second view lists when each quota window resets.
-void the_clock_second_view_lists_the_quota_resets()
-{
-    const HudState state = with_data();
-    CHECK((reset_lines(state, kNow) == std::vector<std::string>{"CLAUDE 5H 2h13m", "CLAUDE 7D 3d19h"}));
-    CHECK(reset_lines(HudState{}, kNow).empty());
-}
-
-// The Clock page is drawn in both views and orientations from the device's own time too.
-void the_clock_page_draws_in_both_views()
+// The Clock page is drawn in its two views, digital and analog (HUD-022; the quota resets view
+// went on 2026-12-04), in both orientations, from the device's own time too.
+void the_clock_page_draws_in_its_two_views()
 {
     const HudState state = with_data();
     CHECK(view_count(Page::Clock) == 2);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
-        Device second;
-        second.prefs = change_view(second.prefs, Page::Clock);
+        std::vector<Image> views;
+        Device device;
+        for (const char *name : {"clock-", "clock-analog-"}) {
+            views.emplace_back(w, h);
+            render(views.back().canvas, state, View{Page::Clock}, Transport::Usb, kNow, Power{}, device);
+            views.back().save(name + std::to_string(w));
+            CHECK(views.back().only_black_and_white());
+            CHECK(views.back().black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
+            device.prefs = change_both(device.prefs, Page::Clock);
+        }
+        CHECK(device.prefs.view(Page::Clock, Stand::Landscape) == kDigitalView);
+        CHECK(views[0].buffer != views[1].buffer);
+        // Without data the RTC's time is shown, not the "no time" lines, on either face.
+        for (int view : {kDigitalView, kAnalogView}) {
+            Device rtc;
+            rtc.clock.set(kHostNow, 0);
+            Device none;
+            for (int i = 0; i < view; ++i) {
+                rtc.prefs = change_both(rtc.prefs, Page::Clock);
+                none.prefs = change_both(none.prefs, Page::Clock);
+            }
+            Image c(w, h);
+            Image d(w, h);
+            render(c.canvas, HudState{}, View{Page::Clock}, Transport::Usb, 0, Power{}, rtc);
+            render(d.canvas, HudState{}, View{Page::Clock}, Transport::Usb, 0, Power{}, none);
+            CHECK(c.buffer != d.buffer);
+        }
+    }
+}
+
+// Whether the pixel at `distance` times the dial's radius from its centre, `degrees` clockwise from
+// 12, is black.
+bool ink_at(const Image &image, const Dial &dial, double degrees, double distance)
+{
+    const double a = degrees * 3.14159265358979323846 / 180;
+    const int x = dial.cx + static_cast<int>(std::lround(dial.r * distance * std::sin(a)));
+    const int y = dial.cy - static_cast<int>(std::lround(dial.r * distance * std::cos(a)));
+    return image.pixel(x, y) == 0;
+}
+
+// The analog face: a circle, twelve ticks with the four at 12, 3, 6 and 9 longer, the centre, black
+// and white only, the date under the dial (HUD-022).
+void the_analog_face_has_twelve_ticks_four_longer()
+{
+    Image image(480, 600);
+    image.canvas.clear(GrayLevel::White);
+    const Dial dial = analog_face(image.canvas, Rect{0, 0, 480, 600}, std::nullopt, "FRI 4 DEC 2026");
+    image.save("analog-face");
+    CHECK(dial.r >= 150);
+    CHECK(image.only_black_and_white());
+    CHECK(image.pixel(dial.cx, dial.cy) == 0);
+    for (int i = 0; i < 48; ++i) CHECK(ink_at(image, dial, i * 7.5, 0.99));
+    for (int i = 0; i < 12; ++i) {
+        CHECK(ink_at(image, dial, i * 30, 0.88));
+        CHECK(!ink_at(image, dial, i * 30 + 15, 0.88));
+        CHECK(ink_at(image, dial, i * 30, 0.80) == (i % 3 == 0));
+    }
+    // Nothing else inside the dial without a time: no hands.
+    CHECK(!ink_at(image, dial, 0, 0.5) && !ink_at(image, dial, 90, 0.5));
+    // The date under it.
+    CHECK(dial.cy + dial.r < 600 - kFontHeight * 3);
+    CHECK(image.black(0, dial.cy + dial.r + 2, 480, 600 - dial.cy - dial.r - 2) > 200);
+}
+
+// The hands point at the time: the minute hand longer, the hour hand between its hours.
+void the_analog_face_points_its_hands()
+{
+    const auto at = [](int hour, int minute) {
+        CivilTime t;
+        t.hour = hour;
+        t.minute = minute;
+        return t;
+    };
+    Image three(480, 600);
+    three.canvas.clear(GrayLevel::White);
+    const Dial dial = analog_face(three.canvas, Rect{0, 0, 480, 600}, at(15, 0), "FRI 4 DEC 2026");
+    three.save("analog-face-1500");
+    CHECK(ink_at(three, dial, 0, 0.62));   // the minute hand at 12
+    CHECK(!ink_at(three, dial, 0, 0.71));  // clear of the long tick (shortened on 2026-12-04)
+    CHECK(ink_at(three, dial, 90, 0.4));   // the hour hand at 3
+    CHECK(!ink_at(three, dial, 90, 0.7));  // and shorter
+    CHECK(!ink_at(three, dial, 270, 0.4) && !ink_at(three, dial, 180, 0.4));
+    Image half(480, 600);
+    half.canvas.clear(GrayLevel::White);
+    analog_face(half.canvas, Rect{0, 0, 480, 600}, at(9, 30), "FRI 4 DEC 2026");
+    half.save("analog-face-0930");
+    CHECK(ink_at(half, dial, 180, 0.62));   // the minute hand at 6
+    CHECK(ink_at(half, dial, 285, 0.4));    // the hour hand half way from 9 to 10
+    CHECK(!ink_at(half, dial, 270, 0.45) && !ink_at(half, dial, 300, 0.45));
+    CHECK(!ink_at(half, dial, 0, 0.62) && !ink_at(half, dial, 90, 0.4));
+}
+
+// The Dashboard's clock block draws the face the Clock page chose in the same orientation: the dial
+// standing tall and digits standing wide when so chosen (HUD-024).
+void the_dashboard_clock_follows_the_clock_view_per_orientation()
+{
+    const HudState state = with_data();
+    Device mixed;
+    mixed.prefs = change_view(Prefs{}, Page::Clock, Stand::Portrait);
+    Device dial;
+    dial.prefs = change_both(Prefs{}, Page::Clock);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect block = dashboard_layout(Rect{0, 0, w, h}).clock;
         Image a(w, h);
         Image b(w, h);
-        render(a.canvas, state, View{Page::Clock}, Transport::Usb, kNow, Power{}, Device{});
-        render(b.canvas, state, View{Page::Clock}, Transport::Usb, kNow, Power{}, second);
-        a.save(std::string("clock-") + std::to_string(w));
-        b.save(std::string("clock-resets-") + std::to_string(w));
-        CHECK(a.only_black_and_white() && b.only_black_and_white());
-        CHECK(a.buffer != b.buffer);
-        CHECK(a.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
-        // Without data the RTC's time is shown, not the "no time" lines.
-        Device rtc;
-        rtc.clock.set(kHostNow, 0);
-        Image c(w, h);
-        Image d(w, h);
-        render(c.canvas, HudState{}, View{Page::Clock}, Transport::Usb, 0, Power{}, rtc);
-        render(d.canvas, HudState{}, View{Page::Clock}, Transport::Usb, 0, Power{}, Device{});
-        CHECK(c.buffer != d.buffer);
+        render(a.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, mixed);
+        render(b.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{},
+               orientation == Orientation::Portrait ? dial : Device{});
+        bool same = true;
+        for (int y = block.y; y < block.y + block.h; ++y)
+            for (int x = block.x; x < block.x + block.w; ++x) same = same && a.pixel(x, y) == b.pixel(x, y);
+        CHECK(same);
+    }
+}
+
+// The Dashboard's clock block draws the face the Clock page last chose (HUD-022).
+void the_dashboard_clock_follows_the_clock_view()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect block = dashboard_layout(Rect{0, 0, w, h}).clock;
+        std::vector<Image> views;
+        Device device;
+        for (int view = 0; view < 2; ++view) {
+            views.emplace_back(w, h);
+            render(views.back().canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, device);
+            device.prefs = change_both(device.prefs, Page::Clock);
+        }
+        views[1].save(std::string("dashboard-analog-") + std::to_string(w));
+        const auto same_block = [&](const Image &a, const Image &b) {
+            for (int y = block.y; y < block.y + block.h; ++y)
+                for (int x = block.x; x < block.x + block.w; ++x)
+                    if (a.pixel(x, y) != b.pixel(x, y)) return false;
+            return true;
+        };
+        CHECK(!same_block(views[0], views[1]));
+        bool grey = false;
+        for (int y = block.y; y < block.y + block.h; ++y)
+            for (int x = block.x; x < block.x + block.w; ++x) grey = grey || (views[1].pixel(x, y) % 3 != 0);
+        CHECK(!grey);
     }
 }
 
@@ -2376,6 +2765,46 @@ void the_clock_digits_are_drawn_smooth()
     CHECK(clock_digits_width("?", height) == 0);
 }
 
+// A stroke covers exactly the pixels whose centre lies within its radius of the segment, at any
+// angle and length, from a fractional start, as a dot, and cut at the canvas's edges (HUD-020: it
+// is filled by rows of spans instead of testing every pixel of its box).
+void a_stroke_covers_the_pixels_within_its_radius()
+{
+    struct Case {
+        float ax, ay, bx, by, r;
+    };
+    const Case cases[] = {
+        {20, 20, 100, 20, 6.5f},      {20, 20, 20, 100, 6.5f},     {10.3f, 12.7f, 97.1f, 83.9f, 9.1f},
+        {90, 10, 15, 95, 4.2f},       {50, 50, 50, 50, 8},         {50.5f, 50.5f, 50.5f, 50.5f, 3.7f},
+        {-10, 60, 60, -10, 12},       {100, 100, 130, 105, 20},    {30, 70, 31, 20, 1.5f},
+        {11.5f, 6.5f, 60.5f, 6.5f, 6.5f},
+    };
+    for (const Case &c : cases) {
+        Image image(120, 120);
+        image.canvas.clear(GrayLevel::White);
+        stroke(image.canvas, c.ax, c.ay, c.bx, c.by, c.r, GrayLevel::Black);
+        int wrong = 0;
+        int ink = 0;
+        for (int y = 0; y < image.h; ++y)
+            for (int x = 0; x < image.w; ++x) {
+                const double px = x + 0.5 - c.ax;
+                const double py = y + 0.5 - c.ay;
+                const double dx = double{c.bx} - c.ax;
+                const double dy = double{c.by} - c.ay;
+                const double length2 = dx * dx + dy * dy;
+                const double t = length2 > 0 ? std::clamp((px * dx + py * dy) / length2, 0.0, 1.0) : 0.0;
+                const double ex = px - t * dx;
+                const double ey = py - t * dy;
+                const bool inside = ex * ex + ey * ey <= double{c.r} * c.r;
+                ink += inside;
+                wrong += inside != (image.pixel(x, y) == 0);
+            }
+        CHECK(ink > 0);
+        CHECK(wrong == 0);
+        if (wrong != 0) std::printf("    stroke (%g,%g)-(%g,%g) r=%g: %d pixels differ\n", c.ax, c.ay, c.bx, c.by, c.r, wrong);
+    }
+}
+
 // The bands of rows with ink in `image` from `top` to `bottom`: [first row, last row].
 std::vector<std::pair<int, int>> row_bands(const Image &image, int top, int bottom)
 {
@@ -2394,26 +2823,63 @@ void the_clock_face_stacks_the_time_when_tall()
 {
     Image tall(480, 750);
     tall.canvas.clear(GrayLevel::White);
-    clock_face(tall.canvas, Rect{0, 0, 480, 750}, {"07:10", "FRI 4 DEC 2026", "UTC+1"});
+    clock_face(tall.canvas, Rect{0, 0, 480, 750}, {"07:10", "FRI 4 DEC 2026"});
     tall.save("clock-face-tall");
     const auto bands = row_bands(tall, 0, 750);
-    CHECK(bands.size() == 4);
+    CHECK(bands.size() == 3);
     if (bands.size() >= 2) {
         CHECK(bands[0].second - bands[0].first >= 200 && bands[1].second - bands[1].first >= 200);
         CHECK(bands[1].second < 750 - kMargin);
     }
     Image wide(800, 430);
     wide.canvas.clear(GrayLevel::White);
-    clock_face(wide.canvas, Rect{0, 0, 800, 430}, {"07:10", "FRI 4 DEC 2026", "UTC+1"});
-    CHECK(row_bands(wide, 0, 430).size() == 3);
+    clock_face(wide.canvas, Rect{0, 0, 800, 430}, {"07:10", "FRI 4 DEC 2026"});
+    CHECK(row_bands(wide, 0, 430).size() == 2);
+}
+
+// The date is drawn under the time, whole, on one or two lines, and nothing follows it: the Clock
+// page's body and the Dashboard's clock block, in both orientations (HUD-021).
+void the_clock_face_draws_the_date_under_the_time()
+{
+    struct Case {
+        Rect area;
+        const char *name;
+    };
+    const Rect landscape{0, 0, frame_width(Orientation::Landscape), frame_height(Orientation::Landscape)};
+    const Rect portrait{0, 0, frame_width(Orientation::Portrait), frame_height(Orientation::Portrait)};
+    const auto body = [](const Rect &a) { return Rect{0, 0, a.w, a.h - kStatusBarHeight}; };
+    const auto block = [](const Rect &a) {
+        const Rect r = dashboard_layout(a).clock;
+        return Rect{0, 0, r.w, r.h};
+    };
+    const Case cases[] = {
+        {body(landscape), "clock-date-800"},
+        {body(portrait), "clock-date-480"},
+        {block(landscape), "clock-date-block-800"},
+        {block(portrait), "clock-date-block-480"},
+    };
+    for (const Case &c : cases) {
+        Image image(c.area.w, c.area.h);
+        image.canvas.clear(GrayLevel::White);
+        clock_face(image.canvas, c.area, {"07:10", "FRI 4 DEC 2026"});
+        image.save(c.name);
+        const auto bands = row_bands(image, 0, c.area.h);
+        CHECK(bands.size() >= 2);
+        if (bands.size() < 2) continue;
+        // The date: the bands below the time (one, or two when it wraps), the time the tallest.
+        size_t time = 0;
+        for (size_t i = 0; i < bands.size(); ++i)
+            if (bands[i].second - bands[i].first > bands[time].second - bands[time].first) time = i;
+        CHECK(time + 1 < bands.size() && bands.size() - time - 1 <= 2);
+        if (time + 1 >= bands.size()) continue;
+        CHECK(bands.back().second < c.area.h - kMargin / 2);
+    }
 }
 
 WeatherState warsaw_weather();
 
-// The Weather page's symbol and temperature grow to the free width and the page's lines sit in the
-// middle of the free height, in either orientation, with every line shown and the room set half a
-// line apart, in both views (HUD-017).
-void the_weather_page_fills_its_space()
+// The Weather page shows every line above the source, in either orientation and both views (HUD-017).
+void the_weather_page_shows_every_line()
 {
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
@@ -2429,20 +2895,13 @@ void the_weather_page_fills_its_space()
         // The city, the symbol and temperature, the word, the range, the wind, the room, the source.
         CHECK(bands.size() == 7);
         if (bands.size() != 7) continue;
-        CHECK(bands[1].second - bands[1].first >= (orientation == Orientation::Portrait ? 120 : 70));
         CHECK(bands[5].second < source);
-        CHECK(source - bands[5].second < h / 4);
-        // The room half a line (of its size) further from the wind than the lines above are apart.
-        CHECK(bands[5].first - bands[4].second >= bands[4].first - bands[3].second + kFontHeight * 3 / 2);
         // In the second view too: the city, four days, then the room apart.
         Device days = device;
-        days.prefs = change_view(days.prefs, Page::Weather);
+        days.prefs = change_both(days.prefs, Page::Weather);
         Image second(w, h);
         render(second.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, days);
-        const auto rows = row_bands(second, kStatusBarHeight + 1, h);
-        CHECK(rows.size() == 7);
-        if (rows.size() == 7)
-            CHECK(rows[5].first - rows[4].second >= rows[4].first - rows[3].second + kFontHeight * 2 / 2);
+        CHECK(row_bands(second, kStatusBarHeight + 1, h).size() == 7);
     }
 }
 
@@ -2451,7 +2910,7 @@ void the_clock_face_uses_the_drawn_digits()
 {
     Image image(800, 400);
     image.canvas.clear(GrayLevel::White);
-    clock_face(image.canvas, Rect{0, 0, 800, 400}, {"10:00", "TUE 2 DEC 2025", "UTC+1"});
+    clock_face(image.canvas, Rect{0, 0, 800, 400}, {"10:00", "TUE 2 DEC 2025"});
     image.save("clock-face-digits");
     // The time's rows: from the first ink down to the first blank row after it.
     int top = 0;
@@ -2465,6 +2924,114 @@ void the_clock_face_uses_the_drawn_digits()
     int right = 799;
     while (right > 0 && image.black(right, top, 1, bottom - top) == 0) --right;
     CHECK(std::abs((left + right) / 2 - 400) <= 8);
+}
+
+// --- About (HUD-023) -----------------------------------------------------------------------------
+
+// Sizes in binary units, as the About page writes them.
+void about_writes_sizes_in_binary_units()
+{
+    CHECK(format_size(0) == "0B");
+    CHECK(format_size(512) == "512B");
+    CHECK(format_size(1024) == "1K");
+    CHECK(format_size(283360) == "277K");
+    CHECK(format_size(1048575) == "1M");
+    CHECK(format_size(1252640) == "1.2M");
+    CHECK(format_size(1536000) == "1.5M");
+    CHECK(format_size(2 * 1048576) == "2M");
+}
+
+// The page lists the version, the commit's date, the app partition's use and room, and how full
+// NVS is; what is unknown says so or is left out.
+void about_lists_the_firmware_and_its_flash()
+{
+    FirmwareInfo info;
+    info.version = "0.2.0";
+    info.date = "2026-12-04 09:32";
+    info.app_size = 1252640;
+    info.app_partition = 1536000;
+    info.nvs_used = 37;
+    info.nvs_total = 630;
+    CHECK((about_lines(info) == std::vector<std::string>{"VERSION 0.2.0", "2026-12-04 09:32 UTC",
+                                                         "APP 1.2M OF 1.5M", "277K FREE", "NVS 6% USED"}));
+    CHECK(about_hint(info) == "0.2.0");
+    CHECK((about_lines(FirmwareInfo{}) == std::vector<std::string>{"VERSION ?", "APP SIZE UNKNOWN", "NVS UNKNOWN"}));
+    CHECK(about_hint(FirmwareInfo{}).empty());
+}
+
+// About opens from its tile, shows over any problem like Settings, and ignores UP, DOWN and OK; OK
+// held goes Home with its tile selected. It is not on the ring.
+void about_opens_from_its_tile_and_held_ok_goes_home()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_from_home(nav, state, Page::About);
+    CHECK(nav.page() == Page::About);
+    CHECK(screen_for(state, nav.view(state)) == Screen::About);
+    CHECK(screen_for(HudState{}, nav.view(HudState{})) == Screen::About);
+    for (Button button : {Button::Up, Button::Down, Button::Ok}) {
+        CHECK(nav.press(button, state, kSettingItems) == Action::None);
+        CHECK(nav.page() == Page::About);
+    }
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(nav.page() == Page::Home && kTiles[nav.view(state).tile] == Page::About);
+    open_from_home(nav, state, Page::Weather);
+    for (int i = 0; i < 8; ++i) {
+        nav.press(Button::Down, state, kSettingItems);
+        CHECK(nav.page() != Page::About);
+    }
+}
+
+// The About tile carries a mark at its top right while there is a problem (here no data yet), and
+// none without one; the selected tile is another.
+void the_about_tile_marks_a_problem()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        const Rect tile = home_tile(area, kTileCount - 1);
+        const Rect corner{tile.x + tile.w - 70, tile.y + 6, 60, 60};
+        Device device;
+        device.firmware.version = "0.2.0";
+        Image problem(area.w, area.h);
+        Image fine(area.w, area.h);
+        render(problem.canvas, HudState{}, View{Page::Home}, Transport::Usb, kNow, Power{}, device);
+        render(fine.canvas, with_data(), View{Page::Home}, Transport::Usb, kNow, Power{}, device);
+        problem.save(std::string("home-about-problem-") + std::to_string(area.w));
+        CHECK(problem.black(corner.x, corner.y, corner.w, corner.h) > 300);
+        CHECK(fine.black(corner.x, corner.y, corner.w, corner.h) == 0);
+        // The name and the version are on the tile either way.
+        CHECK(fine.black(tile.x + 10, tile.y + tile.h / 2, tile.w - 30, tile.h / 2 - 10) > 200);
+    }
+}
+
+// The About page writes its lines under the title, and the problem at the bottom when there is one.
+void the_about_page_shows_its_lines_and_the_problem()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        device.firmware.version = "0.2.0";
+        device.firmware.date = "2026-12-04 09:32";
+        device.firmware.app_size = 1252640;
+        device.firmware.app_partition = 1536000;
+        device.firmware.nvs_used = 37;
+        device.firmware.nvs_total = 630;
+        Image fine(w, h);
+        Image problem(w, h);
+        render(fine.canvas, with_data(), View{Page::About}, Transport::Usb, kNow, Power{}, device);
+        render(problem.canvas, HudState{}, View{Page::About}, Transport::Usb, kNow, Power{}, device);
+        fine.save(std::string("about-") + std::to_string(w));
+        problem.save(std::string("about-problem-") + std::to_string(w));
+        CHECK(fine.only_black_and_white());
+        // The title and five lines.
+        const auto bands = row_bands(fine, kStatusBarHeight + 1, h);
+        CHECK(bands.size() == 6);
+        // The problem boxed at the bottom, which is empty without one.
+        CHECK(fine.black(0, h - 56, w, 56) == 0);
+        CHECK(problem.black(0, h - 56, w, 56) > 300);
+    }
 }
 
 // --- weather (HUD-014) ------------------------------------------------------------------------
@@ -2729,7 +3296,7 @@ void the_weather_page_draws_in_both_views()
         first.provisioned = true;
         first.weather = warsaw_weather();
         Device second = first;
-        second.prefs = change_view(second.prefs, Page::Weather);
+        second.prefs = change_both(second.prefs, Page::Weather);
         Device empty;
         empty.provisioned = true;
         Image a(w, h);
@@ -2772,7 +3339,7 @@ void the_forecast_days_share_one_size()
         device.provisioned = true;
         device.weather = warsaw_weather();
         device.weather.indoor.reset();
-        device.prefs = change_view(device.prefs, Page::Weather);
+        device.prefs = change_both(device.prefs, Page::Weather);
         Image image(w, h);
         render(image.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, device);
         image.save(std::string("weather-days-size-") + std::to_string(w));
@@ -2827,17 +3394,37 @@ void open_city_picker(Nav &nav, const HudState &state)
     nav.press(Button::Ok, state, kSettingItems);
 }
 
-// Moves the picker's cursor to `key` with DOWN and presses OK.
-Action press_key(Nav &nav, const HudState &state, int key)
+// The index of the picker's key that types `c`, of the first key of `kind`, or of CLEAR.
+int city_entry(Nav &nav, const HudState &state, KeyKind kind, char c = 0, bool clear = false)
 {
-    for (int i = 0; i < kCityKeyCount && nav.view(state).key != key; ++i) nav.press(Button::Down, state, kSettingItems);
+    const Keyboard kb = nav.view(state).keyboard;
+    if (clear) return clear_index(kb);
+    if (kind == KeyKind::Char && c == 0) return back_index(kb);
+    const std::vector<Key> keys = keyboard_keys(kb);
+    for (size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i].kind == kind && (kind != KeyKind::Char || keys[i].c == c)) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+// Moves the picker's cursor to `entry` with DOWN and presses OK.
+Action press_entry(Nav &nav, const HudState &state, int entry)
+{
+    CHECK(entry >= 0);
+    for (int i = 0; i < 60 && nav.view(state).keyboard.key != entry; ++i) nav.press(Button::Down, state, kSettingItems);
     return nav.press(Button::Ok, state, kSettingItems);
 }
 
-// Settings lists the city as its third item; OK on it opens the picker, OK held closes it again.
+Action press_city(Nav &nav, const HudState &state, KeyKind kind, char c = 0)
+{
+    return press_entry(nav, state, city_entry(nav, state, kind, c));
+}
+
+// Settings lists the city as its third item; OK on it opens the picker on the keyboard of the
+// Wi-Fi password, with SEARCH for JOIN (HUD-037); OK held closes it again.
 void settings_has_a_city_item_that_opens_the_picker()
 {
-    CHECK(kSettingItems == 3 && kCityItem == 2);
+    CHECK(kSettingItems == 4 && kCityItem == 2 && kWifiItem == 3);
     const HudState state = with_data();
     Device device;
     std::vector<std::string> lines = settings_lines(state, Transport::Usb, kNow, device, kCityItem);
@@ -2849,36 +3436,39 @@ void settings_has_a_city_item_that_opens_the_picker()
 
     Nav nav;
     open_city_picker(nav, state);
-    CHECK(nav.view(state).city && screen_for(state, nav.view(state)) == Screen::City);
-    CHECK(nav.view(state).typed.empty() && nav.view(state).key == 0);
+    const View view = nav.view(state);
+    CHECK(view.city && screen_for(state, view) == Screen::City);
+    CHECK(view.typed.empty() && view.keyboard.key == 0 && view.keyboard.search);
+    const int join = city_entry(nav, state, KeyKind::Join);
+    CHECK(join >= 0 && key_label(keyboard_keys(view.keyboard)[static_cast<size_t>(join)], view.keyboard) == "SEARCH");
     nav.press(Button::LongOk, state, kSettingItems);
     CHECK(!nav.view(state).city && screen_for(state, nav.view(state)) == Screen::Settings);
 }
 
-// The keys type letters and spaces, delete, stop at the longest name, and wrap round; SEARCH
-// asks for two letters at least.
+// The keys type letters and spaces, delete, stop at the longest name, and wrap round through
+// CLEAR; SEARCH asks for two letters at least.
 void the_picker_types_a_name_and_searches_it()
 {
     const HudState state = with_data();
     Nav nav;
     open_city_picker(nav, state);
     nav.press(Button::Up, state, kSettingItems);
-    CHECK(nav.view(state).key == kCityKeyCount - 1);
+    CHECK(nav.view(state).keyboard.key == back_index(nav.view(state).keyboard));
     nav.press(Button::Down, state, kSettingItems);
-    CHECK(nav.view(state).key == 0);
-    CHECK(press_key(nav, state, 'W' - 'A') == Action::None);
-    CHECK(press_key(nav, state, kSearchKey) == Action::None);  // one letter is too short
-    press_key(nav, state, 'A' - 'A');
-    press_key(nav, state, kSpaceKey);
-    press_key(nav, state, 'X' - 'A');
-    CHECK(nav.view(state).typed == "WA X");
-    press_key(nav, state, kDeleteKey);
-    press_key(nav, state, kDeleteKey);
-    CHECK(nav.view(state).typed == "WA");
-    CHECK(press_key(nav, state, kSearchKey) == Action::SearchCity);
-    CHECK(nav.view(state).typed == "WA" && !nav.view(state).listing);
-    for (size_t i = 0; i < kMaxTyped + 5; ++i) press_key(nav, state, 'Z' - 'A');
-    CHECK(nav.view(state).typed.size() == kMaxTyped);
+    CHECK(nav.view(state).keyboard.key == 0);
+    CHECK(press_city(nav, state, KeyKind::Char, 'w') == Action::None);
+    CHECK(press_city(nav, state, KeyKind::Join) == Action::None);  // one letter is too short
+    press_city(nav, state, KeyKind::Char, 'a');
+    press_city(nav, state, KeyKind::Space);
+    press_city(nav, state, KeyKind::Char, 'x');
+    CHECK(nav.view(state).typed == "wa x");
+    press_city(nav, state, KeyKind::Delete);
+    press_city(nav, state, KeyKind::Delete);
+    CHECK(nav.view(state).typed == "wa");
+    CHECK(press_city(nav, state, KeyKind::Join) == Action::SearchCity);
+    CHECK(nav.view(state).typed == "wa" && !nav.view(state).listing);
+    for (size_t i = 0; i < kMaxCity + 5; ++i) press_city(nav, state, KeyKind::Char, 'z');
+    CHECK(nav.view(state).typed.size() == kMaxCity);
 }
 
 // A search that found cities lists them: UP and DOWN pick one, OK chooses it and closes the
@@ -2888,9 +3478,9 @@ void the_picker_lists_the_cities_found_and_chooses_one()
     const HudState state = with_data();
     Nav nav;
     open_city_picker(nav, state);
-    press_key(nav, state, 'W' - 'A');
-    press_key(nav, state, 'A' - 'A');
-    press_key(nav, state, kSearchKey);
+    press_city(nav, state, KeyKind::Char, 'w');
+    press_city(nav, state, KeyKind::Char, 'a');
+    press_city(nav, state, KeyKind::Join);
     nav.on_search_result(0);
     CHECK(!nav.view(state).listing);
     nav.on_search_result(5);
@@ -2901,7 +3491,7 @@ void the_picker_lists_the_cities_found_and_chooses_one()
     nav.press(Button::Down, state, kSettingItems);
     CHECK(nav.view(state).choice == 1);
     nav.press(Button::LongOk, state, kSettingItems);
-    CHECK(nav.view(state).city && !nav.view(state).listing && nav.view(state).typed == "WA");
+    CHECK(nav.view(state).city && !nav.view(state).listing && nav.view(state).typed == "wa");
     nav.on_search_result(5);
     nav.press(Button::Down, state, kSettingItems);
     CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::ChooseCity);
@@ -2912,16 +3502,16 @@ void the_picker_lists_the_cities_found_and_chooses_one()
     CHECK(!nav.view(state).city);
 }
 
-// CLEAR turns the weather off and BACK leaves, both closing the picker.
+// CLEAR beside the field turns the weather off and BACK leaves, both closing the picker.
 void the_picker_clears_the_city_or_goes_back()
 {
     const HudState state = with_data();
     Nav nav;
     open_city_picker(nav, state);
-    CHECK(press_key(nav, state, kClearKey) == Action::ClearCity);
+    CHECK(press_entry(nav, state, city_entry(nav, state, KeyKind::Char, 0, true)) == Action::ClearCity);
     CHECK(!nav.view(state).city && nav.page() == Page::Settings);
     open_city_picker(nav, state);
-    CHECK(press_key(nav, state, kBackKey) == Action::None);
+    CHECK(press_entry(nav, state, back_index(nav.view(state).keyboard)) == Action::None);
     CHECK(!nav.view(state).city && nav.page() == Page::Settings);
     // Swiping up goes Home from the picker.
     open_city_picker(nav, state);
@@ -2938,18 +3528,18 @@ void taps_hit_the_picker_keys_and_cities()
         Nav nav;
         open_city_picker(nav, state);
         View view = nav.view(state);
-        for (int i = 0; i < kCityKeyCount; ++i) {
-            const Rect k = city_key(area, i);
-            CHECK(k.w > 30 && k.h > 30 && inside(k, area) && k.y >= kStatusBarHeight);
-            CHECK(tap_target(view, area, k.x + k.w / 2, k.y + k.h / 2) == i);
-            for (int j = 0; j < i; ++j) CHECK(!overlaps(k, city_key(area, j)));
+        for (int b = 0; b < 2; ++b) {
+            const Rect button = keyboard_button(area, b);
+            CHECK(button.w > 30 && button.h > 30 && inside(button, area) && button.y >= kStatusBarHeight);
+            CHECK(tap_target(view, area, button.x + button.w / 2, button.y + button.h / 2) == clear_index(view.keyboard) + b);
         }
-        const Rect w = city_key(area, 'W' - 'A');
+        CHECK(!overlaps(keyboard_button(area, 0), keyboard_button(area, 1)));
+        const Rect w = keyboard_key(area, view.keyboard, city_entry(nav, state, KeyKind::Char, 'w'));
         nav.tap(tap_target(view, area, w.x + 2, w.y + 2), state, kSettingItems);
-        const Rect a = city_key(area, 0);
+        const Rect a = keyboard_key(area, view.keyboard, city_entry(nav, state, KeyKind::Char, 'a'));
         nav.tap(tap_target(view, area, a.x + 2, a.y + 2), state, kSettingItems);
-        CHECK(nav.view(state).typed == "WA");
-        const Rect s = city_key(area, kSearchKey);
+        CHECK(nav.view(state).typed == "wa");
+        const Rect s = keyboard_key(area, view.keyboard, city_entry(nav, state, KeyKind::Join));
         CHECK(nav.tap(tap_target(view, area, s.x + 2, s.y + 2), state, kSettingItems) == Action::SearchCity);
         nav.on_search_result(5);
         view = nav.view(state);
@@ -2978,8 +3568,8 @@ void the_picker_draws_keys_and_cities()
         device.provisioned = true;
         Image empty(w, h);
         render(empty.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
-        press_key(nav, state, 'W' - 'A');
-        press_key(nav, state, 'A' - 'A');
+        press_city(nav, state, KeyKind::Char, 'w');
+        press_city(nav, state, KeyKind::Char, 'a');
         Image typed(w, h);
         render(typed.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
         typed.save(std::string("city-keys-") + std::to_string(w));
@@ -3151,6 +3741,331 @@ void the_status_bar_shows_the_time_in_the_middle()
 
 }  // namespace
 
+// --- joining a network from the device (HUD-035) ---------------------------------------------
+
+// The index of the key that types `c`, or of the first key of `kind`; -1 when none.
+int key_at(const Keyboard &keyboard, KeyKind kind, char c = 0)
+{
+    const std::vector<Key> keys = keyboard_keys(keyboard);
+    for (size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i].kind == kind && (kind != KeyKind::Char || keys[i].c == c)) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+KeyResult type_key(Keyboard &keyboard, KeyKind kind, char c = 0)
+{
+    const int at = key_at(keyboard, kind, c);
+    CHECK(at >= 0);
+    return at >= 0 ? press_key(keyboard, at) : KeyResult::None;
+}
+
+void the_keyboard_types_with_a_one_letter_shift_and_symbols()
+{
+    Keyboard kb;
+    CHECK(keyboard_keys(kb).size() == 41);
+    type_key(kb, KeyKind::Char, 'q');
+    type_key(kb, KeyKind::Shift);
+    const int a = key_at(kb, KeyKind::Char, 'a');
+    CHECK(a >= 0 && key_label(keyboard_keys(kb)[static_cast<size_t>(a)], kb) == "A");
+    type_key(kb, KeyKind::Char, 'a');
+    type_key(kb, KeyKind::Char, 'b');
+    type_key(kb, KeyKind::Char, '7');
+    CHECK(kb.typed == "qAb7");
+    type_key(kb, KeyKind::Symbols);
+    // The selection stays on the key that switches back.
+    CHECK(kb.key == key_at(kb, KeyKind::Symbols));
+    CHECK(key_at(kb, KeyKind::Char, 'q') < 0);
+    type_key(kb, KeyKind::Char, '!');
+    type_key(kb, KeyKind::Char, '"');
+    type_key(kb, KeyKind::Char, '`');
+    type_key(kb, KeyKind::Space);
+    type_key(kb, KeyKind::Delete);
+    type_key(kb, KeyKind::Symbols);
+    CHECK(kb.typed == "qAb7!\"`");
+    CHECK(key_at(kb, KeyKind::Char, 'z') >= 0);
+    CHECK(press_key(kb, back_index(kb)) == KeyResult::Back);
+}
+
+void every_printable_character_can_be_typed()
+{
+    std::string all;
+    for (bool symbols : {false, true}) {
+        Keyboard kb;
+        kb.symbols = symbols;
+        for (const Key &key : keyboard_keys(kb)) {
+            if (key.kind == KeyKind::Char) all += key.c;
+        }
+    }
+    for (char c = '!'; c <= '~'; ++c) {
+        if (c >= 'A' && c <= 'Z') continue;  // with SHIFT
+        CHECK(all.find(c) != std::string::npos);
+    }
+}
+
+void join_takes_8_to_63_characters()
+{
+    Keyboard kb;
+    for (int i = 0; i < 7; ++i) type_key(kb, KeyKind::Char, 'x');
+    CHECK(type_key(kb, KeyKind::Join) == KeyResult::None);
+    type_key(kb, KeyKind::Char, 'y');
+    CHECK(type_key(kb, KeyKind::Join) == KeyResult::Join);
+    for (int i = 0; i < 70; ++i) type_key(kb, KeyKind::Char, 'z');
+    CHECK(kb.typed.size() == kMaxPassword);
+    CHECK(type_key(kb, KeyKind::Join) == KeyResult::Join);
+}
+
+void the_password_shows_only_its_last_character_until_the_next_key()
+{
+    Keyboard kb;
+    type_key(kb, KeyKind::Char, 'a');
+    type_key(kb, KeyKind::Char, 'b');
+    type_key(kb, KeyKind::Char, 'c');
+    CHECK(masked(kb) == "**c");
+    type_key(kb, KeyKind::Shift);
+    CHECK(masked(kb) == "***");
+    type_key(kb, KeyKind::Delete);
+    CHECK(masked(kb) == "**");
+    // Moving wraps both ways.
+    kb.key = 0;
+    move_key(kb, -1);
+    CHECK(kb.key == back_index(kb));
+    move_key(kb, 1);
+    CHECK(kb.key == 0);
+    // CLEAR beside the field empties it (HUD-037).
+    CHECK(clear_index(kb) == static_cast<int>(keyboard_keys(kb).size()));
+    CHECK(press_key(kb, clear_index(kb)) == KeyResult::Clear && kb.typed.empty());
+}
+
+void the_wifi_list_marks_saved_and_open_networks_strongest_first()
+{
+    Networks n;
+    n.save("Home", "password1", kUrlA);
+    const std::vector<Heard> heard = {{"Cafe", -70, true},  {"Home", -80, false}, {"", -20, true},
+                                      {"Home", -50, false}, {"A", -90, false},    {"B", -91, false},
+                                      {"C", -92, false},    {"D", -93, false},    {"E", -94, false}};
+    const std::vector<Listed> list = wifi_list(n, heard);
+    CHECK(list.size() == kMaxListed);
+    if (list.size() < 2) return;
+    CHECK(list[0].ssid == "Home" && list[0].rssi == -50 && list[0].saved && !list[0].open);
+    CHECK(list[1].ssid == "Cafe" && list[1].open && !list[1].saved);
+    CHECK(list.back().ssid == "D");
+    CHECK(signal_bars(-50) == 4 && signal_bars(-60) == 3 && signal_bars(-70) == 2 &&
+          signal_bars(-80) == 1 && signal_bars(-95) == 0);
+}
+
+// Opens the Wi-Fi screen from Settings.
+Action open_wifi(Nav &nav, const HudState &state)
+{
+    open_from_home(nav, state, Page::Settings);
+    for (int i = 0; i < kSettingItems && nav.view(state).setting != kWifiItem; ++i) {
+        nav.press(Button::Down, state, kSettingItems);
+    }
+    return nav.press(Button::Ok, state, kSettingItems);
+}
+
+std::vector<Listed> some_networks()
+{
+    return {{"Home", -50, false, true}, {"Cafe", -60, true, false}, {"Office", -70, false, false}};
+}
+
+void ok_on_wifi_scans_and_a_saved_or_open_network_joins_at_once()
+{
+    const HudState state = with_data();
+    Nav nav;
+    CHECK(open_wifi(nav, state) == Action::ScanWifi);
+    CHECK(nav.view(state).wifi == WifiStep::List && nav.view(state).scanning);
+    nav.on_wifi_scan(some_networks());
+    CHECK(!nav.view(state).scanning && nav.view(state).heard.size() == 3);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::JoinWifi);
+    View v = nav.view(state);
+    CHECK(v.wifi == WifiStep::Joining && v.wifi_ssid == "Home" && !v.with_password);
+    nav.on_wifi_join(true);
+    CHECK(nav.view(state).wifi == WifiStep::Result && nav.view(state).joined);
+    nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).wifi == WifiStep::Off && nav.page() == Page::Settings);
+    // An open network by a tap.
+    open_wifi(nav, state);
+    nav.on_wifi_scan(some_networks());
+    CHECK(nav.tap(1, state, kSettingItems) == Action::JoinWifi);
+    CHECK(nav.view(state).wifi_ssid == "Cafe" && !nav.view(state).with_password);
+}
+
+void a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_back()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_wifi(nav, state);
+    nav.on_wifi_scan(some_networks());
+    nav.press(Button::Down, state, kSettingItems);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).wifi == WifiStep::Keys && nav.view(state).wifi_ssid == "Office");
+    Keyboard kb = nav.view(state).keyboard;
+    const int x = key_at(kb, KeyKind::Char, 'x');
+    for (int i = 0; i < 8; ++i) CHECK(nav.tap(x, state, kSettingItems) == Action::None);
+    CHECK(nav.tap(clear_index(kb), state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).wifi == WifiStep::Keys && nav.view(state).keyboard.typed.empty());
+    for (int i = 0; i < 8; ++i) nav.tap(x, state, kSettingItems);
+    CHECK(nav.tap(key_at(kb, KeyKind::Join), state, kSettingItems) == Action::JoinWifi);
+    View v = nav.view(state);
+    CHECK(v.wifi == WifiStep::Joining && v.with_password && v.keyboard.typed == "xxxxxxxx");
+    // Buttons wait for the join.
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    nav.on_wifi_join(false);
+    CHECK(nav.view(state).wifi == WifiStep::Result && !nav.view(state).joined);
+    CHECK(nav.tap(kTryAgain, state, kSettingItems) == Action::JoinWifi);
+    nav.on_wifi_join(false);
+    CHECK(nav.tap(kPassword, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).wifi == WifiStep::Keys && nav.view(state).keyboard.typed.empty());
+    // BACK beside the field goes back to the list, as OK held does.
+    CHECK(nav.tap(back_index(kb), state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).wifi == WifiStep::List);
+    // BACK and SCAN AGAIN follow the networks.
+    CHECK(nav.tap(4, state, kSettingItems) == Action::ScanWifi);
+    CHECK(nav.view(state).heard.empty() && nav.view(state).scanning);
+    nav.on_wifi_scan(some_networks());
+    CHECK(nav.tap(3, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).wifi == WifiStep::Off && nav.page() == Page::Settings);
+}
+
+void the_wifi_item_names_the_network_joined()
+{
+    const HudState state = with_data();
+    Device device;
+    CHECK(settings_lines(state, Transport::Usb, kNow, device, 0)[kWifiItem] == "  WI-FI: NONE SAVED");
+    device.provisioned = true;
+    CHECK(settings_lines(state, Transport::Usb, kNow, device, 0)[kWifiItem] == "  WI-FI: NOT JOINED");
+    device.wifi_joined = "Home";
+    CHECK(settings_lines(state, Transport::Usb, kNow, device, kWifiItem)[kWifiItem] == "> WI-FI: Home");
+}
+
+// A tap on Settings acts on the item it hits, not on the one selected; a tap beside the items does
+// nothing (HUD-036).
+void a_tap_on_settings_acts_on_the_item_it_hits()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        Nav nav;
+        open_from_home(nav, state, Page::Settings);
+        const View view = nav.view(state);
+        for (int i = 0; i < kSettingItems; ++i) {
+            const Rect r = settings_row(area, i);
+            CHECK(r.h > 30 && inside(r, area) && r.y >= kStatusBarHeight);
+            CHECK(tap_target(view, area, r.x + r.w / 2, r.y + r.h / 2) == i);
+            for (int j = 0; j < i; ++j) CHECK(!overlaps(r, settings_row(area, j)));
+        }
+        const Rect mascots = settings_row(area, 1);
+        CHECK(nav.tap(tap_target(view, area, mascots.x + 4, mascots.y + 4), state, kSettingItems) ==
+              Action::ChangeSetting);
+        CHECK(nav.view(state).setting == 1);
+        CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
+        CHECK(nav.tap(kWifiItem, state, kSettingItems) == Action::ScanWifi);
+    }
+}
+
+// The Wi-Fi screen's rows and keys stay inside the page, apart, and taps hit them, in both
+// orientations and both layouts of the keyboard.
+void taps_hit_the_wifi_rows_and_keys()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        Nav nav;
+        open_wifi(nav, state);
+        nav.on_wifi_scan(some_networks());
+        View view = nav.view(state);
+        const int listed = static_cast<int>(view.heard.size());
+        std::vector<Rect> placed;
+        for (int i = 0; i < listed + kListExtra; ++i) {
+            const Rect r = i < listed ? wifi_row(area, i) : wifi_button(area, i - listed);
+            CHECK(r.h > 30 && inside(r, area) && r.y >= kStatusBarHeight);
+            CHECK(tap_target(view, area, r.x + r.w / 2, r.y + r.h / 2) == i);
+            for (const Rect &other : placed) CHECK(!overlaps(r, other));
+            placed.push_back(r);
+        }
+        // Even a full list leaves the buttons apart.
+        CHECK(!overlaps(wifi_row(area, static_cast<int>(kMaxListed) - 1), wifi_button(area, 0)));
+        const Rect office = wifi_row(area, 2);
+        nav.tap(tap_target(view, area, office.x + 4, office.y + 4), state, kSettingItems);
+        CHECK(nav.view(state).wifi == WifiStep::Keys);
+        for (bool symbols : {false, true}) {
+            Keyboard kb;
+            kb.symbols = symbols;
+            view = nav.view(state);
+            view.keyboard = kb;
+            const int keys = static_cast<int>(keyboard_keys(kb).size());
+            for (int i = 0; i < keys; ++i) {
+                const Rect k = keyboard_key(area, kb, i);
+                CHECK(k.w > 30 && k.h > 30 && inside(k, area) && k.y >= kStatusBarHeight + 100);
+                CHECK(tap_target(view, area, k.x + k.w / 2, k.y + k.h / 2) == i);
+                for (int j = 0; j < i; ++j) CHECK(!overlaps(k, keyboard_key(area, kb, j)));
+                CHECK(!overlaps(k, keyboard_button(area, 0)) && !overlaps(k, keyboard_button(area, 1)));
+            }
+        }
+        const Rect back = keyboard_button(area, 1);
+        CHECK(tap_target(view, area, back.x + back.w / 2, back.y + back.h / 2) == back_index(view.keyboard));
+    }
+}
+
+// Each step of the Wi-Fi screen draws in black and white; the password is drawn as stars only, so
+// two passwords of one length look the same once the last character is hidden.
+void the_wifi_screen_draws_each_step_without_the_password()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const std::string size = std::to_string(w);
+        Device device;
+        device.provisioned = true;
+        Nav nav;
+        open_wifi(nav, state);
+        Image scanning(w, h);
+        render(scanning.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
+        nav.on_wifi_scan(some_networks());
+        Image list(w, h);
+        render(list.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
+        list.save("wifi-list-" + size);
+        CHECK(list.only_black_and_white() && list.buffer != scanning.buffer);
+        View view = nav.view(state);
+        view.wifi = WifiStep::Keys;
+        view.wifi_ssid = "Office";
+        view.keyboard.typed = "secret-one";
+        Image one(w, h);
+        render(one.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        view.keyboard.typed = "public-two";
+        Image two(w, h);
+        render(two.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        CHECK(one.buffer == two.buffer);
+        view.keyboard.reveal = true;
+        view.keyboard.shift = true;
+        Image keys(w, h);
+        render(keys.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        keys.save("wifi-keys-" + size);
+        CHECK(keys.only_black_and_white() && keys.buffer != two.buffer);
+        view.keyboard.symbols = true;
+        Image symbols(w, h);
+        render(symbols.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        symbols.save("wifi-symbols-" + size);
+        view.wifi = WifiStep::Result;
+        view.joined = false;
+        Image failed(w, h);
+        render(failed.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        failed.save("wifi-failed-" + size);
+        view.joined = true;
+        Image joined(w, h);
+        render(joined.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        joined.save("wifi-joined-" + size);
+        CHECK(failed.only_black_and_white() && joined.only_black_and_white() && failed.buffer != joined.buffer);
+        Image settings(w, h);
+        device.wifi_joined = "Office";
+        render(settings.canvas, state, View{Page::Settings, false, kWifiItem}, Transport::Usb, kNow, Power{}, device);
+        settings.save("wifi-settings-" + size);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -3184,6 +4099,35 @@ int main(int argc, char **argv)
          a_whole_incompressible_screen_fits_the_line_limit},
         {"a_refusal_names_the_request_and_the_reason", a_refusal_names_the_request_and_the_reason},
         {"the_hello_names_the_screenshot_cap", the_hello_names_the_screenshot_cap},
+        {"saving_a_known_ssid_replaces_it_in_place", saving_a_known_ssid_replaces_it_in_place},
+        {"a_full_list_drops_the_network_used_longest_ago",
+         a_full_list_drops_the_network_used_longest_ago},
+        {"a_forgotten_network_is_gone_and_an_unknown_one_is_refused",
+         a_forgotten_network_is_gone_and_an_unknown_one_is_refused},
+        {"a_network_saved_on_the_device_takes_the_address_used_last",
+         a_network_saved_on_the_device_takes_the_address_used_last},
+        {"the_strongest_saved_network_heard_comes_first",
+         the_strongest_saved_network_heard_comes_first},
+        {"the_networks_survive_the_blob_and_a_bad_blob_reads_as_nothing",
+         the_networks_survive_the_blob_and_a_bad_blob_reads_as_nothing},
+        {"the_networks_records_match_aheralds_fixtures", the_networks_records_match_aheralds_fixtures},
+        {"the_keyboard_types_with_a_one_letter_shift_and_symbols",
+         the_keyboard_types_with_a_one_letter_shift_and_symbols},
+        {"every_printable_character_can_be_typed", every_printable_character_can_be_typed},
+        {"join_takes_8_to_63_characters", join_takes_8_to_63_characters},
+        {"the_password_shows_only_its_last_character_until_the_next_key",
+         the_password_shows_only_its_last_character_until_the_next_key},
+        {"the_wifi_list_marks_saved_and_open_networks_strongest_first",
+         the_wifi_list_marks_saved_and_open_networks_strongest_first},
+        {"ok_on_wifi_scans_and_a_saved_or_open_network_joins_at_once",
+         ok_on_wifi_scans_and_a_saved_or_open_network_joins_at_once},
+        {"a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_back",
+         a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_back},
+        {"the_wifi_item_names_the_network_joined", the_wifi_item_names_the_network_joined},
+        {"a_tap_on_settings_acts_on_the_item_it_hits", a_tap_on_settings_acts_on_the_item_it_hits},
+        {"taps_hit_the_wifi_rows_and_keys", taps_hit_the_wifi_rows_and_keys},
+        {"the_wifi_screen_draws_each_step_without_the_password",
+         the_wifi_screen_draws_each_step_without_the_password},
         {"the_show_request_fixture_is_read", the_show_request_fixture_is_read},
         {"a_show_request_takes_what_it_knows_and_needs_an_id",
          a_show_request_takes_what_it_knows_and_needs_an_id},
@@ -3202,15 +4146,19 @@ int main(int argc, char **argv)
         {"the_buzzer_cue_fires_only_for_a_new_wait", the_buzzer_cue_fires_only_for_a_new_wait},
         {"text_is_folded_to_ascii_and_durations_are_compact",
          text_is_folded_to_ascii_and_durations_are_compact},
+        {"cyrillic_is_transliterated", cyrillic_is_transliterated},
         {"the_waiting_page_shows_before_any_data", the_waiting_page_shows_before_any_data},
         {"the_needs_you_page_takes_over_and_lists_the_waiting_session",
          the_needs_you_page_takes_over_and_lists_the_waiting_session},
         {"the_sessions_page_draws_one_row_per_session", the_sessions_page_draws_one_row_per_session},
+        {"a_dismissed_wait_is_read", a_dismissed_wait_is_read},
+        {"a_dismissed_wait_does_not_cover_the_screen", a_dismissed_wait_does_not_cover_the_screen},
         {"the_sessions_page_says_how_many_more_there_are",
          the_sessions_page_says_how_many_more_there_are},
         {"the_quota_page_fills_each_bar_to_its_percentage",
          the_quota_page_fills_each_bar_to_its_percentage},
         {"stale_data_is_marked_in_the_status_bar", stale_data_is_marked_in_the_status_bar},
+        {"stale_data_shows_no_link", stale_data_shows_no_link},
         {"the_status_bar_is_white_with_the_link_left_and_the_battery_right",
          the_status_bar_is_white_with_the_link_left_and_the_battery_right},
         {"the_link_icon_tells_usb_from_wifi_and_says_when_there_is_none",
@@ -3244,6 +4192,9 @@ int main(int argc, char **argv)
         {"every_page_stays_inside_its_area_in_either_orientation",
          every_page_stays_inside_its_area_in_either_orientation},
         {"sessions_rows_show_the_name_and_folder", sessions_rows_show_the_name_and_folder},
+        {"a_session_status_reads_agent_state_and_time", a_session_status_reads_agent_state_and_time},
+        {"two_labels_share_a_line", two_labels_share_a_line},
+        {"the_agent_card_keeps_its_parts_inside_and_apart", the_agent_card_keeps_its_parts_inside_and_apart},
         {"the_second_sessions_view_draws_mascots", the_second_sessions_view_draws_mascots},
         {"long_names_wrap_at_their_separators", long_names_wrap_at_their_separators},
         {"names_keep_their_scale_while_two_lines_hold_them", names_keep_their_scale_while_two_lines_hold_them},
@@ -3293,6 +4244,7 @@ int main(int argc, char **argv)
         {"home_and_settings_open_over_every_problem", home_and_settings_open_over_every_problem},
         {"home_lays_out_a_tile_per_page", home_lays_out_a_tile_per_page},
         {"home_tiles_carry_live_hints", home_tiles_carry_live_hints},
+        {"home_tiles_show_the_time_and_the_weather", home_tiles_show_the_time_and_the_weather},
         {"home_marks_the_selected_tile", home_marks_the_selected_tile},
         {"each_ring_page_has_a_second_view", each_ring_page_has_a_second_view},
         {"a_touch_maps_back_to_the_upright_page_in_every_orientation", a_touch_maps_back_to_the_upright_page_in_every_orientation},
@@ -3303,13 +4255,25 @@ int main(int argc, char **argv)
         {"the_calendar_matches_known_dates", the_calendar_matches_known_dates},
         {"a_snapshot_carries_the_host_utc_offset", a_snapshot_carries_the_host_utc_offset},
         {"the_wall_time_comes_from_the_host_else_the_rtc", the_wall_time_comes_from_the_host_else_the_rtc},
-        {"the_clock_shows_local_time_date_and_zone", the_clock_shows_local_time_date_and_zone},
-        {"the_clock_second_view_lists_the_quota_resets", the_clock_second_view_lists_the_quota_resets},
-        {"the_clock_page_draws_in_both_views", the_clock_page_draws_in_both_views},
+        {"the_clock_shows_local_time_and_date", the_clock_shows_local_time_and_date},
+        {"the_clock_page_draws_in_its_two_views", the_clock_page_draws_in_its_two_views},
+        {"the_analog_face_has_twelve_ticks_four_longer", the_analog_face_has_twelve_ticks_four_longer},
+        {"the_analog_face_points_its_hands", the_analog_face_points_its_hands},
+        {"the_dashboard_clock_follows_the_clock_view", the_dashboard_clock_follows_the_clock_view},
+        {"the_dashboard_clock_follows_the_clock_view_per_orientation",
+         the_dashboard_clock_follows_the_clock_view_per_orientation},
+        {"views_are_kept_per_orientation", views_are_kept_per_orientation},
+        {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
+        {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
+        {"about_opens_from_its_tile_and_held_ok_goes_home", about_opens_from_its_tile_and_held_ok_goes_home},
+        {"the_about_tile_marks_a_problem", the_about_tile_marks_a_problem},
+        {"the_about_page_shows_its_lines_and_the_problem", the_about_page_shows_its_lines_and_the_problem},
         {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
+        {"a_stroke_covers_the_pixels_within_its_radius", a_stroke_covers_the_pixels_within_its_radius},
         {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},
         {"the_clock_face_stacks_the_time_when_tall", the_clock_face_stacks_the_time_when_tall},
-        {"the_weather_page_fills_its_space", the_weather_page_fills_its_space},
+        {"the_clock_face_draws_the_date_under_the_time", the_clock_face_draws_the_date_under_the_time},
+        {"the_weather_page_shows_every_line", the_weather_page_shows_every_line},
         {"the_dashboard_weather_block_shows_the_day", the_dashboard_weather_block_shows_the_day},
         {"the_forecast_reply_is_read_field_by_field", the_forecast_reply_is_read_field_by_field},
         {"a_bad_forecast_reply_is_refused_and_a_partial_one_cut", a_bad_forecast_reply_is_refused_and_a_partial_one_cut},

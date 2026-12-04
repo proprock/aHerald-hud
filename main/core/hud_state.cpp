@@ -4,16 +4,20 @@
 
 namespace hud {
 
+bool covers(const Session &session)
+{
+    return session.state == State::NeedsYou && !session.dismissed;
+}
+
 bool HudState::on_snapshot(Snapshot snapshot, int64_t local_ms)
 {
+    // A wait dismissed in aHerald (HUD-033) is not one to take the screen over for.
     bool rose = false;
     for (const Session &session : snapshot.sessions) {
-        if (session.state != State::NeedsYou) continue;
+        if (!covers(session)) continue;
         const bool before = snapshot_ &&
             std::any_of(snapshot_->sessions.begin(), snapshot_->sessions.end(),
-                        [&](const Session &old) {
-                            return old.id == session.id && old.state == State::NeedsYou;
-                        });
+                        [&](const Session &old) { return old.id == session.id && covers(old); });
         rose = rose || !before;
     }
     host_now_ = snapshot.now;
@@ -53,7 +57,7 @@ int64_t HudState::host_now(int64_t local_ms) const
 bool HudState::any_needs_you() const
 {
     return snapshot_ && std::any_of(snapshot_->sessions.begin(), snapshot_->sessions.end(),
-                                    [](const Session &s) { return s.state == State::NeedsYou; });
+                                    [](const Session &s) { return covers(s); });
 }
 
 }  // namespace hud

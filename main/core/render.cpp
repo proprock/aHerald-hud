@@ -20,8 +20,6 @@ namespace hud {
 
 namespace {
 
-// Below this width a page is laid out for portrait.
-constexpr int kNarrowBelow = 600;
 // Room kept under the rows for "+N MORE".
 constexpr int kFooter = 60;
 
@@ -95,10 +93,14 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     const int middle = area.y + (kStatusBarHeight - 2) / 2;
     const int text_y = middle - kFontHeight * kScale / 2;
 
-    // Left: the link, then STALE when nothing arrived for stale_after.
+    // Left: the link, or STALE and its age once nothing arrived for stale_after: then no link is
+    // live, whichever the data came over (HUD-029).
     int x = area.x + kMargin;
     const int icon_y = middle - kIconHeight / 2;
-    if (transport == Transport::WiFi) {
+    const bool stale = state.freshness(local_ms) == Freshness::Stale;
+    if (stale) {
+        text(canvas, x, text_y, "STALE " + format_duration(state.silent_ms(local_ms) / 1000), kScale);
+    } else if (transport == Transport::WiFi) {
         wifi_icon(canvas, x, icon_y);
         x += kIconWidth + 12;
     } else if (transport == Transport::Usb) {
@@ -108,9 +110,6 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
         const std::string none = "NO LINK";
         text(canvas, x, text_y, none, kScale);
         x += text_width(none, kScale) + 12;
-    }
-    if (state.freshness(local_ms) == Freshness::Stale) {
-        text(canvas, x, text_y, "STALE " + format_duration(state.silent_ms(local_ms) / 1000), kScale);
     }
 
     // Middle: the time, HH:MM, when it is known (HUD-015).
@@ -127,11 +126,6 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     right -= 8 + 38;
     battery_icon(canvas, right, middle - 10, power.percent);
     if (power.external) bolt_icon(canvas, right - 6 - 12, middle - 11);
-}
-
-bool narrow(const Rect &area)
-{
-    return area.w < kNarrowBelow;
 }
 
 void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLevel ink)
@@ -161,25 +155,79 @@ void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_
                 snapshot.sessions.size() - shown + snapshot.more, GrayLevel::Black);
 }
 
-void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now)
+// Like every other page, black on white. The first waiting session (the agent, unless its mascot
+// stands for it, and WAITS at the left, how long at the right; its name; its folder) and how many
+// others wait. Standing wide: the title near the top, the words at the middle of the room under it,
+// the mascot (with mascots on) beside them. Standing tall: the mascot, the title and the words one
+// above the other at the middle of the page.
+void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool mascots)
 {
-    fill(canvas, body, GrayLevel::Black);
-    centered(canvas, body, body.y + 24, "NEEDS YOU", 8, GrayLevel::White);
-    const int height = kSessionRowHeight;
-    const int top = body.y + 110;
-    const int rows = std::max(0, (body.y + body.h - kFooter - top) / height);
-    int row = 0;
+    constexpr int kGap = 16;
+    constexpr int kTitleScale = 8;
+    const Session *first = nullptr;
     size_t waiting = 0;
     for (const Session &session : snapshot.sessions) {
-        if (session.state != State::NeedsYou) continue;
+        if (!covers(session)) continue;
+        if (first == nullptr) first = &session;
         ++waiting;
-        if (row >= rows) continue;
-        session_row(canvas, Rect{body.x, top + row * height, body.w, height}, session, now,
-                    GrayLevel::White, false);
-        ++row;
     }
-    footer_more(canvas, body, top + rows * height + 20, waiting - static_cast<size_t>(row),
-                GrayLevel::White);
+    const int title_h = kFontHeight * kTitleScale;
+    if (first == nullptr) {
+        centered(canvas, body, body.y + 56, "NEEDS YOU", kTitleScale);
+        return;
+    }
+    const bool wide = body.w > body.h;
+    const int room_h = body.h - 56 - title_h - 2 * kMargin;
+    const Mascot mascot =
+        mascots ? mascot_for(first->harness, wide ? std::min(room_h, 200)
+                                                    : std::min(body.w - 4 * kMargin, body.h * 2 / 5))
+                : Mascot{};
+    int x = body.x + 2 * kMargin;
+    int width = body.w - 4 * kMargin;
+    if (mascot && wide) {
+        x += mascot.size + 2 * kMargin;
+        width -= mascot.size + 2 * kMargin;
+    }
+    const auto [status, since] = session_status(*first, now, !mascot);
+    const int status_scale = fit(status + "  " + since, 5, width);
+    struct Line {
+        std::string value;
+        int scale;
+    };
+    std::vector<Line> lines;
+    for (const std::string *label : {&first->name, &first->folder}) {
+        if (label->empty()) continue;
+        const Fitted fitted = fit_lines(ascii_fold(*label, 80), 4, 2, width, 2);
+        for (const std::string &line : fitted.lines) lines.push_back({line, fitted.scale});
+    }
+    if (waiting > 1) lines.push_back({"+" + std::to_string(waiting - 1) + " MORE WAITING", 3});
+    int height = kFontHeight * status_scale;
+    for (const Line &line : lines) height += kGap + kFontHeight * line.scale;
+    int y = 0;
+    if (wide) {
+        const int title_y = body.y + 56;
+        centered(canvas, body, title_y, "NEEDS YOU", kTitleScale);
+        const Rect room{body.x, title_y + title_h + kMargin, body.w, body.y + body.h - kMargin - title_y - title_h - kMargin};
+        y = room.y + std::max(0, (room.h - height) / 2);
+        if (mascot) draw_mascot(canvas, body.x + 2 * kMargin, room.y + std::max(0, (room.h - mascot.size) / 2), mascot);
+    } else {
+        // The mascot, the title, then the words, the whole at the middle of the page.
+        const int above = mascot ? mascot.size + 2 * kGap : 0;
+        const int total = above + title_h + 3 * kGap + height;
+        int top = body.y + std::max(kMargin, (body.h - total) / 2);
+        if (mascot) draw_mascot(canvas, body.x + (body.w - mascot.size) / 2, top, mascot);
+        top += above;
+        centered(canvas, body, top, "NEEDS YOU", kTitleScale);
+        y = top + title_h + 3 * kGap;
+    }
+    text(canvas, x, y, status, status_scale);
+    text(canvas, x + width - text_width(since, status_scale), y, since, status_scale);
+    y += kFontHeight * status_scale;
+    for (const Line &line : lines) {
+        y += kGap;
+        text(canvas, x, y, line.value, fit(line.value, line.scale, width));
+        y += kFontHeight * line.scale;
+    }
 }
 
 // A band per agent with its mascot and its bar rows, or (second view) each agent's heading and
@@ -227,9 +275,9 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
     for (const char *line : lines) y = paragraph(canvas, body, y, line, 2) + 8;
 }
 
-// The first session (waiting ones come first) with its mascot, what it does and for how long, its
-// name and folder, and how many others wait; the second view halves the page between Claude's and
-// Codex's first sessions (HUD-016).
+// The first session (waiting ones come first) in its agent card: the mascot and the agent's name,
+// the state and how long, its name and folder, and how many others wait; the second view halves the
+// page between Claude's and Codex's first sessions, without the agents' names (HUD-016, HUD-030).
 void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
            bool mascots, int view)
 {
@@ -257,40 +305,11 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
     }
     const Session &first = snapshot.sessions.front();
     const Rect spot = mascots ? agent_mascot(area, first.harness, view) : Rect{};
-    if (spot.w > 0) draw_mascot(canvas, spot.x, spot.y, mascot_for(first.harness, spot.w));
-    Rect words = body;
-    if (spot.w > 0 && narrow(area)) {
-        words.y = spot.y + spot.h;
-        words.h = body.y + body.h - words.y;
-    } else if (spot.w > 0) {
-        words.x = spot.x + spot.w;
-        words.w = body.x + body.w - words.x;
-    }
     size_t others = 0;
     for (size_t i = 1; i < snapshot.sessions.size(); ++i) {
         others += snapshot.sessions[i].state == State::NeedsYou;
     }
-    std::vector<std::pair<std::string, int>> lines = {
-        {upper(ascii_fold(first.harness, 12)), 6},
-        {std::string(state_word(first.state)) + " " + format_duration(now - first.since), 4},
-    };
-    // The name and the folder as large as two lines each allow.
-    const int room = words.w - 3 * kMargin;
-    for (const std::string *label : {&first.name, &first.folder}) {
-        if (label->empty()) continue;
-        const Fitted fitted = fit_lines(ascii_fold(*label, 80), 3, 2, room, 2);
-        for (const std::string &line : fitted.lines) lines.emplace_back(line, fitted.scale);
-    }
-    if (others > 0) lines.emplace_back("+" + std::to_string(others) + " MORE WAITING", 3);
-    int height = 0;
-    for (const auto &[line, scale] : lines) height += kFontHeight * scale + 20;
-    int y = words.y + std::max(kMargin, (words.h - height) / 2);
-    const int x = words.x + 2 * kMargin;
-    for (const auto &[line, scale] : lines) {
-        const int fitted = fit(line, scale, words.x + words.w - kMargin - x);
-        text(canvas, x, y, line, fitted);
-        y += kFontHeight * scale + 20;
-    }
+    draw_agent_card(canvas, body, first, now, spot.w, 6, others, true);
 }
 
 // --- Home, the launcher (HUD-012): 48 x 48 icons drawn in `ink` -------------------------------
@@ -349,6 +368,13 @@ void icon_weather(Canvas &canvas, int x, int y, GrayLevel ink)
     fill(canvas, Rect{x + 6, y + 34, 34, 10}, ink);
 }
 
+void icon_about(Canvas &canvas, int x, int y, GrayLevel ink)
+{
+    ring(canvas, x + 24, y + 24, 21, 17, ink);
+    disc(canvas, x + 24, y + 13, 3, ink);
+    fill(canvas, Rect{x + 21, y + 20, 6, 17}, ink);
+}
+
 void icon_settings(Canvas &canvas, int x, int y, GrayLevel ink)
 {
     ring(canvas, x + 24, y + 24, 15, 7, ink);
@@ -366,6 +392,7 @@ const char *tile_name(Page page)
     case Page::Clock: return "CLOCK";
     case Page::Weather: return "WEATHER";
     case Page::Settings: return "SETTINGS";
+    case Page::About: return "ABOUT";
     case Page::Home: break;
     }
     return "";
@@ -381,6 +408,7 @@ void tile_icon(Canvas &canvas, Page page, int x, int y, GrayLevel ink)
     case Page::Clock: icon_clock(canvas, x, y, ink); break;
     case Page::Weather: icon_weather(canvas, x, y, ink); break;
     case Page::Settings: icon_settings(canvas, x, y, ink); break;
+    case Page::About: icon_about(canvas, x, y, ink); break;
     case Page::Home: break;
     }
 }
@@ -400,26 +428,45 @@ const char *problem_line(const HudState &state)
     return state.snapshot() == nullptr ? "NO DATA YET: waiting for aHerald" : "";
 }
 
-void settings_page(Canvas &canvas, const Rect &body, const HudState &state,
+// Settings after pocketplay's settings screen (HUD-036), below the status bar and without a title:
+// a framed row each, the name at the left and the value at the right, the selected item dark; the
+// lines about the links, which cannot be changed, at the bottom without frames, two rules between
+// them as on the stock firmware; what is wrong below the items.
+void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
                    const std::vector<std::string> &lines)
 {
-    int y = body.y + 16;
-    text(canvas, body.x + kMargin, y, "SETTINGS", 4);
-    y += kFontHeight * 4 + 24;
+    int bottom = area.y + kStatusBarHeight;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const Rect row = settings_row(area, static_cast<int>(i));
+        const bool item = i < static_cast<size_t>(kSettingItems);
+        const bool selected = item && lines[i].rfind("> ", 0) == 0;
+        const std::string line = item ? lines[i].substr(2) : lines[i];
+        const size_t colon = line.find(": ");
+        const std::string name = line.substr(0, colon);
+        const std::string value = colon == std::string::npos ? "" : line.substr(colon + 2);
+        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+        if (item) {
+            fill(canvas, row, GrayLevel::Black);
+            if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
+        } else if (i + 1 < lines.size()) {
+            fill(canvas, Rect{row.x, row.y + row.h + 2, row.w, 2}, GrayLevel::Black);
+        }
+        const int name_scale = fit(name, 3, row.w * 2 / 3);
+        text(canvas, row.x + 12, row.y + (row.h - kFontHeight * name_scale) / 2, name, name_scale, ink);
+        const int room = row.w - 36 - text_width(name, name_scale);
+        const int value_scale = std::max(fit(value, 3, room), 2);
+        const std::string shown = value.substr(0, static_cast<size_t>(chars_in(room, value_scale)));
+        text(canvas, row.x + row.w - 12 - text_width(shown, value_scale),
+             row.y + (row.h - kFontHeight * value_scale) / 2, shown, value_scale, ink);
+        if (item) bottom = row.y + row.h;
+    }
     const std::string problem = problem_line(state);
     if (!problem.empty()) {
-        const Rect box{body.x + kMargin, y, body.w - 2 * kMargin, 0};
-        const int bottom = paragraph(canvas, Rect{box.x, y + 12, box.w, 0}, y + 12, problem, 2);
-        canvas.draw_rect(box.x, y, box.w, bottom - y + 4);
-        canvas.draw_rect(box.x + 1, y + 1, box.w - 2, bottom - y + 2);
-        y = bottom + 24;
-    }
-    // The items first, then a gap, then what Settings tells about the links.
-    for (size_t i = 0; i < lines.size(); ++i) {
-        if (i == static_cast<size_t>(kSettingItems)) y += 16;
-        const int scale = fit(lines[i], 3, body.w - 2 * kMargin);
-        text(canvas, body.x + kMargin, y, lines[i], scale);
-        y += kFontHeight * 3 + 16;
+        const int y = bottom + 12;
+        const Rect box{area.x + kMargin, y, area.w - 2 * kMargin, 0};
+        const int end = paragraph(canvas, Rect{box.x, y + 8, box.w, 0}, y + 8, problem, 2);
+        canvas.draw_rect(box.x, y, box.w, end - y + 4);
+        canvas.draw_rect(box.x + 1, y + 1, box.w - 2, end - y + 2);
     }
 }
 
@@ -448,25 +495,6 @@ bool contains(const Rect &r, int x, int y) { return x >= r.x && x < r.x + r.w &&
 
 }  // namespace
 
-Rect city_key(const Rect &area, int i)
-{
-    // The letters and SPACE in a grid (9 across in landscape, 6 in portrait), then DEL, SEARCH,
-    // CLEAR and BACK in a row of their own.
-    const int columns = area.w >= area.h ? 9 : 6;
-    const int grid_rows = (kSpaceKey + 1 + columns - 1) / columns;
-    const int top = area.y + kStatusBarHeight + kCityTop;
-    const int height = (area.y + area.h - kMargin - top - grid_rows * kKeyGap) / (grid_rows + 1);
-    const int inner = area.w - 2 * kMargin;
-    if (i <= kSpaceKey) {
-        const int width = (inner - (columns - 1) * kKeyGap) / columns;
-        return Rect{area.x + kMargin + (i % columns) * (width + kKeyGap), top + (i / columns) * (height + kKeyGap),
-                    width, height};
-    }
-    const int width = (inner - 3 * kKeyGap) / 4;
-    return Rect{area.x + kMargin + (i - kDeleteKey) * (width + kKeyGap), top + grid_rows * (height + kKeyGap), width,
-                height};
-}
-
 Rect city_row(const Rect &area, int i)
 {
     const int top = area.y + kStatusBarHeight + kListTop;
@@ -474,13 +502,142 @@ Rect city_row(const Rect &area, int i)
     return Rect{area.x + kMargin, top + i * height, area.w - 2 * kMargin, height - kKeyGap};
 }
 
+namespace {
+
+// Rows on the Wi-Fi screen: the networks, a gap, and the row of buttons.
+constexpr int kWifiRows = static_cast<int>(kMaxListed) + kListExtra;
+// Above the keys: the network, the password typed and the hint.
+constexpr int kKeysTop = 150;
+// A row of ten letters is twenty half keys wide.
+constexpr int kHalfKeys = 20;
+
+// The rows of the result under a join: the last ones of the screen.
+Rect result_row(const Rect &area, int i) { return wifi_row(area, kWifiRows - kFailedEntries + i); }
+
+}  // namespace
+
+Rect settings_row(const Rect &area, int i)
+{
+    // The items from the top; the three lines about the links at the bottom of the screen.
+    constexpr int kRow = kFontHeight * 3 + 26;
+    constexpr int kInfoRows = 3;
+    if (i >= kSettingItems) {
+        const int from_bottom = kInfoRows - (i - kSettingItems);
+        return Rect{area.x + kMargin, area.y + area.h - kMargin / 2 - from_bottom * kRow, area.w - 2 * kMargin, kRow - 6};
+    }
+    return Rect{area.x + kMargin, area.y + kStatusBarHeight + 12 + i * kRow, area.w - 2 * kMargin, kRow - 6};
+}
+
+Rect wifi_row(const Rect &area, int i)
+{
+    const int top = area.y + kStatusBarHeight + kListTop;
+    const int height = (area.y + area.h - kMargin - top) / kWifiRows;
+    return Rect{area.x + kMargin, top + i * height, area.w - 2 * kMargin, height - 6};
+}
+
+Rect wifi_button(const Rect &area, int i)
+{
+    const Rect last = wifi_row(area, kWifiRows - 1);
+    const int width = (last.w - kMargin) / 2;
+    return Rect{last.x + i * (width + kMargin), last.y, width, last.h};
+}
+
+namespace {
+
+// BACK at the left of a keyboard screen's field and CLEAR at its right, each as wide as its word.
+constexpr const char *kKeyboardButtons[2] = {"CLEAR", "BACK"};
+int keyboard_button_width(int i) { return text_width(kKeyboardButtons[i], 2) + 24; }
+
+// The field of a keyboard screen, between BACK and CLEAR: under the title, above the hint and the
+// keys.
+Rect keyboard_field(const Rect &area)
+{
+    const int top = area.y + kStatusBarHeight + 40;
+    const int height = kFontHeight * 4 + 16;
+    const int left = area.x + kMargin + keyboard_button_width(1) + kKeyGap;
+    const int right = area.x + area.w - kMargin - keyboard_button_width(0) - kKeyGap;
+    return Rect{left, top, right - left, height};
+}
+
+}  // namespace
+
+Rect keyboard_button(const Rect &area, int i)
+{
+    const Rect field = keyboard_field(area);
+    const int width = keyboard_button_width(i);
+    const int left = i == 0 ? field.x + field.w + kKeyGap : field.x - kKeyGap - width;
+    return Rect{left, field.y, width, field.h};
+}
+
+Rect keyboard_key(const Rect &area, const Keyboard &keyboard, int i)
+{
+    const std::vector<Key> keys = keyboard_keys(keyboard);
+    if (i < 0 || i >= static_cast<int>(keys.size())) return Rect{};
+    const Key &key = keys[static_cast<size_t>(i)];
+    // Where the key starts in its row and how wide the row is, in half keys; a short row is centred.
+    int start = 0;
+    int row = 0;
+    for (int j = 0; j < static_cast<int>(keys.size()); ++j) {
+        if (keys[static_cast<size_t>(j)].row != key.row) continue;
+        if (j < i) start += keys[static_cast<size_t>(j)].width;
+        row += keys[static_cast<size_t>(j)].width;
+    }
+    const int top = area.y + kStatusBarHeight + kKeysTop;
+    const int height = (area.y + area.h - kMargin - top) / 5;
+    const int inner = area.w - 2 * kMargin;
+    const int left = area.x + kMargin + (kHalfKeys - row) * inner / kHalfKeys / 2;
+    return Rect{left + start * inner / kHalfKeys + 3, top + key.row * height + 3,
+                key.width * inner / kHalfKeys - 6, height - 6};
+}
+
+namespace {
+
+// The key or CLEAR hit on a keyboard screen; -1 for none.
+int keyboard_target(const Keyboard &keyboard, const Rect &area, int x, int y)
+{
+    const int keys = clear_index(keyboard);
+    for (int i = 0; i < keys; ++i) {
+        if (contains(keyboard_key(area, keyboard, i), x, y)) return i;
+    }
+    for (int i = 0; i < 2; ++i) {
+        if (contains(keyboard_button(area, i), x, y)) return keys + i;
+    }
+    return -1;
+}
+
+}  // namespace
+
 int tap_target(const View &view, const Rect &area, int x, int y)
 {
     if (view.page == Page::Home && !view.takeover) return home_tile_at(area, x, y);
+    if (view.page == Page::Settings && view.wifi == WifiStep::Off && !view.city && !view.takeover) {
+        for (int i = 0; i < kSettingItems; ++i) {
+            if (contains(settings_row(area, i), x, y)) return i;
+        }
+        return -1;
+    }
+    if (view.wifi != WifiStep::Off && !view.takeover) {
+        if (view.wifi == WifiStep::Keys) {
+            return keyboard_target(view.keyboard, area, x, y);
+        } else if (view.wifi == WifiStep::List) {
+            const int listed = static_cast<int>(view.heard.size());
+            for (int i = 0; i < listed; ++i) {
+                if (contains(wifi_row(area, i), x, y)) return i;
+            }
+            for (int i = 0; i < kListExtra; ++i) {
+                if (contains(wifi_button(area, i), x, y)) return listed + i;
+            }
+        } else if (view.wifi == WifiStep::Result) {
+            for (int i = 0; i < (view.joined ? 1 : kFailedEntries); ++i) {
+                if (contains(result_row(area, i), x, y)) return i;
+            }
+        }
+        return -1;
+    }
     if (!view.city || view.takeover) return -1;
-    const int count = view.listing ? kCitiesListed : kCityKeyCount;
-    for (int i = 0; i < count; ++i) {
-        if (contains(view.listing ? city_row(area, i) : city_key(area, i), x, y)) return i;
+    if (!view.listing) return keyboard_target(view.keyboard, area, x, y);
+    for (int i = 0; i < kCitiesListed; ++i) {
+        if (contains(city_row(area, i), x, y)) return i;
     }
     return -1;
 }
@@ -494,7 +651,8 @@ int home_tile_at(const Rect &area, int x, int y)
     return -1;
 }
 
-std::vector<std::string> home_hints(const HudState &state, Transport transport)
+std::vector<std::string> home_hints(const HudState &state, Transport transport, const Device &device,
+                                    int64_t local_ms)
 {
     std::vector<std::string> hints(kTileCount);
     // Each hint goes to its page's tile, wherever the order puts it.
@@ -504,9 +662,18 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport)
         }
         return hints[0];
     };
-    hint(Page::Settings) = transport == Transport::Usb    ? "USB"
+    const bool live = state.freshness(local_ms) != Freshness::Stale;  // HUD-029
+    hint(Page::Settings) = !live                          ? "NO LINK"
+                            : transport == Transport::Usb  ? "USB"
                             : transport == Transport::WiFi ? "WI-FI"
                                                            : "NO LINK";
+    hint(Page::About) = about_hint(device.firmware);
+    // The time and the weather now, from the device's own clock and forecast (HUD-026).
+    if (const auto time = wall_time(state, device.clock, device.utc_offset, local_ms))
+        hint(Page::Clock) = clock_lines(time).front();
+    if (device.weather.city && device.weather.weather)
+        hint(Page::Weather) = format_temperature(device.weather.weather->temperature) + " " +
+                              weather_word(device.weather.weather->code);
     const Snapshot *snapshot = state.snapshot();
     if (snapshot == nullptr) return hints;
     if (!snapshot->sessions.empty()) {
@@ -540,20 +707,29 @@ Rect agent_mascot(const Rect &area, std::string_view harness, int view)
     const int size = view == 1 ? area.h / 4 : area.h / 2;
     const Mascot mascot = mascot_for(harness, size);
     if (!mascot) return {};
-    const int body_y = area.y + kStatusBarHeight;
-    if (narrow(area)) {
-        return Rect{area.x + (area.w - mascot.size) / 2, body_y + kMargin, mascot.size, mascot.size};
-    }
-    const int body_h = area.h - kStatusBarHeight;
-    return Rect{area.x + kMargin, body_y + (body_h - mascot.size) / 2, mascot.size, mascot.size};
+    const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    return agent_card(body, mascot.size, 6).mascot;
 }
 
 namespace {
 
-void home(Canvas &canvas, const Rect &area, const HudState &state, Transport transport, int selected)
+// The About tile's mark while something is wrong (HUD-023): a black disc with a white '!' at the
+// tile's top right; the About page says what.
+void problem_mark(Canvas &canvas, const Rect &tile)
+{
+    const int cx = tile.x + tile.w - 44;
+    const int cy = tile.y + 34;
+    disc(canvas, cx, cy, 22, GrayLevel::Black);
+    fill(canvas, Rect{cx - 3, cy - 14, 6, 18}, GrayLevel::White);
+    fill(canvas, Rect{cx - 3, cy + 8, 6, 6}, GrayLevel::White);
+}
+
+void home(Canvas &canvas, const Rect &area, const HudState &state, Transport transport, int selected,
+          const Device &device, int64_t local_ms)
 {
     constexpr int char_width = kFontWidth + kFontSpacing;
-    const std::vector<std::string> hints = home_hints(state, transport);
+    const std::vector<std::string> hints = home_hints(state, transport, device, local_ms);
+    const bool problem = !std::string(problem_line(state)).empty();
     for (int i = 0; i < kTileCount; ++i) {
         const Rect t = home_tile(area, i);
         const GrayLevel ink = GrayLevel::Black;
@@ -562,6 +738,7 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
         if (i == selected) fill(canvas, Rect{t.x + t.w - 15, t.y, 15, t.h}, GrayLevel::Black);
         constexpr int kPad = 10;
         tile_icon(canvas, kTiles[i], t.x + kPad + 4, t.y + kPad + 4, ink);
+        if (kTiles[i] == Page::About && problem) problem_mark(canvas, t);
         const int room = t.w - 2 * kPad;
         // The name, then the hint under it on up to two lines (room for two is always kept, so the
         // names line up).
@@ -579,38 +756,62 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
             y += kHintLine;
         }
     }
-    // The free slot after the last tile names a problem, if there is one.
-    const char *problem = state.problem() == Problem::UpdateFirmware ? "UPDATE FIRMWARE"
-                          : state.problem() == Problem::Reprovision  ? "TOKEN REFUSED"
-                          : state.snapshot() == nullptr               ? "NO DATA YET"
-                                                                      : "";
-    if (*problem != '\0') {
-        const Rect slot = home_tile(area, kTileCount);
-        const int scale = fit(problem, 3, slot.w - 28);
-        text(canvas, slot.x + 14, slot.y + slot.h / 2 - kFontHeight * scale / 2, problem, scale);
+}
+
+// The About page (HUD-023), in the owner's layout: "aHerald HUD" large in the middle of the top
+// third, then the version a little larger than the lines under it, all centred in the room between
+// the title and the problem, which is boxed at the bottom when there is one.
+void about_page(Canvas &canvas, const Rect &body, const HudState &state, const FirmwareInfo &firmware)
+{
+    const int width = body.w - 2 * kMargin;
+    const std::string title = "aHerald HUD";
+    const int title_scale = fit(title, 10, width);
+    const int third = body.h / 3;
+    const int title_top = body.y + (third - kFontHeight * title_scale) / 2;
+    text(canvas, body.x + (body.w - text_width(title, title_scale)) / 2, title_top, title, title_scale);
+
+    const std::string problem = problem_line(state);
+    constexpr int kLine = (kFontHeight + 4) * 2;
+    const int problem_lines =
+        problem.empty() ? 0 : static_cast<int>(lines_of(problem, chars_in(width - 24, 2)).size());
+    const int problem_top = body.y + body.h - kMargin - problem_lines * kLine - 24;
+    const int bottom = problem.empty() ? body.y + body.h - kMargin : problem_top - kMargin;
+
+    const std::vector<std::string> lines = about_lines(firmware);
+    const int small = std::max(2, std::min(3, body.h / 140));
+    const int large = small + 1;
+    constexpr int kGap = 14;
+    int block = 0;
+    for (size_t i = 0; i < lines.size(); ++i) block += kFontHeight * (i == 0 ? large : small) + kGap;
+    block -= kGap;
+    // Centred in the room under the title; in portrait, where that leaves a tall gap, half as far
+    // from the title (the owner, 2026-12-04).
+    int y = body.y + third + (bottom - body.y - third - block) / 2;
+    if (body.h > body.w) {
+        const int under_title = title_top + kFontHeight * title_scale;
+        y = under_title + (y - under_title) / 2;
     }
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const int scale = fit(lines[i], i == 0 ? large : small, width);
+        centered(canvas, body, y, lines[i], scale);
+        y += kFontHeight * (i == 0 ? large : small) + kGap;
+    }
+
+    if (problem.empty()) return;
+    const Rect box{body.x + kMargin, problem_top, width, 0};
+    const int end = paragraph(canvas, Rect{box.x, problem_top + 12, box.w, 0}, problem_top + 12, problem, 2);
+    canvas.draw_rect(box.x, problem_top, box.w, end - problem_top + 4);
+    canvas.draw_rect(box.x + 1, problem_top + 1, box.w - 2, end - problem_top + 2);
 }
 
 }  // namespace
 
-// The time large with the date and zone under it, or (second view) when each quota window resets.
+// The time large in digits or on a dial with the date under it (HUD-022).
 void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t local_ms,
                 const Device &device)
 {
-    if (device.prefs.view(Page::Clock) == 1) {
-        std::vector<std::string> lines = reset_lines(state, local_ms);
-        if (lines.empty()) lines.push_back("NO QUOTA RESETS");
-        int y = body.y + 2 * kMargin;
-        centered(canvas, body, y, "RESETS", 4);
-        y += kFontHeight * 4 + 30;
-        for (const std::string &line : lines) {
-            if (y + kFontHeight * 3 > body.y + body.h) break;
-            centered(canvas, body, y, line, 3);
-            y += kFontHeight * 3 + 16;
-        }
-        return;
-    }
-    clock_face(canvas, body, clock_lines(wall_time(state, device.clock, device.utc_offset, local_ms)));
+    const int view = device.prefs.view(Page::Clock, stand_of(body));
+    time_face(canvas, body, wall_time(state, device.clock, device.utc_offset, local_ms), view);
 }
 
 // The Weather page: the city, then now (the symbol and the temperature large, the word, today's
@@ -621,7 +822,7 @@ constexpr int kWeatherNowScale = 20;
 void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_t local_ms)
 {
     const WeatherState &state = device.weather;
-    const int view = device.prefs.view(Page::Weather);
+    const int view = device.prefs.view(Page::Weather, stand_of(body));
     const std::vector<std::string> lines = weather_lines(state, device.provisioned, local_ms, view);
     if (lines.empty()) return;
     const bool now = device.provisioned && state.city && state.weather && view == 0;
@@ -671,6 +872,96 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
 
 // The city picker (HUD-014): what was typed and how the search goes above the keys, or the
 // cities found to pick from. The selected key or city is dark.
+// SHIFT's icon: an arrow up, outlined, filled while the next letter is a capital.
+void shift_icon(Canvas &canvas, const Rect &key, GrayLevel ink, bool on)
+{
+    const int size = std::min(key.w, key.h) * 3 / 5;
+    const int cx = key.x + key.w / 2;
+    const int top = key.y + (key.h - size) / 2;
+    const int head = size / 2;  // the triangle's height
+    const int wing = size / 2;  // half the triangle's base
+    const int stem = size / 5;  // half the stem's width
+    const int bottom = top + size;
+    if (on) {
+        for (int y = 0; y <= head; ++y) {
+            const int half = wing * y / head;
+            canvas.draw_line(cx - half, top + y, cx + half, top + y, ink);
+        }
+        fill(canvas, Rect{cx - stem, top + head, 2 * stem + 1, size - head + 1}, ink);
+        return;
+    }
+    for (int t = 0; t < 2; ++t) {
+        canvas.draw_line(cx, top + t, cx - wing + t, top + head, ink);
+        canvas.draw_line(cx, top + t, cx + wing - t, top + head, ink);
+        canvas.draw_line(cx - wing, top + head - t, cx - stem, top + head - t, ink);
+        canvas.draw_line(cx + stem, top + head - t, cx + wing, top + head - t, ink);
+        canvas.draw_line(cx - stem + t, top + head, cx - stem + t, bottom, ink);
+        canvas.draw_line(cx + stem - t, top + head, cx + stem - t, bottom, ink);
+        canvas.draw_line(cx - stem, bottom - t, cx + stem, bottom - t, ink);
+    }
+}
+
+// Backspace's icon: a tag pointing left with a cross in it.
+void backspace_icon(Canvas &canvas, const Rect &key, GrayLevel ink)
+{
+    const int h = std::min(key.h * 2 / 5, key.w / 3);
+    const int w = h * 3 / 2;
+    const int x = key.x + (key.w - w) / 2;
+    const int y = key.y + (key.h - h) / 2;
+    const int tip = h / 2;
+    for (int t = 0; t < 2; ++t) {
+        canvas.draw_line(x + t, y + h / 2, x + tip + t, y, ink);
+        canvas.draw_line(x + t, y + h / 2, x + tip + t, y + h, ink);
+        canvas.draw_line(x + tip, y + t, x + w, y + t, ink);
+        canvas.draw_line(x + tip, y + h - t, x + w, y + h - t, ink);
+        canvas.draw_line(x + w - t, y, x + w - t, y + h, ink);
+    }
+    const int cx = x + tip + (w - tip) / 2;
+    const int r = h / 4;
+    for (int t = 0; t < 2; ++t) {
+        canvas.draw_line(cx - r + t, y + h / 2 - r, cx + r + t, y + h / 2 + r, ink);
+        canvas.draw_line(cx - r + t, y + h / 2 + r, cx + r + t, y + h / 2 - r, ink);
+    }
+}
+
+// A keyboard screen (HUD-035, HUD-037): the title, the field with what was typed and CLEAR and
+// BACK at its right, the hint, and the keys, the selected one dark.
+void keyboard_screen(Canvas &canvas, const Rect &area, const std::string &title, const std::string &shown,
+                     const std::string &hint, const Keyboard &keyboard)
+{
+    const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    centered(canvas, body, body.y + 8, title, 3);
+    const Rect field = keyboard_field(area);
+    fill(canvas, field, GrayLevel::Black);
+    fill(canvas, Rect{field.x + 3, field.y + 3, field.w - 6, field.h - 6}, GrayLevel::White);
+    text(canvas, field.x + 12, field.y + 8, shown, fit(shown, 4, field.w - 24));
+    centered(canvas, body, field.y + field.h + 12, hint, 2);
+    const std::vector<Key> keys = keyboard_keys(keyboard);
+    const int count = clear_index(keyboard);
+    for (int i = 0; i <= count + 1; ++i) {
+        const bool button = i >= count;
+        const Rect key = button ? keyboard_button(area, i - count) : keyboard_key(area, keyboard, i);
+        const bool selected = i == keyboard.key;
+        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+        fill(canvas, key, GrayLevel::Black);
+        if (!selected) fill(canvas, Rect{key.x + 2, key.y + 2, key.w - 4, key.h - 4}, GrayLevel::White);
+        const KeyKind kind = button ? KeyKind::Char : keys[static_cast<size_t>(i)].kind;
+        if (kind == KeyKind::Shift) {
+            shift_icon(canvas, key, ink, keyboard.shift);
+            continue;
+        }
+        if (kind == KeyKind::Delete) {
+            backspace_icon(canvas, key, ink);
+            continue;
+        }
+        const std::string label =
+            button ? kKeyboardButtons[i - count] : key_label(keys[static_cast<size_t>(i)], keyboard);
+        const int scale = fit(label, label.size() == 1 ? 3 : 2, key.w - 8);
+        text(canvas, key.x + (key.w - text_width(label, scale)) / 2, key.y + (key.h - kFontHeight * scale) / 2,
+             label, scale, ink);
+    }
+}
+
 void city_picker(Canvas &canvas, const Rect &area, const View &view, const Device &device)
 {
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
@@ -695,12 +986,6 @@ void city_picker(Canvas &canvas, const Rect &area, const View &view, const Devic
         centered(canvas, body, body.y + body.h - kFontHeight * 2 - kMargin, "PLACES: GEONAMES.ORG", 2);
         return;
     }
-    // The name typed so far in a box, with a cursor.
-    const Rect field{body.x + kMargin, body.y + 12, body.w - 2 * kMargin, kFontHeight * 4 + 16};
-    fill(canvas, field, GrayLevel::Black);
-    fill(canvas, Rect{field.x + 3, field.y + 3, field.w - 6, field.h - 6}, GrayLevel::White);
-    const std::string shown = view.typed + "_";
-    text(canvas, field.x + 12, field.y + 8, shown, fit(shown, 4, field.w - 24));
     std::string status;
     if (!device.provisioned) {
         status = "NEEDS WI-FI";
@@ -711,20 +996,105 @@ void city_picker(Canvas &canvas, const Rect &area, const View &view, const Devic
     } else if (weather.search == SearchStatus::Found && weather.found.empty()) {
         status = "NOTHING FOUND";
     } else {
-        status = view.typed.size() < kMinTyped ? "TYPE 2 LETTERS OR MORE" : "THEN PRESS SEARCH";
+        status = view.typed.size() < kMinCity ? "TYPE 2 LETTERS OR MORE" : "THEN PRESS SEARCH";
     }
-    centered(canvas, body, field.y + field.h + 14, status, 2);
-    static const char *const kWords[] = {"SPACE", "DEL", "SEARCH", "CLEAR", "BACK"};
-    for (int i = 0; i < kCityKeyCount; ++i) {
-        const Rect key = city_key(area, i);
-        const bool selected = i == view.key;
-        fill(canvas, key, GrayLevel::Black);
-        if (!selected) fill(canvas, Rect{key.x + 2, key.y + 2, key.w - 4, key.h - 4}, GrayLevel::White);
-        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
-        const std::string label = i < kSpaceKey ? std::string(1, static_cast<char>('A' + i)) : kWords[i - kSpaceKey];
-        const int scale = fit(label, i < kSpaceKey ? 4 : 2, key.w - 8);
-        text(canvas, key.x + (key.w - text_width(label, scale)) / 2, key.y + (key.h - kFontHeight * scale) / 2,
-             label, scale, ink);
+    keyboard_screen(canvas, area, "CITY FOR THE WEATHER", view.keyboard.typed + "_", status, view.keyboard);
+}
+
+// A row of the Wi-Fi screen: dark when selected, with a name at the left and, for a network, its
+// mark and signal bars at the right.
+void wifi_entry(Canvas &canvas, const Rect &row, bool selected, const std::string &name, const Listed *network)
+{
+    const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+    fill(canvas, row, GrayLevel::Black);
+    if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
+    int right = row.x + row.w - kMargin;
+    if (network != nullptr) {
+        // Four bars, rising, filled up to the signal.
+        constexpr int kBar = 6;
+        const int bars = signal_bars(network->rssi);
+        const int base = row.y + row.h - 8;
+        const int tall = row.h - 16;
+        right -= 4 * (kBar + 3);
+        for (int b = 0; b < 4; ++b) {
+            const int h = tall * (b + 1) / 4;
+            const Rect bar{right + b * (kBar + 3), base - h, kBar, h};
+            if (b < bars) {
+                fill(canvas, bar, ink);
+            } else {
+                canvas.draw_rect(bar.x, bar.y, bar.w, bar.h, ink);
+            }
+        }
+        const char *mark = network->saved ? "SAVED" : network->open ? "OPEN" : "";
+        right -= 12 + text_width(mark, 2);
+        text(canvas, right, row.y + (row.h - kFontHeight * 2) / 2, mark, 2, ink);
+    }
+    const int width = right - row.x - kMargin - 12;
+    const int scale = fit(name, 3, width);
+    text(canvas, row.x + kMargin, row.y + (row.h - kFontHeight * scale) / 2, ascii_fold(name, chars_in(width, scale)), scale,
+         ink);
+}
+
+// The Wi-Fi screen (HUD-035): the networks a scan heard, the keyboard for a password, the join under
+// way, and how it went. The password shows as stars but for its last character.
+void wifi_screen(Canvas &canvas, const Rect &area, const View &view, const Device &device)
+{
+    const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    const std::string ssid = ascii_fold(view.wifi_ssid, 32);
+    switch (view.wifi) {
+    case WifiStep::List: {
+        const int listed = static_cast<int>(view.heard.size());
+        centered(canvas, body, body.y + kMargin,
+                 view.scanning ? "LOOKING FOR NETWORKS..." : listed == 0 ? "NO NETWORK HEARD" : "CHOOSE A NETWORK", 3);
+        for (int i = 0; i < listed; ++i) {
+            const Listed &network = view.heard[static_cast<size_t>(i)];
+            wifi_entry(canvas, wifi_row(area, i), i == view.entry, network.ssid, &network);
+        }
+        // After the networks a gap; the buttons in one row at the bottom.
+        const char *const buttons[kListExtra] = {"BACK", "SCAN AGAIN"};
+        for (int i = 0; i < kListExtra; ++i) {
+            const Rect b = wifi_button(area, i);
+            const bool selected = view.entry == listed + i;
+            fill(canvas, b, GrayLevel::Black);
+            if (!selected) fill(canvas, Rect{b.x + 2, b.y + 2, b.w - 4, b.h - 4}, GrayLevel::White);
+            const int scale = fit(buttons[i], 3, b.w - 16);
+            text(canvas, b.x + (b.w - text_width(buttons[i], scale)) / 2, b.y + (b.h - kFontHeight * scale) / 2,
+                 buttons[i], scale, selected ? GrayLevel::White : GrayLevel::Black);
+        }
+        break;
+    }
+    case WifiStep::Keys: {
+        const size_t typed = view.keyboard.typed.size();
+        keyboard_screen(canvas, area, "PASSWORD FOR " + ssid, masked(view.keyboard) + "_",
+                        typed < kMinPassword ? "8 TO 63 CHARACTERS" : std::to_string(typed) + " CHARACTERS, JOIN WHEN DONE",
+                        view.keyboard);
+        break;
+    }
+    case WifiStep::Joining:
+        centered(canvas, body, body.y + body.h / 3, "JOINING", 5);
+        centered(canvas, body, body.y + body.h / 3 + kFontHeight * 5 + 24, ssid, 3);
+        break;
+    case WifiStep::Result: {
+        int y = body.y + body.h / 6;
+        centered(canvas, body, y, view.joined ? "JOINED" : "COULD NOT JOIN", 5);
+        y += kFontHeight * 5 + 24;
+        centered(canvas, body, y, ssid, 3);
+        y += kFontHeight * 3 + 20;
+        if (view.joined && !device.token_set) {
+            paragraph(canvas, Rect{body.x + kMargin, y, body.w - 2 * kMargin, 0}, y,
+                      "For aHerald's data, connect the cable once and run aherald --hud-provision", 2);
+        } else if (!view.joined) {
+            centered(canvas, body, y, "CHECK THE PASSWORD OR MOVE CLOSER", 2);
+        }
+        if (view.joined) {
+            wifi_entry(canvas, result_row(area, 0), true, "DONE", nullptr);
+        } else {
+            const char *const entries[kFailedEntries] = {"TRY AGAIN", "PASSWORD", "BACK"};
+            for (int i = 0; i < kFailedEntries; ++i) wifi_entry(canvas, result_row(area, i), i == view.entry, entries[i], nullptr);
+        }
+        break;
+    }
+    case WifiStep::Off: break;
     }
 }
 
@@ -732,7 +1102,12 @@ Screen screen_for(const HudState &state, const View &view)
 {
     const Problem problem = state.problem();
     if (view.takeover && problem == Problem::None && state.any_needs_you()) return Screen::NeedsYou;
-    if (view.page == Page::Settings) return view.city ? Screen::City : Screen::Settings;
+    if (view.page == Page::Settings) {
+        if (view.city) return Screen::City;
+        return view.wifi != WifiStep::Off ? Screen::Wifi : Screen::Settings;
+    }
+    // About says what is wrong, so it shows over every problem too (HUD-023).
+    if (view.page == Page::About) return Screen::About;
     if (view.page == Page::Home) return Screen::Home;
     // The clock runs on the board's RTC without data and over a problem (HUD-013).
     if (view.page == Page::Clock) return Screen::Clock;
@@ -772,7 +1147,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
                 "Wi-Fi: run aherald --hud-provision once over USB"});
         break;
     case Screen::Home:
-        home(canvas, area, state, transport, view.tile);
+        home(canvas, area, state, transport, view.tile, device, local_ms);
         break;
     case Screen::Clock:
         clock_page(canvas, body, state, local_ms, device);
@@ -783,26 +1158,32 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
     case Screen::City:
         city_picker(canvas, area, view, device);
         break;
+    case Screen::Wifi:
+        wifi_screen(canvas, area, view, device);
+        break;
     case Screen::NeedsYou:
-        needs_you(canvas, body, *state.snapshot(), now);
+        needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
         break;
     case Screen::Settings:
-        settings_page(canvas, body, state, settings_lines(state, transport, local_ms, device,
+        settings_page(canvas, area, state, settings_lines(state, transport, local_ms, device,
                                                           view.setting));
         break;
     case Screen::Agent:
         agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots,
-              device.prefs.view(Page::Agent));
+              device.prefs.view(Page::Agent, stand_of(area)));
         break;
     case Screen::Dashboard:
         draw_dashboard(canvas, area, state, device, local_ms);
         break;
     case Screen::Sessions:
         sessions(canvas, body, *state.snapshot(), now,
-                 device.prefs.mascots && device.prefs.view(Page::Sessions) == 1);
+                 device.prefs.mascots && device.prefs.view(Page::Sessions, stand_of(area)) == 1);
         break;
     case Screen::Quota:
-        quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota));
+        quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota, stand_of(area)));
+        break;
+    case Screen::About:
+        about_page(canvas, body, state, device.firmware);
         break;
     }
 }

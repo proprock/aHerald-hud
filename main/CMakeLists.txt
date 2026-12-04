@@ -1,10 +1,9 @@
-file(READ "${CMAKE_CURRENT_LIST_DIR}/../version.txt" AHUD_VERSION)
-string(STRIP "${AHUD_VERSION}" AHUD_VERSION)
 
 idf_component_register(
     SRCS
         "main.cpp"
         # Pure core, also built and tested on the host (test/host)
+        "core/about.cpp"
         "core/clock.cpp"
         "core/crc32.cpp"
         "core/dashboard.cpp"
@@ -12,10 +11,12 @@ idf_component_register(
         "core/blocks.cpp"
         "core/draw.cpp"
         "core/frame.cpp"
+        "core/keyboard.cpp"
         "core/hud_state.cpp"
         "core/links.cpp"
         "core/mascot.cpp"
         "core/message.cpp"
+        "core/networks.cpp"
         "core/nav.cpp"
         "core/orientation.cpp"
         "core/prefs.cpp"
@@ -29,6 +30,7 @@ idf_component_register(
         # Device glue
         "app/app_event.cpp"
         "app/battery.cpp"
+        "app/firmware_info.cpp"
         "app/model.cpp"
         "app/rtc.cpp"
         "app/screen.cpp"
@@ -49,6 +51,8 @@ idf_component_register(
         "seeed/sticky_sht40.cpp"
     INCLUDE_DIRS "." "core" "app" "seeed"
     REQUIRES
+        app_update
+        bootloader_support
         button
         driver
         esp_driver_gpio
@@ -68,7 +72,19 @@ idf_component_register(
         nvs_flash
         seeed_epaper
 )
-target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_FIRMWARE_VERSION="${AHUD_VERSION}")
+# The version with its commit and the commit's date (HUD-025), from git at every build into
+# build_info.h, so a new commit or an edit shows without configuring again.
+set(AHUD_BUILD_INFO "${CMAKE_CURRENT_BINARY_DIR}/build_info.h")
+add_custom_target(ahud_build_info
+    COMMAND ${CMAKE_COMMAND}
+        "-DSOURCE_DIR=${CMAKE_CURRENT_LIST_DIR}"
+        "-DVERSION_FILE=${CMAKE_CURRENT_LIST_DIR}/../version.txt"
+        "-DOUTPUT=${AHUD_BUILD_INFO}"
+        -P "${CMAKE_CURRENT_LIST_DIR}/build_info.cmake"
+    BYPRODUCTS "${AHUD_BUILD_INFO}"
+    VERBATIM)
+add_dependencies(${COMPONENT_LIB} ahud_build_info)
+target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 # `idf.py -DAHUD_MEASURE=ON build` logs the time of each draw's steps (HUD-008).
 option(AHUD_MEASURE "Log draw timings" OFF)
 if(AHUD_MEASURE)

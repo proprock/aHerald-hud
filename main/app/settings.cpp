@@ -1,5 +1,8 @@
 #include "settings.h"
 
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 
@@ -9,6 +12,23 @@ namespace {
 
 constexpr char kNamespace[] = "ahud";
 constexpr char kPrefsNamespace[] = "ahud_prefs";
+constexpr char kTag[] = "settings";
+// The saved networks as one blob (HUD-034); the token stays under the key it always had.
+constexpr char kNetworksKey[] = "nets";
+constexpr char kTokenKey[] = "token";
+
+// The list and the token in memory, written through to NVS on every change.
+SemaphoreHandle_t s_lock = nullptr;
+hud::Networks s_networks;
+std::string s_token;
+
+class Locked {
+public:
+    Locked() { if (s_lock != nullptr) xSemaphoreTake(s_lock, portMAX_DELAY); }
+    ~Locked() { if (s_lock != nullptr) xSemaphoreGive(s_lock); }
+    Locked(const Locked &) = delete;
+    Locked &operator=(const Locked &) = delete;
+};
 
 bool read(nvs_handle_t handle, const char *key, std::string &out)
 {
@@ -20,6 +40,66 @@ bool read(nvs_handle_t handle, const char *key, std::string &out)
     return true;
 }
 
+esp_err_t write_networks(const hud::Networks &networks)
+{
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(kNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    const std::string blob = hud::encode_networks(networks);
+    result = nvs_set_blob(handle, kNetworksKey, blob.data(), blob.size());
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
+// The one network of firmware before HUD-034, moved into the list; its keys go once the list is
+// stored, and with them the copy the Wi-Fi driver kept of the SSID and password.
+void migrate(nvs_handle_t handle)
+{
+    hud::Provision old;
+    if (!read(handle, "ssid", old.ssid) || !read(handle, "psk", old.psk) ||
+        !read(handle, "url", old.url) || !read(handle, kTokenKey, old.token) ||
+        !hud::check_provision(old).empty()) {
+        return;
+    }
+    s_networks.save(old.ssid, old.psk, old.url);
+    if (write_networks(s_networks) != ESP_OK) return;  // kept as it was; tried again next boot
+    nvs_handle_t write;
+    if (nvs_open(kNamespace, NVS_READWRITE, &write) == ESP_OK) {
+        for (const char *key : {"ssid", "psk", "url"}) nvs_erase_key(write, key);
+        nvs_commit(write);
+        nvs_close(write);
+    }
+    if (nvs_open("nvs.net80211", NVS_READWRITE, &write) == ESP_OK) {
+        nvs_erase_all(write);
+        nvs_commit(write);
+        nvs_close(write);
+    }
+    ESP_LOGI(kTag, "moved the saved network into the list");
+}
+
+void load_networks()
+{
+    nvs_handle_t handle;
+    if (nvs_open(kNamespace, NVS_READONLY, &handle) != ESP_OK) return;
+    size_t size = 0;
+    if (nvs_get_blob(handle, kNetworksKey, nullptr, &size) == ESP_OK) {
+        std::string blob(size, '\0');
+        if (nvs_get_blob(handle, kNetworksKey, blob.data(), &size) == ESP_OK) {
+            if (auto networks = hud::decode_networks(blob)) {
+                s_networks = std::move(*networks);
+            } else {
+                ESP_LOGW(kTag, "the saved networks are unreadable; provision again");
+            }
+        }
+    } else {
+        migrate(handle);
+    }
+    std::string token;
+    if (read(handle, kTokenKey, token) && token.size() == 64) s_token = token;
+    nvs_close(handle);
+}
+
 }  // namespace
 
 esp_err_t settings_init()
@@ -29,31 +109,71 @@ esp_err_t settings_init()
         ESP_ERROR_CHECK(nvs_flash_erase());
         result = nvs_flash_init();
     }
+    if (result != ESP_OK) return result;
+    if (s_lock == nullptr) s_lock = xSemaphoreCreateMutex();
+    if (s_lock == nullptr) return ESP_ERR_NO_MEM;
+    load_networks();
+    return ESP_OK;
+}
+
+hud::Networks networks_copy()
+{
+    Locked locked;
+    return s_networks;
+}
+
+std::string hud_token()
+{
+    Locked locked;
+    return s_token;
+}
+
+esp_err_t networks_provision(const hud::Provision &p)
+{
+    Locked locked;
+    hud::Networks networks = s_networks;
+    networks.save(p.ssid, p.psk, p.url);
+    esp_err_t result = write_networks(networks);
+    if (result != ESP_OK) return result;
+    s_networks = std::move(networks);
+    nvs_handle_t handle;
+    result = nvs_open(kNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    result = nvs_set_str(handle, kTokenKey, p.token.c_str());
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    if (result == ESP_OK) s_token = p.token;
     return result;
 }
 
-bool settings_load(hud::Provision &p)
+esp_err_t networks_forget(const std::string &ssid, bool &forgotten)
 {
-    nvs_handle_t handle;
-    if (nvs_open(kNamespace, NVS_READONLY, &handle) != ESP_OK) return false;
-    const bool ok = read(handle, "ssid", p.ssid) && read(handle, "psk", p.psk) &&
-                    read(handle, "url", p.url) && read(handle, "token", p.token);
-    nvs_close(handle);
-    return ok && hud::check_provision(p).empty();
+    Locked locked;
+    hud::Networks networks = s_networks;
+    forgotten = networks.forget(ssid);
+    if (!forgotten) return ESP_OK;
+    const esp_err_t result = write_networks(networks);
+    if (result == ESP_OK) s_networks = std::move(networks);
+    return result;
 }
 
-esp_err_t settings_save(const hud::Provision &p)
+esp_err_t networks_save_device(const std::string &ssid, const std::string &psk)
 {
-    nvs_handle_t handle;
-    esp_err_t result = nvs_open(kNamespace, NVS_READWRITE, &handle);
-    if (result != ESP_OK) return result;
-    const char *keys[] = {"ssid", "psk", "url", "token"};
-    const std::string *values[] = {&p.ssid, &p.psk, &p.url, &p.token};
-    for (int i = 0; i < 4 && result == ESP_OK; ++i) {
-        result = nvs_set_str(handle, keys[i], values[i]->c_str());
-    }
-    if (result == ESP_OK) result = nvs_commit(handle);
-    nvs_close(handle);
+    Locked locked;
+    hud::Networks networks = s_networks;
+    networks.save(ssid, psk, std::nullopt);
+    const esp_err_t result = write_networks(networks);
+    if (result == ESP_OK) s_networks = std::move(networks);
+    return result;
+}
+
+esp_err_t networks_mark_used(const std::string &ssid)
+{
+    Locked locked;
+    hud::Networks networks = s_networks;
+    networks.mark_used(ssid);
+    const esp_err_t result = write_networks(networks);
+    if (result == ESP_OK) s_networks = std::move(networks);
     return result;
 }
 
@@ -63,11 +183,15 @@ hud::Prefs prefs_load()
     if (nvs_open(kPrefsNamespace, NVS_READONLY, &handle) != ESP_OK) return hud::Prefs{};
     uint8_t stored = 0;
     const bool found = nvs_get_u8(handle, "prefs", &stored) == ESP_OK;
+    // Landscape's views under the key every version used, portrait's under its own (HUD-024).
     uint32_t views = 0;
     const bool found_views = nvs_get_u32(handle, "views", &views) == ESP_OK;
+    uint32_t portrait = 0;
+    const bool found_portrait = nvs_get_u32(handle, "views_p", &portrait) == ESP_OK;
     nvs_close(handle);
     hud::Prefs prefs = hud::decode_prefs(found ? std::optional<uint8_t>(stored) : std::nullopt);
-    hud::decode_views(prefs, found_views ? std::optional<uint32_t>(views) : std::nullopt);
+    hud::decode_views(prefs, found_views ? std::optional<uint32_t>(views) : std::nullopt,
+                      found_portrait ? std::optional<uint32_t>(portrait) : std::nullopt);
     return prefs;
 }
 
@@ -77,7 +201,8 @@ esp_err_t prefs_save(const hud::Prefs &prefs)
     esp_err_t result = nvs_open(kPrefsNamespace, NVS_READWRITE, &handle);
     if (result != ESP_OK) return result;
     result = nvs_set_u8(handle, "prefs", hud::encode_prefs(prefs));
-    if (result == ESP_OK) result = nvs_set_u32(handle, "views", hud::encode_views(prefs));
+    if (result == ESP_OK) result = nvs_set_u32(handle, "views", hud::encode_views(prefs, hud::Stand::Landscape));
+    if (result == ESP_OK) result = nvs_set_u32(handle, "views_p", hud::encode_views(prefs, hud::Stand::Portrait));
     if (result == ESP_OK) result = nvs_commit(handle);
     nvs_close(handle);
     return result;

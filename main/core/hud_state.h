@@ -13,6 +13,10 @@ namespace hud {
 enum class Freshness { None, Fresh, Stale };
 enum class Problem { None, UpdateFirmware, Reprovision };
 
+// Whether a session's wait is one to take the screen over for: it needs you and its card was not
+// closed in aHerald (HUD-033).
+bool covers(const Session &session);
+
 class HudState {
 public:
     // Takes a snapshot; returns true when a session now needs you that did not before.
@@ -27,6 +31,7 @@ public:
     int64_t host_now(int64_t local_ms) const;
     const Snapshot *snapshot() const { return snapshot_ ? &*snapshot_ : nullptr; }
     uint64_t rev() const { return snapshot_ ? snapshot_->rev : 0; }
+    // Whether a session waits for you and was not dismissed in aHerald (HUD-033).
     bool any_needs_you() const;
     Problem problem() const { return problem_; }
     // Milliseconds since the last snapshot or heartbeat; 0 before any.

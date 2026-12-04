@@ -3,6 +3,12 @@
 Only with the owner's explicit go-ahead: tagging, publishing the draft and the Sticky Playground
 registry pull request (aHerald's AH-332) each need it.
 
+The version number follows the owner's rule (2026-12-04), the same as aHerald's: from `0.N.M`, a
+release with F features and B bug fixes is `0.(N+F).(M+B)`, and neither number is reset. Count the
+tickets the release ships, from their Conventional Commit type (`feat` a feature, `fix` a bug fix);
+a fix to a feature in the same release is part of it; documentation, tests, CI and chores count for
+nothing. Example: 0.2.0 with eighteen features and one fix becomes 0.20.1.
+
 1. On a `chore/release-X.Y.Z` branch from an up-to-date `master`: set `version.txt` to `X.Y.Z` (the
    firmware reports it in its hello) and turn `## [Unreleased]` in `CHANGELOG.md` into
    `## [X.Y.Z] - YYYY-MM-DD` with the aHerald version it needs; add a fresh `## [Unreleased]` and the

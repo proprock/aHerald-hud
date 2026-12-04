@@ -67,8 +67,9 @@ void agent_block(Canvas &canvas, const Rect &block, std::string_view harness, co
             }
             y += 4;
         };
-        if (!session->name.empty()) lines(session->name, 3, 2);
+        // The state first, then the name and the folder (the owner, 2026-12-04).
         y += write(canvas, left, y, doing(*session, now), 3, room(y)) + 12;
+        if (!session->name.empty()) lines(session->name, 3, 2);
         if (!session->folder.empty()) lines(session->folder, 3, 2);
     }
     if (quota != nullptr) quota_bars(canvas, block_bars(block), *quota, remaining, now, kBlockScale);
@@ -139,14 +140,15 @@ void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, con
     const DashboardLayout l = dashboard_layout(area);
     const Snapshot &snapshot = *state.snapshot();
     const int64_t now = state.host_now(local_ms);
-    const bool lines = device.prefs.view(Page::Dashboard) == 1;
+    const bool lines = device.prefs.view(Page::Dashboard, stand_of(area)) == 1;
     for (const auto &[block, harness] : {std::pair{l.claude, "claude"}, std::pair{l.codex, "codex"}}) {
         const Session *session = first_session(snapshot, harness);
         const Quota *quota = quota_of(snapshot, harness);
         if (lines) agent_lines(canvas, block, harness, session, quota, snapshot.show_remaining, now);
         else agent_block(canvas, block, harness, session, quota, snapshot.show_remaining, now, device.prefs.mascots);
     }
-    clock_face(canvas, l.clock, clock_lines(wall_time(state, device.clock, device.utc_offset, local_ms)));
+    time_face(canvas, l.clock, wall_time(state, device.clock, device.utc_offset, local_ms),
+              device.prefs.view(Page::Clock, stand_of(area)));
     weather_face(canvas, l.weather, device, local_ms);
     // The dividers, in the middle of the gaps.
     const auto across = [&](const Rect &upper) {
