@@ -27,6 +27,7 @@
 #include "orientation.h"
 #include "prefs.h"
 #include "blocks.h"
+#include "buttons.h"
 #include "draw.h"
 #include "font.h"
 #include "refresh.h"
@@ -1630,6 +1631,19 @@ void open_from_home(Nav &nav, const HudState &state, Page page)
         nav.press(Button::Down, state, kSettingItems);
     }
     nav.press(Button::Ok, state, kSettingItems);
+}
+
+// OK held from 0.75 s to 1 s is a long press (HUD-041, asked by the owner on 2026-12-04: 2 s plus
+// the refresh felt like 3 s; the owner's range is 750-1000 ms). An ordinary press, released by
+// 500 ms, stays a short one, and the wait after a release for a second click is unchanged.
+void ok_held_under_a_second_is_a_long_press()
+{
+    CHECK(is_long_press(1000));
+    CHECK(!is_long_press(500));
+    CHECK(!is_long_press(100));
+    CHECK(kLongPressMs >= 750 && kLongPressMs <= 1000);
+    CHECK(kShortPressMs == 180);
+    CHECK(kLongPressMs > kShortPressMs);
 }
 
 // Home is a launcher: UP and DOWN move over the tiles, wrapping, and OK opens the one selected.
@@ -4238,6 +4252,7 @@ int main(int argc, char **argv)
         {"with_mascots_off_agent_draws_none", with_mascots_off_agent_draws_none},
         {"the_settings_page_draws_its_lines", the_settings_page_draws_its_lines},
         {"a_mascot_draws_the_same_pixels_wherever_it_lands", a_mascot_draws_the_same_pixels_wherever_it_lands},
+        {"ok_held_under_a_second_is_a_long_press", ok_held_under_a_second_is_a_long_press},
         {"on_home_the_buttons_pick_a_tile_and_ok_opens_it", on_home_the_buttons_pick_a_tile_and_ok_opens_it},
         {"the_ring_goes_round_the_four_pages_without_home_or_settings", the_ring_goes_round_the_four_pages_without_home_or_settings},
         {"ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept", ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept},
