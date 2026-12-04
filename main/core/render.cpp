@@ -20,8 +20,6 @@ namespace hud {
 
 namespace {
 
-// Below this width a page is laid out for portrait.
-constexpr int kNarrowBelow = 600;
 // Room kept under the rows for "+N MORE".
 constexpr int kFooter = 60;
 
@@ -130,11 +128,6 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     if (power.external) bolt_icon(canvas, right - 6 - 12, middle - 11);
 }
 
-bool narrow(const Rect &area)
-{
-    return area.w < kNarrowBelow;
-}
-
 void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLevel ink)
 {
     if (hidden == 0) return;
@@ -228,9 +221,9 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
     for (const char *line : lines) y = paragraph(canvas, body, y, line, 2) + 8;
 }
 
-// The first session (waiting ones come first) with its mascot, what it does and for how long, its
-// name and folder, and how many others wait; the second view halves the page between Claude's and
-// Codex's first sessions (HUD-016).
+// The first session (waiting ones come first) in its agent card: the mascot and the agent's name,
+// the state and how long, its name and folder, and how many others wait; the second view halves the
+// page between Claude's and Codex's first sessions, without the agents' names (HUD-016, HUD-030).
 void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
            bool mascots, int view)
 {
@@ -258,40 +251,11 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
     }
     const Session &first = snapshot.sessions.front();
     const Rect spot = mascots ? agent_mascot(area, first.harness, view) : Rect{};
-    if (spot.w > 0) draw_mascot(canvas, spot.x, spot.y, mascot_for(first.harness, spot.w));
-    Rect words = body;
-    if (spot.w > 0 && narrow(area)) {
-        words.y = spot.y + spot.h;
-        words.h = body.y + body.h - words.y;
-    } else if (spot.w > 0) {
-        words.x = spot.x + spot.w;
-        words.w = body.x + body.w - words.x;
-    }
     size_t others = 0;
     for (size_t i = 1; i < snapshot.sessions.size(); ++i) {
         others += snapshot.sessions[i].state == State::NeedsYou;
     }
-    std::vector<std::pair<std::string, int>> lines = {
-        {upper(ascii_fold(first.harness, 12)), 6},
-        {std::string(state_word(first.state)) + " " + format_duration(now - first.since), 4},
-    };
-    // The name and the folder as large as two lines each allow.
-    const int room = words.w - 3 * kMargin;
-    for (const std::string *label : {&first.name, &first.folder}) {
-        if (label->empty()) continue;
-        const Fitted fitted = fit_lines(ascii_fold(*label, 80), 3, 2, room, 2);
-        for (const std::string &line : fitted.lines) lines.emplace_back(line, fitted.scale);
-    }
-    if (others > 0) lines.emplace_back("+" + std::to_string(others) + " MORE WAITING", 3);
-    int height = 0;
-    for (const auto &[line, scale] : lines) height += kFontHeight * scale + 20;
-    int y = words.y + std::max(kMargin, (words.h - height) / 2);
-    const int x = words.x + 2 * kMargin;
-    for (const auto &[line, scale] : lines) {
-        const int fitted = fit(line, scale, words.x + words.w - kMargin - x);
-        text(canvas, x, y, line, fitted);
-        y += kFontHeight * scale + 20;
-    }
+    draw_agent_card(canvas, body, first, now, spot.w, 6, others);
 }
 
 // --- Home, the launcher (HUD-012): 48 x 48 icons drawn in `ink` -------------------------------
@@ -560,12 +524,8 @@ Rect agent_mascot(const Rect &area, std::string_view harness, int view)
     const int size = view == 1 ? area.h / 4 : area.h / 2;
     const Mascot mascot = mascot_for(harness, size);
     if (!mascot) return {};
-    const int body_y = area.y + kStatusBarHeight;
-    if (narrow(area)) {
-        return Rect{area.x + (area.w - mascot.size) / 2, body_y + kMargin, mascot.size, mascot.size};
-    }
-    const int body_h = area.h - kStatusBarHeight;
-    return Rect{area.x + kMargin, body_y + (body_h - mascot.size) / 2, mascot.size, mascot.size};
+    const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    return agent_card(body, mascot.size, 6).mascot;
 }
 
 namespace {

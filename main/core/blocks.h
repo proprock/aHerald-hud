@@ -24,8 +24,7 @@ const Session *first_session(const Snapshot &snapshot, std::string_view harness)
 // Agent's second view: the page below the status bar halved, Claude's half (index 0) then Codex's,
 // side by side in landscape and stacked in portrait.
 Rect agent_half(const Rect &area, int index);
-// Where a half draws `harness`'s mascot: a quarter of the page's height at its top left; empty
-// without one.
+// Where a half draws `harness`'s mascot, as its agent card stands it; empty without one.
 Rect half_mascot(const Rect &half, std::string_view harness);
 
 // A session's first line the same way on every page (the owner, 2026-12-04): the agent's name when
@@ -46,6 +45,11 @@ struct AgentCard {
     Rect words;  // the state and how long, the session name and the folder
 };
 AgentCard agent_card(const Rect &card, int mascot, int name_scale);
+// A session in its card: the mascot, the agent's name, then the state at the left and how long at
+// the right, the session name and the folder as large as two lines each allow, and how many others
+// wait.
+void draw_agent_card(Canvas &canvas, const Rect &card, const Session &session, int64_t now, int mascot,
+                     int name_scale, size_t others);
 
 // A Sessions row: two lines, the agent (its name, or its mascot on the second view) and the state
 // on the first, the session name and folder under them.
@@ -54,8 +58,8 @@ constexpr int kSessionRowHeight = 84;
 Rect row_mascot(const Rect &row, std::string_view harness);
 
 // One session in `row`: its state's badge and its agent's name, or with `mascot` the agent's
-// mascot where it has one, and the state and how long on the first line; "name / folder" under
-// them.
+// mascot where it has one, and the state, with how long at the right; the session name at the left
+// and the folder at the right under them.
 void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_t now, GrayLevel ink,
                  bool mascot);
 

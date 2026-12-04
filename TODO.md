@@ -144,6 +144,18 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   hints read well in both orientations, the time changes at the minute, the weather when a new
   forecast arrives.
 
+- [ ] **HUD-030 — One session layout on Sessions, Agent and the Dashboard.**
+  Asked by the owner on 2026-12-04: Sessions writes the agent (when shown) and the state at the left
+  and how long at the right, then the session name at the left and the folder at the right; Agent
+  standing tall puts the mascot at the top centre, the agent's name centred under it, then the state
+  and how long at either end, the session name and the folder; standing wide the mascot and its name
+  in a left column and the rest to the right; the second view's halves the same without the agent's
+  name (kept where no mascot stands for it); the Dashboard keeps its mascot at the right and writes
+  the state and how long, the name, the folder in that order. Implemented with host tests on
+  `feature/HUD-030-session-layout`. Remains, on the Sticky: each page in both orientations and both
+  views reads as described, with a long name and folder too. A long label's wrap on Sessions is
+  HUD-028.
+
 - [ ] **HUD-029 — No link shown on stale data; the version alone on About's tile.**
   Seen by the owner on 2026-12-04: with the cable pulled and no Wi-Fi, the status bar said
   `STALE 2m` beside the USB icon and the Settings tile still said `USB`; About's tile hint,

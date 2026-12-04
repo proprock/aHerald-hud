@@ -67,8 +67,9 @@ void agent_block(Canvas &canvas, const Rect &block, std::string_view harness, co
             }
             y += 4;
         };
-        if (!session->name.empty()) lines(session->name, 3, 2);
+        // The state first, then the name and the folder (the owner, 2026-12-04).
         y += write(canvas, left, y, doing(*session, now), 3, room(y)) + 12;
+        if (!session->name.empty()) lines(session->name, 3, 2);
         if (!session->folder.empty()) lines(session->folder, 3, 2);
     }
     if (quota != nullptr) quota_bars(canvas, block_bars(block), *quota, remaining, now, kBlockScale);

@@ -16,25 +16,28 @@ run a command. The wire format is aHerald's
   the order Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings, About. The selected tile has a
   thick bar down its right side. The About tile shows the version number, and a black disc with a white `!`
   while there is a problem (no data yet, token refused, update firmware).
-- **Agent**: the first session (waiting ones come first) with the harness, what it does and for how
-  long, its session name and folder (when aHerald is allowed to send them), and how many other
-  sessions wait. Claude and Codex sessions show their mascot, half the screen high. The second view
-  halves the page between Claude's and Codex's first sessions: each half has the mascot, the state
-  and how long, the name and the folder; a half stays empty while that agent has no session.
+- **Agent**: the first session (waiting ones come first). Standing tall: the mascot (Claude's or
+  Codex's, half the screen high) at the top centre, the agent's name centred under it, then the
+  state at the left and how long at the right, the session name and the folder (when aHerald is
+  allowed to send them), and how many other sessions wait. Standing wide: the mascot with the name
+  under it at the left, the rest at the right. The second view halves the page between Claude's and
+  Codex's first sessions, each laid out the same way without the agent's name; a half stays empty
+  while that agent has no session.
 - **Mascots**, wherever a page draws them (Agent, Sessions, Quota, Dashboard), are in four grey
   levels (`assets/mascots/`). They appear with a full greyscale refresh, about 2–3 s with a flash;
   text changing beside them gets a partial refresh, which drives only the changed pixels, so the
   greys stay. A change that touches a mascot, a turn or OK redraws the page in full.
 - **Dashboard**: four blocks, Claude, Codex, Clock and Weather (two by two in landscape; in portrait
   a row per agent over Clock beside Weather). An agent's block has its mascot at the right, the
-  session name and state left of it, the folder under them and its quota bars at the bottom, or
-  `NO SESSION`. The second view writes each agent as lines: the agent, name and state; the folder;
+  state and how long, the session name and the folder left of it, and its quota bars at the bottom,
+  or `NO SESSION`. The second view writes each agent as lines: the agent, name and state; the folder;
   a line per quota window. The Clock and Weather blocks are those of their pages, smaller; the
   Weather block leaves out the city.
 - **Text** from aHerald is drawn in ASCII: Latin letters lose their marks, Russian and Ukrainian
   ones are spelled in Latin ("Добавить" reads "Dobavit"), and any other character is a `?`.
-- **Sessions**: two lines per session: the harness (or, in the second view, its mascot), the state
-  and for how long; under them the session name and folder.
+- **Sessions**: two lines per session: the harness (or, in the second view, its mascot) and the
+  state at the left, how long at the right; under them the session name at the left and the folder
+  at the right, each cut with `..` when both do not fit.
 - **Quota**: what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
   per window, `5H [bar] 23% 2h13m`, as the part left or the part used (`[codex.usage] display`,
   marked `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current

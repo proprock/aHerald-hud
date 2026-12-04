@@ -38,11 +38,6 @@ void badge(Canvas &canvas, int x, int y, State state, GrayLevel ink)
     }
 }
 
-std::string doing(const Session &session, int64_t now)
-{
-    return std::string(state_word(session.state)) + " " + format_duration(now - session.since);
-}
-
 }  // namespace
 
 const Session *first_session(const Snapshot &snapshot, std::string_view harness)
@@ -53,19 +48,97 @@ const Session *first_session(const Snapshot &snapshot, std::string_view harness)
     return nullptr;
 }
 
-std::pair<std::string, std::string> session_status(const Session &, int64_t, bool)
+std::pair<std::string, std::string> session_status(const Session &session, int64_t now, bool harness)
 {
-    return {};
+    std::string left = state_word(session.state);
+    if (harness) left = upper(ascii_fold(session.harness, 8)) + " " + left;
+    return {left, format_duration(now - session.since)};
 }
 
-std::pair<std::string, std::string> fit_pair(const std::string &, const std::string &, int)
+namespace {
+
+// `value` in at most `n` characters, ".." marking a cut.
+std::string cut(const std::string &value, size_t n)
 {
-    return {};
+    if (value.size() <= n) return value;
+    if (n <= 2) return value.substr(0, n);
+    return value.substr(0, n - 2) + "..";
 }
 
-AgentCard agent_card(const Rect &, int, int)
+}  // namespace
+
+std::pair<std::string, std::string> fit_pair(const std::string &left, const std::string &right, int chars)
 {
-    return {};
+    const size_t room = static_cast<size_t>(std::max(chars, 0));
+    if (right.empty()) return {cut(left, room), ""};
+    if (left.empty()) return {"", cut(right, room)};
+    if (left.size() + 1 + right.size() <= room) return {left, right};
+    const size_t beside_left = room > left.size() + 1 ? room - left.size() - 1 : 0;
+    const size_t right_keep = std::min(right.size(), std::max(beside_left, room / 2));
+    const size_t left_keep = room > right_keep + 1 ? room - right_keep - 1 : 0;
+    return {cut(left, left_keep), cut(right, right_keep)};
+}
+
+AgentCard agent_card(const Rect &card, int mascot, int name_scale)
+{
+    constexpr int kBeforeWords = 24;
+    const int name_h = name_scale > 0 ? kFontHeight * name_scale : 0;
+    AgentCard c;
+    if (mascot > 0 && card.w > card.h) {
+        // Standing wide: a column of the mascot and the name under it, the words to its right.
+        const int column = mascot + 2 * kMargin;
+        c.mascot = Rect{card.x + kMargin, card.y + kMargin, mascot, mascot};
+        c.name = Rect{card.x, c.mascot.y + mascot + (name_h > 0 ? kMargin : 0), column, name_h};
+        const int x = card.x + column + kMargin;
+        c.words = Rect{x, card.y + kMargin, card.x + card.w - kMargin - x, card.h - 2 * kMargin};
+        return c;
+    }
+    // Standing tall, or without a mascot: one above the other, centred.
+    c.mascot = Rect{card.x + (card.w - mascot) / 2, card.y + kMargin, mascot, mascot};
+    int y = c.mascot.y + mascot + (mascot > 0 && name_h > 0 ? kMargin : 0);
+    c.name = Rect{card.x, y, card.w, name_h};
+    y += name_h;
+    if (mascot > 0 || name_h > 0) y += kBeforeWords;
+    c.words = Rect{card.x + 2 * kMargin, y, card.w - 4 * kMargin, card.y + card.h - kMargin - y};
+    return c;
+}
+
+void session_words(Canvas &canvas, const Rect &words, const Session &session, int64_t now, size_t others)
+{
+    const int bottom = words.y + words.h;
+    const auto [word, since] = session_status(session, now, false);
+    const int scale = fit(word + "  " + since, 4, words.w);
+    int y = words.y;
+    text(canvas, words.x, y, word, scale);
+    text(canvas, words.x + words.w - text_width(since, scale), y, since, scale);
+    y += kFontHeight * scale + 20;
+    for (const std::string *label : {&session.name, &session.folder}) {
+        if (label->empty()) continue;
+        const Fitted fitted = fit_lines(ascii_fold(*label, 80), 3, 2, words.w, 2);
+        for (const std::string &line : fitted.lines) {
+            if (y + kFontHeight * fitted.scale > bottom) return;
+            text(canvas, words.x, y, line, fitted.scale);
+            y += kFontHeight * fitted.scale + 12;
+        }
+    }
+    if (others == 0) return;
+    y += 8;
+    const std::string more = "+" + std::to_string(others) + " MORE WAITING";
+    if (y + kFontHeight * 3 <= bottom) text(canvas, words.x, y, more, fit(more, 3, words.w));
+}
+
+void draw_agent_card(Canvas &canvas, const Rect &card, const Session &session, int64_t now, int mascot,
+                     int name_scale, size_t others)
+{
+    const AgentCard c = agent_card(card, mascot, name_scale);
+    if (mascot > 0) draw_mascot(canvas, c.mascot.x, c.mascot.y, mascot_for(session.harness, mascot));
+    if (name_scale > 0) {
+        const std::string name = upper(ascii_fold(session.harness, 12));
+        const int scale = fit(name, name_scale, c.name.w - 2 * kMargin);
+        text(canvas, c.name.x + (c.name.w - text_width(name, scale)) / 2,
+             c.name.y + (c.name.h - kFontHeight * scale) / 2, name, scale);
+    }
+    session_words(canvas, c.words, session, now, others);
 }
 
 Rect agent_half(const Rect &area, int index)
@@ -86,7 +159,7 @@ Rect half_mascot(const Rect &half, std::string_view harness)
 {
     const Mascot mascot = mascot_for(harness, std::min(half.w, half.h) / 3);
     if (!mascot) return {};
-    return Rect{half.x + kMargin, half.y + kMargin, mascot.size, mascot.size};
+    return agent_card(half, mascot.size, 0).mascot;
 }
 
 Rect row_mascot(const Rect &row, std::string_view harness)
@@ -107,56 +180,27 @@ void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_
         x = spot.x + spot.w + kMargin;
     } else {
         badge(canvas, row.x + kMargin, row.y + kTop - 2, session.state, ink);
-        text(canvas, x, row.y + kTop + 2, upper(ascii_fold(session.harness, 8)), 3, ink);
     }
-    const std::string right = doing(session, now);
-    const int right_x = row.x + row.w - kMargin - text_width(right, 3);
-    text(canvas, right_x, row.y + kTop + 2, right, 3, ink);
-    const std::string label = ascii_fold(session_label(session), 80);
-    if (label.empty()) return;
-    const int room = row.x + row.w - kMargin - x;
-    text(canvas, x, row.y + kTop + 40, label.substr(0, static_cast<size_t>(chars_in(room, 2))), 2, ink);
+    // The agent (unless its mascot stands for it) and the state, how long at the right; the session
+    // name and the folder at either end under them (the owner, 2026-12-04).
+    const int right = row.x + row.w - kMargin;
+    const auto [status, since] = session_status(session, now, spot.w == 0);
+    const int since_x = right - text_width(since, 3);
+    text(canvas, since_x, row.y + kTop + 2, since, 3, ink);
+    text(canvas, x, row.y + kTop + 2, status.substr(0, static_cast<size_t>(chars_in(since_x - 18 - x, 3))), 3, ink);
+    const auto [name, folder] =
+        fit_pair(ascii_fold(session.name, 80), ascii_fold(session.folder, 80), chars_in(right - x, 2));
+    if (!name.empty()) text(canvas, x, row.y + kTop + 40, name, 2, ink);
+    if (!folder.empty()) text(canvas, right - text_width(folder, 2), row.y + kTop + 40, folder, 2, ink);
 }
 
 void agent_half_card(Canvas &canvas, const Rect &half, std::string_view harness, const Session *session,
                      int64_t now, bool mascots)
 {
     if (session == nullptr) return;
+    // As on the first view without the agent's name, which only stands in for a missing mascot.
     const Rect spot = mascots ? half_mascot(half, harness) : Rect{};
-    int beside = half.x + kMargin;
-    int below = half.y + kMargin;
-    if (spot.w > 0) {
-        draw_mascot(canvas, spot.x, spot.y, mascot_for(harness, spot.w));
-        beside = spot.x + spot.w + kMargin;
-        below = spot.y + spot.h + kMargin;
-    } else {
-        const std::string name = upper(ascii_fold(std::string(harness), 12));
-        text(canvas, beside, below, name, fit(name, 4, half.w - 2 * kMargin));
-        below += kFontHeight * 4 + kMargin;
-        beside = half.x + kMargin;
-    }
-    // What it does and for how long, beside the mascot.
-    const int room = half.x + half.w - kMargin - beside;
-    const std::string word = state_word(session->state);
-    const std::string since = format_duration(now - session->since);
-    if (spot.w > 0) {
-        text(canvas, beside, spot.y + 8, word, fit(word, 4, room));
-        text(canvas, beside, spot.y + 8 + kFontHeight * 4 + 16, since, fit(since, 4, room));
-    } else {
-        const std::string line = word + " " + since;
-        text(canvas, beside, below, line, fit(line, 4, room));
-        below += kFontHeight * 4 + kMargin;
-    }
-    const int width = half.w - 2 * kMargin;
-    for (const std::string *label : {&session->name, &session->folder}) {
-        if (label->empty()) continue;
-        const Fitted fitted = fit_lines(ascii_fold(*label, 80), 3, 2, width, 2);
-        for (const std::string &line : fitted.lines) {
-            if (below + kFontHeight * fitted.scale > half.y + half.h) return;
-            text(canvas, half.x + kMargin, below, line, fitted.scale);
-            below += kFontHeight * fitted.scale + 12;
-        }
-    }
+    draw_agent_card(canvas, half, *session, now, spot.w, spot.w > 0 ? 0 : 4, 0);
 }
 
 namespace {
