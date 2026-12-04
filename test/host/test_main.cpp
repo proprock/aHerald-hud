@@ -1211,6 +1211,34 @@ void agent_writes_the_state_and_time_on_one_line()
     }
 }
 
+// Standing wide, Agent's words sit at the middle of the card's height, a blank line between the state
+// and the session name, the name and the folder at scale 4 where they fit (the owner, 2026-12-04).
+void agent_standing_wide_centres_its_words()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    Image image(800, 480);
+    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+    image.save("agent-wide-centred");
+    const Rect area{0, 0, 800, 480};
+    const Rect card{0, kStatusBarHeight, 800, 480 - kStatusBarHeight};
+    const AgentCard c = agent_card(card, agent_mascot(area, "claude").w, 6);
+    std::vector<std::pair<int, int>> bands;
+    for (int y = c.words.y; y < c.words.y + c.words.h; ++y) {
+        if (image.black(c.words.x, y, c.words.w, 1) == 0) continue;
+        if (!bands.empty() && bands.back().second == y - 1) bands.back().second = y;
+        else bands.emplace_back(y, y);
+    }
+    // The state, the session name, the folder.
+    CHECK(bands.size() == 3);
+    if (bands.size() != 3) return;
+    const int above = bands.front().first - c.words.y;
+    const int below = c.words.y + c.words.h - 1 - bands.back().second;
+    CHECK(std::abs(above - below) <= 24);
+    CHECK(bands[1].first - bands[0].second >= 2 * kFontHeight * 4);  // a blank line
+    CHECK(bands[1].second - bands[1].first + 1 >= kFontHeight * 4 - 2);  // "Fix the build" at 4
+}
+
 // The Dashboard's agent block writes the state and how long first, then the session name and the
 // folder; the mascot stays at the right (the owner, 2026-12-04).
 void the_dashboard_block_writes_the_state_first()
@@ -3836,6 +3864,7 @@ int main(int argc, char **argv)
         {"the_agent_card_stands_its_parts_by_its_shape", the_agent_card_stands_its_parts_by_its_shape},
         {"agent_writes_the_state_and_time_on_one_line", agent_writes_the_state_and_time_on_one_line},
         {"the_dashboard_block_writes_the_state_first", the_dashboard_block_writes_the_state_first},
+        {"agent_standing_wide_centres_its_words", agent_standing_wide_centres_its_words},
         {"the_second_sessions_view_draws_mascots", the_second_sessions_view_draws_mascots},
         {"long_names_wrap_at_their_separators", long_names_wrap_at_their_separators},
         {"names_keep_their_scale_while_two_lines_hold_them", names_keep_their_scale_while_two_lines_hold_them},
