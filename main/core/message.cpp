@@ -114,6 +114,7 @@ Message parse_snapshot(const cJSON *root)
         }
         read_string(item, "name", session.name);
         read_string(item, "folder", session.folder);
+        session.dismissed = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(item, "dismissed"));
         if (!parse_state(state, session.state)) continue;
         snapshot.sessions.push_back(std::move(session));
     }

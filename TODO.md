@@ -144,6 +144,14 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   hints read well in both orientations, the time changes at the minute, the weather when a new
   forecast arrives.
 
+- [ ] **HUD-033 — A wait dismissed in aHerald takes Needs you down.**
+  Asked by the owner on 2026-12-04. aHerald's AH-355 marks a waiting session `"dismissed": true` once
+  its card is closed; the firmware reads it, does not take the screen over (or beep) for such a wait,
+  and ends a takeover it shows when its wait becomes dismissed. Implemented with host tests on
+  `feature/HUD-033-dismissed-wait`. Remains, on the Sticky with an aHerald built from
+  `feature/AH-355-hud-dismissed`: a wait shows Needs you; closing its card in aHerald takes it down
+  within a snapshot; a second wait of the session shows it again.
+
 - [ ] **HUD-032 — Needs you redesigned, with the mascot.**
   Asked by the owner on 2026-12-04: the title a little lower; the first waiting session at the middle
   of the room under it, the agent and WAITS at the left and how long at the right, then its name and

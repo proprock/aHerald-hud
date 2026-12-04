@@ -167,7 +167,7 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
     const Session *first = nullptr;
     size_t waiting = 0;
     for (const Session &session : snapshot.sessions) {
-        if (session.state != State::NeedsYou) continue;
+        if (!covers(session)) continue;
         if (first == nullptr) first = &session;
         ++waiting;
     }

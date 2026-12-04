@@ -75,7 +75,8 @@ run a command. The wire format is aHerald's
   (unless its mascot stands for it) and `WAITS` at the left and how long at the right, the session
   name, the folder, and how many others wait. In landscape the title is at the top with these under
   it and the mascot (with mascots on) beside them; in portrait the mascot, the title and these stand
-  one above the other. The page goes by itself once no session waits. Any button acknowledges it and brings that page back; the same wait
+  one above the other. The page goes by itself once no session waits, or once the wait's card is closed in aHerald (from
+  aHerald's AH-355, which marks the session dismissed; such a wait does not take the screen over). Any button acknowledges it and brings that page back; the same wait
   going on does not cover the screen or beep again.
 - The status bar is white, like the stock firmware's. At its left, an icon shows the link the data
   last came over (Wi-Fi or USB; after the cable is pulled, the first Wi-Fi poll turns it to Wi-Fi even
