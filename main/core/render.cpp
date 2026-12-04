@@ -615,6 +615,9 @@ void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t
 
 // The Weather page: the city, then now (the symbol and the temperature large, the word, today's
 // range, the wind) or the next days; the room; the age when old; the source.
+// The largest scale of the Weather page's temperature (its symbol is 8/5 as tall).
+constexpr int kWeatherNowScale = 20;
+
 void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_t local_ms)
 {
     const WeatherState &state = device.weather;
@@ -629,14 +632,22 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
         y += kFontHeight * 4 + 24;
         first = 1;
     }
+    const bool source = lines.back() == "OPEN-METEO.COM";
+    const size_t end = lines.size() - (source ? 1 : 0);
     if (now) {
-        // The symbol and the temperature side by side, centred.
-        const int scale = std::min(14, std::max(6, body.w / 70));
+        // The symbol and the temperature side by side, as large as the free width and height allow,
+        // and with the lines under them in the middle of the free height (HUD-017).
+        int rest = 0;
+        for (size_t i = 2; i < end; ++i) rest += kFontHeight * (i == 2 ? 4 : 3) + 16;
+        const int free = body.y + body.h - kFontHeight * 2 - 2 * kMargin - y;
+        int scale = kWeatherNowScale;
+        while (scale > 4 && (weather_now_width(lines[1], scale) > body.w - 2 * kMargin ||
+                             weather_now_height(scale) + 16 + rest > free))
+            --scale;
+        y += std::max(0, (free - weather_now_height(scale) - 16 - rest) / 2);
         y += weather_now(canvas, body, y, state.weather->code, lines[1], scale) + 16;
         first = 2;
     }
-    const bool source = lines.back() == "OPEN-METEO.COM";
-    const size_t end = lines.size() - (source ? 1 : 0);
     // The days of the second view in one size, that of the longest (HUD-017).
     const size_t days = !now && state.weather && device.provisioned && state.city ? state.weather->days.size() : 0;
     int days_scale = 3;

@@ -37,7 +37,7 @@ run a command. The wire format is aHerald's
   quota; and for an account billed without windows, its spend line and percentage. An aHerald before
   0.21 sends only the two windows, shown as used. The second view writes the figures large,
   `5H 23% USED 2h13m`.
-- **Clock**: the time large, the date and the zone, from the computer's clock and its offset from
+- **Clock**: the time large in drawn digits (hours over minutes in portrait), the date and the zone, from the computer's clock and its offset from
   UTC (aHerald 0.21 and later send the offset; before that the clock shows UTC). Between snapshots
   and without data it runs on the board's real-time clock, which aHerald's time sets, so it shows the
   time after a restart too; over a problem it still shows. The second view lists when each quota

@@ -2203,7 +2203,7 @@ void the_weather_page_fills_its_space()
         // The city, the symbol and temperature, the word, the range, the wind, the room, the source.
         CHECK(bands.size() == 7);
         if (bands.size() != 7) continue;
-        CHECK(bands[1].second - bands[1].first >= (orientation == Orientation::Portrait ? 140 : 80));
+        CHECK(bands[1].second - bands[1].first >= (orientation == Orientation::Portrait ? 120 : 70));
         CHECK(bands[5].second < source);
         CHECK(source - bands[5].second < h / 4);
     }

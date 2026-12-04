@@ -309,6 +309,9 @@ void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool rema
 // The tallest the Clock's time is drawn, in pixels.
 constexpr int kClockHeight = 140;
 
+// The tallest the time is drawn on two lines, hours over minutes, in a tall area.
+constexpr int kStackedClockHeight = 300;
+
 void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines)
 {
     if (lines.empty()) return;
@@ -317,21 +320,52 @@ void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string>
     const int small_gap = std::min(20, area.h / 20);
     const int under = lines.size() > 2 ? kFontHeight * sub + small_gap + kFontHeight * std::max(2, sub - 1)
                                        : kFontHeight * sub;
-    // The time in drawn digits (HUD-017), as tall as fits, up to kClockHeight.
+    const int width = area.w - 2 * kMargin;
+    const int height = area.h - kMargin - gap - under;
+    // The time in drawn digits (HUD-017), as tall as fits: on one line up to kClockHeight, or, where
+    // that makes it at least a quarter taller, hours over minutes.
+    const std::string &time = lines[0];
     int big = kClockHeight;
-    while (big > kFontHeight && clock_digits_width(lines[0], big) > area.w - 2 * kMargin) --big;
-    while (big > kFontHeight && big + gap + under > area.h - kMargin) --big;
-    int y = area.y + (area.h - big - gap - under) / 2;
-    clock_digits(canvas, area.x + (area.w - clock_digits_width(lines[0], big)) / 2, y, lines[0], big);
-    y += big + gap;
+    while (big > kFontHeight && (clock_digits_width(time, big) > width || big > height)) --big;
+    const size_t colon = time.find(':');
+    std::vector<std::string> rows{time};
+    if (colon != std::string::npos) {
+        const std::string hours = time.substr(0, colon);
+        const std::string minutes = time.substr(colon + 1);
+        int stacked = kStackedClockHeight;
+        const auto fits = [&](int h) {
+            return std::max(clock_digits_width(hours, h), clock_digits_width(minutes, h)) <= width &&
+                   2 * h + h / 8 <= height - 2 * kMargin;  // more room above and below
+        };
+        while (stacked > kFontHeight && !fits(stacked)) --stacked;
+        if (stacked * 4 >= big * 5) {
+            big = stacked;
+            rows = {hours, minutes};
+        }
+    }
+    const int line_gap = big / 8;
+    const int block = static_cast<int>(rows.size()) * big + (static_cast<int>(rows.size()) - 1) * line_gap;
+    int y = area.y + (area.h - block - gap - under) / 2;
+    for (const std::string &row : rows) {
+        clock_digits(canvas, area.x + (area.w - clock_digits_width(row, big)) / 2, y, row, big);
+        y += big + line_gap;
+    }
+    y += gap - line_gap;
     if (lines.size() > 1) centered(canvas, area, y, lines[1], sub);
     if (lines.size() > 2) centered(canvas, area, y + kFontHeight * sub + small_gap, lines[2], std::max(2, sub - 1));
 }
 
+int weather_now_width(const std::string &temperature, int scale)
+{
+    return kFontHeight * scale * 8 / 5 + kMargin + big_temperature_width(temperature, scale);
+}
+
+int weather_now_height(int scale) { return kFontHeight * scale * 8 / 5; }
+
 int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::string &temperature, int scale)
 {
-    const int icon = kFontHeight * scale * 8 / 5;
-    const int width = icon + kMargin + big_temperature_width(temperature, scale);
+    const int icon = weather_now_height(scale);
+    const int width = weather_now_width(temperature, scale);
     const int x = area.x + (area.w - width) / 2;
     weather_icon(canvas, x, y, icon, code);
     big_temperature(canvas, x + icon + kMargin, y + (icon - kFontHeight * scale) / 2, temperature, scale);
