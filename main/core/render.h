@@ -31,6 +31,7 @@ enum class Screen {
     Clock,
     Weather,
     Settings,
+    About,
 };
 
 constexpr int kWidth = 800;
@@ -75,7 +76,8 @@ int tap_target(const View &view, const Rect &area, int x, int y);
 int home_tile_at(const Rect &area, int x, int y);
 
 // The live hint under each Home tile, in kTiles order.
-std::vector<std::string> home_hints(const HudState &state, Transport transport);
+std::vector<std::string> home_hints(const HudState &state, Transport transport,
+                                    const FirmwareInfo &firmware = {});
 
 // Draws the page into `area`, laid out for its size (landscape 800 x 480 or portrait 480 x 800);
 // nothing is drawn outside it.

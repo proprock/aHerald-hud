@@ -37,17 +37,20 @@ Prefs change_view(Prefs prefs, Page page)
     return prefs;
 }
 
+// The pages whose view is kept: four bits each fill the word. About, the ninth, has one view.
+constexpr size_t kStoredViews = 8;
+
 uint32_t encode_views(const Prefs &prefs)
 {
     uint32_t word = 0;
-    for (size_t i = 0; i < prefs.views.size(); ++i) word |= (prefs.views[i] & 0xFu) << (i * 4);
+    for (size_t i = 0; i < kStoredViews; ++i) word |= (prefs.views[i] & 0xFu) << (i * 4);
     return word;
 }
 
 void decode_views(Prefs &prefs, std::optional<uint32_t> stored)
 {
     const uint32_t word = stored.value_or(0);
-    for (size_t i = 0; i < prefs.views.size(); ++i) {
+    for (size_t i = 0; i < kStoredViews; ++i) {
         const uint8_t view = static_cast<uint8_t>((word >> (i * 4)) & 0xFu);
         prefs.views[i] = view < view_count(static_cast<Page>(i)) ? view : 0;
     }

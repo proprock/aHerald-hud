@@ -366,6 +366,7 @@ const char *tile_name(Page page)
     case Page::Clock: return "CLOCK";
     case Page::Weather: return "WEATHER";
     case Page::Settings: return "SETTINGS";
+    case Page::About:
     case Page::Home: break;
     }
     return "";
@@ -381,6 +382,7 @@ void tile_icon(Canvas &canvas, Page page, int x, int y, GrayLevel ink)
     case Page::Clock: icon_clock(canvas, x, y, ink); break;
     case Page::Weather: icon_weather(canvas, x, y, ink); break;
     case Page::Settings: icon_settings(canvas, x, y, ink); break;
+    case Page::About:
     case Page::Home: break;
     }
 }
@@ -494,7 +496,7 @@ int home_tile_at(const Rect &area, int x, int y)
     return -1;
 }
 
-std::vector<std::string> home_hints(const HudState &state, Transport transport)
+std::vector<std::string> home_hints(const HudState &state, Transport transport, const FirmwareInfo &)
 {
     std::vector<std::string> hints(kTileCount);
     // Each hint goes to its page's tile, wherever the order puts it.
@@ -805,6 +807,8 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         break;
     case Screen::Quota:
         quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota));
+        break;
+    case Screen::About:
         break;
     }
 }

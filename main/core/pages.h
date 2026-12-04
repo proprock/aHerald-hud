@@ -4,7 +4,8 @@
 
 namespace hud {
 
-enum class Page { Home, Agent, Dashboard, Sessions, Quota, Clock, Weather, Settings };
+// About comes last so the views kept in NVS by page keep their places (HUD-023).
+enum class Page { Home, Agent, Dashboard, Sessions, Quota, Clock, Weather, Settings, About };
 
 // The tiles on Home, in order: every page but Home.
 // The owner's order (HUD-015); the ring (nav.cpp) follows it.

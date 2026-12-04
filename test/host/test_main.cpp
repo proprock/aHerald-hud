@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "about.h"
 #include "canvas.h"
 #include "clock.h"
 #include "crc32.h"
@@ -1416,10 +1417,12 @@ void on_home_the_buttons_pick_a_tile_and_ok_opens_it()
     nav.press(Button::Up, state, kSettingItems);
     nav.press(Button::Up, state, kSettingItems);
     CHECK(nav.view(state).tile == kTileCount - 1);
-    // The owner's order (2026-12-03, HUD-015).
-    const Page order[] = {Page::Dashboard, Page::Agent,   Page::Quota,   Page::Sessions,
-                          Page::Clock,     Page::Weather, Page::Settings};
-    for (int i = 0; i < kTileCount; ++i) CHECK(kTiles[i] == order[i]);
+    nav.press(Button::Up, state, kSettingItems);
+    // The owner's order (2026-12-03, HUD-015), About last (HUD-023).
+    CHECK(kTileCount == 8);
+    const Page order[] = {Page::Dashboard, Page::Agent,   Page::Quota,    Page::Sessions,
+                          Page::Clock,     Page::Weather, Page::Settings, Page::About};
+    for (int i = 0; i < kTileCount && i < 8; ++i) CHECK(kTiles[i] == order[i]);
     CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
     CHECK(nav.page() == Page::Settings);
     // OK held on Home stays there.
@@ -1600,9 +1603,9 @@ void home_tiles_carry_live_hints()
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     const std::vector<std::string> hints = home_hints(state, Transport::Usb);
-    // In the tiles' order: Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings.
+    // In the tiles' order: Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings, About.
     const std::vector<std::string> expected = {"4 SESSIONS", "CLAUDE WAITS", "CLAUDE 23% USED",
-                                               "1 WAITS", "", "", "USB"};
+                                               "1 WAITS", "", "", "USB", ""};
     CHECK(hints == expected);
     Snapshot remain = fixture("sessions-and-quota.json");
     remain.show_remaining = true;
@@ -1610,8 +1613,12 @@ void home_tiles_carry_live_hints()
     const std::vector<std::string> wifi = home_hints(state, Transport::WiFi);
     CHECK(wifi.size() == kTileCount && wifi[2] == "CLAUDE 77% LEFT");
     CHECK(wifi.size() == kTileCount && wifi[6] == "WI-FI");
-    const std::vector<std::string> nothing = {"", "", "", "", "", "", "NO LINK"};
+    const std::vector<std::string> nothing = {"", "", "", "", "", "", "NO LINK", ""};
     CHECK(home_hints(HudState{}, Transport::None) == nothing);
+    FirmwareInfo firmware;
+    firmware.version = "0.2.0";
+    const std::vector<std::string> about = home_hints(HudState{}, Transport::None, firmware);
+    CHECK(about.size() == 8 && about.back() == "VERSION 0.2.0");
 }
 
 // The selected tile carries a thick bar down its right side instead of being drawn dark (HUD-015);
@@ -2171,8 +2178,6 @@ void a_touch_finds_the_home_tile_it_lands_on()
             CHECK(home_tile_at(area, t.x - 2, t.y + t.h / 2) != i);
         }
         CHECK(home_tile_at(area, 5, 5) == -1);
-        const Rect last = home_tile(area, kTileCount);  // the free slot
-        CHECK(home_tile_at(area, last.x + last.w / 2, last.y + last.h / 2) == -1);
     }
 }
 
@@ -2189,7 +2194,7 @@ void a_tap_opens_a_tile_on_home_and_is_ok_elsewhere()
     CHECK(nav.tap(-1, state, kSettingItems) == Action::ChangeView);
     nav.go_home(state);
     CHECK(nav.page() == Page::Home && kTiles[nav.view(state).tile] == Page::Quota);
-    nav.tap(kTileCount - 1, state, kSettingItems);
+    nav.tap(kTileCount - 2, state, kSettingItems);
     CHECK(nav.page() == Page::Settings);
     CHECK(nav.tap(-1, state, kSettingItems) == Action::ChangeSetting);
     if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
@@ -2651,6 +2656,114 @@ void the_clock_face_uses_the_drawn_digits()
     int right = 799;
     while (right > 0 && image.black(right, top, 1, bottom - top) == 0) --right;
     CHECK(std::abs((left + right) / 2 - 400) <= 8);
+}
+
+// --- About (HUD-023) -----------------------------------------------------------------------------
+
+// Sizes in binary units, as the About page writes them.
+void about_writes_sizes_in_binary_units()
+{
+    CHECK(format_size(0) == "0B");
+    CHECK(format_size(512) == "512B");
+    CHECK(format_size(1024) == "1K");
+    CHECK(format_size(283360) == "277K");
+    CHECK(format_size(1048575) == "1M");
+    CHECK(format_size(1252640) == "1.2M");
+    CHECK(format_size(1536000) == "1.5M");
+    CHECK(format_size(2 * 1048576) == "2M");
+}
+
+// The page lists the version, the commit's date, the app partition's use and room, and how full
+// NVS is; what is unknown says so or is left out.
+void about_lists_the_firmware_and_its_flash()
+{
+    FirmwareInfo info;
+    info.version = "0.2.0";
+    info.date = "2026-12-04 09:32";
+    info.app_size = 1252640;
+    info.app_partition = 1536000;
+    info.nvs_used = 37;
+    info.nvs_total = 630;
+    CHECK((about_lines(info) == std::vector<std::string>{"VERSION 0.2.0", "2026-12-04 09:32 UTC",
+                                                         "APP 1.2M OF 1.5M", "277K FREE", "NVS 6% USED"}));
+    CHECK(about_hint(info) == "VERSION 0.2.0");
+    CHECK((about_lines(FirmwareInfo{}) == std::vector<std::string>{"VERSION ?", "APP SIZE UNKNOWN", "NVS UNKNOWN"}));
+    CHECK(about_hint(FirmwareInfo{}).empty());
+}
+
+// About opens from its tile, shows over any problem like Settings, and ignores UP, DOWN and OK; OK
+// held goes Home with its tile selected. It is not on the ring.
+void about_opens_from_its_tile_and_held_ok_goes_home()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_from_home(nav, state, Page::About);
+    CHECK(nav.page() == Page::About);
+    CHECK(screen_for(state, nav.view(state)) == Screen::About);
+    CHECK(screen_for(HudState{}, nav.view(HudState{})) == Screen::About);
+    for (Button button : {Button::Up, Button::Down, Button::Ok}) {
+        CHECK(nav.press(button, state, kSettingItems) == Action::None);
+        CHECK(nav.page() == Page::About);
+    }
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(nav.page() == Page::Home && kTiles[nav.view(state).tile] == Page::About);
+    open_from_home(nav, state, Page::Weather);
+    for (int i = 0; i < 8; ++i) {
+        nav.press(Button::Down, state, kSettingItems);
+        CHECK(nav.page() != Page::About);
+    }
+}
+
+// The About tile carries a mark at its top right while there is a problem (here no data yet), and
+// none without one; the selected tile is another.
+void the_about_tile_marks_a_problem()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        const Rect tile = home_tile(area, kTileCount - 1);
+        const Rect corner{tile.x + tile.w - 70, tile.y + 6, 60, 60};
+        Device device;
+        device.firmware.version = "0.2.0";
+        Image problem(area.w, area.h);
+        Image fine(area.w, area.h);
+        render(problem.canvas, HudState{}, View{Page::Home}, Transport::Usb, kNow, Power{}, device);
+        render(fine.canvas, with_data(), View{Page::Home}, Transport::Usb, kNow, Power{}, device);
+        problem.save(std::string("home-about-problem-") + std::to_string(area.w));
+        CHECK(problem.black(corner.x, corner.y, corner.w, corner.h) > 300);
+        CHECK(fine.black(corner.x, corner.y, corner.w, corner.h) == 0);
+        // The name and the version are on the tile either way.
+        CHECK(fine.black(tile.x + 10, tile.y + tile.h / 2, tile.w - 30, tile.h / 2 - 10) > 200);
+    }
+}
+
+// The About page writes its lines under the title, and the problem at the bottom when there is one.
+void the_about_page_shows_its_lines_and_the_problem()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        device.firmware.version = "0.2.0";
+        device.firmware.date = "2026-12-04 09:32";
+        device.firmware.app_size = 1252640;
+        device.firmware.app_partition = 1536000;
+        device.firmware.nvs_used = 37;
+        device.firmware.nvs_total = 630;
+        Image fine(w, h);
+        Image problem(w, h);
+        render(fine.canvas, with_data(), View{Page::About}, Transport::Usb, kNow, Power{}, device);
+        render(problem.canvas, HudState{}, View{Page::About}, Transport::Usb, kNow, Power{}, device);
+        fine.save(std::string("about-") + std::to_string(w));
+        problem.save(std::string("about-problem-") + std::to_string(w));
+        CHECK(fine.only_black_and_white());
+        // The title and five lines.
+        const auto bands = row_bands(fine, kStatusBarHeight + 1, h);
+        CHECK(bands.size() == 6);
+        // The problem in the bottom quarter, which is empty without one.
+        CHECK(fine.black(0, h * 3 / 4, w, h / 4) == 0);
+        CHECK(problem.black(0, h * 3 / 4, w, h / 4) > 300);
+    }
 }
 
 // --- weather (HUD-014) ------------------------------------------------------------------------
@@ -3495,6 +3608,11 @@ int main(int argc, char **argv)
         {"the_analog_face_has_twelve_ticks_four_longer", the_analog_face_has_twelve_ticks_four_longer},
         {"the_analog_face_points_its_hands", the_analog_face_points_its_hands},
         {"the_dashboard_clock_follows_the_clock_view", the_dashboard_clock_follows_the_clock_view},
+        {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
+        {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
+        {"about_opens_from_its_tile_and_held_ok_goes_home", about_opens_from_its_tile_and_held_ok_goes_home},
+        {"the_about_tile_marks_a_problem", the_about_tile_marks_a_problem},
+        {"the_about_page_shows_its_lines_and_the_problem", the_about_page_shows_its_lines_and_the_problem},
         {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
         {"a_stroke_covers_the_pixels_within_its_radius", a_stroke_covers_the_pixels_within_its_radius},
         {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},

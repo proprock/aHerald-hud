@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "about.h"
 #include "hud_state.h"
 #include "clock.h"
 #include "pages.h"
@@ -22,7 +23,7 @@ struct Prefs {
     bool sound = true;    // beep when a new wait starts
     bool mascots = true;  // draw the harness mascot on Agent
     // The view OK last chose on each page, by Page; 0 is the first.
-    std::array<uint8_t, 8> views{};
+    std::array<uint8_t, 9> views{};
 
     int view(Page page) const { return views[static_cast<size_t>(page)]; }
 };
@@ -57,6 +58,7 @@ struct Device {
     Clock clock;                    // the RTC's time as read at boot (HUD-013)
     std::optional<int> utc_offset;  // the last offset the host sent, kept in NVS
     WeatherState weather;           // the city, the forecast and the room (HUD-014)
+    FirmwareInfo firmware;          // for the About page (HUD-023)
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with
