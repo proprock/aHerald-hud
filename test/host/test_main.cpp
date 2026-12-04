@@ -3909,6 +3909,31 @@ void the_wifi_item_names_the_network_joined()
     CHECK(settings_lines(state, Transport::Usb, kNow, device, kWifiItem)[kWifiItem] == "> WI-FI: Home");
 }
 
+// A tap on Settings acts on the item it hits, not on the one selected; a tap beside the items does
+// nothing (HUD-036).
+void a_tap_on_settings_acts_on_the_item_it_hits()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        Nav nav;
+        open_from_home(nav, state, Page::Settings);
+        const View view = nav.view(state);
+        for (int i = 0; i < kSettingItems; ++i) {
+            const Rect r = settings_row(area, i);
+            CHECK(r.h > 30 && inside(r, area) && r.y >= kStatusBarHeight);
+            CHECK(tap_target(view, area, r.x + r.w / 2, r.y + r.h / 2) == i);
+            for (int j = 0; j < i; ++j) CHECK(!overlaps(r, settings_row(area, j)));
+        }
+        const Rect mascots = settings_row(area, 1);
+        CHECK(nav.tap(tap_target(view, area, mascots.x + 4, mascots.y + 4), state, kSettingItems) ==
+              Action::ChangeSetting);
+        CHECK(nav.view(state).setting == 1);
+        CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
+        CHECK(nav.tap(kWifiItem, state, kSettingItems) == Action::ScanWifi);
+    }
+}
+
 // The Wi-Fi screen's rows and keys stay inside the page, apart, and taps hit them, in both
 // orientations and both layouts of the keyboard.
 void taps_hit_the_wifi_rows_and_keys()
@@ -4061,6 +4086,7 @@ int main(int argc, char **argv)
         {"a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_back",
          a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_back},
         {"the_wifi_item_names_the_network_joined", the_wifi_item_names_the_network_joined},
+        {"a_tap_on_settings_acts_on_the_item_it_hits", a_tap_on_settings_acts_on_the_item_it_hits},
         {"taps_hit_the_wifi_rows_and_keys", taps_hit_the_wifi_rows_and_keys},
         {"the_wifi_screen_draws_each_step_without_the_password",
          the_wifi_screen_draws_each_step_without_the_password},

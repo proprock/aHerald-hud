@@ -516,6 +516,8 @@ Rect result_row(const Rect &area, int i) { return wifi_row(area, kWifiRows - kFa
 
 }  // namespace
 
+Rect settings_row(const Rect &, int) { return Rect{}; }
+
 Rect wifi_row(const Rect &area, int i)
 {
     const int top = area.y + kStatusBarHeight + kListTop;
