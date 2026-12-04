@@ -330,15 +330,16 @@ firmware c15d089).
   Asked by the owner on 2026-12-04: holding OK takes about 2–3 s to act, too long; short presses
   work well and stay as they are. The long press fired 2000 ms after the press went down (Seeed's
   value), and the page then needs its refresh (a partial one about 1 s), so the screen answered
-  about 3 s after the press. Depends on nothing. Acceptance:
+  about 3 s after the press. The owner's range for the hold is 750–1000 ms; 800 ms is taken.
+  Depends on nothing. Acceptance:
   - The timings live in `main/core/buttons.h` and the Seeed button code takes them from there
     (local change listed in `NOTICE.md`).
-  - Host test: a press held 650 ms is a long one; one released at 400 ms or sooner stays a short
+  - Host test: a press held 1000 ms is a long one; one released at 500 ms or sooner stays a short
     one; the short-press wait stays 180 ms.
   - README's button table names the new hold time.
   - Hand check on the Sticky (defined before implementing), with firmware from this branch, external
-    power, any link: (1) on a ring page, hold OK and count: Home starts drawing well under a second
-    after the press; (2) ten quick OK presses on a ring page each switch the view, none goes Home;
+    power, any link: (1) on a ring page, hold OK and count: Home starts drawing about 0.8 s after the
+    press plus its refresh; (2) ten quick OK presses on a ring page each switch the view, none goes Home;
     (3) ten ordinary unhurried OK presses on Home each open the tile, none is taken as held;
     (4) in Settings, OK still changes the item and holding OK goes Home; in the city picker holding
     OK leaves the keys; (5) UP and DOWN unchanged; (6) a held OK while Needs you shows only

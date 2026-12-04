@@ -104,7 +104,7 @@ run a command. The wire format is aHerald's
 UP and DOWN go round the ring Dashboard, Agent, Quota, Sessions, Clock, Weather; Home and Settings
 are not on it.
 
-| Where | UP | DOWN | OK | OK held 2 s |
+| Where | UP | DOWN | OK | OK held 0.8 s |
 | --- | --- | --- | --- | --- |
 | Home | previous tile | next tile | open the tile | - |
 | Agent to Weather | previous page | next page | the page's next view, kept as its default for the orientation it stands in | Home |

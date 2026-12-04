@@ -10,7 +10,7 @@ namespace hud {
 // kLongPressMs after it went down is a long one: it fires then, without waiting for the release,
 // and its release sends nothing more. Everything between is a short press.
 constexpr int kShortPressMs = 180;
-constexpr int kLongPressMs = 2000;
+constexpr int kLongPressMs = 800;
 
 // Whether a press held `held_ms` from going down is a long press.
 constexpr bool is_long_press(int held_ms)
