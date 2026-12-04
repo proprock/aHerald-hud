@@ -7,6 +7,7 @@
 
 #include "app_event.h"
 #include "board.h"
+#include "buttons.h"
 #include "build_info.h"
 #include "canvas.h"
 #include "esp_heap_caps.h"
@@ -50,6 +51,13 @@ constexpr int64_t kRoomEveryMs = 60'000;
 void optional(const char *name, esp_err_t result)
 {
     if (result != ESP_OK) ESP_LOGW(kTag, "%s unavailable: %s", name, esp_err_to_name(result));
+}
+
+// The click sound (HUD-042), before the press or gesture redraws anything.
+void click(hud::Click kind)
+{
+    const int ms = hud::click_ms(kind);
+    if (ms > 0) optional("Buzzer", sticky_buzzer_beep_ms(static_cast<uint32_t>(ms)));
 }
 
 // Light sleep on battery only: with the cable in, the UART must keep receiving.
@@ -416,6 +424,7 @@ extern "C" void app_main()
             hud::Action action = hud::Action::None;
             hud::View after;  // the view the press or stroke left, for the action's details
             if (const auto button = button_of(event)) {
+                click(hud::click_for(device.prefs, *button));
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
                     action = nav.press(*button, state, hud::kSettingItems);
                     after = nav.view(state);
@@ -430,6 +439,7 @@ extern "C" void app_main()
                                   hud::upright_point(stroke.to, orientation));
                 const hud::Rect page{0, 0, hud::frame_width(orientation),
                                      hud::frame_height(orientation)};
+                click(hud::click_for(device.prefs, gesture.kind));
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
                     switch (gesture.kind) {
                     case hud::GestureKind::Tap:

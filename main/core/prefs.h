@@ -43,11 +43,12 @@ Prefs change_view(Prefs prefs, Page page, Stand stand);
 uint32_t encode_views(const Prefs &prefs, Stand stand);
 void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional<uint32_t> portrait);
 
-// Items on Settings, in order: the wait sound, the mascots.
-constexpr int kSettingItems = 4;
+// Items on Settings, in the owner's order (2026-12-04, HUD-042): the mascots, the wait sound, the
+// click sound, the city, Wi-Fi.
+constexpr int kSettingItems = 5;
 // The Settings item that opens the city picker (HUD-014).
-constexpr int kCityItem = 2;
-constexpr int kWifiItem = 3;  // opens the Wi-Fi screen (HUD-035)
+constexpr int kCityItem = 3;
+constexpr int kWifiItem = 4;  // opens the Wi-Fi screen (HUD-035)
 
 // `prefs` with item `item` switched; any other item leaves them as they are.
 Prefs change_setting(Prefs prefs, int item);
@@ -71,7 +72,7 @@ struct Device {
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with
-// '>' (the fourth names the Wi-Fi network joined, HUD-035), then the link, the age of the data and
+// '>' (the last names the Wi-Fi network joined, HUD-035), then the link, the age of the data and
 // whether aHerald's token is set.
 std::vector<std::string> settings_lines(const HudState &state, Transport transport,
                                         int64_t local_ms, const Device &device, int selected);
