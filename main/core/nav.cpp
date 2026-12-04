@@ -110,7 +110,11 @@ void Nav::go_home(const HudState &state)
     move_to(Page::Home);
 }
 
-void Nav::show(Page) {}
+void Nav::show(Page page)
+{
+    takeover_ = false;
+    move_to(page);
+}
 
 void Nav::open_city()
 {

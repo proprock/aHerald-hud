@@ -170,6 +170,31 @@ size_t utf8_chars(const std::string &text)
     return count;
 }
 
+// A request to show a page (HUD-019): `id` is required, the rest is taken when it is known.
+Message parse_show(const cJSON *root, const cJSON *show)
+{
+    Message message;
+    int64_t id = 0;
+    if (cJSON_GetArraySize(root) != 1 || !cJSON_IsObject(show) || !read_int(show, "id", id) ||
+        id < 1 || id > 0xFFFFFFFF) {
+        return message;
+    }
+    message.kind = Kind::Show;
+    message.show.id = static_cast<uint32_t>(id);
+    std::string text;
+    if (read_string(show, "page", text)) message.show.page = page_named(text);
+    int64_t view = 0;
+    if (read_int(show, "view", view) && view >= 0 && view <= 255) {
+        message.show.view = static_cast<int>(view);
+    }
+    if (read_string(show, "orientation", text)) {
+        if (text == "landscape") message.show.layout = Layout::Landscape;
+        else if (text == "portrait") message.show.layout = Layout::Portrait;
+        else if (text == "auto") message.show.layout = Layout::Auto;
+    }
+    return message;
+}
+
 }  // namespace
 
 Message parse_message(std::string_view json)
@@ -180,6 +205,9 @@ Message parse_message(std::string_view json)
     if (!root || !cJSON_IsObject(root.get())) return message;
     if (const cJSON *record = cJSON_GetObjectItemCaseSensitive(root.get(), "provision")) {
         return parse_provision(record);
+    }
+    if (const cJSON *show = cJSON_GetObjectItemCaseSensitive(root.get(), "show")) {
+        return parse_show(root.get(), show);
     }
     if (cJSON_GetObjectItemCaseSensitive(root.get(), "shot") != nullptr) {
         int64_t id = 0;
