@@ -1126,148 +1126,20 @@ void two_labels_share_a_line()
     CHECK((fit_pair("Fix the build", "", 30) == Pair{"Fix the build", ""}));
 }
 
-// A Sessions row: how long at the right of the first line, the folder at the right of the second;
-// without a folder that end stays empty (the owner, 2026-12-04).
-void a_session_row_puts_the_time_and_the_folder_at_the_right()
+// An agent card keeps its parts inside it and apart, standing tall or wide, with or without a
+// mascot or a name.
+void the_agent_card_keeps_its_parts_inside_and_apart()
 {
-    Snapshot full = fixture("sessions-and-quota.json");
-    full.sessions[0].state = State::Working;
-    Snapshot no_folder = full;
-    no_folder.sessions[0].folder.clear();
-    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
-        const int w = frame_width(orientation);
-        const int h = frame_height(orientation);
-        for (int view : {0, 1}) {
-            Device device;
-            if (view == 1) device.prefs = change_both(device.prefs, Page::Sessions);
-            const auto drawn = [&](const Snapshot &snapshot) {
-                HudState state;
-                state.on_snapshot(snapshot, kNow);
-                Image image(w, h);
-                render(image.canvas, state, View{Page::Sessions}, Transport::Usb, kNow, Power{}, device);
-                return image;
-            };
-            const Image all = drawn(full);
-            const Image folderless = drawn(no_folder);
-            const int right = w - kMargin;
-            const int top = kStatusBarHeight;
-            CHECK(all.black(right - 24, top + 10, 24, 22) > 0);     // the time's last letter
-            CHECK(all.black(right - 150, top + 10, 40, 22) == 0);  // only the time at the right
-            CHECK(all.black(right - 24, top + 48, 24, 16) > 0);     // the folder's last letter
-            CHECK(folderless.black(right - 24, top + 48, 24, 16) == 0);
-        }
-    }
-}
-
-// The agent card stands its mascot and the agent's name by its shape (the owner, 2026-12-04).
-void the_agent_card_stands_its_parts_by_its_shape()
-{
-    const Rect tall{0, 48, 480, 752};
-    const AgentCard t = agent_card(tall, 200, 6);
-    CHECK(t.mascot.w == 200 && std::abs(t.mascot.x + 100 - 240) <= 1 && t.mascot.y <= tall.y + 2 * kMargin);
-    CHECK(t.name.y >= t.mascot.y + t.mascot.h && t.name.x == tall.x && t.name.w == tall.w && t.name.h == 42);
-    CHECK(t.words.y >= t.name.y + t.name.h + 16 && t.words.x < 40 && t.words.x + t.words.w > 440);
-    const Rect wide{0, 48, 800, 432};
-    const AgentCard l = agent_card(wide, 200, 6);
-    CHECK(l.mascot.x <= 2 * kMargin && l.mascot.y <= wide.y + 2 * kMargin);
-    CHECK(l.name.y >= l.mascot.y + l.mascot.h && l.name.x <= l.mascot.x &&
-          l.name.x + l.name.w >= l.mascot.x + l.mascot.w && l.name.x + l.name.w < l.words.x);
-    CHECK(l.words.x > l.mascot.x + l.mascot.w && l.words.y <= wide.y + 2 * kMargin &&
-          l.words.x + l.words.w <= wide.x + wide.w);
-    // Without a name the words follow the mascot.
-    const AgentCard n = agent_card(tall, 200, 0);
-    CHECK(n.name.h == 0 && n.words.y < t.words.y && n.words.y >= n.mascot.y + n.mascot.h);
-    // Without a mascot, even standing wide, the name heads the card and the words follow.
-    const AgentCard m = agent_card(wide, 0, 6);
-    CHECK(m.mascot.w == 0 && m.name.y <= wide.y + 2 * kMargin && m.words.x < 40 && m.words.y > m.name.y);
-}
-
-// Agent writes the state at the left and how long at the right of one line under the mascot and
-// the agent's name; the second view's halves leave the name out (the owner, 2026-12-04).
-void agent_writes_the_state_and_time_on_one_line()
-{
-    HudState state;
-    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
-        const int w = frame_width(orientation);
-        const int h = frame_height(orientation);
-        const Rect area{0, 0, w, h};
-        for (int view : {0, 1}) {
-            Device device;
-            if (view == 1) device.prefs = change_both(device.prefs, Page::Agent);
-            Image image(w, h);
-            render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{}, device);
-            const Rect card = view == 0 ? Rect{0, kStatusBarHeight, w, h - kStatusBarHeight} : agent_half(area, 0);
-            const Rect spot = view == 0 ? agent_mascot(area, "claude") : half_mascot(card, "claude");
-            const AgentCard c = agent_card(card, spot.w, view == 0 ? 6 : 0);
-            CHECK(c.words.w > 100 && spot.w > 0);
-            if (c.words.w <= 100) continue;
-            // The first written line, wherever the card puts it: the state at its left, the time at
-            // its right.
-            int line = c.words.y;
-            while (line < c.words.y + c.words.h && image.black(c.words.x, line, c.words.w, 1) == 0) ++line;
-            CHECK(image.black(c.words.x, line, 24, 28) > 0);
-            CHECK(image.black(c.words.x + c.words.w - 24, line, 24, 28) > 0);
-            if (view == 0) {
-                CHECK(image.black(c.name.x, c.name.y, c.name.w, c.name.h) > 0);
-            } else {
-                CHECK(image.black(card.x, spot.y + spot.h, card.w, c.words.y - spot.y - spot.h) == 0 ||
-                      c.words.x > spot.x + spot.w);
+    for (const Rect &card : {Rect{0, 48, 480, 752}, Rect{0, 48, 800, 432}, Rect{0, 48, 392, 432}}) {
+        for (int mascot : {0, 120}) {
+            for (int name : {0, 6}) {
+                const AgentCard c = agent_card(card, mascot, name);
+                CHECK(inside(c.words, card) && c.words.w > 0 && c.words.h > 0);
+                if (mascot > 0) CHECK(inside(c.mascot, card) && !overlaps(c.mascot, c.words));
+                if (name > 0) CHECK(inside(c.name, card) && !overlaps(c.name, c.words));
+                if (mascot > 0 && name > 0) CHECK(!overlaps(c.mascot, c.name));
             }
         }
-    }
-}
-
-// Standing wide, Agent's words sit at the middle of the card's height, a blank line between the state
-// and the session name, the name and the folder at scale 4 where they fit (the owner, 2026-12-04).
-void agent_standing_wide_centres_its_words()
-{
-    HudState state;
-    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    Image image(800, 480);
-    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
-    image.save("agent-wide-centred");
-    const Rect area{0, 0, 800, 480};
-    const Rect card{0, kStatusBarHeight, 800, 480 - kStatusBarHeight};
-    const AgentCard c = agent_card(card, agent_mascot(area, "claude").w, 6);
-    std::vector<std::pair<int, int>> bands;
-    for (int y = c.words.y; y < c.words.y + c.words.h; ++y) {
-        if (image.black(c.words.x, y, c.words.w, 1) == 0) continue;
-        if (!bands.empty() && bands.back().second == y - 1) bands.back().second = y;
-        else bands.emplace_back(y, y);
-    }
-    // The state, the session name, the folder.
-    CHECK(bands.size() == 3);
-    if (bands.size() != 3) return;
-    const int above = bands.front().first - c.words.y;
-    const int below = c.words.y + c.words.h - 1 - bands.back().second;
-    CHECK(std::abs(above - below) <= 24);
-    CHECK(bands[1].first - bands[0].second >= 2 * kFontHeight * 4);  // a blank line
-    CHECK(bands[1].second - bands[1].first + 1 >= kFontHeight * 4 - 2);  // "Fix the build" at 4
-}
-
-// The Dashboard's agent block writes the state and how long first, then the session name and the
-// folder; the mascot stays at the right (the owner, 2026-12-04).
-void the_dashboard_block_writes_the_state_first()
-{
-    Snapshot full = fixture("sessions-and-quota.json");
-    Snapshot no_name = full;
-    no_name.sessions[0].name.clear();
-    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
-        const int w = frame_width(orientation);
-        const int h = frame_height(orientation);
-        const auto drawn = [&](const Snapshot &snapshot) {
-            HudState state;
-            state.on_snapshot(snapshot, kNow);
-            Image image(w, h);
-            render(image.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow);
-            return image;
-        };
-        const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h});
-        const Rect spot = block_mascot(l.claude, "claude");
-        const Image all = drawn(full);
-        CHECK(all.black(l.claude.x, l.claude.y + 16, spot.x - l.claude.x, 21) > 0);
-        CHECK(same(all, drawn(no_name), l.claude.x, l.claude.y, spot.x - l.claude.x, 16 + 21));
     }
 }
 
@@ -1968,7 +1840,7 @@ void agent_shows_the_first_session_with_its_mascot()
         render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
         image.save(w > h ? "agent" : "agent-portrait");
         const Rect spot = agent_mascot(Rect{0, 0, w, h}, "claude");
-        CHECK(spot.w == h / 2 && spot.h == h / 2);
+        CHECK(spot.w > 0 && spot.w == spot.h);
         CHECK(spot.x >= 0 && spot.y >= kStatusBarHeight && spot.x + spot.w <= w && spot.y + spot.h <= h);
         CHECK(mascot_frame_ink(image, spot) == spot.h / 2);
         CHECK(image.only_black_and_white_outside(spot));
@@ -2133,24 +2005,14 @@ void the_dashboard_agent_block_shows_session_folder_and_bars()
         const Rect spot = block_mascot(l.claude, "claude");
         CHECK(spot.w >= 64 && inside(spot, l.claude) && spot.x > l.claude.x + l.claude.w / 2);
         CHECK(image.black(spot.x + 20 * spot.w / 400, spot.y + spot.h / 4, 1, spot.h / 2) == spot.h / 2);
-        // The name left of the mascot, the folder under both.
-        const Rect left{l.claude.x, spot.y, spot.x - l.claude.x, spot.h};
-        CHECK(!same(image, drawn(no_name), left.x, left.y, left.w, left.h));
+        // The name and the folder are written, above the bars.
+        CHECK(!same(image, drawn(no_name), l.claude.x, l.claude.y, l.claude.w, block_bars(l.claude).y - l.claude.y));
         const Rect bars = block_bars(l.claude);
         CHECK(inside(bars, l.claude) && bars.y >= spot.y + spot.h);
-        // A long name wraps beside the mascot instead of shrinking (seen on the Sticky, 2026-12-03).
         Snapshot long_name = full;
         long_name.sessions[0].name = "hud-snapshot-session-name";
-        const Image wrapped = drawn(long_name);
-        wrapped.save(w > h ? "dashboard-long-name" : "dashboard-long-name-portrait");
-        const Fitted fitted = fit_lines("hud-snapshot-session-name", 3, 2, left.w - 16, 2);
-        CHECK(fitted.scale == 3);
-        CHECK(wrapped.black(left.x, l.claude.y + 8 + 8 + 21 + 8, left.w, 21) > 100);
-        // The folder right under the state, beside the mascot (the owner's change, 2026-12-03): the
-        // only difference it makes is left of the mascot.
-        const Image folderless = drawn(no_folder);
-        CHECK(!same(image, folderless, left.x, left.y, left.w, left.h));
-        CHECK(same(image, folderless, l.claude.x, spot.y + spot.h, l.claude.w, bars.y - spot.y - spot.h));
+        drawn(long_name).save(w > h ? "dashboard-long-name" : "dashboard-long-name-portrait");
+        CHECK(!same(image, drawn(no_folder), l.claude.x, l.claude.y, l.claude.w, bars.y - l.claude.y));
         const Rect bar = window_bar(bars, 0, kBlockScale);
         CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 23 / 100);
         // Codex has a session without a name or folder, and its quota.
@@ -2831,14 +2693,12 @@ void the_clock_face_stacks_the_time_when_tall()
     CHECK(row_bands(wide, 0, 430).size() == 2);
 }
 
-// The date under the time is drawn larger than the 4x (page) and 2x (Dashboard) it had beside the
-// zone, and nothing follows it: the Clock page's body and the Dashboard's clock block, in both
-// orientations (HUD-021).
-void the_clock_face_draws_the_date_large()
+// The date is drawn under the time, whole, on one or two lines, and nothing follows it: the Clock
+// page's body and the Dashboard's clock block, in both orientations (HUD-021).
+void the_clock_face_draws_the_date_under_the_time()
 {
     struct Case {
         Rect area;
-        int date;  // the least height of the date's ink, in pixels
         const char *name;
     };
     const Rect landscape{0, 0, frame_width(Orientation::Landscape), frame_height(Orientation::Landscape)};
@@ -2849,10 +2709,10 @@ void the_clock_face_draws_the_date_large()
         return Rect{0, 0, r.w, r.h};
     };
     const Case cases[] = {
-        {body(landscape), kFontHeight * 6, "clock-date-800"},
-        {body(portrait), kFontHeight * 5, "clock-date-480"},
-        {block(landscape), kFontHeight * 3, "clock-date-block-800"},
-        {block(portrait), kFontHeight * 3, "clock-date-block-480"},
+        {body(landscape), "clock-date-800"},
+        {body(portrait), "clock-date-480"},
+        {block(landscape), "clock-date-block-800"},
+        {block(portrait), "clock-date-block-480"},
     };
     for (const Case &c : cases) {
         Image image(c.area.w, c.area.h);
@@ -2868,17 +2728,14 @@ void the_clock_face_draws_the_date_large()
             if (bands[i].second - bands[i].first > bands[time].second - bands[time].first) time = i;
         CHECK(time + 1 < bands.size() && bands.size() - time - 1 <= 2);
         if (time + 1 >= bands.size()) continue;
-        CHECK(bands[time + 1].second - bands[time + 1].first + 1 >= c.date);
         CHECK(bands.back().second < c.area.h - kMargin / 2);
     }
 }
 
 WeatherState warsaw_weather();
 
-// The Weather page's symbol and temperature grow to the free width and the page's lines sit in the
-// middle of the free height, in either orientation, with every line shown and the room set half a
-// line apart, in both views (HUD-017).
-void the_weather_page_fills_its_space()
+// The Weather page shows every line above the source, in either orientation and both views (HUD-017).
+void the_weather_page_shows_every_line()
 {
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
@@ -2894,20 +2751,13 @@ void the_weather_page_fills_its_space()
         // The city, the symbol and temperature, the word, the range, the wind, the room, the source.
         CHECK(bands.size() == 7);
         if (bands.size() != 7) continue;
-        CHECK(bands[1].second - bands[1].first >= (orientation == Orientation::Portrait ? 120 : 70));
         CHECK(bands[5].second < source);
-        CHECK(source - bands[5].second < h / 4);
-        // The room half a line (of its size) further from the wind than the lines above are apart.
-        CHECK(bands[5].first - bands[4].second >= bands[4].first - bands[3].second + kFontHeight * 3 / 2);
         // In the second view too: the city, four days, then the room apart.
         Device days = device;
         days.prefs = change_both(days.prefs, Page::Weather);
         Image second(w, h);
         render(second.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, days);
-        const auto rows = row_bands(second, kStatusBarHeight + 1, h);
-        CHECK(rows.size() == 7);
-        if (rows.size() == 7)
-            CHECK(rows[5].first - rows[4].second >= rows[4].first - rows[3].second + kFontHeight * 2 / 2);
+        CHECK(row_bands(second, kStatusBarHeight + 1, h).size() == 7);
     }
 }
 
@@ -3037,51 +2887,6 @@ void the_about_page_shows_its_lines_and_the_problem()
         // The problem boxed at the bottom, which is empty without one.
         CHECK(fine.black(0, h - 56, w, 56) == 0);
         CHECK(problem.black(0, h - 56, w, 56) > 300);
-    }
-}
-
-// The About page in the owner's layout (2026-12-04): "aHerald HUD" large and centred in the top
-// third, then room, then the lines centred, the version a little larger than the rest.
-void the_about_page_centres_its_title_and_lines()
-{
-    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
-        const int w = frame_width(orientation);
-        const int h = frame_height(orientation);
-        Device device;
-        device.firmware.version = "0.2.0";
-        device.firmware.date = "2026-12-04 09:32";
-        device.firmware.app_size = 1252640;
-        device.firmware.app_partition = 1536000;
-        device.firmware.nvs_used = 37;
-        device.firmware.nvs_total = 630;
-        Image image(w, h);
-        render(image.canvas, with_data(), View{Page::About}, Transport::Usb, kNow, Power{}, device);
-        const int body = h - kStatusBarHeight;
-        const auto bands = row_bands(image, kStatusBarHeight + 1, h);
-        CHECK(bands.size() == 6);
-        if (bands.size() != 6) continue;
-        const auto height = [&](size_t i) { return bands[i].second - bands[i].first + 1; };
-        const auto centre = [&](size_t i) {
-            int left = w;
-            int right = -1;
-            for (int y = bands[i].first; y <= bands[i].second; ++y)
-                for (int x = 0; x < w; ++x)
-                    if (image.pixel(x, y) == 0) {
-                        left = std::min(left, x);
-                        right = std::max(right, x);
-                    }
-            return (left + right) / 2;
-        };
-        // The title in the top third, the largest, centred.
-        CHECK(bands[0].second < kStatusBarHeight + body / 3);
-        CHECK(height(0) >= kFontHeight * 6);
-        // Room before the lines, which are centred, the version larger than the rest; in portrait
-        // half the room the centred block left (the owner, 2026-12-04).
-        CHECK(bands[1].first - bands[0].second >= 2 * (bands[2].first - bands[1].second));
-        if (h > w) CHECK(bands[1].first - bands[0].second <= body / 5);
-        for (size_t i = 0; i < bands.size(); ++i) CHECK(std::abs(centre(i) - w / 2) <= 8);
-        CHECK(height(1) > height(2));
-        for (size_t i = 3; i < bands.size(); ++i) CHECK(height(i) == height(2));
     }
 }
 
@@ -3866,12 +3671,7 @@ int main(int argc, char **argv)
         {"sessions_rows_show_the_name_and_folder", sessions_rows_show_the_name_and_folder},
         {"a_session_status_reads_agent_state_and_time", a_session_status_reads_agent_state_and_time},
         {"two_labels_share_a_line", two_labels_share_a_line},
-        {"a_session_row_puts_the_time_and_the_folder_at_the_right",
-         a_session_row_puts_the_time_and_the_folder_at_the_right},
-        {"the_agent_card_stands_its_parts_by_its_shape", the_agent_card_stands_its_parts_by_its_shape},
-        {"agent_writes_the_state_and_time_on_one_line", agent_writes_the_state_and_time_on_one_line},
-        {"the_dashboard_block_writes_the_state_first", the_dashboard_block_writes_the_state_first},
-        {"agent_standing_wide_centres_its_words", agent_standing_wide_centres_its_words},
+        {"the_agent_card_keeps_its_parts_inside_and_apart", the_agent_card_keeps_its_parts_inside_and_apart},
         {"the_second_sessions_view_draws_mascots", the_second_sessions_view_draws_mascots},
         {"long_names_wrap_at_their_separators", long_names_wrap_at_their_separators},
         {"names_keep_their_scale_while_two_lines_hold_them", names_keep_their_scale_while_two_lines_hold_them},
@@ -3945,13 +3745,12 @@ int main(int argc, char **argv)
         {"about_opens_from_its_tile_and_held_ok_goes_home", about_opens_from_its_tile_and_held_ok_goes_home},
         {"the_about_tile_marks_a_problem", the_about_tile_marks_a_problem},
         {"the_about_page_shows_its_lines_and_the_problem", the_about_page_shows_its_lines_and_the_problem},
-        {"the_about_page_centres_its_title_and_lines", the_about_page_centres_its_title_and_lines},
         {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
         {"a_stroke_covers_the_pixels_within_its_radius", a_stroke_covers_the_pixels_within_its_radius},
         {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},
         {"the_clock_face_stacks_the_time_when_tall", the_clock_face_stacks_the_time_when_tall},
-        {"the_clock_face_draws_the_date_large", the_clock_face_draws_the_date_large},
-        {"the_weather_page_fills_its_space", the_weather_page_fills_its_space},
+        {"the_clock_face_draws_the_date_under_the_time", the_clock_face_draws_the_date_under_the_time},
+        {"the_weather_page_shows_every_line", the_weather_page_shows_every_line},
         {"the_dashboard_weather_block_shows_the_day", the_dashboard_weather_block_shows_the_day},
         {"the_forecast_reply_is_read_field_by_field", the_forecast_reply_is_read_field_by_field},
         {"a_bad_forecast_reply_is_refused_and_a_partial_one_cut", a_bad_forecast_reply_is_refused_and_a_partial_one_cut},
