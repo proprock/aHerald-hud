@@ -2307,7 +2307,7 @@ void the_weather_page_says_what_it_knows()
     const std::string deg(1, kDegree);
     const std::string dot(1, kBullet);
     CHECK((weather_lines(warsaw, true, 1000, 0) ==
-           Lines{"WARSAW", "1" + deg + "C", "OVERCAST", "High 2" + deg + " " + dot + " Low -5" + deg, "WIND 11 KM/H",
+           Lines{"WARSAW", "1" + deg + "C", "OVERCAST", "HIGH 2" + deg + " " + dot + " LOW -5" + deg, "WIND 11 KM/H",
                  "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
     CHECK((weather_lines(warsaw, true, 1000, 1) ==
            Lines{"WARSAW", "TODAY LIGHT DRIZZLE 2" + deg + "/-5" + deg, "FRI FOG 2" + deg + "/0" + deg,
@@ -2360,6 +2360,28 @@ void the_degree_sign_and_bullet_have_glyphs()
     CHECK(bullet.black(0, 0, 6, 2) == 0 && bullet.black(0, 5, 6, 2) == 0);
     CHECK(bullet.black(1, 2, 3, 3) == 9);
     CHECK(ascii_fold(std::string("A\x7f\x1f\xc2\xb0" "B"), 10) == "A?B");
+}
+
+// The large temperature is drawn like the Clock's time, its characters spaced by their ink: no
+// part stands more than a scale from the next ("-1°C" without the 5x7 minus's gap), and the C is a
+// curve with many left edges (HUD-017).
+void the_large_temperature_is_drawn_like_the_clock()
+{
+    const int scale = 14;
+    for (const char *number : {"-1", "-12", "7"}) {
+        const std::string value = std::string(number) + kDegree + "C";
+        const int height = kFontHeight * scale;
+        Image image(600, height + 20);
+        image.canvas.clear(GrayLevel::White);
+        big_temperature(image.canvas, 10, 10, value, scale);
+        const auto runs = ink_runs(image, 0, image.h);
+        CHECK(runs.size() >= 3);
+        for (size_t i = 1; i < runs.size(); ++i) CHECK(runs[i].first - runs[i - 1].second - 1 <= scale);
+        CHECK(runs.back().second - 10 < big_temperature_width(value, scale) + 1);
+        const auto c = runs.back();
+        CHECK(left_edges(image, Rect{c.first, 0, c.second - c.first + 1, image.h}) >= 12);
+        CHECK(image.black(0, 0, image.w, 10) == 0 && image.black(0, height + 10, image.w, 10) == 0);
+    }
 }
 
 // The large temperature keeps its ring next to the number and its C, without a gap (HUD-017).
@@ -2929,6 +2951,7 @@ int main(int argc, char **argv)
         {"the_forecast_days_share_one_size", the_forecast_days_share_one_size},
         {"the_degree_sign_and_bullet_have_glyphs", the_degree_sign_and_bullet_have_glyphs},
         {"the_large_temperature_keeps_its_ring_close", the_large_temperature_keeps_its_ring_close},
+        {"the_large_temperature_is_drawn_like_the_clock", the_large_temperature_is_drawn_like_the_clock},
         {"settings_has_a_city_item_that_opens_the_picker", settings_has_a_city_item_that_opens_the_picker},
         {"the_picker_types_a_name_and_searches_it", the_picker_types_a_name_and_searches_it},
         {"the_picker_lists_the_cities_found_and_chooses_one", the_picker_lists_the_cities_found_and_chooses_one},
