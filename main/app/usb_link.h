@@ -8,8 +8,9 @@
 namespace app {
 
 // Reads frames from the USB-serial bridge (CH343P on UART0), says hello at boot and after three
-// missed heartbeats, takes a provisioning record (the only place one is accepted) and answers a
-// screenshot request with the frame on the panel (HUD-018; only here, never over Wi-Fi).
+// missed heartbeats, takes a provisioning record and the saved networks' list and forget requests
+// (the only place they are accepted, HUD-034) and answers a screenshot request with the frame on
+// the panel (HUD-018; only here, never over Wi-Fi).
 esp_err_t usb_link_start();
 
 // The latest request to show a page (HUD-019), once; false when none waits.

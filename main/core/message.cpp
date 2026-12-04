@@ -207,6 +207,18 @@ Message parse_message(std::string_view json)
     if (const cJSON *record = cJSON_GetObjectItemCaseSensitive(root.get(), "provision")) {
         return parse_provision(record);
     }
+    // The saved networks (HUD-034, aHerald's AH-356): the list, or one to forget.
+    if (const cJSON *networks = cJSON_GetObjectItemCaseSensitive(root.get(), "networks")) {
+        if (cJSON_IsObject(networks)) message.kind = Kind::Networks;
+        return message;
+    }
+    if (const cJSON *forget = cJSON_GetObjectItemCaseSensitive(root.get(), "forget")) {
+        if (cJSON_IsObject(forget) && read_string(forget, "ssid", message.forget_ssid) &&
+            !message.forget_ssid.empty() && message.forget_ssid.size() <= 32) {
+            message.kind = Kind::Forget;
+        }
+        return message;
+    }
     if (const cJSON *show = cJSON_GetObjectItemCaseSensitive(root.get(), "show")) {
         return parse_show(root.get(), show);
     }

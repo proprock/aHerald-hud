@@ -128,8 +128,10 @@ stays in landscape.
 - **USB**: the USB-C port is a CH343P USB-serial bridge on UART0 (115200 8N1). Set
   `[hud] enabled = true` and `serial_port` in aHerald's `config.toml`.
 - **Wi-Fi**: with the cable connected and aHerald stopped (`aherald --quit`), run
-  `aherald --hud-provision`. The device stores the network, the address and the HUD token in NVS,
-  restarts, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery. There is
+  `aherald --hud-provision`. The device adds the network with the address aHerald answers on there to
+  its saved networks (up to eight; provisioning a saved name again replaces it, and a full list drops
+  the one used longest ago), stores the HUD token, restarts, scans and joins the strongest saved
+  network it hears, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery. There is
   no light sleep yet: on battery it cut e-paper refreshes short, so it is off until it holds the
   panel's power and pins. aHerald needs `[hud]` and `[remote]` enabled with `bind` on an address
   the device can reach. While USB data arrives, Wi-Fi polling pauses; once USB was silent for half
@@ -138,10 +140,16 @@ stays in landscape.
   aHerald numbers its snapshots on its own, so a `204` only confirms data that came over Wi-Fi. A
   refused token (`401`) stops polling until the device is provisioned again; one that arrives while
   USB data is fresh is ignored.
-- When the network drops, the device joins again after 1 s, then waits twice as long after each
-  failed attempt, up to once a minute. If Wi-Fi cannot start at all, the device logs the stage that
+- `aherald --hud-networks` lists the saved networks (name, address, open; never a password) and
+  `aherald --hud-forget-wifi NAME` removes one; a network the device is on is left at once (HUD-034,
+  aHerald's AH-356). Firmware before HUD-034 kept one network; the first boot moves it into the list.
+  A network that hides its name is not heard by the scan and is not joined.
+- When the network drops, the device scans again and joins the strongest saved network it hears,
+  trying the next one when a join fails; when none takes, it scans again after 1 s, then twice as long
+  after each failed round, up to once a minute. If Wi-Fi cannot start at all, the device logs the stage that
   failed and keeps running on USB.
-- A provisioning record is accepted only over USB.
+- A provisioning record, the list of saved networks and a request to forget one are accepted only
+  over USB.
 - **Screenshot**: with the device on USB and aHerald running, `aherald --hud-screenshot shot.png`
   writes the screen as a PNG, upright as the device stands (HUD-018, aHerald's AH-347; aHerald newer
   than 0.21.0). The device sends the frame last drawn on the panel only on that request and only over

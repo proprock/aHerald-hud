@@ -258,10 +258,7 @@ extern "C" void app_main()
     hud::Device device;
     device.prefs = app::prefs_load();
     device.firmware = app::firmware_info();
-    {
-        hud::Provision provision;
-        device.provisioned = app::settings_load(provision);
-    }
+    device.provisioned = app::wifi_provisioned();
     device.wifi_problem = app::wifi_link_problem();
     // The Clock's time before any data comes (HUD-013).
     device.utc_offset = app::utc_offset_load();

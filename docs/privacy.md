@@ -4,6 +4,18 @@ The HUD firmware talks to aHerald only, over USB or, once provisioned, over Wi-F
 `GET /v1/hud` (aHerald's [privacy notes](https://github.com/proprock/aHerald/blob/master/docs/privacy.md)
 cover that link). The one exception is the Weather page.
 
+## Saved Wi-Fi networks (HUD-034)
+
+- The networks you provision with `aherald --hud-provision` (name, password and the address aHerald
+  answers on there, up to eight) and the HUD token are kept in the device's NVS (`ahud/nets`,
+  `ahud/token`). The Wi-Fi driver keeps no copy of its own in flash; the first boot after HUD-034
+  erases the copy that earlier firmware let it keep.
+- To find a saved network, the device scans: it listens to the networks around and sends probe
+  requests that name no network. It sends nothing else until it joins one of the saved networks.
+- `aherald --hud-networks` reads back the names and addresses over the USB cable, never a password;
+  `aherald --hud-forget-wifi NAME` erases one. Erasing the flash (`esptool.py erase_flash`) removes
+  them all.
+
 ## Screenshot over USB (HUD-018)
 
 When you run `aherald --hud-screenshot` on the computer the cable goes to, aHerald asks the device for

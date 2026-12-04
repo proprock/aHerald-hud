@@ -3,19 +3,21 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif.h"
-#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "links.h"
 #include "message.h"
 #include "model.h"
+#include "networks.h"
 #include "settings.h"
 #include "sticky_charger.h"
 
@@ -25,34 +27,33 @@ namespace {
 
 constexpr char kTag[] = "wifi_link";
 constexpr EventBits_t kConnected = BIT0;
+constexpr EventBits_t kDropped = BIT1;  // the link went down, or a join failed
 constexpr int kTimeoutMs = 5000;
+constexpr int kJoinMs = 15'000;
+constexpr uint16_t kMaxHeard = 32;
 EventGroupHandle_t s_events = nullptr;
-esp_timer_handle_t s_reconnect = nullptr;
-// Attempts to join that failed in a row; touched only from the default event loop's task.
-int s_failures = 0;
-hud::Provision s_settings;
+SemaphoreHandle_t s_lock = nullptr;
+// The network joined, for a forget from the USB task; its address and the token, for the polls.
+std::string s_joined;
+std::string s_url;
+std::string s_token;
 char s_problem[64] = "";
-
-void reconnect(void *)
-{
-    esp_wifi_connect();
-}
 
 void on_event(void *, esp_event_base_t base, int32_t id, void *)
 {
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(s_events, kConnected);
-        // Not at once: a missing access point is asked less and less often (HUD-002).
-        const int64_t delay = hud::reconnect_delay_ms(s_failures);
-        s_failures = s_failures < 1000 ? s_failures + 1 : s_failures;
-        esp_timer_stop(s_reconnect);
-        esp_timer_start_once(s_reconnect, static_cast<uint64_t>(delay) * 1000);
+        xEventGroupSetBits(s_events, kDropped);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-        s_failures = 0;
         xEventGroupSetBits(s_events, kConnected);
     }
+}
+
+void set_joined(const std::string &ssid)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_joined = ssid;
+    xSemaphoreGive(s_lock);
 }
 
 // Everything wifi_link_start() created, released in reverse order when a later stage fails, so the
@@ -71,10 +72,9 @@ struct Started {
         if (wifi_handler) esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event);
         if (wifi) esp_wifi_deinit();
         if (netif != nullptr) esp_netif_destroy_default_wifi(netif);
-        if (s_reconnect != nullptr) {
-            esp_timer_stop(s_reconnect);
-            esp_timer_delete(s_reconnect);
-            s_reconnect = nullptr;
+        if (s_lock != nullptr) {
+            vSemaphoreDelete(s_lock);
+            s_lock = nullptr;
         }
         if (s_events != nullptr) {
             vEventGroupDelete(s_events);
@@ -95,7 +95,7 @@ esp_err_t failed(Started &started, const char *stage, esp_err_t result)
 // One poll; the body is bounded by the snapshot cap.
 void poll_once()
 {
-    std::string url = s_settings.url;
+    std::string url = s_url;
     while (!url.empty() && url.back() == '/') url.pop_back();
     const uint64_t rev = model_poll_rev();
     url += "/v1/hud?rev=" + std::to_string(rev);
@@ -105,7 +105,7 @@ void poll_once()
     config.disable_auto_redirect = true;
     esp_http_client_handle_t client = esp_http_client_init(&config);
     if (client == nullptr) return;
-    const std::string authorization = "Bearer " + s_settings.token;
+    const std::string authorization = "Bearer " + s_token;
     esp_http_client_set_header(client, "Authorization", authorization.c_str());
     if (esp_http_client_open(client, 0) == ESP_OK) {
         esp_http_client_fetch_headers(client);
@@ -131,20 +131,84 @@ void poll_once()
     esp_http_client_cleanup(client);
 }
 
+// What a scan heard; nothing when it failed.
+std::vector<hud::Heard> scan()
+{
+    std::vector<hud::Heard> heard;
+    if (esp_wifi_scan_start(nullptr, true) != ESP_OK) {
+        ESP_LOGW(kTag, "scan failed");
+        return heard;
+    }
+    uint16_t count = kMaxHeard;
+    std::vector<wifi_ap_record_t> records(count);
+    if (esp_wifi_scan_get_ap_records(&count, records.data()) != ESP_OK) count = 0;
+    esp_wifi_clear_ap_list();
+    for (uint16_t i = 0; i < count; ++i) {
+        heard.push_back({reinterpret_cast<const char *>(records[i].ssid), records[i].rssi});
+    }
+    return heard;
+}
+
+// Joins one network; true once it holds an address.
+bool join(const hud::Network &network)
+{
+    wifi_config_t config = {};
+    std::strncpy(reinterpret_cast<char *>(config.sta.ssid), network.ssid.c_str(),
+                 sizeof config.sta.ssid);
+    std::strncpy(reinterpret_cast<char *>(config.sta.password), network.psk.c_str(),
+                 sizeof config.sta.password);
+    config.sta.threshold.authmode = network.psk.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+    if (esp_wifi_set_config(WIFI_IF_STA, &config) != ESP_OK) return false;
+    xEventGroupClearBits(s_events, kConnected | kDropped);
+    if (esp_wifi_connect() != ESP_OK) return false;
+    const EventBits_t bits = xEventGroupWaitBits(s_events, kConnected | kDropped, pdFALSE, pdFALSE,
+                                                 pdMS_TO_TICKS(kJoinMs));
+    if ((bits & kConnected) != 0) return true;
+    // Let the attempt's own "disconnected" come now, so it does not end the next attempt early.
+    if (esp_wifi_disconnect() == ESP_OK && (bits & kDropped) == 0) {
+        xEventGroupWaitBits(s_events, kDropped, pdFALSE, pdFALSE, pdMS_TO_TICKS(1000));
+    }
+    return false;
+}
+
+// Scans and joins the strongest saved network heard, then the next; false when none took.
+bool join_one()
+{
+    const hud::Networks networks = networks_copy();
+    if (networks.list.empty()) return false;
+    for (const hud::Network &network : hud::choose(networks, scan())) {
+        if (!join(network)) continue;
+        s_url = network.url;
+        set_joined(network.ssid);
+        networks_mark_used(network.ssid);
+        return true;
+    }
+    return false;
+}
+
 void task(void *)
 {
+    // Rounds of scanning that found nothing to join, in a row: asked less and less often (HUD-002).
+    int failures = 0;
     while (true) {
-        const bool connected =
-            xEventGroupWaitBits(s_events, kConnected, pdFALSE, pdTRUE, pdMS_TO_TICKS(10'000)) &
-            kConnected;
-        if (connected && model_usb_fresh_left_ms() == 0 && !model_polling_stopped()) poll_once();
+        if ((xEventGroupGetBits(s_events) & kConnected) == 0) {
+            set_joined("");
+            if (!join_one()) {
+                const int64_t delay = hud::reconnect_delay_ms(failures);
+                failures = failures < 1000 ? failures + 1 : failures;
+                vTaskDelay(pdMS_TO_TICKS(delay));
+                continue;
+            }
+            failures = 0;
+        }
+        if (model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty()) poll_once();
         bool external = true;
         sticky_charger_read(external);
         // While USB is fresh, wake when it stops being so: after the cable is pulled, the first poll
-        // then confirms the data before it goes stale (AH-342).
+        // then confirms the data before it goes stale (AH-342). A dropped link wakes it at once.
         const int64_t wait =
             hud::next_poll_in_ms(model_usb_fresh_left_ms(), external ? 15'000 : 60'000);
-        vTaskDelay(pdMS_TO_TICKS(wait));
+        xEventGroupWaitBits(s_events, kDropped, pdTRUE, pdFALSE, pdMS_TO_TICKS(wait));
     }
 }
 
@@ -152,19 +216,17 @@ void task(void *)
 
 esp_err_t wifi_link_start()
 {
-    if (!settings_load(s_settings)) {
-        ESP_LOGI(kTag, "not provisioned: USB only");
+    if (networks_copy().list.empty()) {
+        ESP_LOGI(kTag, "no network saved: USB only");
         return ESP_OK;
     }
+    s_token = hud_token();
     Started started;
     s_events = xEventGroupCreate();
     if (s_events == nullptr) return failed(started, "event group", ESP_ERR_NO_MEM);
-    esp_timer_create_args_t timer = {};
-    timer.callback = reconnect;
-    timer.name = "wifi_reconnect";
-    esp_err_t result = esp_timer_create(&timer, &s_reconnect);
-    if (result != ESP_OK) return failed(started, "reconnect timer", result);
-    result = esp_netif_init();
+    s_lock = xSemaphoreCreateMutex();
+    if (s_lock == nullptr) return failed(started, "lock", ESP_ERR_NO_MEM);
+    esp_err_t result = esp_netif_init();
     if (result != ESP_OK) return failed(started, "esp_netif_init", result);
     result = esp_event_loop_create_default();
     // Someone else may have created it already; that one serves as well.
@@ -177,22 +239,17 @@ esp_err_t wifi_link_start()
     result = esp_wifi_init(&init);
     if (result != ESP_OK) return failed(started, "esp_wifi_init", result);
     started.wifi = true;
+    // The networks live in our own list; the driver keeps no copy of a password in flash (HUD-034).
+    result = esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    if (result != ESP_OK) return failed(started, "esp_wifi_set_storage", result);
     result = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, nullptr);
     if (result != ESP_OK) return failed(started, "Wi-Fi events", result);
     started.wifi_handler = true;
     result = esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, nullptr);
     if (result != ESP_OK) return failed(started, "IP events", result);
     started.ip_handler = true;
-    wifi_config_t config = {};
-    std::strncpy(reinterpret_cast<char *>(config.sta.ssid), s_settings.ssid.c_str(),
-                 sizeof config.sta.ssid);
-    std::strncpy(reinterpret_cast<char *>(config.sta.password), s_settings.psk.c_str(),
-                 sizeof config.sta.password);
-    config.sta.threshold.authmode = s_settings.psk.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
     result = esp_wifi_set_mode(WIFI_MODE_STA);
     if (result != ESP_OK) return failed(started, "esp_wifi_set_mode", result);
-    result = esp_wifi_set_config(WIFI_IF_STA, &config);
-    if (result != ESP_OK) return failed(started, "esp_wifi_set_config", result);
     result = esp_wifi_start();
     if (result != ESP_OK) return failed(started, "esp_wifi_start", result);
     started.running = true;
@@ -202,6 +259,16 @@ esp_err_t wifi_link_start()
         return failed(started, "poll task", ESP_ERR_NO_MEM);
     }
     return ESP_OK;
+}
+
+void wifi_link_forgotten(const std::string &ssid)
+{
+    if (s_lock == nullptr) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const bool joined = s_joined == ssid;
+    xSemaphoreGive(s_lock);
+    // The task finds the link dropped and joins another saved network, if one is heard.
+    if (joined) esp_wifi_disconnect();
 }
 
 const char *wifi_link_problem() { return s_problem; }

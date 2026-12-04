@@ -144,6 +144,33 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   hints read well in both orientations, the time changes at the minute, the weather when a new
   forecast arrives.
 
+- [ ] **HUD-034 — Several saved Wi-Fi networks, the strongest joined.**
+  Asked by the owner on 2026-12-04: the Sticky moves between places with different networks. The
+  device keeps up to eight networks, each with its own aHerald address (`ahud/nets`, one blob), and
+  one token; `provision` adds a network or replaces the one with its SSID; the device scans, joins
+  the strongest saved network heard and tries the next when a join fails. Over the cable only,
+  `{"networks":{}}` lists them (never a password) and `{"forget":{"ssid"}}` removes one, as
+  aHerald's AH-356 (`--hud-networks`, `--hud-forget-wifi`). The single network of older firmware is
+  moved into the list at the first boot; the driver keeps no copy in flash
+  (`WIFI_STORAGE_RAM`). Implemented with host tests on `feature/HUD-034-known-networks`; `idf.py
+  build` passes. Remains, on the Sticky with aHerald from `feature/AH-356-hud-networks`:
+  1. after the update the device keeps its network without provisioning again;
+  2. two networks provisioned with their addresses: it joins whichever is on, the stronger when both
+     are, and polls that network's address;
+  3. provisioning a saved name again replaces it (`--hud-networks`);
+  4. forgetting the network in use moves it to the other or to NO LINK, without a restart;
+  5. USB keeps working through every Wi-Fi failure.
+
+- [ ] **HUD-035 — Join a network from the device.**
+  Asked by the owner on 2026-12-04. Settings gains WI-FI; its screen lists what a scan heard, by
+  signal, with SAVED and OPEN marks; a locked network opens an on-device keyboard laid out after
+  pocketplay's (MIT, used as a reference only). Only the name and password are entered on the device;
+  the network is saved once it joins and takes the address used last; the address and token stay
+  USB-only. Needs HUD-034 and an AGENTS.md change to the "provisioning only over USB" rule.
+
+- [ ] **HUD-036 — Settings redesigned after the stock firmware.**
+  Asked by the owner on 2026-12-04; waits for the owner's photos of the stock firmware's settings.
+
 - [ ] **HUD-033 — A wait dismissed in aHerald takes Needs you down.**
   Asked by the owner on 2026-12-04. aHerald's AH-355 marks a waiting session `"dismissed": true` once
   its card is closed; the firmware reads it, does not take the screen over (or beep) for such a wait,
