@@ -22,6 +22,7 @@ enum class Transport { None, Usb, WiFi };
 struct Prefs {
     bool sound = true;    // beep when a new wait starts
     bool mascots = true;  // draw the harness mascot on Agent
+    bool click = false;   // click on each press and gesture (HUD-042)
     // The view OK last chose on each page, by stand (landscape, portrait) and Page; 0 is the first
     // (HUD-024).
     std::array<std::array<uint8_t, 9>, 2> views{};

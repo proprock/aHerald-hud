@@ -345,6 +345,28 @@ firmware c15d089).
     OK leaves the keys; (5) UP and DOWN unchanged; (6) a held OK while Needs you shows only
     acknowledges it.
 
+- [ ] **HUD-042 — A click sound for presses and gestures.**
+  Decided by the owner on 2026-12-04: a CLICK SOUND item in Settings, off by default. When on, the
+  buzzer gives a short click (20 ms) for each press of UP, DOWN or OK and for each touch gesture the
+  device recognises (taps and swipes alike), and a longer one (70 ms) when a long press of OK fires,
+  so the holder knows to let go. A press or gesture that only acknowledges Needs you clicks too.
+  The Settings items take the owner's order: MASCOTS, WAIT SOUND, CLICK SOUND, CITY, WI-FI, then the
+  link lines. Depends on HUD-041 (same branch). Acceptance:
+  - Host tests: the new order and its labels; five framed rows that do not reach the link lines in
+    either orientation; CLICK SOUND off when nothing is stored and kept in the same NVS byte as the
+    other preferences (devices from before keep their settings); which input gives which click, none
+    with the item off, none for a stroke that is no gesture.
+  - The Seeed buzzer code gets a beep of a given length (listed in `NOTICE.md`); the wait beep stays
+    60 ms.
+  - README lists the item and the clicks.
+  - Hand check on the Sticky (defined before implementing), firmware from this branch, external
+    power: (1) after flashing over a device with stored settings, MASCOTS and WAIT SOUND keep their
+    values and CLICK SOUND reads OFF; (2) with it off, no press or gesture makes a sound; (3) turn
+    it on: UP, DOWN, OK, a tap and each swipe click once, short; holding OK gives the longer click at
+    the moment Home is taken and nothing on release; (4) a press while Needs you shows clicks once
+    and the wait beep is not repeated; (5) the setting survives a restart; (6) the five rows and the
+    link lines fit in both orientations, also with a problem shown; a tap on each row acts on it.
+
 ## New pages
 
 - [ ] **HUD-014 — Weather page.**

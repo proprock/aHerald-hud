@@ -9,6 +9,7 @@ idf_component_register(
         "core/dashboard.cpp"
         "core/digits.cpp"
         "core/blocks.cpp"
+        "core/buttons.cpp"
         "core/draw.cpp"
         "core/frame.cpp"
         "core/keyboard.cpp"

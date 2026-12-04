@@ -1,5 +1,9 @@
 #pragma once
 
+#include "nav.h"
+#include "prefs.h"
+#include "touch.h"
+
 namespace hud {
 
 // Button timings (HUD-041), handed to Espressif's button component by `seeed/sticky_buttons.cpp`.
@@ -17,5 +21,11 @@ constexpr bool is_long_press(int held_ms)
 {
     return held_ms >= kLongPressMs;
 }
+
+// The click sound (HUD-042): what a press or a gesture sounds like, and for how long.
+enum class Click { None, Short, Long };
+Click click_for(const Prefs &prefs, Button button);
+Click click_for(const Prefs &prefs, GestureKind gesture);
+int click_ms(Click click);
 
 }  // namespace hud
