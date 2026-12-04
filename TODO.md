@@ -153,13 +153,17 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   aHerald's AH-356 (`--hud-networks`, `--hud-forget-wifi`). The single network of older firmware is
   moved into the list at the first boot; the driver keeps no copy in flash
   (`WIFI_STORAGE_RAM`). Implemented with host tests on `feature/HUD-034-known-networks`; `idf.py
-  build` passes. Remains, on the Sticky with aHerald from `feature/AH-356-hud-networks`:
-  1. after the update the device keeps its network without provisioning again;
-  2. two networks provisioned with their addresses: it joins whichever is on, the stronger when both
+  build` passes. Checked by hand on 2026-12-04 (firmware 0.2.0+40f1463, Linux, USB, external
+  power): after the update the device kept its network without provisioning again (`--hud-networks`
+  listed it with its address). Remains, on the Sticky with aHerald from
+  `feature/AH-356-hud-networks`:
+  1. two networks provisioned with their addresses: it joins whichever is on, the stronger when both
      are, and polls that network's address;
-  3. provisioning a saved name again replaces it (`--hud-networks`);
-  4. forgetting the network in use moves it to the other or to NO LINK, without a restart;
-  5. USB keeps working through every Wi-Fi failure.
+  2. provisioning a saved name again replaces it (`--hud-networks`);
+  3. forgetting the network in use moves it to the other or to NO LINK, without a restart;
+  4. USB keeps working through every Wi-Fi failure;
+  5. the Wi-Fi driver's namespace `nvs.net80211` is empty after the first boot (key names only, from
+     an NVS dump that is not committed).
 
 - [ ] **HUD-035 — Join a network from the device.**
   Asked by the owner on 2026-12-04. Settings gains WI-FI (the network joined); OK on it scans and
@@ -168,7 +172,9 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   digits, letters, one-letter SHIFT, SYM, SPACE, DEL, BACK, JOIN (8 to 63 characters). The password
   shows as stars but for its last character. A network joined is saved with the address used last;
   the address and token stay USB-only (AGENTS.md "Network" changed). Implemented with host tests on
-  `feature/HUD-034-known-networks`; `idf.py build` passes. Remains, on the Sticky:
+  `feature/HUD-034-known-networks`; `idf.py build` passes. Checked by hand on 2026-12-04 (firmware
+  0.2.0+40f1463, Linux, aHerald 0.21.0 over USB): a phone's hotspot joined from the device with the
+  keyboard, and the forecast then came over it. Remains, on the Sticky:
   1. the list, keyboard and results read well in both orientations, with buttons and with taps;
   2. a network joined from the device is saved (`aherald --hud-networks`) and joined again after a
      restart; a wrong password ends in COULD NOT JOIN within about 15 s;
