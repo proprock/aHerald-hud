@@ -155,25 +155,68 @@ void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_
                 snapshot.sessions.size() - shown + snapshot.more, GrayLevel::Black);
 }
 
-void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now)
+// White on black: the title near the top, then at the middle of the room under it the first waiting
+// session (the agent and WAITS at the left, how long at the right; its name; its folder) and how many
+// others wait; with mascots on, the agent's mascot beside the words standing wide, above them standing
+// tall.
+void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool mascots)
 {
+    constexpr GrayLevel kInk = GrayLevel::White;
+    constexpr int kGap = 16;
     fill(canvas, body, GrayLevel::Black);
-    centered(canvas, body, body.y + 24, "NEEDS YOU", 8, GrayLevel::White);
-    const int height = kSessionRowHeight;
-    const int top = body.y + 110;
-    const int rows = std::max(0, (body.y + body.h - kFooter - top) / height);
-    int row = 0;
+    const int title_y = body.y + 56;
+    centered(canvas, body, title_y, "NEEDS YOU", 8, kInk);
+    const int below_title = title_y + kFontHeight * 8;
+    const Session *first = nullptr;
     size_t waiting = 0;
     for (const Session &session : snapshot.sessions) {
         if (session.state != State::NeedsYou) continue;
+        if (first == nullptr) first = &session;
         ++waiting;
-        if (row >= rows) continue;
-        session_row(canvas, Rect{body.x, top + row * height, body.w, height}, session, now,
-                    GrayLevel::White, false);
-        ++row;
     }
-    footer_more(canvas, body, top + rows * height + 20, waiting - static_cast<size_t>(row),
-                GrayLevel::White);
+    if (first == nullptr) return;
+    const Rect room{body.x, below_title + kMargin, body.w, body.y + body.h - kMargin - below_title - kMargin};
+    const bool wide = body.w > body.h;
+    const Mascot mascot =
+        mascots ? mascot_for(first->harness, wide ? std::min(room.h, 200) : std::min(room.h / 2, 240)) : Mascot{};
+    int x = body.x + 2 * kMargin;
+    int width = body.w - 4 * kMargin;
+    if (mascot && wide) {
+        x += mascot.size + 2 * kMargin;
+        width -= mascot.size + 2 * kMargin;
+    }
+    const auto [status, since] = session_status(*first, now, true);
+    const int status_scale = fit(status + "  " + since, 5, width);
+    struct Line {
+        std::string value;
+        int scale;
+    };
+    std::vector<Line> lines;
+    for (const std::string *label : {&first->name, &first->folder}) {
+        if (label->empty()) continue;
+        const Fitted fitted = fit_lines(ascii_fold(*label, 80), 4, 2, width, 2);
+        for (const std::string &line : fitted.lines) lines.push_back({line, fitted.scale});
+    }
+    if (waiting > 1) lines.push_back({"+" + std::to_string(waiting - 1) + " MORE WAITING", 3});
+    int height = kFontHeight * status_scale;
+    for (const Line &line : lines) height += kGap + kFontHeight * line.scale;
+    int y = room.y + std::max(0, (room.h - height) / 2);
+    if (mascot && wide) {
+        draw_mascot(canvas, body.x + 2 * kMargin, room.y + std::max(0, (room.h - mascot.size) / 2), mascot);
+    } else if (mascot) {
+        const int total = mascot.size + 2 * kGap + height;
+        const int top = room.y + std::max(0, (room.h - total) / 2);
+        draw_mascot(canvas, body.x + (body.w - mascot.size) / 2, top, mascot);
+        y = top + mascot.size + 2 * kGap;
+    }
+    text(canvas, x, y, status, status_scale, kInk);
+    text(canvas, x + width - text_width(since, status_scale), y, since, status_scale, kInk);
+    y += kFontHeight * status_scale;
+    for (const Line &line : lines) {
+        y += kGap;
+        text(canvas, x, y, line.value, fit(line.value, line.scale, width), kInk);
+        y += kFontHeight * line.scale;
+    }
 }
 
 // A band per agent with its mascot and its bar rows, or (second view) each agent's heading and
@@ -804,7 +847,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         city_picker(canvas, area, view, device);
         break;
     case Screen::NeedsYou:
-        needs_you(canvas, body, *state.snapshot(), now);
+        needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
         break;
     case Screen::Settings:
         settings_page(canvas, body, state, settings_lines(state, transport, local_ms, device,

@@ -575,14 +575,17 @@ void the_needs_you_page_takes_over_and_lists_the_waiting_session()
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     CHECK(screen_for(state, View{Page::Quota, true}) == Screen::NeedsYou);
-    const Image image = draw(state, View{Page::Sessions, true}, Transport::Usb, kNow, "needs-you");
-    const int body = kWidth * (kHeight - kStatusBarHeight);
-    // A dark page with white writing on it.
-    CHECK(image.black(0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight) > body * 8 / 10);
-    // The one waiting session is listed; the row below it is empty.
-    const int first = kStatusBarHeight + 110;
-    CHECK(image.black(0, first, kWidth, kSessionRowHeight) < kWidth * kSessionRowHeight);
-    CHECK(image.black(0, first + kSessionRowHeight, kWidth, kSessionRowHeight) == kWidth * kSessionRowHeight);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Image image(w, h);
+        render(image.canvas, state, View{Page::Sessions, true}, Transport::Usb, kNow);
+        image.save(w > h ? "needs-you" : "needs-you-portrait");
+        const int body = w * (h - kStatusBarHeight);
+        // A dark page with white writing on it: the title and the waiting session.
+        CHECK(image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > body * 8 / 10);
+        CHECK(image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) < body - 2000);
+    }
 }
 
 void the_sessions_page_draws_one_row_per_session()

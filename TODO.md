@@ -144,6 +144,14 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   hints read well in both orientations, the time changes at the minute, the weather when a new
   forecast arrives.
 
+- [ ] **HUD-032 — Needs you redesigned, with the mascot.**
+  Asked by the owner on 2026-12-04: the title a little lower; the first waiting session at the middle
+  of the room under it, the agent and WAITS at the left and how long at the right, then its name and
+  its folder, then how many others wait; the mascot (Settings, MASCOTS) beside the words in landscape,
+  above them in portrait. The wait sound setting already chose the beep. Implemented on
+  `feature/HUD-032-needs-you`. Remains, on the Sticky: a real wait in both orientations, with
+  mascots on and off, and the greyscale refresh of the mascot on black.
+
 - [ ] **HUD-031 — Agent standing wide centres its words.**
   Seen by the owner on 2026-12-04: standing wide, Agent's words sat at the top with much room under
   them. Now, in landscape on the first view only, the state, the session name and the folder sit at
