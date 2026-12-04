@@ -70,7 +70,8 @@ run a command. The wire format is aHerald's
   three lines about the links cannot be changed: they stand at the bottom of the screen without
   frames, two rules between them, as on the stock firmware.
 - **Wi-Fi screen** (HUD-035): OK on WI-FI scans and lists the networks heard, strongest first, with
-  signal bars and SAVED or OPEN; SCAN AGAIN and BACK follow. A saved or open network joins at once; a
+  signal bars and SAVED or OPEN; below them a gap, then BACK and SCAN AGAIN side by side at the
+  bottom (UP and DOWN reach them after the networks, BACK first). A saved or open network joins at once; a
   locked one opens a keyboard (digits, letters, SHIFT for one capital, SYM for symbols, SPACE, DEL,
   BACK, JOIN once 8 to 63 characters are typed). UP and DOWN step over the keys, OK presses one, a
   tap hits it; OK held goes back. The password shows as stars but for its last character. A network

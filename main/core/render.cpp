@@ -523,7 +523,7 @@ Rect city_row(const Rect &area, int i)
 
 namespace {
 
-// Rows on the Wi-Fi screen: the networks, then SCAN AGAIN and BACK.
+// Rows on the Wi-Fi screen: the networks, a gap, and the row of buttons.
 constexpr int kWifiRows = static_cast<int>(kMaxListed) + kListExtra;
 // Above the keys: the network, the password typed and the hint.
 constexpr int kKeysTop = 150;
@@ -552,6 +552,13 @@ Rect wifi_row(const Rect &area, int i)
     const int top = area.y + kStatusBarHeight + kListTop;
     const int height = (area.y + area.h - kMargin - top) / kWifiRows;
     return Rect{area.x + kMargin, top + i * height, area.w - 2 * kMargin, height - 6};
+}
+
+Rect wifi_button(const Rect &area, int i)
+{
+    const Rect last = wifi_row(area, kWifiRows - 1);
+    const int width = (last.w - kMargin) / 2;
+    return Rect{last.x + i * (width + kMargin), last.y, width, last.h};
 }
 
 Rect wifi_key(const Rect &area, const Keyboard &keyboard, int i)
@@ -591,9 +598,12 @@ int tap_target(const View &view, const Rect &area, int x, int y)
                 if (contains(wifi_key(area, view.keyboard, i), x, y)) return i;
             }
         } else if (view.wifi == WifiStep::List) {
-            const int rows = static_cast<int>(view.heard.size()) + kListExtra;
-            for (int i = 0; i < rows; ++i) {
+            const int listed = static_cast<int>(view.heard.size());
+            for (int i = 0; i < listed; ++i) {
                 if (contains(wifi_row(area, i), x, y)) return i;
+            }
+            for (int i = 0; i < kListExtra; ++i) {
+                if (contains(wifi_button(area, i), x, y)) return listed + i;
             }
         } else if (view.wifi == WifiStep::Result) {
             for (int i = 0; i < (view.joined ? 1 : kFailedEntries); ++i) {
@@ -946,8 +956,17 @@ void wifi_screen(Canvas &canvas, const Rect &area, const View &view, const Devic
             const Listed &network = view.heard[static_cast<size_t>(i)];
             wifi_entry(canvas, wifi_row(area, i), i == view.entry, network.ssid, &network);
         }
-        wifi_entry(canvas, wifi_row(area, listed), view.entry == listed, "SCAN AGAIN", nullptr);
-        wifi_entry(canvas, wifi_row(area, listed + 1), view.entry == listed + 1, "BACK", nullptr);
+        // After the networks a gap; the buttons in one row at the bottom.
+        const char *const buttons[kListExtra] = {"BACK", "SCAN AGAIN"};
+        for (int i = 0; i < kListExtra; ++i) {
+            const Rect b = wifi_button(area, i);
+            const bool selected = view.entry == listed + i;
+            fill(canvas, b, GrayLevel::Black);
+            if (!selected) fill(canvas, Rect{b.x + 2, b.y + 2, b.w - 4, b.h - 4}, GrayLevel::White);
+            const int scale = fit(buttons[i], 3, b.w - 16);
+            text(canvas, b.x + (b.w - text_width(buttons[i], scale)) / 2, b.y + (b.h - kFontHeight * scale) / 2,
+                 buttons[i], scale, selected ? GrayLevel::White : GrayLevel::Black);
+        }
         break;
     }
     case WifiStep::Keys: {

@@ -3891,11 +3891,11 @@ void a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_bac
     CHECK(nav.view(state).wifi == WifiStep::Keys && nav.view(state).keyboard.typed.empty());
     nav.press(Button::LongOk, state, kSettingItems);
     CHECK(nav.view(state).wifi == WifiStep::List);
-    // SCAN AGAIN and BACK follow the networks.
-    CHECK(nav.tap(3, state, kSettingItems) == Action::ScanWifi);
+    // BACK and SCAN AGAIN follow the networks.
+    CHECK(nav.tap(4, state, kSettingItems) == Action::ScanWifi);
     CHECK(nav.view(state).heard.empty() && nav.view(state).scanning);
     nav.on_wifi_scan(some_networks());
-    CHECK(nav.tap(4, state, kSettingItems) == Action::None);
+    CHECK(nav.tap(3, state, kSettingItems) == Action::None);
     CHECK(nav.view(state).wifi == WifiStep::Off && nav.page() == Page::Settings);
 }
 
@@ -3946,13 +3946,17 @@ void taps_hit_the_wifi_rows_and_keys()
         open_wifi(nav, state);
         nav.on_wifi_scan(some_networks());
         View view = nav.view(state);
-        const int rows = static_cast<int>(view.heard.size()) + kListExtra;
-        for (int i = 0; i < rows; ++i) {
-            const Rect r = wifi_row(area, i);
+        const int listed = static_cast<int>(view.heard.size());
+        std::vector<Rect> placed;
+        for (int i = 0; i < listed + kListExtra; ++i) {
+            const Rect r = i < listed ? wifi_row(area, i) : wifi_button(area, i - listed);
             CHECK(r.h > 30 && inside(r, area) && r.y >= kStatusBarHeight);
             CHECK(tap_target(view, area, r.x + r.w / 2, r.y + r.h / 2) == i);
-            for (int j = 0; j < i; ++j) CHECK(!overlaps(r, wifi_row(area, j)));
+            for (const Rect &other : placed) CHECK(!overlaps(r, other));
+            placed.push_back(r);
         }
+        // Even a full list leaves the buttons apart.
+        CHECK(!overlaps(wifi_row(area, static_cast<int>(kMaxListed) - 1), wifi_button(area, 0)));
         const Rect office = wifi_row(area, 2);
         nav.tap(tap_target(view, area, office.x + 4, office.y + 4), state, kSettingItems);
         CHECK(nav.view(state).wifi == WifiStep::Keys);

@@ -237,9 +237,9 @@ Action Nav::wifi_press(Button button, int step)
         } else if (entry_ < listed) {
             return pick_network();
         } else if (entry_ == listed) {
-            return open_wifi();  // SCAN AGAIN
+            close_wifi();  // BACK, at the left of the bottom row
         } else {
-            close_wifi();  // BACK
+            return open_wifi();  // SCAN AGAIN, at its right
         }
         return Action::None;
     case WifiStep::Keys:

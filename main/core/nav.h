@@ -44,7 +44,7 @@ enum class Action {
 // join under way, and how it went.
 enum class WifiStep { Off, List, Keys, Joining, Result };
 // The entries below the networks listed, and on the result of a failed join.
-constexpr int kListExtra = 2;  // SCAN AGAIN, BACK
+constexpr int kListExtra = 2;  // BACK, SCAN AGAIN
 constexpr int kTryAgain = 0;
 constexpr int kPassword = 1;
 constexpr int kResultBack = 2;
