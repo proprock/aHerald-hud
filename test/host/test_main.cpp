@@ -3005,6 +3005,22 @@ void about_lists_the_firmware_and_its_flash()
     CHECK(about_hint(FirmwareInfo{}).empty());
 }
 
+// The battery's average current from the fuel gauge (HUD-043), signed as the gauge gives it: drawn
+// is negative, charging positive; left out when there is no reading.
+void about_shows_the_battery_current()
+{
+    FirmwareInfo info;
+    info.version = "0.2.0";
+    info.current_ma = -38;
+    CHECK(about_lines(info).back() == "BATTERY -38 MA");
+    info.current_ma = 250;
+    CHECK(about_lines(info).back() == "BATTERY +250 MA");
+    info.current_ma = 0;
+    CHECK(about_lines(info).back() == "BATTERY 0 MA");
+    info.current_ma.reset();
+    CHECK(about_lines(info).back() == "NVS UNKNOWN");
+}
+
 // About opens from its tile, shows over any problem like Settings, and ignores UP, DOWN and OK; OK
 // held goes Home with its tile selected. It is not on the ring.
 void about_opens_from_its_tile_and_held_ok_goes_home()
@@ -3064,6 +3080,7 @@ void the_about_page_shows_its_lines_and_the_problem()
         device.firmware.app_partition = 1536000;
         device.firmware.nvs_used = 37;
         device.firmware.nvs_total = 630;
+        device.firmware.current_ma = -38;
         Image fine(w, h);
         Image problem(w, h);
         render(fine.canvas, with_data(), View{Page::About}, Transport::Usb, kNow, Power{}, device);
@@ -3071,9 +3088,9 @@ void the_about_page_shows_its_lines_and_the_problem()
         fine.save(std::string("about-") + std::to_string(w));
         problem.save(std::string("about-problem-") + std::to_string(w));
         CHECK(fine.only_black_and_white());
-        // The title and five lines.
+        // The title and six lines, the battery's current the last (HUD-043).
         const auto bands = row_bands(fine, kStatusBarHeight + 1, h);
-        CHECK(bands.size() == 6);
+        CHECK(bands.size() == 7);
         // The problem boxed at the bottom, which is empty without one.
         CHECK(fine.black(0, h - 56, w, 56) == 0);
         CHECK(problem.black(0, h - 56, w, 56) > 300);
@@ -4317,6 +4334,7 @@ int main(int argc, char **argv)
         {"views_are_kept_per_orientation", views_are_kept_per_orientation},
         {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
         {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
+        {"about_shows_the_battery_current", about_shows_the_battery_current},
         {"about_opens_from_its_tile_and_held_ok_goes_home", about_opens_from_its_tile_and_held_ok_goes_home},
         {"the_about_tile_marks_a_problem", the_about_tile_marks_a_problem},
         {"the_about_page_shows_its_lines_and_the_problem", the_about_page_shows_its_lines_and_the_problem},

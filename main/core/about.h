@@ -4,6 +4,7 @@
 // fills FirmwareInfo at boot.
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,9 @@ struct FirmwareInfo {
     uint32_t app_partition = 0;  // its partition's bytes; 0 when unknown
     uint32_t nvs_used = 0;       // NVS entries in use, of nvs_total; nvs_total 0 when unknown
     uint32_t nvs_total = 0;
+    // The battery's average current from the fuel gauge, mA: negative drawn, positive charging;
+    // empty when there is no reading (HUD-043). Not firmware, but About is where it is shown.
+    std::optional<int> current_ma;
 };
 
 // Bytes in binary units: "512B", "277K" (rounded), "1.2M" (to a tenth, "2M" when whole).
