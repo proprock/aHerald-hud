@@ -28,8 +28,8 @@ std::string format_size(uint32_t bytes);
 // The hint on Home's About tile: "VERSION 0.2.0"; empty without a version.
 std::string about_hint(const FirmwareInfo &info);
 
-// The About page's lines under its title: the version, the date, the app partition, its free room
-// and how full NVS is.
+// The About page's lines under its title: the version, the date, the app partition, its free room,
+// how full NVS is and the battery's current.
 std::vector<std::string> about_lines(const FirmwareInfo &info);
 
 }  // namespace hud

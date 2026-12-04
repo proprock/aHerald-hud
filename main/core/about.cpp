@@ -40,6 +40,10 @@ std::vector<std::string> about_lines(const FirmwareInfo &info)
     } else {
         lines.push_back("NVS UNKNOWN");
     }
+    if (info.current_ma) {
+        const int ma = *info.current_ma;
+        lines.push_back("BATTERY " + std::string(ma > 0 ? "+" : "") + std::to_string(ma) + " MA");
+    }
     return lines;
 }
 

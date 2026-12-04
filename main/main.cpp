@@ -304,7 +304,11 @@ extern "C" void app_main()
     while (true) {
         if (draw) {
             // Settings saved since boot change NVS's use, which About shows (HUD-023).
-            if (nav.page() == hud::Page::About) app::firmware_nvs(device.firmware);
+            if (nav.page() == hud::Page::About) {
+                app::firmware_nvs(device.firmware);
+                // The gauge's average current, to measure HUD-043's sleep on battery.
+                device.firmware.current_ma = app::battery_current_ma();
+            }
             device.wifi_joined = app::wifi_link_joined();
             device.wifi_problem = app::wifi_link_problem();
 #if AHUD_MEASURE

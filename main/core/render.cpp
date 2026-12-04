@@ -791,6 +791,10 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const F
         const int under_title = title_top + kFontHeight * title_scale;
         y = under_title + (y - under_title) / 2;
     }
+    // Clear of the room a problem's box takes at the bottom, moving up into the gap under the title
+    // when six lines would reach it in landscape (the battery's current, HUD-043).
+    constexpr int kProblemRoom = 56;
+    y = std::min(y, body.y + body.h - kProblemRoom - block);
     for (size_t i = 0; i < lines.size(); ++i) {
         const int scale = fit(lines[i], i == 0 ? large : small, width);
         centered(canvas, body, y, lines[i], scale);

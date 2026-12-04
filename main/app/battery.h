@@ -5,10 +5,15 @@
 #include "driver/i2c_master.h"
 #include "esp_err.h"
 
+#include <optional>
+
 namespace app {
 
 esp_err_t battery_init(i2c_master_bus_handle_t bus);
 // The state of charge, 0..100, or -1 when the gauge is missing or the read failed.
 int battery_percent();
+// The gauge's average current in mA (negative drawn, positive charging), or nothing when the gauge
+// is missing or the read failed (HUD-043).
+std::optional<int> battery_current_ma();
 
 }  // namespace app
