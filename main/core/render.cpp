@@ -495,25 +495,6 @@ bool contains(const Rect &r, int x, int y) { return x >= r.x && x < r.x + r.w &&
 
 }  // namespace
 
-Rect city_key(const Rect &area, int i)
-{
-    // The letters and SPACE in a grid (9 across in landscape, 6 in portrait), then DEL, SEARCH,
-    // CLEAR and BACK in a row of their own.
-    const int columns = area.w >= area.h ? 9 : 6;
-    const int grid_rows = (kSpaceKey + 1 + columns - 1) / columns;
-    const int top = area.y + kStatusBarHeight + kCityTop;
-    const int height = (area.y + area.h - kMargin - top - grid_rows * kKeyGap) / (grid_rows + 1);
-    const int inner = area.w - 2 * kMargin;
-    if (i <= kSpaceKey) {
-        const int width = (inner - (columns - 1) * kKeyGap) / columns;
-        return Rect{area.x + kMargin + (i % columns) * (width + kKeyGap), top + (i / columns) * (height + kKeyGap),
-                    width, height};
-    }
-    const int width = (inner - 3 * kKeyGap) / 4;
-    return Rect{area.x + kMargin + (i - kDeleteKey) * (width + kKeyGap), top + grid_rows * (height + kKeyGap), width,
-                height};
-}
-
 Rect city_row(const Rect &area, int i)
 {
     const int top = area.y + kStatusBarHeight + kListTop;
@@ -561,7 +542,25 @@ Rect wifi_button(const Rect &area, int i)
     return Rect{last.x + i * (width + kMargin), last.y, width, last.h};
 }
 
-Rect keyboard_clear(const Rect &) { return Rect{}; }
+namespace {
+
+// The field of a keyboard screen, CLEAR at its right: under the title, above the hint and the keys.
+Rect keyboard_field(const Rect &area)
+{
+    const int top = area.y + kStatusBarHeight + 40;
+    const int height = kFontHeight * 4 + 16;
+    const int clear = std::max(120, area.w / 5);
+    return Rect{area.x + kMargin, top, area.w - 3 * kMargin - clear, height};
+}
+
+}  // namespace
+
+Rect keyboard_clear(const Rect &area)
+{
+    const Rect field = keyboard_field(area);
+    const int left = field.x + field.w + kMargin;
+    return Rect{left, field.y, area.x + area.w - kMargin - left, field.h};
+}
 
 Rect keyboard_key(const Rect &area, const Keyboard &keyboard, int i)
 {
@@ -584,6 +583,20 @@ Rect keyboard_key(const Rect &area, const Keyboard &keyboard, int i)
                 key.width * inner / kHalfKeys - 6, height - 6};
 }
 
+namespace {
+
+// The key or CLEAR hit on a keyboard screen; -1 for none.
+int keyboard_target(const Keyboard &keyboard, const Rect &area, int x, int y)
+{
+    const int keys = clear_index(keyboard);
+    for (int i = 0; i < keys; ++i) {
+        if (contains(keyboard_key(area, keyboard, i), x, y)) return i;
+    }
+    return contains(keyboard_clear(area), x, y) ? keys : -1;
+}
+
+}  // namespace
+
 int tap_target(const View &view, const Rect &area, int x, int y)
 {
     if (view.page == Page::Home && !view.takeover) return home_tile_at(area, x, y);
@@ -595,10 +608,7 @@ int tap_target(const View &view, const Rect &area, int x, int y)
     }
     if (view.wifi != WifiStep::Off && !view.takeover) {
         if (view.wifi == WifiStep::Keys) {
-            const int keys = static_cast<int>(keyboard_keys(view.keyboard).size());
-            for (int i = 0; i < keys; ++i) {
-                if (contains(keyboard_key(area, view.keyboard, i), x, y)) return i;
-            }
+            return keyboard_target(view.keyboard, area, x, y);
         } else if (view.wifi == WifiStep::List) {
             const int listed = static_cast<int>(view.heard.size());
             for (int i = 0; i < listed; ++i) {
@@ -615,9 +625,9 @@ int tap_target(const View &view, const Rect &area, int x, int y)
         return -1;
     }
     if (!view.city || view.takeover) return -1;
-    const int count = view.listing ? kCitiesListed : kCityKeyCount;
-    for (int i = 0; i < count; ++i) {
-        if (contains(view.listing ? city_row(area, i) : city_key(area, i), x, y)) return i;
+    if (!view.listing) return keyboard_target(view.keyboard, area, x, y);
+    for (int i = 0; i < kCitiesListed; ++i) {
+        if (contains(city_row(area, i), x, y)) return i;
     }
     return -1;
 }
@@ -852,6 +862,37 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
 
 // The city picker (HUD-014): what was typed and how the search goes above the keys, or the
 // cities found to pick from. The selected key or city is dark.
+// A keyboard screen (HUD-035, HUD-037): the title, the field with what was typed and CLEAR at its
+// right, the hint, and the keys, the selected one dark.
+void keyboard_screen(Canvas &canvas, const Rect &area, const std::string &title, const std::string &shown,
+                     const std::string &hint, const Keyboard &keyboard)
+{
+    const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    centered(canvas, body, body.y + 8, title, 3);
+    const Rect field = keyboard_field(area);
+    fill(canvas, field, GrayLevel::Black);
+    fill(canvas, Rect{field.x + 3, field.y + 3, field.w - 6, field.h - 6}, GrayLevel::White);
+    text(canvas, field.x + 12, field.y + 8, shown, fit(shown, 4, field.w - 24));
+    centered(canvas, body, field.y + field.h + 12, hint, 2);
+    const std::vector<Key> keys = keyboard_keys(keyboard);
+    const int count = clear_index(keyboard);
+    for (int i = 0; i <= count; ++i) {
+        const bool clear = i == count;
+        const Rect key = clear ? keyboard_clear(area) : keyboard_key(area, keyboard, i);
+        const bool selected = i == keyboard.key;
+        fill(canvas, key, GrayLevel::Black);
+        if (!selected) fill(canvas, Rect{key.x + 2, key.y + 2, key.w - 4, key.h - 4}, GrayLevel::White);
+        // An active SHIFT keeps a second frame.
+        if (!clear && keys[static_cast<size_t>(i)].kind == KeyKind::Shift && keyboard.shift && !selected) {
+            canvas.draw_rect(key.x + 5, key.y + 5, key.w - 10, key.h - 10);
+        }
+        const std::string label = clear ? "CLEAR" : key_label(keys[static_cast<size_t>(i)], keyboard);
+        const int scale = fit(label, label.size() == 1 ? 3 : 2, key.w - 8);
+        text(canvas, key.x + (key.w - text_width(label, scale)) / 2, key.y + (key.h - kFontHeight * scale) / 2,
+             label, scale, selected ? GrayLevel::White : GrayLevel::Black);
+    }
+}
+
 void city_picker(Canvas &canvas, const Rect &area, const View &view, const Device &device)
 {
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
@@ -876,12 +917,6 @@ void city_picker(Canvas &canvas, const Rect &area, const View &view, const Devic
         centered(canvas, body, body.y + body.h - kFontHeight * 2 - kMargin, "PLACES: GEONAMES.ORG", 2);
         return;
     }
-    // The name typed so far in a box, with a cursor.
-    const Rect field{body.x + kMargin, body.y + 12, body.w - 2 * kMargin, kFontHeight * 4 + 16};
-    fill(canvas, field, GrayLevel::Black);
-    fill(canvas, Rect{field.x + 3, field.y + 3, field.w - 6, field.h - 6}, GrayLevel::White);
-    const std::string shown = view.typed + "_";
-    text(canvas, field.x + 12, field.y + 8, shown, fit(shown, 4, field.w - 24));
     std::string status;
     if (!device.provisioned) {
         status = "NEEDS WI-FI";
@@ -892,21 +927,9 @@ void city_picker(Canvas &canvas, const Rect &area, const View &view, const Devic
     } else if (weather.search == SearchStatus::Found && weather.found.empty()) {
         status = "NOTHING FOUND";
     } else {
-        status = view.typed.size() < kMinTyped ? "TYPE 2 LETTERS OR MORE" : "THEN PRESS SEARCH";
+        status = view.typed.size() < kMinCity ? "TYPE 2 LETTERS OR MORE" : "THEN PRESS SEARCH";
     }
-    centered(canvas, body, field.y + field.h + 14, status, 2);
-    static const char *const kWords[] = {"SPACE", "DEL", "SEARCH", "CLEAR", "BACK"};
-    for (int i = 0; i < kCityKeyCount; ++i) {
-        const Rect key = city_key(area, i);
-        const bool selected = i == view.key;
-        fill(canvas, key, GrayLevel::Black);
-        if (!selected) fill(canvas, Rect{key.x + 2, key.y + 2, key.w - 4, key.h - 4}, GrayLevel::White);
-        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
-        const std::string label = i < kSpaceKey ? std::string(1, static_cast<char>('A' + i)) : kWords[i - kSpaceKey];
-        const int scale = fit(label, i < kSpaceKey ? 4 : 2, key.w - 8);
-        text(canvas, key.x + (key.w - text_width(label, scale)) / 2, key.y + (key.h - kFontHeight * scale) / 2,
-             label, scale, ink);
-    }
+    keyboard_screen(canvas, area, "CITY FOR THE WEATHER", view.keyboard.typed + "_", status, view.keyboard);
 }
 
 // A row of the Wi-Fi screen: dark when selected, with a name at the left and, for a network, its
@@ -972,30 +995,10 @@ void wifi_screen(Canvas &canvas, const Rect &area, const View &view, const Devic
         break;
     }
     case WifiStep::Keys: {
-        centered(canvas, body, body.y + 8, "PASSWORD FOR " + ssid, 3);
-        const Rect field{body.x + kMargin, body.y + 40, body.w - 2 * kMargin, kFontHeight * 4 + 16};
-        fill(canvas, field, GrayLevel::Black);
-        fill(canvas, Rect{field.x + 3, field.y + 3, field.w - 6, field.h - 6}, GrayLevel::White);
-        const std::string shown = masked(view.keyboard) + "_";
-        text(canvas, field.x + 12, field.y + 8, shown, fit(shown, 4, field.w - 24));
         const size_t typed = view.keyboard.typed.size();
-        centered(canvas, body, field.y + field.h + 12,
-                 typed < kMinPassword ? "8 TO 63 CHARACTERS" : std::to_string(typed) + " CHARACTERS, JOIN WHEN DONE", 2);
-        const std::vector<Key> keys = keyboard_keys(view.keyboard);
-        for (int i = 0; i < static_cast<int>(keys.size()); ++i) {
-            const Rect key = keyboard_key(area, view.keyboard, i);
-            const bool selected = i == view.keyboard.key;
-            fill(canvas, key, GrayLevel::Black);
-            if (!selected) fill(canvas, Rect{key.x + 2, key.y + 2, key.w - 4, key.h - 4}, GrayLevel::White);
-            // An active SHIFT keeps a second frame.
-            if (keys[static_cast<size_t>(i)].kind == KeyKind::Shift && view.keyboard.shift && !selected) {
-                canvas.draw_rect(key.x + 5, key.y + 5, key.w - 10, key.h - 10);
-            }
-            const std::string label = key_label(keys[static_cast<size_t>(i)], view.keyboard);
-            const int scale = fit(label, label.size() == 1 ? 3 : 2, key.w - 8);
-            text(canvas, key.x + (key.w - text_width(label, scale)) / 2, key.y + (key.h - kFontHeight * scale) / 2,
-                 label, scale, selected ? GrayLevel::White : GrayLevel::Black);
-        }
+        keyboard_screen(canvas, area, "PASSWORD FOR " + ssid, masked(view.keyboard) + "_",
+                        typed < kMinPassword ? "8 TO 63 CHARACTERS" : std::to_string(typed) + " CHARACTERS, JOIN WHEN DONE",
+                        view.keyboard);
         break;
     }
     case WifiStep::Joining:

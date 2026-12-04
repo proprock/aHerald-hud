@@ -56,7 +56,7 @@ on a device provisioned for Wi-Fi.
 - Replies are read up to 4 KiB and dropped when larger; each request gives up after 10 seconds.
 - The city (its name, region, country code and coordinates) is kept in the device's NVS
   (`ahud_prefs/city`), apart from the Wi-Fi settings.
-- To stop it: Settings, CITY, CLEAR. The city is erased and nothing is asked any more. Erasing the
+- To stop it: Settings, CITY, CLEAR (beside the field). The city is erased and nothing is asked any more. Erasing the
   flash (`esptool.py erase_flash`) removes it too.
 - The room's temperature and humidity come from the board's own SHT40 sensor and stay on the device.
 

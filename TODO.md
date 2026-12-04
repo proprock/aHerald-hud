@@ -183,6 +183,14 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
      restart: checked on 2026-12-04, firmware 0.2.0+69c66fa);
   3. on a device with nothing saved the screen starts the radio and lists networks.
 
+- [ ] **HUD-037 — The city picker on the Wi-Fi keyboard.**
+  Asked by the owner on 2026-12-04: the city picker's alphabetical keys give way to the Wi-Fi
+  password's keyboard (one layout, SEARCH for JOIN, 2 to 24 characters); CLEAR is a button of the
+  screen at the right of the field on both screens, reached after the last key: on the picker it
+  turns the weather off, on the password it empties the field. Depends on HUD-035.
+  Implemented on `feature/HUD-034-known-networks` with host tests. Remains, on the Sticky: a city
+  found and chosen with buttons and with taps in both orientations, CLEAR on both screens.
+
 - [ ] **HUD-036 — Settings redesigned after pocketplay's settings screen.**
   Asked by the owner on 2026-12-04 after photos of the stock firmware and pocketplay: pocketplay's
   framed rows (name left, value right), without its title band, below our status bar; the three lines

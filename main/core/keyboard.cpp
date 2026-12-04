@@ -47,7 +47,7 @@ std::string key_label(const Key &key, const Keyboard &keyboard)
     case KeyKind::Space: return "SPACE";
     case KeyKind::Delete: return "DEL";
     case KeyKind::Back: return "BACK";
-    case KeyKind::Join: return "JOIN";
+    case KeyKind::Join: return keyboard.search ? "SEARCH" : "JOIN";
     }
     return "";
 }
@@ -55,14 +55,20 @@ std::string key_label(const Key &key, const Keyboard &keyboard)
 KeyResult press_key(Keyboard &keyboard, int index)
 {
     const std::vector<Key> keys = keyboard_keys(keyboard);
-    if (index < 0 || index >= static_cast<int>(keys.size())) return KeyResult::None;
+    if (index < 0 || index > static_cast<int>(keys.size())) return KeyResult::None;
     keyboard.key = index;
     keyboard.reveal = false;
+    if (index == static_cast<int>(keys.size())) {
+        keyboard.typed.clear();
+        return KeyResult::Clear;
+    }
+    const size_t longest = keyboard.search ? kMaxCity : kMaxPassword;
+    const size_t shortest = keyboard.search ? kMinCity : kMinPassword;
     const Key &key = keys[static_cast<size_t>(index)];
     switch (key.kind) {
     case KeyKind::Char:
     case KeyKind::Space:
-        if (keyboard.typed.size() < kMaxPassword) {
+        if (keyboard.typed.size() < longest) {
             const char c = key.kind == KeyKind::Space ? ' ' : key_label(key, keyboard)[0];
             keyboard.typed += c;
             keyboard.reveal = true;
@@ -79,16 +85,16 @@ KeyResult press_key(Keyboard &keyboard, int index)
         if (!keyboard.typed.empty()) keyboard.typed.pop_back();
         return KeyResult::None;
     case KeyKind::Back: return KeyResult::Back;
-    case KeyKind::Join: return keyboard.typed.size() >= kMinPassword ? KeyResult::Join : KeyResult::None;
+    case KeyKind::Join: return keyboard.typed.size() >= shortest ? KeyResult::Join : KeyResult::None;
     }
     return KeyResult::None;
 }
 
-int clear_index(const Keyboard &) { return -1; }
+int clear_index(const Keyboard &keyboard) { return static_cast<int>(keyboard_keys(keyboard).size()); }
 
 void move_key(Keyboard &keyboard, int step)
 {
-    const int count = static_cast<int>(keyboard_keys(keyboard).size());
+    const int count = clear_index(keyboard) + 1;
     keyboard.key = ((keyboard.key + step) % count + count) % count;
 }
 

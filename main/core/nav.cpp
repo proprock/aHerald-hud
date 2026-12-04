@@ -95,8 +95,8 @@ Action Nav::tap(int tile, const HudState &state, int settings)
             choice_ = tile;
             return city_press(Button::Ok, 0);
         }
-        if (!listing_ && tile >= 0 && tile < kCityKeyCount) {
-            key_ = tile;
+        if (!listing_ && tile >= 0 && tile <= clear_index(city_keys_)) {
+            city_keys_.key = tile;
             return city_press(Button::Ok, 0);
         }
         return Action::None;
@@ -106,7 +106,7 @@ Action Nav::tap(int tile, const HudState &state, int settings)
         int count = 0;
         switch (wifi_) {
         case WifiStep::List: count = static_cast<int>(heard_.size()) + kListExtra; break;
-        case WifiStep::Keys: count = static_cast<int>(keyboard_keys(keyboard_).size()); break;
+        case WifiStep::Keys: count = clear_index(keyboard_) + 1; break;
         case WifiStep::Result: count = joined_ ? 1 : kFailedEntries; break;
         default: break;
         }
@@ -149,8 +149,8 @@ void Nav::show(Page page)
 void Nav::open_city()
 {
     city_ = true;
-    typed_.clear();
-    key_ = 0;
+    city_keys_ = Keyboard{};
+    city_keys_.search = true;
     listing_ = false;
     found_ = 0;
     choice_ = 0;
@@ -174,23 +174,14 @@ Action Nav::city_press(Button button, int step)
         return Action::None;
     }
     if (button != Button::Ok) {
-        key_ = wrap(key_ + step, kCityKeyCount);
+        move_key(city_keys_, step);
         return Action::None;
     }
-    if (key_ < kSpaceKey) {
-        if (typed_.size() < kMaxTyped) typed_ += static_cast<char>('A' + key_);
-    } else if (key_ == kSpaceKey) {
-        if (typed_.size() < kMaxTyped && !typed_.empty() && typed_.back() != ' ') typed_ += ' ';
-    } else if (key_ == kDeleteKey) {
-        if (!typed_.empty()) typed_.pop_back();
-    } else if (key_ == kSearchKey) {
-        // Open-Meteo matches a name of two letters only exactly, and one not at all.
-        if (typed_.size() >= kMinTyped) return Action::SearchCity;
-    } else if (key_ == kClearKey) {
-        city_ = false;
-        return Action::ClearCity;
-    } else {
-        city_ = false;
+    switch (press_key(city_keys_, city_keys_.key)) {
+    case KeyResult::Join: return Action::SearchCity;
+    case KeyResult::Clear: city_ = false; return Action::ClearCity;
+    case KeyResult::Back: city_ = false; return Action::None;
+    case KeyResult::None: break;
     }
     return Action::None;
 }
@@ -315,8 +306,7 @@ View Nav::view(const HudState &state) const
 {
     View view{page_, takeover_ && state.any_needs_you(), setting_, tile_};
     view.city = page_ == Page::Settings && city_;
-    view.typed = typed_;
-    view.key = key_;
+    view.typed = city_keys_.typed;
     view.listing = listing_;
     view.choice = choice_;
     if (page_ == Page::Settings) view.wifi = wifi_;
@@ -325,7 +315,7 @@ View Nav::view(const HudState &state) const
     view.entry = entry_;
     view.wifi_ssid = wifi_ssid_;
     view.with_password = with_password_;
-    view.keyboard = keyboard_;
+    view.keyboard = city_ ? city_keys_ : keyboard_;
     view.joined = joined_;
     return view;
 }

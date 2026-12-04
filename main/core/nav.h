@@ -50,16 +50,6 @@ constexpr int kPassword = 1;
 constexpr int kResultBack = 2;
 constexpr int kFailedEntries = 3;
 
-// The city picker's keys (HUD-014): A to Z, then these. OK on CITY in Settings opens it.
-constexpr int kSpaceKey = 26;
-constexpr int kDeleteKey = 27;
-constexpr int kSearchKey = 28;
-constexpr int kClearKey = 29;
-constexpr int kBackKey = 30;
-constexpr int kCityKeyCount = 31;
-// The longest name that can be typed, and the shortest Open-Meteo looks up.
-constexpr size_t kMaxTyped = 24;
-constexpr size_t kMinTyped = 2;
 
 // What the screen shows, as the buttons left it.
 struct View {
@@ -69,7 +59,6 @@ struct View {
     int tile = 0;           // the selected tile on Home, an index into kTiles
     bool city = false;      // the city picker covers Settings (HUD-014)
     std::string typed;      // what was typed in it
-    int key = 0;            // the selected key
     bool listing = false;   // it lists the cities found instead of the keys
     int choice = 0;         // the selected city
     WifiStep wifi = WifiStep::Off;  // the Wi-Fi screen covers Settings (HUD-035)
@@ -136,8 +125,7 @@ private:
     int tile_ = 0;
     bool takeover_ = false;
     bool city_ = false;
-    std::string typed_;
-    int key_ = 0;
+    Keyboard city_keys_;  // the city picker types on the Wi-Fi keyboard (HUD-037)
     bool listing_ = false;
     int found_ = 0;
     int choice_ = 0;
