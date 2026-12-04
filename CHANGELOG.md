@@ -1,10 +1,16 @@
 # Changelog
 
 Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
-[Semantic Versioning](https://semver.org/). Each release names the aHerald version it needs.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow the rule in
+`RELEASE.md` (0.N.M becomes 0.(N+F).(M+B) for F features and B bug fixes). Each release names the aHerald version it needs.
 
 ## [Unreleased]
+
+## [0.20.1] - 2026-12-04
+
+Needs aHerald 0.21.0 or newer, as 0.2.0 did; aHerald 0.27.3 or newer for the screenshot, the show
+request, dismissed waits and the networks' list and forget (`--hud-screenshot`, `--hud-show`,
+`--hud-networks`, `--hud-forget-wifi`).
 
 ### Added
 
@@ -114,6 +120,7 @@ status, the spend line and the left-or-used display, which older versions do not
   black and white (HUD-010, HUD-011).
 - Wi-Fi has not been checked on hardware yet (HUD-001, HUD-002 in `TODO.md`).
 
-[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/proprock/aHerald-hud/compare/v0.2.0...v0.20.1
 [0.2.0]: https://github.com/proprock/aHerald-hud/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/proprock/aHerald-hud/releases/tag/v0.1.0
