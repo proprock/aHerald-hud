@@ -22,10 +22,14 @@ enum class Transport { None, Usb, WiFi };
 struct Prefs {
     bool sound = true;    // beep when a new wait starts
     bool mascots = true;  // draw the harness mascot on Agent
-    // The view OK last chose on each page, by Page; 0 is the first.
-    std::array<uint8_t, 9> views{};
+    // The view OK last chose on each page, by stand (landscape, portrait) and Page; 0 is the first
+    // (HUD-024).
+    std::array<std::array<uint8_t, 9>, 2> views{};
 
-    int view(Page page, Stand) const { return views[static_cast<size_t>(page)]; }
+    int view(Page page, Stand stand) const
+    {
+        return views[static_cast<size_t>(stand)][static_cast<size_t>(page)];
+    }
 };
 
 // How many views `page` has.

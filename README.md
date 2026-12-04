@@ -45,7 +45,7 @@ run a command. The wire format is aHerald's
   real-time clock, which aHerald's time sets, so it shows the time after a restart too; over a
   problem it still shows. OK switches between digits and an analog dial (twelve ticks, the four at
   12, 3, 6 and 9 longer, an hour and a minute hand) with the date under it. The Dashboard's clock
-  block shows the face the Clock page shows. The page redraws at each new minute with a partial refresh.
+  block shows the face the Clock page shows in the same orientation. The page redraws at each new minute with a partial refresh.
 - **Weather**: for a city you choose in Settings (CITY: type part of its name on the keys, SEARCH,
   pick it from the list), the device asks [Open-Meteo](https://open-meteo.com/) itself over Wi-Fi:
   now with a symbol, the temperature, today's high and low and the wind; the second view the next
@@ -82,13 +82,15 @@ are not on it.
 | Where | UP | DOWN | OK | OK held 2 s |
 | --- | --- | --- | --- | --- |
 | Home | previous tile | next tile | open the tile | - |
-| Agent to Weather | previous page | next page | the page's next view, kept as its default | Home |
+| Agent to Weather | previous page | next page | the page's next view, kept as its default for the orientation it stands in | Home |
 | Settings | previous item | next item | change the item | Home |
 | About | - | - | - | Home |
 | City picker (Settings, CITY) | previous key or city | next key or city | press the key, choose the city | Settings, or from the list back to the keys |
 | Needs you | back to the page | back to the page | back to the page | back to the page |
 
-Switching the view redraws with a full refresh, which also clears traces of partial ones.
+Switching the view redraws with a full refresh, which also clears traces of partial ones. Landscape
+and portrait keep their views apart, so the Clock can show digits standing wide and the dial standing
+tall.
 
 The touch panel works on the page as it stands, in every orientation:
 
@@ -136,7 +138,8 @@ stays in landscape.
   keeps arriving meanwhile.
 - **Show a page**: with the device on USB, `aherald --hud-show weather --view 1 --orientation portrait`
   switches the page, its view and the orientation, like the buttons would (HUD-019, aHerald's AH-348).
-  Every part is optional (`current` keeps the page). An orientation is held until `--orientation auto`
+  Every part is optional (`current` keeps the page); a view applies to the orientation the page is
+  shown in. An orientation is held until `--orientation auto`
   or a restart; the view lasts until a restart unless a button change saves it. Nothing is written to
   flash for the request itself. The device answers once the page is on the panel, so
   `--hud-screenshot` can follow in the same command.

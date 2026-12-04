@@ -62,9 +62,9 @@ Orientation shown_orientation(std::optional<Orientation> held, Orientation sense
     return held.value_or(sensed);
 }
 
-Prefs with_view(Prefs prefs, Page page, int view, Stand)
+Prefs with_view(Prefs prefs, Page page, int view, Stand stand)
 {
-    prefs.views[static_cast<size_t>(page)] =
+    prefs.views[static_cast<size_t>(stand)][static_cast<size_t>(page)] =
         static_cast<uint8_t>(std::clamp(view, 0, view_count(page) - 1));
     return prefs;
 }

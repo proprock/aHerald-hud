@@ -147,11 +147,13 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
 - [ ] **HUD-024 — Views kept per orientation.**
   Asked by the owner on 2026-12-04: each page keeps the view OK chose separately for landscape and
   portrait, so the Clock can show digits standing wide and the dial standing tall; the Dashboard's
-  clock block follows the Clock's view for the orientation shown. Open questions for the owner
-  before starting: whether a view chosen through aHerald's show request (HUD-019) applies to the
-  orientation it asks for, and whether the views kept today become both orientations' (the
-  natural migration). Needs a second NVS word (eight pages of four bits fill one) or a new layout,
-  read so an old device keeps its views. Acceptance: host tests for choosing, keeping and reading
+  clock block follows the Clock's view for the orientation shown. Decided when the owner hit it
+  the same day (the dial chosen standing tall showed on the Dashboard standing wide too): a view
+  from aHerald's show request (HUD-019) applies to the orientation the page is shown in, and the
+  views a device kept become both orientations'. Implemented with host tests on
+  `feature/HUD-024-views-per-orientation`: landscape's word stays under the NVS key `views`,
+  portrait's goes under `views_p`. Remains, on the Sticky: choose the dial standing tall and digits
+  standing wide, turn, restart, and see each orientation keep its own. Acceptance: host tests for choosing, keeping and reading
   back the views per orientation, the old word's migration, and the Dashboard following the Clock
   per orientation; renders in both orientations; `idf.py build` passes. Depends on HUD-022.
 

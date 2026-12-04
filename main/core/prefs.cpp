@@ -30,9 +30,9 @@ int view_count(Page page)
     }
 }
 
-Prefs change_view(Prefs prefs, Page page, Stand)
+Prefs change_view(Prefs prefs, Page page, Stand stand)
 {
-    uint8_t &view = prefs.views[static_cast<size_t>(page)];
+    uint8_t &view = prefs.views[static_cast<size_t>(stand)][static_cast<size_t>(page)];
     view = static_cast<uint8_t>((view + 1) % view_count(page));
     return prefs;
 }
@@ -40,19 +40,22 @@ Prefs change_view(Prefs prefs, Page page, Stand)
 // The pages whose view is kept: four bits each fill the word. About, the ninth, has one view.
 constexpr size_t kStoredViews = 8;
 
-uint32_t encode_views(const Prefs &prefs, Stand)
+uint32_t encode_views(const Prefs &prefs, Stand stand)
 {
+    const auto &views = prefs.views[static_cast<size_t>(stand)];
     uint32_t word = 0;
-    for (size_t i = 0; i < kStoredViews; ++i) word |= (prefs.views[i] & 0xFu) << (i * 4);
+    for (size_t i = 0; i < kStoredViews; ++i) word |= (views[i] & 0xFu) << (i * 4);
     return word;
 }
 
-void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional<uint32_t>)
+void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional<uint32_t> portrait)
 {
-    const uint32_t word = landscape.value_or(0);
-    for (size_t i = 0; i < kStoredViews; ++i) {
-        const uint8_t view = static_cast<uint8_t>((word >> (i * 4)) & 0xFu);
-        prefs.views[i] = view < view_count(static_cast<Page>(i)) ? view : 0;
+    const uint32_t words[2] = {landscape.value_or(0), portrait.value_or(landscape.value_or(0))};
+    for (size_t stand = 0; stand < 2; ++stand) {
+        for (size_t i = 0; i < kStoredViews; ++i) {
+            const uint8_t view = static_cast<uint8_t>((words[stand] >> (i * 4)) & 0xFu);
+            prefs.views[stand][i] = view < view_count(static_cast<Page>(i)) ? view : 0;
+        }
     }
 }
 
