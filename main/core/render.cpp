@@ -593,11 +593,13 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
 
 }  // namespace
 
-// The time large with the date and zone under it, or (second view) when each quota window resets.
+// The time large in digits or on a dial with the date under it, or (third view) when each quota
+// window resets (HUD-022).
 void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t local_ms,
                 const Device &device)
 {
-    if (device.prefs.view(Page::Clock) == 1) {
+    const int view = device.prefs.view(Page::Clock);
+    if (view == kResetsView) {
         std::vector<std::string> lines = reset_lines(state, local_ms);
         if (lines.empty()) lines.push_back("NO QUOTA RESETS");
         int y = body.y + 2 * kMargin;
@@ -610,7 +612,7 @@ void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t
         }
         return;
     }
-    clock_face(canvas, body, clock_lines(wall_time(state, device.clock, device.utc_offset, local_ms)));
+    time_face(canvas, body, wall_time(state, device.clock, device.utc_offset, local_ms), view);
 }
 
 // The Weather page: the city, then now (the symbol and the temperature large, the word, today's

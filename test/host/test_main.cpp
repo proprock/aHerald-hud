@@ -452,7 +452,7 @@ void a_held_orientation_wins_over_the_accelerometer_until_auto()
 void a_requested_view_stays_within_the_page()
 {
     CHECK(with_view(Prefs{}, Page::Clock, 1).view(Page::Clock) == 1);
-    CHECK(with_view(Prefs{}, Page::Clock, 7).view(Page::Clock) == 1);
+    CHECK(with_view(Prefs{}, Page::Clock, 7).view(Page::Clock) == 2);
     CHECK(with_view(Prefs{}, Page::Home, 3).view(Page::Home) == 0);
     const Prefs back = with_view(with_view(Prefs{}, Page::Weather, 1), Page::Weather, 0);
     CHECK(back.view(Page::Weather) == 0 && back.view(Page::Clock) == 0);
@@ -2431,7 +2431,10 @@ void the_dashboard_clock_follows_the_clock_view()
         };
         CHECK(!same_block(views[0], views[1]));
         CHECK(same_block(views[0], views[2]));
-        CHECK(views[1].only_black_and_white());
+        bool grey = false;
+        for (int y = block.y; y < block.y + block.h; ++y)
+            for (int x = block.x; x < block.x + block.w; ++x) grey = grey || (views[1].pixel(x, y) % 3 != 0);
+        CHECK(!grey);
     }
 }
 

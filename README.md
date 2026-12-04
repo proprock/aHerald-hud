@@ -38,11 +38,14 @@ run a command. The wire format is aHerald's
   quota; and for an account billed without windows, its spend line and percentage. An aHerald before
   0.21 sends only the two windows, shown as used. The second view writes the figures large,
   `5H 23% USED 2h13m`.
-- **Clock**: the time large in drawn digits (hours over minutes in portrait), the date and the zone, from the computer's clock and its offset from
-  UTC (aHerald 0.21 and later send the offset; before that the clock shows UTC). Between snapshots
-  and without data it runs on the board's real-time clock, which aHerald's time sets, so it shows the
-  time after a restart too; over a problem it still shows. The second view lists when each quota
-  window resets. The page redraws at each new minute with a partial refresh.
+- **Clock**: the time large in drawn digits (hours over minutes in portrait) with the date large
+  under it, from the computer's clock and its offset from UTC (aHerald 0.21 and later send the
+  offset; before that the clock shows UTC). Between snapshots and without data it runs on the board's
+  real-time clock, which aHerald's time sets, so it shows the time after a restart too; over a
+  problem it still shows. OK cycles three views: digits, an analog dial (twelve ticks, the four at
+  12, 3, 6 and 9 longer, an hour and a minute hand) with the date under it, and when each quota
+  window resets. The Dashboard's clock block shows the dial while the Clock page does, digits
+  otherwise. The page redraws at each new minute with a partial refresh.
 - **Weather**: for a city you choose in Settings (CITY: type part of its name on the keys, SEARCH,
   pick it from the list), the device asks [Open-Meteo](https://open-meteo.com/) itself over Wi-Fi:
   now with a symbol, the temperature, today's high and low and the wind; the second view the next
@@ -74,7 +77,7 @@ are not on it.
 | Where | UP | DOWN | OK | OK held 2 s |
 | --- | --- | --- | --- | --- |
 | Home | previous tile | next tile | open the tile | - |
-| Agent to Weather | previous page | next page | the page's other view, kept as its default | Home |
+| Agent to Weather | previous page | next page | the page's next view, kept as its default | Home |
 | Settings | previous item | next item | change the item | Home |
 | City picker (Settings, CITY) | previous key or city | next key or city | press the key, choose the city | Settings, or from the list back to the keys |
 | Needs you | back to the page | back to the page | back to the page | back to the page |
@@ -86,7 +89,7 @@ The touch panel works on the page as it stands, in every orientation:
 | Gesture | Does |
 | --- | --- |
 | Tap a tile on Home | opens it |
-| Tap anywhere on another page | a short OK (other view, or change the Settings item) |
+| Tap anywhere on another page | a short OK (next view, or change the Settings item) |
 | Tap a key or a city in the city picker | presses it, chooses it |
 | Swipe from the bottom up | Home |
 | Swipe left / right | as DOWN / UP: next / previous page, tile or Settings item |

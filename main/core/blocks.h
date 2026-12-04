@@ -88,6 +88,8 @@ struct Dial {
 // The analog face (HUD-022): a circle, twelve ticks (those at 12, 3, 6 and 9 longer), the centre,
 // and the hour and minute hands at `time` (none without one); `date` under it as clock_face writes it.
 Dial analog_face(Canvas &canvas, const Rect &area, const std::optional<CivilTime> &time, const std::string &date);
+// The time and date at `time` on the face `view` chose: the dial for kAnalogView, else digits.
+void time_face(Canvas &canvas, const Rect &area, const std::optional<WallTime> &time, int view);
 // The weather symbol and the temperature side by side, centred in `area` at `y`; returns their
 // height.
 int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::string &temperature,

@@ -85,19 +85,24 @@ std::optional<WallTime> wall_time(const HudState &state, const Clock &kept, std:
     return std::nullopt;
 }
 
+std::optional<CivilTime> local_time(const std::optional<WallTime> &time)
+{
+    if (!time) return std::nullopt;
+    return civil_time(time->utc + int64_t{time->offset.value_or(0)} * 60);
+}
+
 std::vector<std::string> clock_lines(const std::optional<WallTime> &time)
 {
-    if (!time) return {"--:--", "NO TIME YET"};
+    const std::optional<CivilTime> local = local_time(time);
+    if (!local) return {"--:--", "NO TIME YET"};
     static const char *const kDays[] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
     static const char *const kMonths[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
                                           "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
-    const CivilTime t = civil_time(time->utc + int64_t{time->offset.value_or(0)} * 60);
+    const CivilTime &t = *local;
     return {two_digits(t.hour) + ":" + two_digits(t.minute),
             std::string(kDays[t.weekday]) + " " + std::to_string(t.day) + " " + kMonths[t.month - 1] +
                 " " + std::to_string(t.year)};
 }
-
-std::optional<CivilTime> local_time(const std::optional<WallTime> &) { return std::nullopt; }
 
 std::vector<std::string> reset_lines(const HudState &state, int64_t local_ms)
 {

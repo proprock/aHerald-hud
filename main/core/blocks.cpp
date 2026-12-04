@@ -1,6 +1,7 @@
 #include "blocks.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "digits.h"
@@ -372,7 +373,90 @@ void clock_face(Canvas &canvas, const Rect &area, const std::vector<std::string>
     }
 }
 
-Dial analog_face(Canvas &, const Rect &, const std::optional<CivilTime> &, const std::string &) { return {}; }
+namespace {
+
+// A ring of thickness `t` inside radius `r` around (cx, cy), filled row by row.
+void ring(Canvas &canvas, float cx, float cy, float r, float t)
+{
+    const float inner = r - t;
+    const auto span = [&](int y, float from, float to) {
+        const int first = static_cast<int>(std::ceil(from - 0.5f));
+        const int last = static_cast<int>(std::floor(to - 0.5f));
+        if (first <= last) fill(canvas, Rect{first, y, last - first + 1, 1}, GrayLevel::Black);
+    };
+    for (int y = static_cast<int>(std::floor(cy - r)); y <= static_cast<int>(std::ceil(cy + r)); ++y) {
+        const float v = static_cast<float>(y) + 0.5f - cy;
+        if (v * v > r * r) continue;
+        const float outer = std::sqrt(r * r - v * v);
+        if (v * v >= inner * inner) {
+            span(y, cx - outer, cx + outer);
+            continue;
+        }
+        const float hole = std::sqrt(inner * inner - v * v);
+        span(y, cx - outer, cx - hole);
+        span(y, cx + hole, cx + outer);
+    }
+}
+
+// A stroke from `from` to `to` times `r` out from the centre, `degrees` clockwise from 12.
+void ray(Canvas &canvas, const Dial &dial, float degrees, float from, float to, float radius)
+{
+    constexpr float kPi = 3.14159265f;
+    const float s = std::sin(degrees * kPi / 180);
+    const float c = std::cos(degrees * kPi / 180);
+    const float r = static_cast<float>(dial.r);
+    stroke(canvas, dial.cx + from * r * s, dial.cy - from * r * c, dial.cx + to * r * s, dial.cy - to * r * c,
+           radius);
+}
+
+}  // namespace
+
+Dial analog_face(Canvas &canvas, const Rect &area, const std::optional<CivilTime> &time, const std::string &date)
+{
+    const int gap = std::min(30, area.h / 14);
+    constexpr int line_gap = 8;
+    const Fitted fitted = date_fit(date, area);
+    const int lines = static_cast<int>(fitted.lines.size());
+    const int under = lines * kFontHeight * fitted.scale + std::max(0, lines - 1) * line_gap;
+    const int size = std::min(area.w - 2 * kMargin, area.h - 2 * kMargin - gap - under);
+    if (size < 8) return {};
+    Dial dial;
+    dial.r = size / 2;
+    dial.cx = area.x + area.w / 2;
+    dial.cy = area.y + (area.h - (2 * dial.r + gap + under)) / 2 + dial.r;
+    const float r = static_cast<float>(dial.r);
+    // The circle, then the ticks a ring's width inside it: 8 % of the radius, 16 % at 12, 3, 6, 9.
+    const float t = std::max(3.0f, r / 25);
+    ring(canvas, static_cast<float>(dial.cx), static_cast<float>(dial.cy), r, t);
+    const float tip = 1 - 2 * t / r;
+    for (int i = 0; i < 12; ++i) {
+        const bool quarter = i % 3 == 0;
+        ray(canvas, dial, static_cast<float>(i * 30), tip - (quarter ? 0.16f : 0.08f), tip,
+            quarter ? t * 0.7f : t / 2);
+    }
+    if (time) {
+        const float minutes = static_cast<float>(time->minute);
+        const float hours = static_cast<float>(time->hour % 12) + minutes / 60;
+        ray(canvas, dial, hours * 30, 0, 0.5f, std::max(2.0f, r / 22));
+        ray(canvas, dial, minutes * 6, 0, 0.72f, std::max(1.5f, r / 34));
+    }
+    // The centre the hands turn on.
+    stroke(canvas, static_cast<float>(dial.cx), static_cast<float>(dial.cy), static_cast<float>(dial.cx),
+           static_cast<float>(dial.cy), std::max(3.0f, r / 14));
+    int y = dial.cy + dial.r + gap;
+    for (const std::string &line : fitted.lines) {
+        centered(canvas, area, y, line, fitted.scale);
+        y += kFontHeight * fitted.scale + line_gap;
+    }
+    return dial;
+}
+
+void time_face(Canvas &canvas, const Rect &area, const std::optional<WallTime> &time, int view)
+{
+    const std::vector<std::string> lines = clock_lines(time);
+    if (view == kAnalogView) analog_face(canvas, area, local_time(time), lines[1]);
+    else clock_face(canvas, area, lines);
+}
 
 int weather_now_width(const std::string &temperature, int scale)
 {

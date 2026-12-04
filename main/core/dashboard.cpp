@@ -146,7 +146,8 @@ void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, con
         if (lines) agent_lines(canvas, block, harness, session, quota, snapshot.show_remaining, now);
         else agent_block(canvas, block, harness, session, quota, snapshot.show_remaining, now, device.prefs.mascots);
     }
-    clock_face(canvas, l.clock, clock_lines(wall_time(state, device.clock, device.utc_offset, local_ms)));
+    time_face(canvas, l.clock, wall_time(state, device.clock, device.utc_offset, local_ms),
+              device.prefs.view(Page::Clock));
     weather_face(canvas, l.weather, device, local_ms);
     // The dividers, in the middle of the gaps.
     const auto across = [&](const Rect &upper) {
