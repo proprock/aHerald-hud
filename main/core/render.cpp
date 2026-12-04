@@ -155,18 +155,15 @@ void sessions(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_
                 snapshot.sessions.size() - shown + snapshot.more, GrayLevel::Black);
 }
 
-// White on black: the title near the top, then at the middle of the room under it the first waiting
-// session (the agent and WAITS at the left, how long at the right; its name; its folder) and how many
-// others wait; with mascots on, the agent's mascot beside the words standing wide, above them standing
-// tall.
+// Like every other page, black on white. The first waiting session (the agent, unless its mascot
+// stands for it, and WAITS at the left, how long at the right; its name; its folder) and how many
+// others wait. Standing wide: the title near the top, the words at the middle of the room under it,
+// the mascot (with mascots on) beside them. Standing tall: the mascot, the title and the words one
+// above the other at the middle of the page.
 void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool mascots)
 {
-    constexpr GrayLevel kInk = GrayLevel::White;
     constexpr int kGap = 16;
-    fill(canvas, body, GrayLevel::Black);
-    const int title_y = body.y + 56;
-    centered(canvas, body, title_y, "NEEDS YOU", 8, kInk);
-    const int below_title = title_y + kFontHeight * 8;
+    constexpr int kTitleScale = 8;
     const Session *first = nullptr;
     size_t waiting = 0;
     for (const Session &session : snapshot.sessions) {
@@ -174,18 +171,22 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
         if (first == nullptr) first = &session;
         ++waiting;
     }
-    if (first == nullptr) return;
-    const Rect room{body.x, below_title + kMargin, body.w, body.y + body.h - kMargin - below_title - kMargin};
+    const int title_h = kFontHeight * kTitleScale;
+    if (first == nullptr) {
+        centered(canvas, body, body.y + 56, "NEEDS YOU", kTitleScale);
+        return;
+    }
     const bool wide = body.w > body.h;
+    const int room_h = body.h - 56 - title_h - 2 * kMargin;
     const Mascot mascot =
-        mascots ? mascot_for(first->harness, wide ? std::min(room.h, 200) : std::min(room.h / 2, 240)) : Mascot{};
+        mascots ? mascot_for(first->harness, wide ? std::min(room_h, 200) : std::min(body.h / 4, 200)) : Mascot{};
     int x = body.x + 2 * kMargin;
     int width = body.w - 4 * kMargin;
     if (mascot && wide) {
         x += mascot.size + 2 * kMargin;
         width -= mascot.size + 2 * kMargin;
     }
-    const auto [status, since] = session_status(*first, now, true);
+    const auto [status, since] = session_status(*first, now, !mascot);
     const int status_scale = fit(status + "  " + since, 5, width);
     struct Line {
         std::string value;
@@ -200,21 +201,29 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
     if (waiting > 1) lines.push_back({"+" + std::to_string(waiting - 1) + " MORE WAITING", 3});
     int height = kFontHeight * status_scale;
     for (const Line &line : lines) height += kGap + kFontHeight * line.scale;
-    int y = room.y + std::max(0, (room.h - height) / 2);
-    if (mascot && wide) {
-        draw_mascot(canvas, body.x + 2 * kMargin, room.y + std::max(0, (room.h - mascot.size) / 2), mascot);
-    } else if (mascot) {
-        const int total = mascot.size + 2 * kGap + height;
-        const int top = room.y + std::max(0, (room.h - total) / 2);
-        draw_mascot(canvas, body.x + (body.w - mascot.size) / 2, top, mascot);
-        y = top + mascot.size + 2 * kGap;
+    int y = 0;
+    if (wide) {
+        const int title_y = body.y + 56;
+        centered(canvas, body, title_y, "NEEDS YOU", kTitleScale);
+        const Rect room{body.x, title_y + title_h + kMargin, body.w, body.y + body.h - kMargin - title_y - title_h - kMargin};
+        y = room.y + std::max(0, (room.h - height) / 2);
+        if (mascot) draw_mascot(canvas, body.x + 2 * kMargin, room.y + std::max(0, (room.h - mascot.size) / 2), mascot);
+    } else {
+        // The mascot, the title, then the words, the whole at the middle of the page.
+        const int above = mascot ? mascot.size + 2 * kGap : 0;
+        const int total = above + title_h + 3 * kGap + height;
+        int top = body.y + std::max(kMargin, (body.h - total) / 2);
+        if (mascot) draw_mascot(canvas, body.x + (body.w - mascot.size) / 2, top, mascot);
+        top += above;
+        centered(canvas, body, top, "NEEDS YOU", kTitleScale);
+        y = top + title_h + 3 * kGap;
     }
-    text(canvas, x, y, status, status_scale, kInk);
-    text(canvas, x + width - text_width(since, status_scale), y, since, status_scale, kInk);
+    text(canvas, x, y, status, status_scale);
+    text(canvas, x + width - text_width(since, status_scale), y, since, status_scale);
     y += kFontHeight * status_scale;
     for (const Line &line : lines) {
         y += kGap;
-        text(canvas, x, y, line.value, fit(line.value, line.scale, width), kInk);
+        text(canvas, x, y, line.value, fit(line.value, line.scale, width));
         y += kFontHeight * line.scale;
     }
 }

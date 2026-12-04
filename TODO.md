@@ -148,7 +148,8 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   Asked by the owner on 2026-12-04: the title a little lower; the first waiting session at the middle
   of the room under it, the agent and WAITS at the left and how long at the right, then its name and
   its folder, then how many others wait; the mascot (Settings, MASCOTS) beside the words in landscape,
-  above them in portrait. The wait sound setting already chose the beep. Implemented on
+  above the title in portrait, and then no agent name. After the first look the page turned white
+  like the others (the mascot looked odd on black). The wait sound setting already chose the beep. Implemented on
   `feature/HUD-032-needs-you`. Remains, on the Sticky: a real wait in both orientations, with
   mascots on and off, and the greyscale refresh of the mascot on black.
 

@@ -581,10 +581,9 @@ void the_needs_you_page_takes_over_and_lists_the_waiting_session()
         Image image(w, h);
         render(image.canvas, state, View{Page::Sessions, true}, Transport::Usb, kNow);
         image.save(w > h ? "needs-you" : "needs-you-portrait");
-        const int body = w * (h - kStatusBarHeight);
-        // A dark page with white writing on it: the title and the waiting session.
-        CHECK(image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > body * 8 / 10);
-        CHECK(image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) < body - 2000);
+        // Black writing on white, like every page: the title and the waiting session.
+        CHECK(image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
+        CHECK(image.black(0, kStatusBarHeight, w, h - kStatusBarHeight) < w * (h - kStatusBarHeight) / 4);
     }
 }
 

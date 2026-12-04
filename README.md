@@ -71,10 +71,11 @@ run a command. The wire format is aHerald's
   image's share of it and the free room ("APP 1.2M OF 1.5M", "277K FREE"), how full NVS is, and at the
   bottom the problem, if any. OK held goes Home.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep (unless the
-  wait sound is off) and this page over whatever was on: the title, then at the middle of the room
-  under it the agent and `WAITS` at the left and how long at the right, the session name, the folder,
-  and how many others wait; with mascots on, the agent's mascot beside them in landscape and above
-  them in portrait. The page goes by itself once no session waits. Any button acknowledges it and brings that page back; the same wait
+  wait sound is off) and this page over whatever was on, black on white like the others: the agent
+  (unless its mascot stands for it) and `WAITS` at the left and how long at the right, the session
+  name, the folder, and how many others wait. In landscape the title is at the top with these under
+  it and the mascot (with mascots on) beside them; in portrait the mascot, the title and these stand
+  one above the other. The page goes by itself once no session waits. Any button acknowledges it and brings that page back; the same wait
   going on does not cover the screen or beep again.
 - The status bar is white, like the stock firmware's. At its left, an icon shows the link the data
   last came over (Wi-Fi or USB; after the cable is pulled, the first Wi-Fi poll turns it to Wi-Fi even
