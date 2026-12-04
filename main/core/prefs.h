@@ -70,7 +70,8 @@ struct Device {
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with
-// '>', then the link, the age of the data and the Wi-Fi provisioning.
+// '>' (the fourth names the Wi-Fi network joined, HUD-035), then the link, the age of the data and
+// whether aHerald's token is set.
 std::vector<std::string> settings_lines(const HudState &state, Transport transport,
                                         int64_t local_ms, const Device &device, int selected);
 

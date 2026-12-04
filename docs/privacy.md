@@ -10,6 +10,9 @@ cover that link). The one exception is the Weather page.
   answers on there, up to eight) and the HUD token are kept in the device's NVS (`ahud/nets`,
   `ahud/token`). The Wi-Fi driver keeps no copy of its own in flash; the first boot after HUD-034
   erases the copy that earlier firmware let it keep.
+- A network can also be joined from the device's Wi-Fi screen (HUD-035): its name and the password
+  typed on the device's keyboard are saved, once it joins, with the others. The password shows as
+  stars but for its last character and is never logged or sent anywhere but to the access point.
 - To find a saved network, the device scans: it listens to the networks around and sends probe
   requests that name no network. It sends nothing else until it joins one of the saved networks.
 - `aherald --hud-networks` reads back the names and addresses over the USB cable, never a password;

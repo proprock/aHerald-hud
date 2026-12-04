@@ -3,8 +3,10 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <optional>
 #include <vector>
 
+#include "app_event.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -28,6 +30,7 @@ namespace {
 constexpr char kTag[] = "wifi_link";
 constexpr EventBits_t kConnected = BIT0;
 constexpr EventBits_t kDropped = BIT1;  // the link went down, or a join failed
+constexpr EventBits_t kRequest = BIT2;  // the Wi-Fi screen asked for a scan or a join (HUD-035)
 constexpr int kTimeoutMs = 5000;
 constexpr int kJoinMs = 15'000;
 constexpr uint16_t kMaxHeard = 32;
@@ -38,6 +41,15 @@ std::string s_joined;
 std::string s_url;
 std::string s_token;
 char s_problem[64] = "";
+bool s_started = false;
+
+// The Wi-Fi screen's request and its answer, guarded by s_lock (HUD-035).
+enum class Ask { None, Scan, Join };
+Ask s_ask = Ask::None;
+std::string s_ask_ssid;
+std::optional<std::string> s_ask_psk;  // typed; none: the saved one, or an open network
+bool s_answered = false;
+WifiReply s_answer;
 
 void on_event(void *, esp_event_base_t base, int32_t id, void *)
 {
@@ -144,7 +156,8 @@ std::vector<hud::Heard> scan()
     if (esp_wifi_scan_get_ap_records(&count, records.data()) != ESP_OK) count = 0;
     esp_wifi_clear_ap_list();
     for (uint16_t i = 0; i < count; ++i) {
-        heard.push_back({reinterpret_cast<const char *>(records[i].ssid), records[i].rssi});
+        heard.push_back({reinterpret_cast<const char *>(records[i].ssid), records[i].rssi,
+                         records[i].authmode == WIFI_AUTH_OPEN});
     }
     return heard;
 }
@@ -186,40 +199,100 @@ bool join_one()
     return false;
 }
 
+void answer(const WifiReply &reply)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_answer = reply;
+    s_answered = true;
+    xSemaphoreGive(s_lock);
+    app_event_post(AppEvent::WifiReady);
+}
+
+// A scan or a join the Wi-Fi screen asked for. A network joined with a password typed, or an open
+// one not saved yet, is saved once it joins, with the address used last (HUD-035).
+void serve_request()
+{
+    if ((xEventGroupGetBits(s_events) & kRequest) == 0) return;
+    xEventGroupClearBits(s_events, kRequest);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const Ask ask = s_ask;
+    const std::string ssid = s_ask_ssid;
+    std::optional<std::string> psk = std::move(s_ask_psk);
+    s_ask = Ask::None;
+    s_ask_psk.reset();
+    xSemaphoreGive(s_lock);
+    WifiReply reply;
+    if (ask == Ask::Scan) {
+        reply.scan = true;
+        reply.heard = scan();
+        answer(reply);
+        return;
+    }
+    if (ask != Ask::Join) return;
+    const hud::Networks networks = networks_copy();
+    const hud::Network *saved = networks.find(ssid);
+    hud::Network target{ssid, psk ? *psk : saved != nullptr ? saved->psk : std::string(), "", 0};
+    if ((xEventGroupGetBits(s_events) & kConnected) != 0 && esp_wifi_disconnect() == ESP_OK) {
+        xEventGroupWaitBits(s_events, kDropped, pdFALSE, pdFALSE, pdMS_TO_TICKS(2000));
+    }
+    set_joined("");
+    reply.joined = join(target);
+    if (reply.joined) {
+        if (psk || saved == nullptr) {
+            networks_save_device(ssid, target.psk);
+        } else {
+            networks_mark_used(ssid);
+        }
+        const hud::Networks now = networks_copy();
+        const hud::Network *kept = now.find(ssid);
+        s_url = kept != nullptr ? kept->url : std::string();
+        set_joined(ssid);
+    }
+    target.psk.assign(target.psk.size(), '\0');
+    answer(reply);
+}
+
 void task(void *)
 {
     // Rounds of scanning that found nothing to join, in a row: asked less and less often (HUD-002).
     int failures = 0;
     while (true) {
+        serve_request();
         if ((xEventGroupGetBits(s_events) & kConnected) == 0) {
             set_joined("");
+            if (networks_copy().list.empty()) {
+                // Started for the Wi-Fi screen with nothing saved: only its requests wake it.
+                xEventGroupWaitBits(s_events, kRequest, pdFALSE, pdFALSE, portMAX_DELAY);
+                continue;
+            }
             if (!join_one()) {
                 const int64_t delay = hud::reconnect_delay_ms(failures);
                 failures = failures < 1000 ? failures + 1 : failures;
-                vTaskDelay(pdMS_TO_TICKS(delay));
+                xEventGroupWaitBits(s_events, kRequest, pdFALSE, pdFALSE, pdMS_TO_TICKS(delay));
                 continue;
             }
             failures = 0;
         }
-        if (model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty()) poll_once();
+        if (model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty() &&
+            !s_token.empty()) {
+            // A network joined from the device before aHerald was provisioned over USB: no poll.
+            poll_once();
+        }
         bool external = true;
         sticky_charger_read(external);
         // While USB is fresh, wake when it stops being so: after the cable is pulled, the first poll
         // then confirms the data before it goes stale (AH-342). A dropped link wakes it at once.
         const int64_t wait =
             hud::next_poll_in_ms(model_usb_fresh_left_ms(), external ? 15'000 : 60'000);
-        xEventGroupWaitBits(s_events, kDropped, pdTRUE, pdFALSE, pdMS_TO_TICKS(wait));
+        xEventGroupWaitBits(s_events, kDropped | kRequest, pdFALSE, pdFALSE, pdMS_TO_TICKS(wait));
+        xEventGroupClearBits(s_events, kDropped);
     }
 }
 
-}  // namespace
-
-esp_err_t wifi_link_start()
+// Starts the radio and the task once; false when a stage failed (wifi_link_problem() says which).
+esp_err_t start_radio()
 {
-    if (networks_copy().list.empty()) {
-        ESP_LOGI(kTag, "no network saved: USB only");
-        return ESP_OK;
-    }
+    if (s_started) return ESP_OK;
     s_token = hud_token();
     Started started;
     s_events = xEventGroupCreate();
@@ -258,7 +331,60 @@ esp_err_t wifi_link_start()
     if (xTaskCreate(task, "wifi_link", 8192, nullptr, 4, nullptr) != pdPASS) {
         return failed(started, "poll task", ESP_ERR_NO_MEM);
     }
+    s_started = true;
+    s_problem[0] = '\0';
     return ESP_OK;
+}
+
+// Hands a request to the task, starting the radio first when it is off.
+bool ask(Ask what, const std::string &ssid, std::optional<std::string> psk)
+{
+    if (start_radio() != ESP_OK) return false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_ask = what;
+    s_ask_ssid = ssid;
+    s_ask_psk = std::move(psk);
+    xSemaphoreGive(s_lock);
+    xEventGroupSetBits(s_events, kRequest);
+    return true;
+}
+
+}  // namespace
+
+esp_err_t wifi_link_start()
+{
+    if (networks_copy().list.empty()) {
+        ESP_LOGI(kTag, "no network saved: USB only");
+        return ESP_OK;
+    }
+    return start_radio();
+}
+
+bool wifi_link_scan() { return ask(Ask::Scan, "", std::nullopt); }
+
+bool wifi_link_join(const std::string &ssid, std::optional<std::string> psk)
+{
+    return ask(Ask::Join, ssid, std::move(psk));
+}
+
+bool wifi_link_take(WifiReply &reply)
+{
+    if (s_lock == nullptr) return false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const bool answered = s_answered;
+    if (answered) reply = std::move(s_answer);
+    s_answered = false;
+    xSemaphoreGive(s_lock);
+    return answered;
+}
+
+std::string wifi_link_joined()
+{
+    if (s_lock == nullptr) return "";
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    std::string joined = s_joined;
+    xSemaphoreGive(s_lock);
+    return joined;
 }
 
 void wifi_link_forgotten(const std::string &ssid)

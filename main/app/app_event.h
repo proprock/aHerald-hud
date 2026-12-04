@@ -19,6 +19,8 @@ enum class AppEvent {
     WeatherReady,
     // aHerald asked over USB to show a page; app::usb_link_take_show() has it (HUD-019).
     Show,
+    // The Wi-Fi screen's scan or join finished; app::wifi_link_take() has it (HUD-035).
+    WifiReady,
 };
 
 esp_err_t app_event_init();

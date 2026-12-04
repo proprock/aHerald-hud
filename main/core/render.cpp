@@ -502,9 +502,69 @@ Rect city_row(const Rect &area, int i)
     return Rect{area.x + kMargin, top + i * height, area.w - 2 * kMargin, height - kKeyGap};
 }
 
+namespace {
+
+// Rows on the Wi-Fi screen: the networks, then SCAN AGAIN and BACK.
+constexpr int kWifiRows = static_cast<int>(kMaxListed) + kListExtra;
+// Above the keys: the network, the password typed and the hint.
+constexpr int kKeysTop = 150;
+// A row of ten letters is twenty half keys wide.
+constexpr int kHalfKeys = 20;
+
+// The rows of the result under a join: the last ones of the screen.
+Rect result_row(const Rect &area, int i) { return wifi_row(area, kWifiRows - kFailedEntries + i); }
+
+}  // namespace
+
+Rect wifi_row(const Rect &area, int i)
+{
+    const int top = area.y + kStatusBarHeight + kListTop;
+    const int height = (area.y + area.h - kMargin - top) / kWifiRows;
+    return Rect{area.x + kMargin, top + i * height, area.w - 2 * kMargin, height - 6};
+}
+
+Rect wifi_key(const Rect &area, const Keyboard &keyboard, int i)
+{
+    const std::vector<Key> keys = keyboard_keys(keyboard);
+    if (i < 0 || i >= static_cast<int>(keys.size())) return Rect{};
+    const Key &key = keys[static_cast<size_t>(i)];
+    // Where the key starts in its row and how wide the row is, in half keys; a short row is centred.
+    int start = 0;
+    int row = 0;
+    for (int j = 0; j < static_cast<int>(keys.size()); ++j) {
+        if (keys[static_cast<size_t>(j)].row != key.row) continue;
+        if (j < i) start += keys[static_cast<size_t>(j)].width;
+        row += keys[static_cast<size_t>(j)].width;
+    }
+    const int top = area.y + kStatusBarHeight + kKeysTop;
+    const int height = (area.y + area.h - kMargin - top) / 5;
+    const int inner = area.w - 2 * kMargin;
+    const int left = area.x + kMargin + (kHalfKeys - row) * inner / kHalfKeys / 2;
+    return Rect{left + start * inner / kHalfKeys + 3, top + key.row * height + 3,
+                key.width * inner / kHalfKeys - 6, height - 6};
+}
+
 int tap_target(const View &view, const Rect &area, int x, int y)
 {
     if (view.page == Page::Home && !view.takeover) return home_tile_at(area, x, y);
+    if (view.wifi != WifiStep::Off && !view.takeover) {
+        if (view.wifi == WifiStep::Keys) {
+            const int keys = static_cast<int>(keyboard_keys(view.keyboard).size());
+            for (int i = 0; i < keys; ++i) {
+                if (contains(wifi_key(area, view.keyboard, i), x, y)) return i;
+            }
+        } else if (view.wifi == WifiStep::List) {
+            const int rows = static_cast<int>(view.heard.size()) + kListExtra;
+            for (int i = 0; i < rows; ++i) {
+                if (contains(wifi_row(area, i), x, y)) return i;
+            }
+        } else if (view.wifi == WifiStep::Result) {
+            for (int i = 0; i < (view.joined ? 1 : kFailedEntries); ++i) {
+                if (contains(result_row(area, i), x, y)) return i;
+            }
+        }
+        return -1;
+    }
     if (!view.city || view.takeover) return -1;
     const int count = view.listing ? kCitiesListed : kCityKeyCount;
     for (int i = 0; i < count; ++i) {
@@ -800,11 +860,122 @@ void city_picker(Canvas &canvas, const Rect &area, const View &view, const Devic
     }
 }
 
+// A row of the Wi-Fi screen: dark when selected, with a name at the left and, for a network, its
+// mark and signal bars at the right.
+void wifi_entry(Canvas &canvas, const Rect &row, bool selected, const std::string &name, const Listed *network)
+{
+    const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+    fill(canvas, row, GrayLevel::Black);
+    if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
+    int right = row.x + row.w - kMargin;
+    if (network != nullptr) {
+        // Four bars, rising, filled up to the signal.
+        constexpr int kBar = 6;
+        const int bars = signal_bars(network->rssi);
+        const int base = row.y + row.h - 8;
+        const int tall = row.h - 16;
+        right -= 4 * (kBar + 3);
+        for (int b = 0; b < 4; ++b) {
+            const int h = tall * (b + 1) / 4;
+            const Rect bar{right + b * (kBar + 3), base - h, kBar, h};
+            if (b < bars) {
+                fill(canvas, bar, ink);
+            } else {
+                canvas.draw_rect(bar.x, bar.y, bar.w, bar.h, ink);
+            }
+        }
+        const char *mark = network->saved ? "SAVED" : network->open ? "OPEN" : "";
+        right -= 12 + text_width(mark, 2);
+        text(canvas, right, row.y + (row.h - kFontHeight * 2) / 2, mark, 2, ink);
+    }
+    const int width = right - row.x - kMargin - 12;
+    const int scale = fit(name, 3, width);
+    text(canvas, row.x + kMargin, row.y + (row.h - kFontHeight * scale) / 2, ascii_fold(name, chars_in(width, scale)), scale,
+         ink);
+}
+
+// The Wi-Fi screen (HUD-035): the networks a scan heard, the keyboard for a password, the join under
+// way, and how it went. The password shows as stars but for its last character.
+void wifi_screen(Canvas &canvas, const Rect &area, const View &view, const Device &device)
+{
+    const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
+    const std::string ssid = ascii_fold(view.wifi_ssid, 32);
+    switch (view.wifi) {
+    case WifiStep::List: {
+        const int listed = static_cast<int>(view.heard.size());
+        centered(canvas, body, body.y + kMargin,
+                 view.scanning ? "LOOKING FOR NETWORKS..." : listed == 0 ? "NO NETWORK HEARD" : "CHOOSE A NETWORK", 3);
+        for (int i = 0; i < listed; ++i) {
+            const Listed &network = view.heard[static_cast<size_t>(i)];
+            wifi_entry(canvas, wifi_row(area, i), i == view.entry, network.ssid, &network);
+        }
+        wifi_entry(canvas, wifi_row(area, listed), view.entry == listed, "SCAN AGAIN", nullptr);
+        wifi_entry(canvas, wifi_row(area, listed + 1), view.entry == listed + 1, "BACK", nullptr);
+        break;
+    }
+    case WifiStep::Keys: {
+        centered(canvas, body, body.y + 8, "PASSWORD FOR " + ssid, 3);
+        const Rect field{body.x + kMargin, body.y + 40, body.w - 2 * kMargin, kFontHeight * 4 + 16};
+        fill(canvas, field, GrayLevel::Black);
+        fill(canvas, Rect{field.x + 3, field.y + 3, field.w - 6, field.h - 6}, GrayLevel::White);
+        const std::string shown = masked(view.keyboard) + "_";
+        text(canvas, field.x + 12, field.y + 8, shown, fit(shown, 4, field.w - 24));
+        const size_t typed = view.keyboard.typed.size();
+        centered(canvas, body, field.y + field.h + 12,
+                 typed < kMinPassword ? "8 TO 63 CHARACTERS" : std::to_string(typed) + " CHARACTERS, JOIN WHEN DONE", 2);
+        const std::vector<Key> keys = keyboard_keys(view.keyboard);
+        for (int i = 0; i < static_cast<int>(keys.size()); ++i) {
+            const Rect key = wifi_key(area, view.keyboard, i);
+            const bool selected = i == view.keyboard.key;
+            fill(canvas, key, GrayLevel::Black);
+            if (!selected) fill(canvas, Rect{key.x + 2, key.y + 2, key.w - 4, key.h - 4}, GrayLevel::White);
+            // An active SHIFT keeps a second frame.
+            if (keys[static_cast<size_t>(i)].kind == KeyKind::Shift && view.keyboard.shift && !selected) {
+                canvas.draw_rect(key.x + 5, key.y + 5, key.w - 10, key.h - 10);
+            }
+            const std::string label = key_label(keys[static_cast<size_t>(i)], view.keyboard);
+            const int scale = fit(label, label.size() == 1 ? 3 : 2, key.w - 8);
+            text(canvas, key.x + (key.w - text_width(label, scale)) / 2, key.y + (key.h - kFontHeight * scale) / 2,
+                 label, scale, selected ? GrayLevel::White : GrayLevel::Black);
+        }
+        break;
+    }
+    case WifiStep::Joining:
+        centered(canvas, body, body.y + body.h / 3, "JOINING", 5);
+        centered(canvas, body, body.y + body.h / 3 + kFontHeight * 5 + 24, ssid, 3);
+        break;
+    case WifiStep::Result: {
+        int y = body.y + body.h / 6;
+        centered(canvas, body, y, view.joined ? "JOINED" : "COULD NOT JOIN", 5);
+        y += kFontHeight * 5 + 24;
+        centered(canvas, body, y, ssid, 3);
+        y += kFontHeight * 3 + 20;
+        if (view.joined && !device.token_set) {
+            paragraph(canvas, Rect{body.x + kMargin, y, body.w - 2 * kMargin, 0}, y,
+                      "For aHerald's data, connect the cable once and run aherald --hud-provision", 2);
+        } else if (!view.joined) {
+            centered(canvas, body, y, "CHECK THE PASSWORD OR MOVE CLOSER", 2);
+        }
+        if (view.joined) {
+            wifi_entry(canvas, result_row(area, 0), true, "DONE", nullptr);
+        } else {
+            const char *const entries[kFailedEntries] = {"TRY AGAIN", "PASSWORD", "BACK"};
+            for (int i = 0; i < kFailedEntries; ++i) wifi_entry(canvas, result_row(area, i), i == view.entry, entries[i], nullptr);
+        }
+        break;
+    }
+    case WifiStep::Off: break;
+    }
+}
+
 Screen screen_for(const HudState &state, const View &view)
 {
     const Problem problem = state.problem();
     if (view.takeover && problem == Problem::None && state.any_needs_you()) return Screen::NeedsYou;
-    if (view.page == Page::Settings) return view.city ? Screen::City : Screen::Settings;
+    if (view.page == Page::Settings) {
+        if (view.city) return Screen::City;
+        return view.wifi != WifiStep::Off ? Screen::Wifi : Screen::Settings;
+    }
     // About says what is wrong, so it shows over every problem too (HUD-023).
     if (view.page == Page::About) return Screen::About;
     if (view.page == Page::Home) return Screen::Home;
@@ -856,6 +1027,9 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         break;
     case Screen::City:
         city_picker(canvas, area, view, device);
+        break;
+    case Screen::Wifi:
+        wifi_screen(canvas, area, view, device);
         break;
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);

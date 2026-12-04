@@ -122,12 +122,6 @@ hud::Networks networks_copy()
     return s_networks;
 }
 
-bool wifi_provisioned()
-{
-    Locked locked;
-    return !s_networks.list.empty() && !s_token.empty();
-}
-
 std::string hud_token()
 {
     Locked locked;
@@ -158,6 +152,16 @@ esp_err_t networks_forget(const std::string &ssid, bool &forgotten)
     hud::Networks networks = s_networks;
     forgotten = networks.forget(ssid);
     if (!forgotten) return ESP_OK;
+    const esp_err_t result = write_networks(networks);
+    if (result == ESP_OK) s_networks = std::move(networks);
+    return result;
+}
+
+esp_err_t networks_save_device(const std::string &ssid, const std::string &psk)
+{
+    Locked locked;
+    hud::Networks networks = s_networks;
+    networks.save(ssid, psk, std::nullopt);
     const esp_err_t result = write_networks(networks);
     if (result == ESP_OK) s_networks = std::move(networks);
     return result;

@@ -59,12 +59,20 @@ run a command. The wire format is aHerald's
   [docs/privacy.md](docs/privacy.md). Weather data by Open-Meteo.com, place names by GeoNames, both
   CC BY 4.0.
 - **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
-  refused or aHerald needs newer firmware, and says which of those it is. Three items: the wait sound
+  refused or aHerald needs newer firmware, and says which of those it is. Four items: the wait sound
   (off keeps the Needs-you page, only without the beep), the mascots on the pages, both on by default,
-  and the city for the Weather page; all kept in NVS apart from the Wi-Fi settings, so provisioning
-  again keeps them. Below them: the
-  link, how old the data is, and whether Wi-Fi is provisioned or why it is off. The Wi-Fi password
+  the city for the Weather page, and WI-FI with the network joined (or NOT JOINED, NONE SAVED, or OFF
+  with the reason); all kept in NVS apart from the Wi-Fi settings, so provisioning again keeps them.
+  Below them: the link, how old the data is, and whether aHerald's token is set. The Wi-Fi password
   and the token are never shown.
+- **Wi-Fi screen** (HUD-035): OK on WI-FI scans and lists the networks heard, strongest first, with
+  signal bars and SAVED or OPEN; SCAN AGAIN and BACK follow. A saved or open network joins at once; a
+  locked one opens a keyboard (digits, letters, SHIFT for one capital, SYM for symbols, SPACE, DEL,
+  BACK, JOIN once 8 to 63 characters are typed). UP and DOWN step over the keys, OK presses one, a
+  tap hits it; OK held goes back. The password shows as stars but for its last character. A network
+  joined from the device is saved with the address of the network used last; aHerald's data still
+  needs `aherald --hud-provision` once over USB for the token. A failed join offers TRY AGAIN,
+  PASSWORD and BACK.
 - **About**: opened from its tile on Home, over any problem like Settings: the firmware's version with
   its commit (see Build),
   its commit's date in UTC (a reproducible build has no build time), the app partition's size, the

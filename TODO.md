@@ -162,11 +162,18 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   5. USB keeps working through every Wi-Fi failure.
 
 - [ ] **HUD-035 — Join a network from the device.**
-  Asked by the owner on 2026-12-04. Settings gains WI-FI; its screen lists what a scan heard, by
-  signal, with SAVED and OPEN marks; a locked network opens an on-device keyboard laid out after
-  pocketplay's (MIT, used as a reference only). Only the name and password are entered on the device;
-  the network is saved once it joins and takes the address used last; the address and token stay
-  USB-only. Needs HUD-034 and an AGENTS.md change to the "provisioning only over USB" rule.
+  Asked by the owner on 2026-12-04. Settings gains WI-FI (the network joined); OK on it scans and
+  lists the networks heard by signal, marked SAVED or OPEN, then SCAN AGAIN and BACK; a saved or open
+  network joins at once, a locked one opens a keyboard laid out after pocketplay's (MIT, layout only):
+  digits, letters, one-letter SHIFT, SYM, SPACE, DEL, BACK, JOIN (8 to 63 characters). The password
+  shows as stars but for its last character. A network joined is saved with the address used last;
+  the address and token stay USB-only (AGENTS.md "Network" changed). Implemented with host tests on
+  `feature/HUD-034-known-networks`; `idf.py build` passes. Remains, on the Sticky:
+  1. the list, keyboard and results read well in both orientations, with buttons and with taps;
+  2. a network joined from the device is saved (`aherald --hud-networks`) and joined again after a
+     restart; a wrong password ends in COULD NOT JOIN within about 15 s;
+  3. on a device with nothing saved the screen starts the radio and lists networks;
+  4. the password never shows in a screenshot (`aherald --hud-screenshot`) beyond its last character.
 
 - [ ] **HUD-036 — Settings redesigned after the stock firmware.**
   Asked by the owner on 2026-12-04; waits for the owner's photos of the stock firmware's settings.

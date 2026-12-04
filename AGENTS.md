@@ -46,8 +46,10 @@ do not duplicate them here, link them.
   and RAM growth) and the owner's agreement; record its origin and license in `NOTICE.md`.
 - **Assets.** Images and fonts need a known license, recorded with their origin; note the build size
   growth in the pull request.
-- **Network.** Wi-Fi is off until provisioned. Provisioning (SSID, PSK, URL, token) is accepted only
-  over USB. Requests are bounded in size (2048-byte snapshot) and time; retries are rate-limited.
+- **Network.** Wi-Fi is off until a network is saved or the Wi-Fi screen is opened. Provisioning
+  (SSID, PSK, URL, token) is accepted only over USB; agreed by the owner on 2026-12-04 (HUD-035), a
+  network's SSID and password may also be entered on the device, never aHerald's URL or token. A
+  password typed on the device is shown as stars but for its last character and never logged. Requests are bounded in size (2048-byte snapshot) and time; retries are rate-limited.
 
 ## Secrets and privacy
 

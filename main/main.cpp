@@ -99,6 +99,7 @@ std::optional<hud::Button> button_of(AppEvent event)
     case AppEvent::OrientationChanged:
     case AppEvent::Touched:
     case AppEvent::WeatherReady:
+    case AppEvent::WifiReady:
     case AppEvent::Show: break;
     }
     return std::nullopt;
@@ -116,6 +117,7 @@ const char *event_name(AppEvent event)
     case AppEvent::Touched: return "touch";
     case AppEvent::WeatherReady: return "weather";
     case AppEvent::Show: return "show";
+    case AppEvent::WifiReady: return "wifi";
     }
     return "?";
 }
@@ -258,7 +260,8 @@ extern "C" void app_main()
     hud::Device device;
     device.prefs = app::prefs_load();
     device.firmware = app::firmware_info();
-    device.provisioned = app::wifi_provisioned();
+    device.provisioned = !app::networks_copy().list.empty();
+    device.token_set = !app::hud_token().empty();
     device.wifi_problem = app::wifi_link_problem();
     // The Clock's time before any data comes (HUD-013).
     device.utc_offset = app::utc_offset_load();
@@ -294,6 +297,8 @@ extern "C" void app_main()
         if (draw) {
             // Settings saved since boot change NVS's use, which About shows (HUD-023).
             if (nav.page() == hud::Page::About) app::firmware_nvs(device.firmware);
+            device.wifi_joined = app::wifi_link_joined();
+            device.wifi_problem = app::wifi_link_problem();
 #if AHUD_MEASURE
             const int64_t t_start = esp_timer_get_time();
             int64_t t_locked = 0;
@@ -455,6 +460,23 @@ extern "C" void app_main()
                 full = true;
             }
             apply_city_action(action, after, device, weather_poll);
+            // The Wi-Fi screen (HUD-035): a radio that cannot start answers at once.
+            if (action == hud::Action::ScanWifi && !app::wifi_link_scan()) nav.on_wifi_scan({});
+            if (action == hud::Action::JoinWifi &&
+                !app::wifi_link_join(after.wifi_ssid, after.with_password
+                                                          ? std::optional<std::string>(after.keyboard.typed)
+                                                          : std::nullopt)) {
+                nav.on_wifi_join(false);
+            }
+            app::WifiReply wifi;
+            if (event == AppEvent::WifiReady && app::wifi_link_take(wifi)) {
+                if (wifi.scan) {
+                    nav.on_wifi_scan(hud::wifi_list(app::networks_copy(), wifi.heard));
+                } else {
+                    nav.on_wifi_join(wifi.joined);
+                    device.provisioned = !app::networks_copy().list.empty();
+                }
+            }
             hud::ShowRequest show;
             if (event == AppEvent::Show && app::usb_link_take_show(show)) {
                 if (show.page) nav.show(*show.page);

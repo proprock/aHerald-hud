@@ -3802,6 +3802,8 @@ void the_password_shows_only_its_last_character_until_the_next_key()
     CHECK(masked(kb) == "***");
     type_key(kb, KeyKind::Delete);
     CHECK(masked(kb) == "**");
+    // Moving wraps both ways.
+    kb.key = 0;
     move_key(kb, -1);
     CHECK(kb.key == static_cast<int>(keyboard_keys(kb).size()) - 1);
     move_key(kb, 1);
@@ -3907,6 +3909,100 @@ void the_wifi_item_names_the_network_joined()
     CHECK(settings_lines(state, Transport::Usb, kNow, device, kWifiItem)[kWifiItem] == "> WI-FI: Home");
 }
 
+// The Wi-Fi screen's rows and keys stay inside the page, apart, and taps hit them, in both
+// orientations and both layouts of the keyboard.
+void taps_hit_the_wifi_rows_and_keys()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        Nav nav;
+        open_wifi(nav, state);
+        nav.on_wifi_scan(some_networks());
+        View view = nav.view(state);
+        const int rows = static_cast<int>(view.heard.size()) + kListExtra;
+        for (int i = 0; i < rows; ++i) {
+            const Rect r = wifi_row(area, i);
+            CHECK(r.h > 30 && inside(r, area) && r.y >= kStatusBarHeight);
+            CHECK(tap_target(view, area, r.x + r.w / 2, r.y + r.h / 2) == i);
+            for (int j = 0; j < i; ++j) CHECK(!overlaps(r, wifi_row(area, j)));
+        }
+        const Rect office = wifi_row(area, 2);
+        nav.tap(tap_target(view, area, office.x + 4, office.y + 4), state, kSettingItems);
+        CHECK(nav.view(state).wifi == WifiStep::Keys);
+        for (bool symbols : {false, true}) {
+            Keyboard kb;
+            kb.symbols = symbols;
+            view = nav.view(state);
+            view.keyboard = kb;
+            const int keys = static_cast<int>(keyboard_keys(kb).size());
+            for (int i = 0; i < keys; ++i) {
+                const Rect k = wifi_key(area, kb, i);
+                CHECK(k.w > 30 && k.h > 30 && inside(k, area) && k.y >= kStatusBarHeight + 100);
+                CHECK(tap_target(view, area, k.x + k.w / 2, k.y + k.h / 2) == i);
+                for (int j = 0; j < i; ++j) CHECK(!overlaps(k, wifi_key(area, kb, j)));
+            }
+        }
+    }
+}
+
+// Each step of the Wi-Fi screen draws in black and white; the password is drawn as stars only, so
+// two passwords of one length look the same once the last character is hidden.
+void the_wifi_screen_draws_each_step_without_the_password()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const std::string size = std::to_string(w);
+        Device device;
+        device.provisioned = true;
+        Nav nav;
+        open_wifi(nav, state);
+        Image scanning(w, h);
+        render(scanning.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
+        nav.on_wifi_scan(some_networks());
+        Image list(w, h);
+        render(list.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
+        list.save("wifi-list-" + size);
+        CHECK(list.only_black_and_white() && list.buffer != scanning.buffer);
+        View view = nav.view(state);
+        view.wifi = WifiStep::Keys;
+        view.wifi_ssid = "Office";
+        view.keyboard.typed = "secret-one";
+        Image one(w, h);
+        render(one.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        view.keyboard.typed = "public-two";
+        Image two(w, h);
+        render(two.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        CHECK(one.buffer == two.buffer);
+        view.keyboard.reveal = true;
+        view.keyboard.shift = true;
+        Image keys(w, h);
+        render(keys.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        keys.save("wifi-keys-" + size);
+        CHECK(keys.only_black_and_white() && keys.buffer != two.buffer);
+        view.keyboard.symbols = true;
+        Image symbols(w, h);
+        render(symbols.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        symbols.save("wifi-symbols-" + size);
+        view.wifi = WifiStep::Result;
+        view.joined = false;
+        Image failed(w, h);
+        render(failed.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        failed.save("wifi-failed-" + size);
+        view.joined = true;
+        Image joined(w, h);
+        render(joined.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        joined.save("wifi-joined-" + size);
+        CHECK(failed.only_black_and_white() && joined.only_black_and_white() && failed.buffer != joined.buffer);
+        Image settings(w, h);
+        device.wifi_joined = "Office";
+        render(settings.canvas, state, View{Page::Settings, false, kWifiItem}, Transport::Usb, kNow, Power{}, device);
+        settings.save("wifi-settings-" + size);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -3965,6 +4061,9 @@ int main(int argc, char **argv)
         {"a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_back",
          a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_back},
         {"the_wifi_item_names_the_network_joined", the_wifi_item_names_the_network_joined},
+        {"taps_hit_the_wifi_rows_and_keys", taps_hit_the_wifi_rows_and_keys},
+        {"the_wifi_screen_draws_each_step_without_the_password",
+         the_wifi_screen_draws_each_step_without_the_password},
         {"the_show_request_fixture_is_read", the_show_request_fixture_is_read},
         {"a_show_request_takes_what_it_knows_and_needs_an_id",
          a_show_request_takes_what_it_knows_and_needs_an_id},

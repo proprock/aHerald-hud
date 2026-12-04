@@ -85,6 +85,10 @@ std::vector<std::string> settings_lines(const HudState &state, Transport transpo
         std::string("WAIT SOUND: ") + on_off(device.prefs.sound),
         std::string("MASCOTS: ") + on_off(device.prefs.mascots),
         "CITY: " + (device.weather.city ? device.weather.city->name : std::string("NONE")),
+        "WI-FI: " + (!device.wifi_problem.empty() ? "OFF, " + ascii_fold(device.wifi_problem, 60)
+                     : !device.wifi_joined.empty() ? ascii_fold(device.wifi_joined, 32)
+                     : device.provisioned          ? std::string("NOT JOINED")
+                                                   : std::string("NONE SAVED")),
     };
     for (int i = 0; i < kSettingItems; ++i) lines.push_back((i == selected ? "> " : "  ") + items[i]);
 
@@ -102,11 +106,8 @@ std::vector<std::string> settings_lines(const HudState &state, Transport transpo
     case Freshness::Stale: lines.push_back("DATA: STALE, " + age + " AGO"); break;
     }
 
-    if (!device.wifi_problem.empty()) {
-        lines.push_back("WI-FI: OFF, " + ascii_fold(device.wifi_problem, 60));
-    } else {
-        lines.push_back(device.provisioned ? "WI-FI: PROVISIONED" : "WI-FI: NOT PROVISIONED");
-    }
+    // Whether it is set, never the token itself.
+    lines.push_back(device.token_set ? "AHERALD TOKEN: SET" : "AHERALD TOKEN: NOT SET");
     return lines;
 }
 

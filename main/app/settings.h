@@ -20,8 +20,6 @@ esp_err_t settings_init();
 
 // A copy of the saved networks; safe from any task.
 hud::Networks networks_copy();
-// Whether a network and the HUD token are saved.
-bool wifi_provisioned();
 // The HUD token, empty when none was provisioned.
 std::string hud_token();
 // Adds the provisioned network with its address, or replaces the one with its SSID, and sets the
@@ -29,6 +27,8 @@ std::string hud_token();
 esp_err_t networks_provision(const hud::Provision &provision);
 // Forgets a network; `forgotten` is false when none had that SSID.
 esp_err_t networks_forget(const std::string &ssid, bool &forgotten);
+// Saves a network joined from the device with the address of the network used last (HUD-035).
+esp_err_t networks_save_device(const std::string &ssid, const std::string &psk);
 // Marks the network joined as the one used last.
 esp_err_t networks_mark_used(const std::string &ssid);
 

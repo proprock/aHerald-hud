@@ -19,6 +19,7 @@ namespace hud {
 // What fills the screen below the status bar.
 enum class Screen {
     City,
+    Wifi,  // the Wi-Fi screen over Settings (HUD-035)
     Waiting,
     UpdateFirmware,
     Reprovision,
@@ -71,8 +72,12 @@ Rect home_tile(const Rect &area, int index);
 // The city picker's key `i` and listed city `i` in `area` (HUD-014).
 Rect city_key(const Rect &area, int i);
 Rect city_row(const Rect &area, int i);
+// The Wi-Fi screen's row `i` (a network, SCAN AGAIN or BACK, or an entry under a join's result)
+// and keyboard key `i` in `area` (HUD-035).
+Rect wifi_row(const Rect &area, int i);
+Rect wifi_key(const Rect &area, const Keyboard &keyboard, int i);
 // What a tap at (x, y) of `area` hits for Nav::tap(): the Home tile, the picker's key or listed
-// city; -1 for none.
+// city, the Wi-Fi screen's row or key; -1 for none.
 int tap_target(const View &view, const Rect &area, int x, int y);
 
 // The Home tile at upright point (x, y) of `area`; -1 when it is on none.

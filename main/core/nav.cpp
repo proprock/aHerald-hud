@@ -40,6 +40,7 @@ void Nav::move_to(Page page)
 {
     if (page == page_) return;
     city_ = false;
+    close_wifi();
     if (page == Page::Home) tile_ = tile_index(page_);
     if (page == Page::Settings) setting_ = 0;
     page_ = page;
@@ -59,6 +60,8 @@ Action Nav::press(Button button, const HudState &state, int settings)
         return Action::None;
     case Page::Settings:
         if (city_) return city_press(button, step);
+        if (wifi_ != WifiStep::Off) return wifi_press(button, step);
+        if (button == Button::Ok && setting_ == kWifiItem) return open_wifi();
         if (button == Button::Ok && setting_ == kCityItem) {
             open_city();
             return Action::None;
@@ -97,6 +100,23 @@ Action Nav::tap(int tile, const HudState &state, int settings)
             return city_press(Button::Ok, 0);
         }
         return Action::None;
+    }
+    if (page_ == Page::Settings && wifi_ != WifiStep::Off) {
+        if (acknowledged(state)) return Action::None;
+        int count = 0;
+        switch (wifi_) {
+        case WifiStep::List: count = static_cast<int>(heard_.size()) + kListExtra; break;
+        case WifiStep::Keys: count = static_cast<int>(keyboard_keys(keyboard_).size()); break;
+        case WifiStep::Result: count = joined_ ? 1 : kFailedEntries; break;
+        default: break;
+        }
+        if (tile < 0 || tile >= count) return Action::None;
+        if (wifi_ == WifiStep::Keys) {
+            keyboard_.key = tile;
+        } else {
+            entry_ = tile;
+        }
+        return wifi_press(Button::Ok, 0);
     }
     if (page_ != Page::Home) return press(Button::Ok, state, settings);
     if (acknowledged(state)) return Action::None;
@@ -168,10 +188,113 @@ Action Nav::city_press(Button button, int step)
     return Action::None;
 }
 
-Action Nav::wifi_press(Button, int) { return Action::None; }
-Action Nav::pick_network() { return Action::None; }
-void Nav::on_wifi_scan(std::vector<Listed>) {}
-void Nav::on_wifi_join(bool) {}
+Action Nav::open_wifi()
+{
+    wifi_ = WifiStep::List;
+    heard_.clear();
+    scanning_ = true;
+    entry_ = 0;
+    return Action::ScanWifi;
+}
+
+void Nav::close_wifi()
+{
+    wifi_ = WifiStep::Off;
+    // The password is not kept once the screen is left.
+    keyboard_ = Keyboard{};
+}
+
+Action Nav::pick_network()
+{
+    const Listed &network = heard_[static_cast<size_t>(entry_)];
+    wifi_ssid_ = network.ssid;
+    keyboard_ = Keyboard{};
+    if (network.saved || network.open) {
+        with_password_ = false;
+        wifi_ = WifiStep::Joining;
+        return Action::JoinWifi;
+    }
+    wifi_ = WifiStep::Keys;
+    return Action::None;
+}
+
+Action Nav::wifi_press(Button button, int step)
+{
+    const int listed = static_cast<int>(heard_.size());
+    switch (wifi_) {
+    case WifiStep::List:
+        if (button == Button::LongOk) {
+            close_wifi();
+        } else if (button != Button::Ok) {
+            entry_ = wrap(entry_ + step, listed + kListExtra);
+        } else if (entry_ < listed) {
+            return pick_network();
+        } else if (entry_ == listed) {
+            return open_wifi();  // SCAN AGAIN
+        } else {
+            close_wifi();  // BACK
+        }
+        return Action::None;
+    case WifiStep::Keys:
+        if (button == Button::LongOk) {
+            wifi_ = WifiStep::List;
+        } else if (button != Button::Ok) {
+            move_key(keyboard_, step);
+        } else {
+            const KeyResult result = press_key(keyboard_, keyboard_.key);
+            if (result == KeyResult::Back) wifi_ = WifiStep::List;
+            if (result == KeyResult::Join) {
+                with_password_ = true;
+                wifi_ = WifiStep::Joining;
+                return Action::JoinWifi;
+            }
+        }
+        return Action::None;
+    case WifiStep::Joining:
+        // The join goes on; its result is dropped once the screen is left.
+        if (button == Button::LongOk) close_wifi();
+        return Action::None;
+    case WifiStep::Result:
+        if (joined_) {
+            if (button == Button::Ok || button == Button::LongOk) close_wifi();
+            return Action::None;
+        }
+        if (button == Button::LongOk) {
+            wifi_ = WifiStep::List;
+        } else if (button != Button::Ok) {
+            entry_ = wrap(entry_ + step, kFailedEntries);
+        } else if (entry_ == kTryAgain) {
+            wifi_ = WifiStep::Joining;
+            return Action::JoinWifi;
+        } else if (entry_ == kPassword) {
+            keyboard_ = Keyboard{};
+            wifi_ = WifiStep::Keys;
+        } else {
+            wifi_ = WifiStep::List;
+            entry_ = 0;
+        }
+        return Action::None;
+    case WifiStep::Off: break;
+    }
+    return Action::None;
+}
+
+void Nav::on_wifi_scan(std::vector<Listed> heard)
+{
+    if (wifi_ == WifiStep::Off) return;
+    heard_ = std::move(heard);
+    scanning_ = false;
+    entry_ = 0;
+}
+
+void Nav::on_wifi_join(bool joined)
+{
+    if (wifi_ != WifiStep::Joining) return;
+    wifi_ = WifiStep::Result;
+    joined_ = joined;
+    entry_ = 0;
+    if (joined) keyboard_ = Keyboard{};
+}
 
 void Nav::on_search_result(int found)
 {
@@ -189,6 +312,14 @@ View Nav::view(const HudState &state) const
     view.key = key_;
     view.listing = listing_;
     view.choice = choice_;
+    if (page_ == Page::Settings) view.wifi = wifi_;
+    view.heard = heard_;
+    view.scanning = scanning_;
+    view.entry = entry_;
+    view.wifi_ssid = wifi_ssid_;
+    view.with_password = with_password_;
+    view.keyboard = keyboard_;
+    view.joined = joined_;
     return view;
 }
 

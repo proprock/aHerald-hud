@@ -1,8 +1,11 @@
 #pragma once
 
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "esp_err.h"
+#include "networks.h"
 
 namespace app {
 
@@ -17,6 +20,22 @@ esp_err_t wifi_link_start();
 const char *wifi_link_problem();
 // A network was forgotten over USB: leaves it when it is the one joined.
 void wifi_link_forgotten(const std::string &ssid);
+// The Wi-Fi screen's requests (HUD-035), served by the Wi-Fi task, which starts first when it is
+// off; false when it could not start. The answer comes as AppEvent::WifiReady.
+// A scan of the networks around.
+bool wifi_link_scan();
+// Joins `ssid` with the password typed, or without `psk` with the saved one or none. A network
+// joined with a password typed, or an open one not saved, is saved once it joins.
+bool wifi_link_join(const std::string &ssid, std::optional<std::string> psk);
+struct WifiReply {
+    bool scan = false;              // a scan's answer, or else a join's
+    std::vector<hud::Heard> heard;  // what the scan heard
+    bool joined = false;            // whether the join took
+};
+// The latest answer, once; false when none waits.
+bool wifi_link_take(WifiReply &reply);
+// The network joined; empty when none.
+std::string wifi_link_joined();
 // Whether the device has joined the network and holds an address.
 bool wifi_link_connected();
 

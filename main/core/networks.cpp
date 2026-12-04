@@ -109,8 +109,32 @@ std::vector<Network> choose(const Networks &networks, const std::vector<Heard> &
     return order;
 }
 
-std::vector<Listed> wifi_list(const Networks &, const std::vector<Heard> &) { return {}; }
-int signal_bars(int) { return 0; }
+std::vector<Listed> wifi_list(const Networks &networks, const std::vector<Heard> &heard)
+{
+    std::vector<Listed> list;
+    for (const Heard &one : heard) {
+        if (one.ssid.empty()) continue;
+        const auto same = std::find_if(list.begin(), list.end(), [&](const Listed &l) { return l.ssid == one.ssid; });
+        if (same == list.end()) {
+            list.push_back({one.ssid, one.rssi, one.open, networks.find(one.ssid) != nullptr});
+        } else if (one.rssi > same->rssi) {
+            same->rssi = one.rssi;
+            same->open = one.open;
+        }
+    }
+    std::stable_sort(list.begin(), list.end(), [](const Listed &a, const Listed &b) { return a.rssi > b.rssi; });
+    if (list.size() > kMaxListed) list.resize(kMaxListed);
+    return list;
+}
+
+int signal_bars(int rssi)
+{
+    if (rssi >= -55) return 4;
+    if (rssi >= -65) return 3;
+    if (rssi >= -75) return 2;
+    if (rssi >= -85) return 1;
+    return 0;
+}
 
 std::string encode_networks(const Networks &networks)
 {
