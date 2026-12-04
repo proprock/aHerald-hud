@@ -118,6 +118,13 @@ Action Nav::tap(int tile, const HudState &state, int settings)
         }
         return wifi_press(Button::Ok, 0);
     }
+    // Settings acts on the row tapped; beside the rows nothing (HUD-036).
+    if (page_ == Page::Settings && !city_) {
+        if (acknowledged(state)) return Action::None;
+        if (tile < 0 || tile >= settings) return Action::None;
+        setting_ = tile;
+        return press(Button::Ok, state, settings);
+    }
     if (page_ != Page::Home) return press(Button::Ok, state, settings);
     if (acknowledged(state)) return Action::None;
     if (tile >= 0 && tile < kTileCount) {

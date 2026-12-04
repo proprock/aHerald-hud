@@ -2424,8 +2424,8 @@ void a_touch_finds_the_home_tile_it_lands_on()
     }
 }
 
-// A tap opens the tile it lands on from Home, and elsewhere is a short OK; during a takeover it only
-// acknowledges the wait.
+// A tap opens the tile it lands on from Home, acts on the row it hits on Settings, and elsewhere is
+// a short OK; during a takeover it only acknowledges the wait.
 void a_tap_opens_a_tile_on_home_and_is_ok_elsewhere()
 {
     HudState state = with_data();
@@ -2439,7 +2439,8 @@ void a_tap_opens_a_tile_on_home_and_is_ok_elsewhere()
     CHECK(nav.page() == Page::Home && kTiles[nav.view(state).tile] == Page::Quota);
     nav.tap(kTileCount - 2, state, kSettingItems);
     CHECK(nav.page() == Page::Settings);
-    CHECK(nav.tap(-1, state, kSettingItems) == Action::ChangeSetting);
+    // On Settings a tap acts on the row it hits (HUD-036).
+    CHECK(nav.tap(0, state, kSettingItems) == Action::ChangeSetting);
     if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
     CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
     CHECK(nav.tap(-1, state, kSettingItems) == Action::None);

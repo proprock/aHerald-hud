@@ -175,8 +175,13 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   3. on a device with nothing saved the screen starts the radio and lists networks;
   4. the password never shows in a screenshot (`aherald --hud-screenshot`) beyond its last character.
 
-- [ ] **HUD-036 — Settings redesigned after the stock firmware.**
-  Asked by the owner on 2026-12-04; waits for the owner's photos of the stock firmware's settings.
+- [ ] **HUD-036 — Settings redesigned after pocketplay's settings screen.**
+  Asked by the owner on 2026-12-04 after photos of the stock firmware and pocketplay: pocketplay's
+  framed rows (name left, value right), without its title band, below our status bar; the lines about
+  the links in thinner frames; the problem box below the rows. A tap acts on the row it hits.
+  Implemented on `feature/HUD-034-known-networks` with a host test for the tap. Remains, on the
+  Sticky: the page in both orientations, with buttons and taps, and with a problem shown.
+  The Wi-Fi keyboard stays as it is (owner, 2026-12-04).
 
 - [ ] **HUD-033 — A wait dismissed in aHerald takes Needs you down.**
   Asked by the owner on 2026-12-04. aHerald's AH-355 marks a waiting session `"dismissed": true` once

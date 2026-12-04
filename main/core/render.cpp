@@ -428,26 +428,41 @@ const char *problem_line(const HudState &state)
     return state.snapshot() == nullptr ? "NO DATA YET: waiting for aHerald" : "";
 }
 
-void settings_page(Canvas &canvas, const Rect &body, const HudState &state,
+// Settings after pocketplay's settings screen (HUD-036), below the status bar and without a title:
+// a framed row each, the name at the left and the value at the right, the selected item dark; the
+// lines about the links in thinner frames; what is wrong below them.
+void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
                    const std::vector<std::string> &lines)
 {
-    int y = body.y + 16;
-    text(canvas, body.x + kMargin, y, "SETTINGS", 4);
-    y += kFontHeight * 4 + 24;
+    int bottom = area.y + kStatusBarHeight;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const Rect row = settings_row(area, static_cast<int>(i));
+        const bool item = i < static_cast<size_t>(kSettingItems);
+        const bool selected = item && lines[i].rfind("> ", 0) == 0;
+        const std::string line = item ? lines[i].substr(2) : lines[i];
+        const size_t colon = line.find(": ");
+        const std::string name = line.substr(0, colon);
+        const std::string value = colon == std::string::npos ? "" : line.substr(colon + 2);
+        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+        fill(canvas, row, GrayLevel::Black);
+        const int frame = selected ? row.h : item ? 2 : 1;
+        if (!selected) fill(canvas, Rect{row.x + frame, row.y + frame, row.w - 2 * frame, row.h - 2 * frame}, GrayLevel::White);
+        const int name_scale = fit(name, 3, row.w * 2 / 3);
+        text(canvas, row.x + 12, row.y + (row.h - kFontHeight * name_scale) / 2, name, name_scale, ink);
+        const int room = row.w - 36 - text_width(name, name_scale);
+        const int value_scale = std::max(fit(value, 3, room), 2);
+        const std::string shown = value.substr(0, static_cast<size_t>(chars_in(room, value_scale)));
+        text(canvas, row.x + row.w - 12 - text_width(shown, value_scale),
+             row.y + (row.h - kFontHeight * value_scale) / 2, shown, value_scale, ink);
+        bottom = row.y + row.h;
+    }
     const std::string problem = problem_line(state);
     if (!problem.empty()) {
-        const Rect box{body.x + kMargin, y, body.w - 2 * kMargin, 0};
-        const int bottom = paragraph(canvas, Rect{box.x, y + 12, box.w, 0}, y + 12, problem, 2);
-        canvas.draw_rect(box.x, y, box.w, bottom - y + 4);
-        canvas.draw_rect(box.x + 1, y + 1, box.w - 2, bottom - y + 2);
-        y = bottom + 24;
-    }
-    // The items first, then a gap, then what Settings tells about the links.
-    for (size_t i = 0; i < lines.size(); ++i) {
-        if (i == static_cast<size_t>(kSettingItems)) y += 16;
-        const int scale = fit(lines[i], 3, body.w - 2 * kMargin);
-        text(canvas, body.x + kMargin, y, lines[i], scale);
-        y += kFontHeight * 3 + 16;
+        const int y = bottom + 12;
+        const Rect box{area.x + kMargin, y, area.w - 2 * kMargin, 0};
+        const int end = paragraph(canvas, Rect{box.x, y + 8, box.w, 0}, y + 8, problem, 2);
+        canvas.draw_rect(box.x, y, box.w, end - y + 4);
+        canvas.draw_rect(box.x + 1, y + 1, box.w - 2, end - y + 2);
     }
 }
 
@@ -516,7 +531,13 @@ Rect result_row(const Rect &area, int i) { return wifi_row(area, kWifiRows - kFa
 
 }  // namespace
 
-Rect settings_row(const Rect &, int) { return Rect{}; }
+Rect settings_row(const Rect &area, int i)
+{
+    // The items, then a gap, then the lines about the links.
+    constexpr int kRow = kFontHeight * 3 + 26;
+    const int top = area.y + kStatusBarHeight + 12 + (i >= kSettingItems ? 12 : 0);
+    return Rect{area.x + kMargin, top + i * kRow, area.w - 2 * kMargin, kRow - 6};
+}
 
 Rect wifi_row(const Rect &area, int i)
 {
@@ -549,6 +570,12 @@ Rect wifi_key(const Rect &area, const Keyboard &keyboard, int i)
 int tap_target(const View &view, const Rect &area, int x, int y)
 {
     if (view.page == Page::Home && !view.takeover) return home_tile_at(area, x, y);
+    if (view.page == Page::Settings && view.wifi == WifiStep::Off && !view.city && !view.takeover) {
+        for (int i = 0; i < kSettingItems; ++i) {
+            if (contains(settings_row(area, i), x, y)) return i;
+        }
+        return -1;
+    }
     if (view.wifi != WifiStep::Off && !view.takeover) {
         if (view.wifi == WifiStep::Keys) {
             const int keys = static_cast<int>(keyboard_keys(view.keyboard).size());
@@ -1037,7 +1064,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
         break;
     case Screen::Settings:
-        settings_page(canvas, body, state, settings_lines(state, transport, local_ms, device,
+        settings_page(canvas, area, state, settings_lines(state, transport, local_ms, device,
                                                           view.setting));
         break;
     case Screen::Agent:
