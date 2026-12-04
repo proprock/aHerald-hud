@@ -139,7 +139,7 @@ void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, con
     const DashboardLayout l = dashboard_layout(area);
     const Snapshot &snapshot = *state.snapshot();
     const int64_t now = state.host_now(local_ms);
-    const bool lines = device.prefs.view(Page::Dashboard) == 1;
+    const bool lines = device.prefs.view(Page::Dashboard, stand_of(area)) == 1;
     for (const auto &[block, harness] : {std::pair{l.claude, "claude"}, std::pair{l.codex, "codex"}}) {
         const Session *session = first_session(snapshot, harness);
         const Quota *quota = quota_of(snapshot, harness);
@@ -147,7 +147,7 @@ void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, con
         else agent_block(canvas, block, harness, session, quota, snapshot.show_remaining, now, device.prefs.mascots);
     }
     time_face(canvas, l.clock, wall_time(state, device.clock, device.utc_offset, local_ms),
-              device.prefs.view(Page::Clock));
+              device.prefs.view(Page::Clock, stand_of(area)));
     weather_face(canvas, l.weather, device, local_ms);
     // The dividers, in the middle of the gaps.
     const auto across = [&](const Rect &upper) {

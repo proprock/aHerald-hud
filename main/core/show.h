@@ -28,7 +28,7 @@ std::optional<Orientation> held_after(std::optional<Orientation> held, std::opti
 Orientation shown_orientation(std::optional<Orientation> held, Orientation sensed);
 
 // `prefs` with `page` in view `view`, kept within the page's views.
-Prefs with_view(Prefs prefs, Page page, int view);
+Prefs with_view(Prefs prefs, Page page, int view, Stand stand);
 
 // The answer once the panel shows `page` in `view` and `orientation`; `automatic` when the
 // accelerometer decides the orientation. JSON, without the frame.

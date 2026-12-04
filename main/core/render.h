@@ -53,6 +53,9 @@ struct Rect {
     int h = 0;
 };
 
+// How `area` stands: portrait when taller than wide (HUD-024).
+inline Stand stand_of(const Rect &area) { return area.h > area.w ? Stand::Portrait : Stand::Landscape; }
+
 // The screen for this state and what the buttons left: a takeover by a new wait first, then
 // Settings, which every problem leaves reachable, then a problem, then waiting for data, then the
 // chosen page.

@@ -63,11 +63,15 @@ hud::Prefs prefs_load()
     if (nvs_open(kPrefsNamespace, NVS_READONLY, &handle) != ESP_OK) return hud::Prefs{};
     uint8_t stored = 0;
     const bool found = nvs_get_u8(handle, "prefs", &stored) == ESP_OK;
+    // Landscape's views under the key every version used, portrait's under its own (HUD-024).
     uint32_t views = 0;
     const bool found_views = nvs_get_u32(handle, "views", &views) == ESP_OK;
+    uint32_t portrait = 0;
+    const bool found_portrait = nvs_get_u32(handle, "views_p", &portrait) == ESP_OK;
     nvs_close(handle);
     hud::Prefs prefs = hud::decode_prefs(found ? std::optional<uint8_t>(stored) : std::nullopt);
-    hud::decode_views(prefs, found_views ? std::optional<uint32_t>(views) : std::nullopt);
+    hud::decode_views(prefs, found_views ? std::optional<uint32_t>(views) : std::nullopt,
+                      found_portrait ? std::optional<uint32_t>(portrait) : std::nullopt);
     return prefs;
 }
 
@@ -77,7 +81,8 @@ esp_err_t prefs_save(const hud::Prefs &prefs)
     esp_err_t result = nvs_open(kPrefsNamespace, NVS_READWRITE, &handle);
     if (result != ESP_OK) return result;
     result = nvs_set_u8(handle, "prefs", hud::encode_prefs(prefs));
-    if (result == ESP_OK) result = nvs_set_u32(handle, "views", hud::encode_views(prefs));
+    if (result == ESP_OK) result = nvs_set_u32(handle, "views", hud::encode_views(prefs, hud::Stand::Landscape));
+    if (result == ESP_OK) result = nvs_set_u32(handle, "views_p", hud::encode_views(prefs, hud::Stand::Portrait));
     if (result == ESP_OK) result = nvs_commit(handle);
     nvs_close(handle);
     return result;

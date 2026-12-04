@@ -379,7 +379,8 @@ extern "C" void app_main()
             if (answer_show != 0) {
                 const hud::Page page = nav.page();
                 app::usb_link_send(hud::make_frame(hud::shown_record(
-                    answer_show, page, device.prefs.view(page), orientation, !held.has_value())));
+                    answer_show, page, device.prefs.view(page, hud::stand_of(orientation)), orientation,
+                    !held.has_value())));
                 answer_show = 0;
             }
         }
@@ -452,7 +453,7 @@ extern "C" void app_main()
             if (action == hud::Action::ChangeView) {
                 // The page's other view, drawn with a full refresh, which also clears any trace of
                 // earlier partial ones; the choice is the page's default from now on.
-                device.prefs = hud::change_view(device.prefs, nav.page());
+                device.prefs = hud::change_view(device.prefs, nav.page(), hud::stand_of(orientation));
                 optional("Saving the view", app::prefs_save(device.prefs));
                 full = true;
             }
@@ -461,9 +462,11 @@ extern "C" void app_main()
             if (event == AppEvent::Show && app::usb_link_take_show(show)) {
                 if (show.page) nav.show(*show.page);
                 // In memory only: the buttons' choice stays the one kept in NVS.
-                if (show.view) device.prefs = hud::with_view(device.prefs, nav.page(), *show.view);
                 held = hud::held_after(held, show.layout);
                 orientation = hud::shown_orientation(held, sensed);
+                // In the orientation the page is shown in (HUD-024).
+                if (show.view)
+                    device.prefs = hud::with_view(device.prefs, nav.page(), *show.view, hud::stand_of(orientation));
                 // A full refresh, as for OK's view change, so the screenshot after it is clean.
                 full = true;
                 answer_show = show.id;

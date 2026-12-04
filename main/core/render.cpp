@@ -664,7 +664,7 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const F
 void clock_page(Canvas &canvas, const Rect &body, const HudState &state, int64_t local_ms,
                 const Device &device)
 {
-    const int view = device.prefs.view(Page::Clock);
+    const int view = device.prefs.view(Page::Clock, stand_of(body));
     time_face(canvas, body, wall_time(state, device.clock, device.utc_offset, local_ms), view);
 }
 
@@ -676,7 +676,7 @@ constexpr int kWeatherNowScale = 20;
 void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_t local_ms)
 {
     const WeatherState &state = device.weather;
-    const int view = device.prefs.view(Page::Weather);
+    const int view = device.prefs.view(Page::Weather, stand_of(body));
     const std::vector<std::string> lines = weather_lines(state, device.provisioned, local_ms, view);
     if (lines.empty()) return;
     const bool now = device.provisioned && state.city && state.weather && view == 0;
@@ -849,17 +849,17 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         break;
     case Screen::Agent:
         agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots,
-              device.prefs.view(Page::Agent));
+              device.prefs.view(Page::Agent, stand_of(area)));
         break;
     case Screen::Dashboard:
         draw_dashboard(canvas, area, state, device, local_ms);
         break;
     case Screen::Sessions:
         sessions(canvas, body, *state.snapshot(), now,
-                 device.prefs.mascots && device.prefs.view(Page::Sessions) == 1);
+                 device.prefs.mascots && device.prefs.view(Page::Sessions, stand_of(area)) == 1);
         break;
     case Screen::Quota:
-        quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota));
+        quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota, stand_of(area)));
         break;
     case Screen::About:
         about_page(canvas, body, state, device.firmware);

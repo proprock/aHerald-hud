@@ -127,6 +127,12 @@ struct Image {
     }
 };
 
+// A page's next view in both stands, for tests that draw both orientations (HUD-024).
+Prefs change_both(Prefs prefs, Page page)
+{
+    return change_view(change_view(prefs, page, Stand::Landscape), page, Stand::Portrait);
+}
+
 constexpr int64_t kNow = 1'000'000;  // Local milliseconds when a snapshot arrives.
 
 // --- framing ---------------------------------------------------------------------------------
@@ -453,11 +459,14 @@ void a_held_orientation_wins_over_the_accelerometer_until_auto()
 
 void a_requested_view_stays_within_the_page()
 {
-    CHECK(with_view(Prefs{}, Page::Clock, 1).view(Page::Clock) == 1);
-    CHECK(with_view(Prefs{}, Page::Clock, 7).view(Page::Clock) == 1);
-    CHECK(with_view(Prefs{}, Page::Home, 3).view(Page::Home) == 0);
-    const Prefs back = with_view(with_view(Prefs{}, Page::Weather, 1), Page::Weather, 0);
-    CHECK(back.view(Page::Weather) == 0 && back.view(Page::Clock) == 0);
+    constexpr Stand wide = Stand::Landscape;
+    CHECK(with_view(Prefs{}, Page::Clock, 1, wide).view(Page::Clock, wide) == 1);
+    CHECK(with_view(Prefs{}, Page::Clock, 7, wide).view(Page::Clock, wide) == 1);
+    CHECK(with_view(Prefs{}, Page::Home, 3, wide).view(Page::Home, wide) == 0);
+    const Prefs back = with_view(with_view(Prefs{}, Page::Weather, 1, wide), Page::Weather, 0, wide);
+    CHECK(back.view(Page::Weather, wide) == 0 && back.view(Page::Clock, wide) == 0);
+    // Only in the stand the page is shown in (HUD-024).
+    CHECK(with_view(Prefs{}, Page::Clock, 1, Stand::Portrait).view(Page::Clock, wide) == 0);
 }
 
 void a_show_request_moves_the_page_and_acknowledges_a_wait()
@@ -976,7 +985,7 @@ void sessions_rows_show_the_name_and_folder()
         const int h = frame_height(orientation);
         for (int view : {0, 1}) {
             Device device;
-            if (view == 1) device.prefs = change_view(device.prefs, Page::Sessions);
+            if (view == 1) device.prefs = change_both(device.prefs, Page::Sessions);
             const auto drawn = [&](const Snapshot &snapshot) {
                 HudState state;
                 state.on_snapshot(snapshot, kNow);
@@ -1008,7 +1017,7 @@ void the_second_sessions_view_draws_mascots()
     HudState state;
     state.on_snapshot(snapshot, kNow);
     Device device;
-    device.prefs = change_view(device.prefs, Page::Sessions);
+    device.prefs = change_both(device.prefs, Page::Sessions);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
@@ -1096,7 +1105,7 @@ void agent_second_view_halves_claude_and_codex()
     HudState alone;
     alone.on_snapshot(claude_only, kNow);
     Device device;
-    device.prefs = change_view(device.prefs, Page::Agent);
+    device.prefs = change_both(device.prefs, Page::Agent);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
@@ -1470,24 +1479,40 @@ void ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept()
     CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::ChangeView);
     CHECK(nav.page() == Page::Sessions);
     Prefs prefs;
-    CHECK(prefs.view(Page::Sessions) == 0);
-    prefs = change_view(prefs, Page::Sessions);
-    CHECK(prefs.view(Page::Sessions) == 1 && prefs.view(Page::Agent) == 0);
+    constexpr Stand wide = Stand::Landscape;
+    CHECK(prefs.view(Page::Sessions, wide) == 0);
+    prefs = change_view(prefs, Page::Sessions, wide);
+    CHECK(prefs.view(Page::Sessions, wide) == 1 && prefs.view(Page::Agent, wide) == 0);
     for (Page page : {Page::Agent, Page::Dashboard, Page::Quota}) {
         CHECK(view_count(page) == 2);
-        CHECK(change_view(change_view(prefs, page), page).view(page) == prefs.view(page));
+        CHECK(change_view(change_view(prefs, page, wide), page, wide).view(page, wide) == prefs.view(page, wide));
     }
-    CHECK(change_view(prefs, Page::Sessions).view(Page::Sessions) == 0);
+    CHECK(change_view(prefs, Page::Sessions, wide).view(Page::Sessions, wide) == 0);
     Prefs back;
-    decode_views(back, encode_views(prefs));
-    CHECK(back.view(Page::Sessions) == 1 && back.view(Page::Quota) == 0);
+    decode_views(back, encode_views(prefs, wide), encode_views(prefs, Stand::Portrait));
+    CHECK(back.view(Page::Sessions, wide) == 1 && back.view(Page::Quota, wide) == 0);
     Prefs fresh;
-    decode_views(fresh, std::nullopt);
-    CHECK(fresh.view(Page::Sessions) == 0);
+    decode_views(fresh, std::nullopt, std::nullopt);
+    CHECK(fresh.view(Page::Sessions, wide) == 0);
     // A stored view the firmware no longer has reads as the first one.
     Prefs odd;
-    decode_views(odd, 0xFFFFFFFFu);
-    CHECK(odd.view(Page::Agent) == 0 && odd.view(Page::Quota) == 0);
+    decode_views(odd, 0xFFFFFFFFu, 0xFFFFFFFFu);
+    CHECK(odd.view(Page::Agent, wide) == 0 && odd.view(Page::Quota, Stand::Portrait) == 0);
+}
+
+// Each orientation keeps its own views (HUD-024): chosen, stored and read back apart; a device
+// from before kept one word, which both take.
+void views_are_kept_per_orientation()
+{
+    const Prefs prefs = change_view(Prefs{}, Page::Clock, Stand::Portrait);
+    CHECK(prefs.view(Page::Clock, Stand::Portrait) == 1 && prefs.view(Page::Clock, Stand::Landscape) == 0);
+    Prefs back;
+    decode_views(back, encode_views(prefs, Stand::Landscape), encode_views(prefs, Stand::Portrait));
+    CHECK(back.view(Page::Clock, Stand::Portrait) == 1 && back.view(Page::Clock, Stand::Landscape) == 0);
+    Prefs old;
+    decode_views(old, encode_views(change_view(Prefs{}, Page::Sessions, Stand::Landscape), Stand::Landscape),
+                 std::nullopt);
+    CHECK(old.view(Page::Sessions, Stand::Portrait) == 1 && old.view(Page::Sessions, Stand::Landscape) == 1);
 }
 
 // On Settings UP and DOWN pick an item, wrapping; OK changes it; OK held goes back Home.
@@ -1662,7 +1687,7 @@ void each_ring_page_has_a_second_view()
     for (Page page : {Page::Agent, Page::Dashboard, Page::Sessions, Page::Quota}) {
         Device first;
         Device second;
-        second.prefs = change_view(second.prefs, page);
+        second.prefs = change_both(second.prefs, page);
         Image a;
         Image b;
         render(a.canvas, state, View{page}, Transport::Usb, kNow, Power{}, first);
@@ -1958,7 +1983,7 @@ void the_dashboard_second_view_writes_agents_as_lines()
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Device device;
-    device.prefs = change_view(device.prefs, Page::Dashboard);
+    device.prefs = change_both(device.prefs, Page::Dashboard);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
@@ -2344,9 +2369,9 @@ void the_clock_page_draws_in_its_two_views()
             views.back().save(name + std::to_string(w));
             CHECK(views.back().only_black_and_white());
             CHECK(views.back().black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 2000);
-            device.prefs = change_view(device.prefs, Page::Clock);
+            device.prefs = change_both(device.prefs, Page::Clock);
         }
-        CHECK(device.prefs.view(Page::Clock) == kDigitalView);
+        CHECK(device.prefs.view(Page::Clock, Stand::Landscape) == kDigitalView);
         CHECK(views[0].buffer != views[1].buffer);
         // Without data the RTC's time is shown, not the "no time" lines, on either face.
         for (int view : {kDigitalView, kAnalogView}) {
@@ -2354,8 +2379,8 @@ void the_clock_page_draws_in_its_two_views()
             rtc.clock.set(kHostNow, 0);
             Device none;
             for (int i = 0; i < view; ++i) {
-                rtc.prefs = change_view(rtc.prefs, Page::Clock);
-                none.prefs = change_view(none.prefs, Page::Clock);
+                rtc.prefs = change_both(rtc.prefs, Page::Clock);
+                none.prefs = change_both(none.prefs, Page::Clock);
             }
             Image c(w, h);
             Image d(w, h);
@@ -2428,6 +2453,31 @@ void the_analog_face_points_its_hands()
     CHECK(!ink_at(half, dial, 0, 0.62) && !ink_at(half, dial, 90, 0.4));
 }
 
+// The Dashboard's clock block draws the face the Clock page chose in the same orientation: the dial
+// standing tall and digits standing wide when so chosen (HUD-024).
+void the_dashboard_clock_follows_the_clock_view_per_orientation()
+{
+    const HudState state = with_data();
+    Device mixed;
+    mixed.prefs = change_view(Prefs{}, Page::Clock, Stand::Portrait);
+    Device dial;
+    dial.prefs = change_both(Prefs{}, Page::Clock);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect block = dashboard_layout(Rect{0, 0, w, h}).clock;
+        Image a(w, h);
+        Image b(w, h);
+        render(a.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, mixed);
+        render(b.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{},
+               orientation == Orientation::Portrait ? dial : Device{});
+        bool same = true;
+        for (int y = block.y; y < block.y + block.h; ++y)
+            for (int x = block.x; x < block.x + block.w; ++x) same = same && a.pixel(x, y) == b.pixel(x, y);
+        CHECK(same);
+    }
+}
+
 // The Dashboard's clock block draws the face the Clock page last chose (HUD-022).
 void the_dashboard_clock_follows_the_clock_view()
 {
@@ -2441,7 +2491,7 @@ void the_dashboard_clock_follows_the_clock_view()
         for (int view = 0; view < 2; ++view) {
             views.emplace_back(w, h);
             render(views.back().canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, device);
-            device.prefs = change_view(device.prefs, Page::Clock);
+            device.prefs = change_both(device.prefs, Page::Clock);
         }
         views[1].save(std::string("dashboard-analog-") + std::to_string(w));
         const auto same_block = [&](const Image &a, const Image &b) {
@@ -2642,7 +2692,7 @@ void the_weather_page_fills_its_space()
         CHECK(bands[5].first - bands[4].second >= bands[4].first - bands[3].second + kFontHeight * 3 / 2);
         // In the second view too: the city, four days, then the room apart.
         Device days = device;
-        days.prefs = change_view(days.prefs, Page::Weather);
+        days.prefs = change_both(days.prefs, Page::Weather);
         Image second(w, h);
         render(second.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, days);
         const auto rows = row_bands(second, kStatusBarHeight + 1, h);
@@ -3088,7 +3138,7 @@ void the_weather_page_draws_in_both_views()
         first.provisioned = true;
         first.weather = warsaw_weather();
         Device second = first;
-        second.prefs = change_view(second.prefs, Page::Weather);
+        second.prefs = change_both(second.prefs, Page::Weather);
         Device empty;
         empty.provisioned = true;
         Image a(w, h);
@@ -3131,7 +3181,7 @@ void the_forecast_days_share_one_size()
         device.provisioned = true;
         device.weather = warsaw_weather();
         device.weather.indoor.reset();
-        device.prefs = change_view(device.prefs, Page::Weather);
+        device.prefs = change_both(device.prefs, Page::Weather);
         Image image(w, h);
         render(image.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, device);
         image.save(std::string("weather-days-size-") + std::to_string(w));
@@ -3668,6 +3718,9 @@ int main(int argc, char **argv)
         {"the_analog_face_has_twelve_ticks_four_longer", the_analog_face_has_twelve_ticks_four_longer},
         {"the_analog_face_points_its_hands", the_analog_face_points_its_hands},
         {"the_dashboard_clock_follows_the_clock_view", the_dashboard_clock_follows_the_clock_view},
+        {"the_dashboard_clock_follows_the_clock_view_per_orientation",
+         the_dashboard_clock_follows_the_clock_view_per_orientation},
+        {"views_are_kept_per_orientation", views_are_kept_per_orientation},
         {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
         {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
         {"about_opens_from_its_tile_and_held_ok_goes_home", about_opens_from_its_tile_and_held_ok_goes_home},

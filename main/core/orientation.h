@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "canvas.h"
+#include "pages.h"
 
 namespace hud {
 
@@ -22,6 +23,8 @@ Orientation orientation_for(Gravity gravity, Orientation current);
 
 // The upright frame's size: 800 x 480 or 480 x 800.
 int frame_width(Orientation orientation);
+// Portrait for the two upright tall orientations (HUD-024).
+Stand stand_of(Orientation orientation);
 int frame_height(Orientation orientation);
 
 // Copies the upright `frame` (frame_width x frame_height) into the panel's 800 x 480 `panel`,

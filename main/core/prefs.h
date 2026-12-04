@@ -25,17 +25,18 @@ struct Prefs {
     // The view OK last chose on each page, by Page; 0 is the first.
     std::array<uint8_t, 9> views{};
 
-    int view(Page page) const { return views[static_cast<size_t>(page)]; }
+    int view(Page page, Stand) const { return views[static_cast<size_t>(page)]; }
 };
 
 // How many views `page` has.
 int view_count(Page page);
-// `prefs` with `page` switched to its next view, wrapping.
-Prefs change_view(Prefs prefs, Page page);
-// The views as one word for NVS, four bits a page; nothing stored, or a view a page no longer has,
-// reads as the first.
-uint32_t encode_views(const Prefs &prefs);
-void decode_views(Prefs &prefs, std::optional<uint32_t> stored);
+// `prefs` with `page` switched to its next view in `stand`, wrapping.
+Prefs change_view(Prefs prefs, Page page, Stand stand);
+// One stand's views as a word for NVS, four bits a page; nothing stored, or a view a page no longer
+// has, reads as the first. Without a portrait word (a device from before HUD-024) portrait takes
+// the landscape views.
+uint32_t encode_views(const Prefs &prefs, Stand stand);
+void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional<uint32_t> portrait);
 
 // Items on Settings, in order: the wait sound, the mascots.
 constexpr int kSettingItems = 3;
