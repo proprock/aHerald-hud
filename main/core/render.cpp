@@ -503,7 +503,7 @@ int home_tile_at(const Rect &area, int x, int y)
     return -1;
 }
 
-std::vector<std::string> home_hints(const HudState &state, Transport transport, const FirmwareInfo &firmware)
+std::vector<std::string> home_hints(const HudState &state, Transport transport, const Device &device, int64_t)
 {
     std::vector<std::string> hints(kTileCount);
     // Each hint goes to its page's tile, wherever the order puts it.
@@ -516,7 +516,7 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport, 
     hint(Page::Settings) = transport == Transport::Usb    ? "USB"
                             : transport == Transport::WiFi ? "WI-FI"
                                                            : "NO LINK";
-    hint(Page::About) = about_hint(firmware);
+    hint(Page::About) = about_hint(device.firmware);
     const Snapshot *snapshot = state.snapshot();
     if (snapshot == nullptr) return hints;
     if (!snapshot->sessions.empty()) {
@@ -572,10 +572,10 @@ void problem_mark(Canvas &canvas, const Rect &tile)
 }
 
 void home(Canvas &canvas, const Rect &area, const HudState &state, Transport transport, int selected,
-          const FirmwareInfo &firmware)
+          const Device &device, int64_t local_ms)
 {
     constexpr int char_width = kFontWidth + kFontSpacing;
-    const std::vector<std::string> hints = home_hints(state, transport, firmware);
+    const std::vector<std::string> hints = home_hints(state, transport, device, local_ms);
     const bool problem = !std::string(problem_line(state)).empty();
     for (int i = 0; i < kTileCount; ++i) {
         const Rect t = home_tile(area, i);
@@ -830,7 +830,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
                 "Wi-Fi: run aherald --hud-provision once over USB"});
         break;
     case Screen::Home:
-        home(canvas, area, state, transport, view.tile, device.firmware);
+        home(canvas, area, state, transport, view.tile, device, local_ms);
         break;
     case Screen::Clock:
         clock_page(canvas, body, state, local_ms, device);

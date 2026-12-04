@@ -1603,24 +1603,27 @@ void home_tiles_carry_live_hints()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    const std::vector<std::string> hints = home_hints(state, Transport::Usb);
-    // In the tiles' order: Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings, About.
+    const std::vector<std::string> hints = home_hints(state, Transport::Usb, Device{}, kNow);
+    // In the tiles' order: Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings, About. The
+    // Clock's hint is the snapshot's time (HUD-026).
+    const std::string time = clock_lines(wall_time(state, Clock{}, std::nullopt, kNow)).front();
     const std::vector<std::string> expected = {"4 SESSIONS", "CLAUDE WAITS", "CLAUDE 23% USED",
-                                               "1 WAITS", "", "", "USB", ""};
+                                               "1 WAITS", time, "", "USB", ""};
     CHECK(hints == expected);
     Snapshot remain = fixture("sessions-and-quota.json");
     remain.show_remaining = true;
     state.on_snapshot(remain, kNow);
-    const std::vector<std::string> wifi = home_hints(state, Transport::WiFi);
+    const std::vector<std::string> wifi = home_hints(state, Transport::WiFi, Device{}, kNow);
     CHECK(wifi.size() == kTileCount && wifi[2] == "CLAUDE 77% LEFT");
     CHECK(wifi.size() == kTileCount && wifi[6] == "WI-FI");
     const std::vector<std::string> nothing = {"", "", "", "", "", "", "NO LINK", ""};
     CHECK(home_hints(HudState{}, Transport::None) == nothing);
-    FirmwareInfo firmware;
-    firmware.version = "0.2.0";
-    const std::vector<std::string> about = home_hints(HudState{}, Transport::None, firmware);
+    Device device;
+    device.firmware.version = "0.2.0";
+    const std::vector<std::string> about = home_hints(HudState{}, Transport::None, device);
     CHECK(about.size() == 8 && about.back() == "VERSION 0.2.0");
 }
+
 
 // The selected tile carries a thick bar down its right side instead of being drawn dark (HUD-015);
 // all tiles stay light, in either orientation.
@@ -2286,6 +2289,27 @@ void the_wall_time_comes_from_the_host_else_the_rtc()
     CHECK(kept && kept->utc == 1003 && kept->offset == std::optional<int>(120));
     CHECK(!wall_time(HudState{}, Clock{}, 120, 8000));
     CHECK(!Clock{}.utc(0));
+}
+
+// The Clock tile shows the local time and the Weather tile the temperature and the weather, from
+// the device's own clock and forecast; neither without them (HUD-026).
+void home_tiles_show_the_time_and_the_weather()
+{
+    Device device;
+    device.clock.set(kHostNow, 0);
+    device.utc_offset = 60;
+    device.weather.city = City{"WARSAW", "", "PL", 52.23, 21.01};
+    Weather weather;
+    weather.temperature = 6.4;
+    weather.code = 45;
+    device.weather.weather = weather;
+    const std::vector<std::string> hints = home_hints(HudState{}, Transport::None, device, 0);
+    CHECK(hints.size() == 8);
+    if (hints.size() != 8) return;
+    CHECK(hints[4] == "11:40");
+    CHECK(hints[5] == std::string("6") + kDegree + "C FOG");
+    const std::vector<std::string> none = home_hints(HudState{}, Transport::None, Device{}, 0);
+    CHECK(none.size() == 8 && none[4].empty() && none[5].empty());
 }
 
 // The page writes the local time and the date, without the zone (HUD-021); without a time it says so.
@@ -3636,6 +3660,7 @@ int main(int argc, char **argv)
         {"home_and_settings_open_over_every_problem", home_and_settings_open_over_every_problem},
         {"home_lays_out_a_tile_per_page", home_lays_out_a_tile_per_page},
         {"home_tiles_carry_live_hints", home_tiles_carry_live_hints},
+        {"home_tiles_show_the_time_and_the_weather", home_tiles_show_the_time_and_the_weather},
         {"home_marks_the_selected_tile", home_marks_the_selected_tile},
         {"each_ring_page_has_a_second_view", each_ring_page_has_a_second_view},
         {"a_touch_maps_back_to_the_upright_page_in_every_orientation", a_touch_maps_back_to_the_upright_page_in_every_orientation},
