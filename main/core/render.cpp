@@ -486,8 +486,6 @@ Rect home_tile(const Rect &area, int index)
 namespace {
 
 constexpr int kKeyGap = 8;
-// Above the keys: the typed name and the search's state.
-constexpr int kCityTop = 110;
 // Above the listed cities: the title.
 constexpr int kListTop = 70;
 
