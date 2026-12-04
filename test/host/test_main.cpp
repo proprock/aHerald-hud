@@ -2767,6 +2767,49 @@ void the_about_page_shows_its_lines_and_the_problem()
     }
 }
 
+// The About page in the owner's layout (2026-12-04): "aHerald HUD" large and centred in the top
+// third, then room, then the lines centred, the version a little larger than the rest.
+void the_about_page_centres_its_title_and_lines()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        device.firmware.version = "0.2.0";
+        device.firmware.date = "2026-12-04 09:32";
+        device.firmware.app_size = 1252640;
+        device.firmware.app_partition = 1536000;
+        device.firmware.nvs_used = 37;
+        device.firmware.nvs_total = 630;
+        Image image(w, h);
+        render(image.canvas, with_data(), View{Page::About}, Transport::Usb, kNow, Power{}, device);
+        const int body = h - kStatusBarHeight;
+        const auto bands = row_bands(image, kStatusBarHeight + 1, h);
+        CHECK(bands.size() == 6);
+        if (bands.size() != 6) continue;
+        const auto height = [&](size_t i) { return bands[i].second - bands[i].first + 1; };
+        const auto centre = [&](size_t i) {
+            int left = w;
+            int right = -1;
+            for (int y = bands[i].first; y <= bands[i].second; ++y)
+                for (int x = 0; x < w; ++x)
+                    if (image.pixel(x, y) == 0) {
+                        left = std::min(left, x);
+                        right = std::max(right, x);
+                    }
+            return (left + right) / 2;
+        };
+        // The title in the top third, the largest, centred.
+        CHECK(bands[0].second < kStatusBarHeight + body / 3);
+        CHECK(height(0) >= kFontHeight * 6);
+        // Room before the lines, which are centred, the version larger than the rest.
+        CHECK(bands[1].first - bands[0].second >= 2 * (bands[2].first - bands[1].second));
+        for (size_t i = 0; i < bands.size(); ++i) CHECK(std::abs(centre(i) - w / 2) <= 8);
+        CHECK(height(1) > height(2));
+        for (size_t i = 3; i < bands.size(); ++i) CHECK(height(i) == height(2));
+    }
+}
+
 // --- weather (HUD-014) ------------------------------------------------------------------------
 
 WeatherState warsaw_weather()
@@ -3614,6 +3657,7 @@ int main(int argc, char **argv)
         {"about_opens_from_its_tile_and_held_ok_goes_home", about_opens_from_its_tile_and_held_ok_goes_home},
         {"the_about_tile_marks_a_problem", the_about_tile_marks_a_problem},
         {"the_about_page_shows_its_lines_and_the_problem", the_about_page_shows_its_lines_and_the_problem},
+        {"the_about_page_centres_its_title_and_lines", the_about_page_centres_its_title_and_lines},
         {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
         {"a_stroke_covers_the_pixels_within_its_radius", a_stroke_covers_the_pixels_within_its_radius},
         {"the_clock_face_uses_the_drawn_digits", the_clock_face_uses_the_drawn_digits},
