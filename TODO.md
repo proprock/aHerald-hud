@@ -382,6 +382,12 @@ and polling; and on battery with no saved network in reach.
   minute changes on time for ten minutes; (6) a new wait from aHerald over Wi-Fi shows and beeps
   within one poll interval; (7) clicks (HUD-042) and the wait beep sound whole; (8) plugging the cable
   in brings USB data within seconds; (9) the same checks pass on external power.
+  Measuring (owner, 2026-12-04 and 2026-12-05): no log in memory and no meter; About shows the fuel
+  gauge's AverageCurrent and the last run on battery (time, mAh used, average mA, from
+  RemainingCapacity read only when the cable goes or comes, kept in NVS). After a run, plug the cable
+  in and read it with `aherald --hud-show about --hud-screenshot PATH`. Done on
+  `feature/HUD-043-light-sleep`: the About lines (host tests, `idf.py build`); the panel not checked
+  yet. Next: the baseline run with today's firmware, then step 1.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
@@ -411,6 +417,27 @@ and polling; and on battery with no saved network in reach.
   (5) back in reach of a saved network, a button press wakes it and it joins and polls; (6) pressing
   a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
   asleep the battery level is recorded and compared with an hour awake without a network.
+
+- [ ] **HUD-045 — Keep the battery between 40 and 80 % on the cable.**
+  Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
+  held full ages faster. The BQ25616 charger's EN_BAT_CHGn (GPIO 39, `PIN_BAT_CHG_EN`, active low) is
+  set low once at boot by Seeed's `sticky_charger_init()`; its power path runs the device from the
+  cable while charging is off.
+  - On external power, charging stops at 80 % and starts again at 40 % (the fuel gauge's
+    StateOfCharge); between them it keeps its last state, so it does not toggle. On battery the pin
+    does not matter. The decision (hysteresis, a missing or failed gauge reading: charge) lives in
+    `main/core/` with host tests.
+  - Open questions to settle before implementing: whether the limit is a Settings option or always
+    on (and its default); what the pin does through a restart, light sleep (HUD-043) and deep sleep
+    (HUD-044), and whether it needs a hold; whether the status bar's bolt should tell "on the cable,
+    not charging" from "charging". The change to `main/seeed/sticky_charger.cpp`, if any, goes into
+    `NOTICE.md`.
+  - Depends on nothing; HUD-043's light sleep must keep the pin's level.
+  Acceptance: host tests for the hysteresis; `idf.py build`. Hand check on the Sticky (defined
+  before implementing): (1) on the cable above 80 % the gauge's current goes to about 0 mA (About)
+  and the level stays; (2) on battery down to below 40 %, then on the cable, it charges (positive
+  current) up to 80 % and stops; (3) a restart and a USB port opening in between keep the rule;
+  (4) unplugged, the device runs from the battery as before.
 
 ## Diagnostics
 

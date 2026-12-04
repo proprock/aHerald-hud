@@ -86,8 +86,11 @@ run a command. The wire format is aHerald's
 - **About**: opened from its tile on Home, over any problem like Settings: the firmware's version with
   its commit (see Build),
   its commit's date in UTC (a reproducible build has no build time), the app partition's size, the
-  image's share of it and the free room ("APP 1.2M OF 1.5M", "277K FREE"), how full NVS is, and at the
-  bottom the problem, if any. OK held goes Home.
+  image's share of it and the free room ("APP 1.2M OF 1.5M", "277K FREE"), how full NVS is, the
+  battery's average current from the fuel gauge ("BATTERY -38 MA", drawn negative, charging positive),
+  the run on battery ("NOW 2H10M -54MAH -25MA" while unplugged, "LAST ..." once the cable is back: how
+  long, the charge used and the average current, kept across a restart), and at the bottom the
+  problem, if any. OK held goes Home.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep (unless the
   wait sound is off) and this page over whatever was on, black on white like the others: the agent
   (unless its mascot stands for it) and `WAITS` at the left and how long at the right, the session
