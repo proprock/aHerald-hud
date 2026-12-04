@@ -110,25 +110,33 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
 
 - [ ] **HUD-021 — The Clock without its zone, the date larger.**
   Asked by the owner on 2026-12-04: the Clock page and the Dashboard's clock block drop the
-  "UTC+1" line and draw the date larger in the room it frees. Acceptance: host renders of both in
-  both orientations show no zone and a larger date; host tests assert it.
+  "UTC+1" line and draw the date larger in the room it frees. Implemented with host tests on branch
+  `feature/HUD-020-023-clock-about`: the date at 7x on the landscape page, 5x in portrait, 3x in the
+  Dashboard's block (two lines in portrait). Remains, at the panel in both orientations: the date
+  reads well at its new size and the minute's change stays a partial refresh.
 
 - [ ] **HUD-022 — An analog clock face.**
-  Asked by the owner on 2026-12-04: a Settings item chooses DIGITAL or ANALOG for the Clock page and
-  the Dashboard's clock block; the analog face is a circle, twelve ticks with the four at 12, 3, 6
-  and 9 a little longer, a centre and two hands, black and white so the minute's change stays a
-  partial refresh. Kept in NVS with the other preferences. Acceptance: host tests for the item, its
-  storage and the face's hands at known times; renders in both orientations. Depends on HUD-021; the
-  face is drawn with HUD-020's strokes.
+  Asked by the owner on 2026-12-04, then changed the same day: no Settings item; the analog face is
+  the Clock page's second view (OK: digits, dial, quota resets), and the Dashboard's clock block
+  draws the face the page chose. A circle, twelve ticks with those at 12, 3, 6 and 9 longer, a
+  centre and two hands, black and white. Implemented with host tests on the same branch; seen on the
+  Sticky only as the `shown` answer (2026-12-04, USB, external power, firmware `b442ffe`: Clock view
+  1 shown about 3 s after the request). Remains, at the panel in both orientations: the dial and
+  hands read well, the minute's change moves the hands with a partial refresh without ghosts, and
+  the Dashboard follows the Clock's view. A device that kept the resets view (1) shows the dial
+  after the update.
 
 - [ ] **HUD-023 — An About page.**
-  Asked by the owner on 2026-12-04: Home's free eighth tile becomes ABOUT, with the version as its
-  one hint line like the other tiles, and a notification mark when there is a problem (NO DATA YET,
-  TOKEN REFUSED, UPDATE FIRMWARE, which that slot shows now). OK opens a page outside the ring:
-  aHerald, the version, the firmware's date (the commit's, UTC, as the build is reproducible), the
-  app partition's size and free room, how full NVS is, and the problem at the bottom. Acceptance:
-  host tests for the tile, its mark, the page's lines and its navigation; renders in both
-  orientations; `idf.py build` passes; the numbers checked on the Sticky.
+  Asked by the owner on 2026-12-04: Home's free eighth tile is ABOUT with the version as its hint
+  and a mark while there is a problem; OK opens a page outside the ring with "aHerald", the
+  version, the commit's date (UTC; the build is reproducible), the app partition's use and free
+  room, how full NVS is, and the problem at the bottom. Implemented with host tests and the device
+  glue (`app/firmware_info.cpp`) on the same branch; `idf.py build` passes (image 0x139d00 of
+  0x177000). Remains, on the Sticky in both orientations: the tile, its mark with no data and
+  gone with data, and the page's numbers against `idf.py size` and the flashed image. aHerald's
+  protocol has no `about` page name, so `--hud-show` cannot open it and a `shown` answer on About
+  names `home`; adding the name is an aHerald change first (to be filed there as an AH ticket if the
+  owner wants it).
 
 ## New pages
 
