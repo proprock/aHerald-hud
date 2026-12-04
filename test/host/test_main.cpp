@@ -1199,8 +1199,12 @@ void agent_writes_the_state_and_time_on_one_line()
             const AgentCard c = agent_card(card, spot.w, view == 0 ? 6 : 0);
             CHECK(c.words.w > 100 && spot.w > 0);
             if (c.words.w <= 100) continue;
-            CHECK(image.black(c.words.x, c.words.y, 24, 28) > 0);
-            CHECK(image.black(c.words.x + c.words.w - 24, c.words.y, 24, 28) > 0);
+            // The first written line, wherever the card puts it: the state at its left, the time at
+            // its right.
+            int line = c.words.y;
+            while (line < c.words.y + c.words.h && image.black(c.words.x, line, c.words.w, 1) == 0) ++line;
+            CHECK(image.black(c.words.x, line, 24, 28) > 0);
+            CHECK(image.black(c.words.x + c.words.w - 24, line, 24, 28) > 0);
             if (view == 0) {
                 CHECK(image.black(c.name.x, c.name.y, c.name.w, c.name.h) > 0);
             } else {

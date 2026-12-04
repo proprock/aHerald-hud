@@ -91,6 +91,7 @@ AgentCard agent_card(const Rect &card, int mascot, int name_scale)
         c.name = Rect{card.x, c.mascot.y + mascot + (name_h > 0 ? kMargin : 0), column, name_h};
         const int x = card.x + column + kMargin;
         c.words = Rect{x, card.y + kMargin, card.x + card.w - kMargin - x, card.h - 2 * kMargin};
+        c.wide = true;
         return c;
     }
     // Standing tall, or without a mascot: one above the other, centred.
@@ -103,32 +104,48 @@ AgentCard agent_card(const Rect &card, int mascot, int name_scale)
     return c;
 }
 
-void session_words(Canvas &canvas, const Rect &words, const Session &session, int64_t now, size_t others)
+// The words of an agent card. Beside the mascot (`roomy`) they sit at the middle of their height,
+// with a blank line after the state and the labels up to scale 4 (HUD-031); otherwise from the top.
+void session_words(Canvas &canvas, const Rect &words, const Session &session, int64_t now, size_t others,
+                   bool roomy)
 {
-    const int bottom = words.y + words.h;
     const auto [word, since] = session_status(session, now, false);
     const int scale = fit(word + "  " + since, 4, words.w);
-    int y = words.y;
-    text(canvas, words.x, y, word, scale);
-    text(canvas, words.x + words.w - text_width(since, scale), y, since, scale);
-    y += kFontHeight * scale + 20;
+    // The labels' lines and the "+N" line, laid out first so the block can be centred.
+    struct Line {
+        std::string value;
+        int scale;
+        int gap;  // below it
+    };
+    std::vector<Line> lines;
     for (const std::string *label : {&session.name, &session.folder}) {
         if (label->empty()) continue;
-        const Fitted fitted = fit_lines(ascii_fold(*label, 80), 3, 2, words.w, 2);
-        for (const std::string &line : fitted.lines) {
-            if (y + kFontHeight * fitted.scale > bottom) return;
-            text(canvas, words.x, y, line, fitted.scale);
-            y += kFontHeight * fitted.scale + 12;
-        }
+        const Fitted fitted = fit_lines(ascii_fold(*label, 80), roomy ? 4 : 3, 2, words.w, 2);
+        for (const std::string &line : fitted.lines) lines.push_back({line, fitted.scale, 12});
     }
-    if (others == 0) return;
-    y += 8;
-    const std::string more = "+" + std::to_string(others) + " MORE WAITING";
-    if (y + kFontHeight * 3 <= bottom) text(canvas, words.x, y, more, fit(more, 3, words.w));
+    if (others > 0) {
+        const std::string more = "+" + std::to_string(others) + " MORE WAITING";
+        if (!lines.empty()) lines.back().gap += 8;
+        lines.push_back({more, fit(more, 3, words.w), 12});
+    }
+    const int after_status = 20 + (roomy && !lines.empty() ? kFontHeight * scale + 20 : 0);
+    int height = kFontHeight * scale + after_status;
+    for (const Line &line : lines) height += kFontHeight * line.scale + line.gap;
+    if (!lines.empty()) height -= lines.back().gap;
+    const int bottom = words.y + words.h;
+    int y = roomy ? words.y + std::max(0, (words.h - height) / 2) : words.y;
+    text(canvas, words.x, y, word, scale);
+    text(canvas, words.x + words.w - text_width(since, scale), y, since, scale);
+    y += kFontHeight * scale + after_status;
+    for (const Line &line : lines) {
+        if (y + kFontHeight * line.scale > bottom) return;
+        text(canvas, words.x, y, line.value, line.scale);
+        y += kFontHeight * line.scale + line.gap;
+    }
 }
 
 void draw_agent_card(Canvas &canvas, const Rect &card, const Session &session, int64_t now, int mascot,
-                     int name_scale, size_t others)
+                     int name_scale, size_t others, bool roomy)
 {
     const AgentCard c = agent_card(card, mascot, name_scale);
     if (mascot > 0) draw_mascot(canvas, c.mascot.x, c.mascot.y, mascot_for(session.harness, mascot));
@@ -138,7 +155,7 @@ void draw_agent_card(Canvas &canvas, const Rect &card, const Session &session, i
         text(canvas, c.name.x + (c.name.w - text_width(name, scale)) / 2,
              c.name.y + (c.name.h - kFontHeight * scale) / 2, name, scale);
     }
-    session_words(canvas, c.words, session, now, others);
+    session_words(canvas, c.words, session, now, others, roomy && c.wide);
 }
 
 Rect agent_half(const Rect &area, int index)

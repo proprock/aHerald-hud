@@ -43,13 +43,15 @@ struct AgentCard {
     Rect mascot;
     Rect name;
     Rect words;  // the state and how long, the session name and the folder
+    bool wide = false;  // the words beside the mascot: centred in their height, roomier (HUD-031)
 };
 AgentCard agent_card(const Rect &card, int mascot, int name_scale);
 // A session in its card: the mascot, the agent's name, then the state at the left and how long at
 // the right, the session name and the folder as large as two lines each allow, and how many others
 // wait.
+// `roomy` (Agent's first view): standing wide, the words centred and larger (HUD-031).
 void draw_agent_card(Canvas &canvas, const Rect &card, const Session &session, int64_t now, int mascot,
-                     int name_scale, size_t others);
+                     int name_scale, size_t others, bool roomy = false);
 
 // A Sessions row: two lines, the agent (its name, or its mascot on the second view) and the state
 // on the first, the session name and folder under them.

@@ -255,7 +255,7 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
     for (size_t i = 1; i < snapshot.sessions.size(); ++i) {
         others += snapshot.sessions[i].state == State::NeedsYou;
     }
-    draw_agent_card(canvas, body, first, now, spot.w, 6, others);
+    draw_agent_card(canvas, body, first, now, spot.w, 6, others, true);
 }
 
 // --- Home, the launcher (HUD-012): 48 x 48 icons drawn in `ink` -------------------------------

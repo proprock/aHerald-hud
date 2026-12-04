@@ -144,6 +144,13 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   hints read well in both orientations, the time changes at the minute, the weather when a new
   forecast arrives.
 
+- [ ] **HUD-031 — Agent standing wide centres its words.**
+  Seen by the owner on 2026-12-04: standing wide, Agent's words sat at the top with much room under
+  them. Now, in landscape on the first view only, the state, the session name and the folder sit at
+  the middle of the card's height, with a blank line after the state and the labels up to scale 4.
+  Implemented with a host test on `feature/HUD-031-agent-wide-centred`. Remains, on the Sticky: the
+  landscape Agent page reads balanced, with a long name too.
+
 - [ ] **HUD-030 — One session layout on Sessions, Agent and the Dashboard.**
   Asked by the owner on 2026-12-04: Sessions writes the agent (when shown) and the state at the left
   and how long at the right, then the session name at the left and the folder at the right; Agent
