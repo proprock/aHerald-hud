@@ -544,22 +544,27 @@ Rect wifi_button(const Rect &area, int i)
 
 namespace {
 
-// The field of a keyboard screen, CLEAR at its right: under the title, above the hint and the keys.
+// CLEAR and BACK at the right of a keyboard screen's field, each as wide as its word.
+constexpr const char *kKeyboardButtons[2] = {"CLEAR", "BACK"};
+int keyboard_button_width(int i) { return text_width(kKeyboardButtons[i], 2) + 24; }
+
+// The field of a keyboard screen, CLEAR and BACK at its right: under the title, above the hint and
+// the keys.
 Rect keyboard_field(const Rect &area)
 {
     const int top = area.y + kStatusBarHeight + 40;
     const int height = kFontHeight * 4 + 16;
-    const int clear = std::max(120, area.w / 5);
-    return Rect{area.x + kMargin, top, area.w - 3 * kMargin - clear, height};
+    const int buttons = keyboard_button_width(0) + keyboard_button_width(1) + 2 * kKeyGap;
+    return Rect{area.x + kMargin, top, area.w - 2 * kMargin - buttons, height};
 }
 
 }  // namespace
 
-Rect keyboard_clear(const Rect &area)
+Rect keyboard_button(const Rect &area, int i)
 {
     const Rect field = keyboard_field(area);
-    const int left = field.x + field.w + kMargin;
-    return Rect{left, field.y, area.x + area.w - kMargin - left, field.h};
+    const int left = field.x + field.w + kKeyGap + (i == 1 ? keyboard_button_width(0) + kKeyGap : 0);
+    return Rect{left, field.y, keyboard_button_width(i), field.h};
 }
 
 Rect keyboard_key(const Rect &area, const Keyboard &keyboard, int i)
@@ -592,7 +597,10 @@ int keyboard_target(const Keyboard &keyboard, const Rect &area, int x, int y)
     for (int i = 0; i < keys; ++i) {
         if (contains(keyboard_key(area, keyboard, i), x, y)) return i;
     }
-    return contains(keyboard_clear(area), x, y) ? keys : -1;
+    for (int i = 0; i < 2; ++i) {
+        if (contains(keyboard_button(area, i), x, y)) return keys + i;
+    }
+    return -1;
 }
 
 }  // namespace
@@ -862,8 +870,60 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
 
 // The city picker (HUD-014): what was typed and how the search goes above the keys, or the
 // cities found to pick from. The selected key or city is dark.
-// A keyboard screen (HUD-035, HUD-037): the title, the field with what was typed and CLEAR at its
-// right, the hint, and the keys, the selected one dark.
+// SHIFT's icon: an arrow up, outlined, filled while the next letter is a capital.
+void shift_icon(Canvas &canvas, const Rect &key, GrayLevel ink, bool on)
+{
+    const int size = std::min(key.w, key.h) * 3 / 5;
+    const int cx = key.x + key.w / 2;
+    const int top = key.y + (key.h - size) / 2;
+    const int head = size / 2;  // the triangle's height
+    const int wing = size / 2;  // half the triangle's base
+    const int stem = size / 5;  // half the stem's width
+    const int bottom = top + size;
+    if (on) {
+        for (int y = 0; y <= head; ++y) {
+            const int half = wing * y / head;
+            canvas.draw_line(cx - half, top + y, cx + half, top + y, ink);
+        }
+        fill(canvas, Rect{cx - stem, top + head, 2 * stem + 1, size - head + 1}, ink);
+        return;
+    }
+    for (int t = 0; t < 2; ++t) {
+        canvas.draw_line(cx, top + t, cx - wing + t, top + head, ink);
+        canvas.draw_line(cx, top + t, cx + wing - t, top + head, ink);
+        canvas.draw_line(cx - wing, top + head - t, cx - stem, top + head - t, ink);
+        canvas.draw_line(cx + stem, top + head - t, cx + wing, top + head - t, ink);
+        canvas.draw_line(cx - stem + t, top + head, cx - stem + t, bottom, ink);
+        canvas.draw_line(cx + stem - t, top + head, cx + stem - t, bottom, ink);
+        canvas.draw_line(cx - stem, bottom - t, cx + stem, bottom - t, ink);
+    }
+}
+
+// Backspace's icon: a tag pointing left with a cross in it.
+void backspace_icon(Canvas &canvas, const Rect &key, GrayLevel ink)
+{
+    const int h = std::min(key.h * 2 / 5, key.w / 3);
+    const int w = h * 3 / 2;
+    const int x = key.x + (key.w - w) / 2;
+    const int y = key.y + (key.h - h) / 2;
+    const int tip = h / 2;
+    for (int t = 0; t < 2; ++t) {
+        canvas.draw_line(x + t, y + h / 2, x + tip + t, y, ink);
+        canvas.draw_line(x + t, y + h / 2, x + tip + t, y + h, ink);
+        canvas.draw_line(x + tip, y + t, x + w, y + t, ink);
+        canvas.draw_line(x + tip, y + h - t, x + w, y + h - t, ink);
+        canvas.draw_line(x + w - t, y, x + w - t, y + h, ink);
+    }
+    const int cx = x + tip + (w - tip) / 2;
+    const int r = h / 4;
+    for (int t = 0; t < 2; ++t) {
+        canvas.draw_line(cx - r + t, y + h / 2 - r, cx + r + t, y + h / 2 + r, ink);
+        canvas.draw_line(cx - r + t, y + h / 2 + r, cx + r + t, y + h / 2 - r, ink);
+    }
+}
+
+// A keyboard screen (HUD-035, HUD-037): the title, the field with what was typed and CLEAR and
+// BACK at its right, the hint, and the keys, the selected one dark.
 void keyboard_screen(Canvas &canvas, const Rect &area, const std::string &title, const std::string &shown,
                      const std::string &hint, const Keyboard &keyboard)
 {
@@ -876,20 +936,27 @@ void keyboard_screen(Canvas &canvas, const Rect &area, const std::string &title,
     centered(canvas, body, field.y + field.h + 12, hint, 2);
     const std::vector<Key> keys = keyboard_keys(keyboard);
     const int count = clear_index(keyboard);
-    for (int i = 0; i <= count; ++i) {
-        const bool clear = i == count;
-        const Rect key = clear ? keyboard_clear(area) : keyboard_key(area, keyboard, i);
+    for (int i = 0; i <= count + 1; ++i) {
+        const bool button = i >= count;
+        const Rect key = button ? keyboard_button(area, i - count) : keyboard_key(area, keyboard, i);
         const bool selected = i == keyboard.key;
+        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
         fill(canvas, key, GrayLevel::Black);
         if (!selected) fill(canvas, Rect{key.x + 2, key.y + 2, key.w - 4, key.h - 4}, GrayLevel::White);
-        // An active SHIFT keeps a second frame.
-        if (!clear && keys[static_cast<size_t>(i)].kind == KeyKind::Shift && keyboard.shift && !selected) {
-            canvas.draw_rect(key.x + 5, key.y + 5, key.w - 10, key.h - 10);
+        const KeyKind kind = button ? KeyKind::Char : keys[static_cast<size_t>(i)].kind;
+        if (kind == KeyKind::Shift) {
+            shift_icon(canvas, key, ink, keyboard.shift);
+            continue;
         }
-        const std::string label = clear ? "CLEAR" : key_label(keys[static_cast<size_t>(i)], keyboard);
+        if (kind == KeyKind::Delete) {
+            backspace_icon(canvas, key, ink);
+            continue;
+        }
+        const std::string label =
+            button ? kKeyboardButtons[i - count] : key_label(keys[static_cast<size_t>(i)], keyboard);
         const int scale = fit(label, label.size() == 1 ? 3 : 2, key.w - 8);
         text(canvas, key.x + (key.w - text_width(label, scale)) / 2, key.y + (key.h - kFontHeight * scale) / 2,
-             label, scale, selected ? GrayLevel::White : GrayLevel::Black);
+             label, scale, ink);
     }
 }
 

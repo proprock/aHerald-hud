@@ -3399,6 +3399,7 @@ int city_entry(Nav &nav, const HudState &state, KeyKind kind, char c = 0, bool c
 {
     const Keyboard kb = nav.view(state).keyboard;
     if (clear) return clear_index(kb);
+    if (kind == KeyKind::Char && c == 0) return back_index(kb);
     const std::vector<Key> keys = keyboard_keys(kb);
     for (size_t i = 0; i < keys.size(); ++i) {
         if (keys[i].kind == kind && (kind != KeyKind::Char || keys[i].c == c)) return static_cast<int>(i);
@@ -3452,7 +3453,7 @@ void the_picker_types_a_name_and_searches_it()
     Nav nav;
     open_city_picker(nav, state);
     nav.press(Button::Up, state, kSettingItems);
-    CHECK(nav.view(state).keyboard.key == clear_index(nav.view(state).keyboard));
+    CHECK(nav.view(state).keyboard.key == back_index(nav.view(state).keyboard));
     nav.press(Button::Down, state, kSettingItems);
     CHECK(nav.view(state).keyboard.key == 0);
     CHECK(press_city(nav, state, KeyKind::Char, 'w') == Action::None);
@@ -3510,7 +3511,7 @@ void the_picker_clears_the_city_or_goes_back()
     CHECK(press_entry(nav, state, city_entry(nav, state, KeyKind::Char, 0, true)) == Action::ClearCity);
     CHECK(!nav.view(state).city && nav.page() == Page::Settings);
     open_city_picker(nav, state);
-    CHECK(press_city(nav, state, KeyKind::Back) == Action::None);
+    CHECK(press_entry(nav, state, back_index(nav.view(state).keyboard)) == Action::None);
     CHECK(!nav.view(state).city && nav.page() == Page::Settings);
     // Swiping up goes Home from the picker.
     open_city_picker(nav, state);
@@ -3527,9 +3528,12 @@ void taps_hit_the_picker_keys_and_cities()
         Nav nav;
         open_city_picker(nav, state);
         View view = nav.view(state);
-        const Rect clear = keyboard_clear(area);
-        CHECK(clear.w > 30 && clear.h > 30 && inside(clear, area) && clear.y >= kStatusBarHeight);
-        CHECK(tap_target(view, area, clear.x + clear.w / 2, clear.y + clear.h / 2) == clear_index(view.keyboard));
+        for (int b = 0; b < 2; ++b) {
+            const Rect button = keyboard_button(area, b);
+            CHECK(button.w > 30 && button.h > 30 && inside(button, area) && button.y >= kStatusBarHeight);
+            CHECK(tap_target(view, area, button.x + button.w / 2, button.y + button.h / 2) == clear_index(view.keyboard) + b);
+        }
+        CHECK(!overlaps(keyboard_button(area, 0), keyboard_button(area, 1)));
         const Rect w = keyboard_key(area, view.keyboard, city_entry(nav, state, KeyKind::Char, 'w'));
         nav.tap(tap_target(view, area, w.x + 2, w.y + 2), state, kSettingItems);
         const Rect a = keyboard_key(area, view.keyboard, city_entry(nav, state, KeyKind::Char, 'a'));
@@ -3759,7 +3763,7 @@ KeyResult type_key(Keyboard &keyboard, KeyKind kind, char c = 0)
 void the_keyboard_types_with_a_one_letter_shift_and_symbols()
 {
     Keyboard kb;
-    CHECK(keyboard_keys(kb).size() == 42);
+    CHECK(keyboard_keys(kb).size() == 41);
     type_key(kb, KeyKind::Char, 'q');
     type_key(kb, KeyKind::Shift);
     const int a = key_at(kb, KeyKind::Char, 'a');
@@ -3780,7 +3784,7 @@ void the_keyboard_types_with_a_one_letter_shift_and_symbols()
     type_key(kb, KeyKind::Symbols);
     CHECK(kb.typed == "qAb7!\"`");
     CHECK(key_at(kb, KeyKind::Char, 'z') >= 0);
-    CHECK(type_key(kb, KeyKind::Back) == KeyResult::Back);
+    CHECK(press_key(kb, back_index(kb)) == KeyResult::Back);
 }
 
 void every_printable_character_can_be_typed()
@@ -3825,7 +3829,7 @@ void the_password_shows_only_its_last_character_until_the_next_key()
     // Moving wraps both ways.
     kb.key = 0;
     move_key(kb, -1);
-    CHECK(kb.key == clear_index(kb));
+    CHECK(kb.key == back_index(kb));
     move_key(kb, 1);
     CHECK(kb.key == 0);
     // CLEAR beside the field empties it (HUD-037).
@@ -3914,7 +3918,8 @@ void a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_bac
     nav.on_wifi_join(false);
     CHECK(nav.tap(kPassword, state, kSettingItems) == Action::None);
     CHECK(nav.view(state).wifi == WifiStep::Keys && nav.view(state).keyboard.typed.empty());
-    nav.press(Button::LongOk, state, kSettingItems);
+    // BACK beside the field goes back to the list, as OK held does.
+    CHECK(nav.tap(back_index(kb), state, kSettingItems) == Action::None);
     CHECK(nav.view(state).wifi == WifiStep::List);
     // BACK and SCAN AGAIN follow the networks.
     CHECK(nav.tap(4, state, kSettingItems) == Action::ScanWifi);
@@ -3996,11 +4001,11 @@ void taps_hit_the_wifi_rows_and_keys()
                 CHECK(k.w > 30 && k.h > 30 && inside(k, area) && k.y >= kStatusBarHeight + 100);
                 CHECK(tap_target(view, area, k.x + k.w / 2, k.y + k.h / 2) == i);
                 for (int j = 0; j < i; ++j) CHECK(!overlaps(k, keyboard_key(area, kb, j)));
-                CHECK(!overlaps(k, keyboard_clear(area)));
+                CHECK(!overlaps(k, keyboard_button(area, 0)) && !overlaps(k, keyboard_button(area, 1)));
             }
         }
-        const Rect clear = keyboard_clear(area);
-        CHECK(tap_target(view, area, clear.x + clear.w / 2, clear.y + clear.h / 2) == clear_index(view.keyboard));
+        const Rect back = keyboard_button(area, 1);
+        CHECK(tap_target(view, area, back.x + back.w / 2, back.y + back.h / 2) == back_index(view.keyboard));
     }
 }
 

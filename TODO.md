@@ -187,7 +187,10 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   Asked by the owner on 2026-12-04: the city picker's alphabetical keys give way to the Wi-Fi
   password's keyboard (one layout, SEARCH for JOIN, 2 to 24 characters); CLEAR is a button of the
   screen at the right of the field on both screens, reached after the last key: on the picker it
-  turns the weather off, on the password it empties the field. Depends on HUD-035.
+  turns the weather off, on the password it empties the field. Then (owner, same day): BACK leaves
+  the keyboard's bottom row for the screen, at the right of CLEAR, both as wide as their word; DEL
+  becomes a backspace icon and SHIFT an arrow icon; the bottom row is SYM, SPACE, JOIN or SEARCH.
+  Depends on HUD-035.
   Implemented on `feature/HUD-034-known-networks` with host tests. Remains, on the Sticky: a city
   found and chosen with buttons and with taps in both orientations, CLEAR on both screens.
 

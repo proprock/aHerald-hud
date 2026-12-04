@@ -1,16 +1,16 @@
 #pragma once
 
 // The on-device keyboard (HUD-035), laid out after pocketplay's (MIT; its layout only, no code):
-// digits, three rows of letters, SHIFT for one letter, SYM for the symbols, SPACE, DEL, BACK and
-// JOIN, which is SEARCH for a city (HUD-037). After the keys comes the screen's CLEAR, beside the
-// field: the buttons step over the keys and then CLEAR, a tap hits one. Pure.
+// digits, three rows of letters, SHIFT for one letter, SYM for the symbols, SPACE, backspace and
+// JOIN, which is SEARCH for a city (HUD-037). After the keys come the screen's CLEAR and BACK, at
+// the right of the field: the buttons step over the keys and then them, a tap hits one. Pure.
 
 #include <string>
 #include <vector>
 
 namespace hud {
 
-enum class KeyKind { Char, Shift, Symbols, Space, Delete, Back, Join };
+enum class KeyKind { Char, Shift, Symbols, Space, Delete, Join };
 
 struct Key {
     KeyKind kind = KeyKind::Char;
@@ -36,18 +36,20 @@ struct Keyboard {
 constexpr size_t kMinCity = 2;
 constexpr size_t kMaxCity = 24;
 
-// Join is SEARCH for a city; Clear is the screen's CLEAR, which also empties the field.
+// Join is SEARCH for a city; Clear is the screen's CLEAR, which also empties the field; Back the
+// screen's BACK.
 enum class KeyResult { None, Back, Join, Clear };
 
 // The keys as they stand (letters or symbols), row by row.
 std::vector<Key> keyboard_keys(const Keyboard &keyboard);
 std::string key_label(const Key &key, const Keyboard &keyboard);
-// The index of the screen's CLEAR: right after the keys.
+// The index of the screen's CLEAR, right after the keys, and of its BACK, after CLEAR.
 int clear_index(const Keyboard &keyboard);
-// Presses key `index` (or CLEAR): types, deletes, switches, or asks to go back, to clear or to join
+int back_index(const Keyboard &keyboard);
+// Presses key `index` (or CLEAR or BACK): types, deletes, switches, or asks to go back, to clear or to join
 // (JOIN only with kMinPassword characters or more, SEARCH with kMinCity).
 KeyResult press_key(Keyboard &keyboard, int index);
-// Moves the selection by `step` over the keys and CLEAR, wrapping.
+// Moves the selection by `step` over the keys, CLEAR and BACK, wrapping.
 void move_key(Keyboard &keyboard, int step);
 // The password as shown: a star for each character, the last one readable while `reveal`.
 std::string masked(const Keyboard &keyboard);

@@ -95,7 +95,7 @@ Action Nav::tap(int tile, const HudState &state, int settings)
             choice_ = tile;
             return city_press(Button::Ok, 0);
         }
-        if (!listing_ && tile >= 0 && tile <= clear_index(city_keys_)) {
+        if (!listing_ && tile >= 0 && tile <= back_index(city_keys_)) {
             city_keys_.key = tile;
             return city_press(Button::Ok, 0);
         }
@@ -106,7 +106,7 @@ Action Nav::tap(int tile, const HudState &state, int settings)
         int count = 0;
         switch (wifi_) {
         case WifiStep::List: count = static_cast<int>(heard_.size()) + kListExtra; break;
-        case WifiStep::Keys: count = clear_index(keyboard_) + 1; break;
+        case WifiStep::Keys: count = back_index(keyboard_) + 1; break;
         case WifiStep::Result: count = joined_ ? 1 : kFailedEntries; break;
         default: break;
         }

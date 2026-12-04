@@ -4,7 +4,7 @@ namespace hud {
 
 namespace {
 
-// Three rows of characters and the row between SHIFT and DEL, for letters and for symbols.
+// Three rows of characters and the row between SHIFT and backspace, for letters and for symbols.
 constexpr const char *kLetters[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"};
 constexpr const char *kSymbols[] = {"!@#$%^&*()", "-_=+[]{}\\|", ";:'\",.<>/", "?~`"};
 
@@ -30,10 +30,9 @@ std::vector<Key> keyboard_keys(const Keyboard &keyboard)
     keys.push_back({KeyKind::Shift, 0, 3, 3});
     for (const char *c = rows[3]; *c != '\0'; ++c) keys.push_back({KeyKind::Char, *c, 3, 2});
     keys.push_back({KeyKind::Delete, 0, 3, 3});
-    keys.push_back({KeyKind::Symbols, 0, 4, 4});
-    keys.push_back({KeyKind::Space, 0, 4, 8});
-    keys.push_back({KeyKind::Back, 0, 4, 4});
-    keys.push_back({KeyKind::Join, 0, 4, 4});
+    keys.push_back({KeyKind::Symbols, 0, 4, 5});
+    keys.push_back({KeyKind::Space, 0, 4, 10});
+    keys.push_back({KeyKind::Join, 0, 4, 5});
     return keys;
 }
 
@@ -46,7 +45,6 @@ std::string key_label(const Key &key, const Keyboard &keyboard)
     case KeyKind::Symbols: return keyboard.symbols ? "ABC" : "SYM";
     case KeyKind::Space: return "SPACE";
     case KeyKind::Delete: return "DEL";
-    case KeyKind::Back: return "BACK";
     case KeyKind::Join: return keyboard.search ? "SEARCH" : "JOIN";
     }
     return "";
@@ -55,9 +53,10 @@ std::string key_label(const Key &key, const Keyboard &keyboard)
 KeyResult press_key(Keyboard &keyboard, int index)
 {
     const std::vector<Key> keys = keyboard_keys(keyboard);
-    if (index < 0 || index > static_cast<int>(keys.size())) return KeyResult::None;
+    if (index < 0 || index > back_index(keyboard)) return KeyResult::None;
     keyboard.key = index;
     keyboard.reveal = false;
+    if (index == back_index(keyboard)) return KeyResult::Back;
     if (index == static_cast<int>(keys.size())) {
         keyboard.typed.clear();
         return KeyResult::Clear;
@@ -84,17 +83,17 @@ KeyResult press_key(Keyboard &keyboard, int index)
     case KeyKind::Delete:
         if (!keyboard.typed.empty()) keyboard.typed.pop_back();
         return KeyResult::None;
-    case KeyKind::Back: return KeyResult::Back;
     case KeyKind::Join: return keyboard.typed.size() >= shortest ? KeyResult::Join : KeyResult::None;
     }
     return KeyResult::None;
 }
 
 int clear_index(const Keyboard &keyboard) { return static_cast<int>(keyboard_keys(keyboard).size()); }
+int back_index(const Keyboard &keyboard) { return clear_index(keyboard) + 1; }
 
 void move_key(Keyboard &keyboard, int step)
 {
-    const int count = clear_index(keyboard) + 1;
+    const int count = back_index(keyboard) + 1;
     keyboard.key = ((keyboard.key + step) % count + count) % count;
 }
 

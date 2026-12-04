@@ -52,7 +52,7 @@ run a command. The wire format is aHerald's
   12, 3, 6 and 9 longer, an hour and a minute hand) with the date under it. The Dashboard's clock
   block shows the face the Clock page shows in the same orientation. The page redraws at each new minute with a partial refresh.
 - **Weather**: for a city you choose in Settings (CITY: type part of its name on the same keyboard
-  as a Wi-Fi password, SEARCH, pick it from the list; CLEAR beside the field turns the weather off), the device asks [Open-Meteo](https://open-meteo.com/) itself over Wi-Fi:
+  as a Wi-Fi password, SEARCH, pick it from the list; CLEAR beside the field turns the weather off, BACK leaves), the device asks [Open-Meteo](https://open-meteo.com/) itself over Wi-Fi:
   now with a symbol, the temperature, today's high and low and the wind; the second view the next
   days. The room's temperature and humidity from the board's SHT40 sensor are shown too. Off until a
   city is chosen and only on a device provisioned for Wi-Fi; what is sent is in
@@ -72,10 +72,10 @@ run a command. The wire format is aHerald's
 - **Wi-Fi screen** (HUD-035): OK on WI-FI scans and lists the networks heard, strongest first, with
   signal bars and SAVED or OPEN; below them a gap, then BACK and SCAN AGAIN side by side at the
   bottom (UP and DOWN reach them after the networks, BACK first). A saved or open network joins at once; a
-  locked one opens a keyboard (digits, letters, SHIFT for one capital, SYM for symbols, SPACE, DEL,
-  BACK, JOIN once 8 to 63 characters are typed). UP and DOWN step over the keys, OK presses one, a
-  tap hits it; OK held goes back. CLEAR at the right of the field, reached after the last key,
-  empties it. The password shows as stars but for its last character. A network
+  locked one opens a keyboard (digits, letters, SHIFT for one capital and backspace as icons, SYM
+  for symbols, SPACE, JOIN once 8 to 63 characters are typed). UP and DOWN step over the keys, OK
+  presses one, a tap hits it. CLEAR and BACK stand at the right of the field, reached after the
+  last key: CLEAR empties it, BACK (or OK held) goes back to the list. The password shows as stars but for its last character. A network
   joined from the device is saved with the address of the network used last; aHerald's data still
   needs `aherald --hud-provision` once over USB for the token. A failed join offers TRY AGAIN,
   PASSWORD and BACK.
