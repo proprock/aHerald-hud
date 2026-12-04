@@ -183,17 +183,6 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
      restart: checked on 2026-12-04, firmware 0.2.0+69c66fa);
   3. on a device with nothing saved the screen starts the radio and lists networks.
 
-- [ ] **HUD-038 — The release image wipes the device's settings.**
-  Found on 2026-12-04 while checking the v0.20.1 draft as `RELEASE.md` step 4 says: the merged image
-  `aherald-hud-vX.Y.Z.bin` runs from 0x0 to the app's end, and the NVS partition (0x9000, 24K) inside
-  it is all 0xFF, so `write_flash 0x0` erases the saved networks, the token, the city and the page
-  settings. The check was done with NVS read before and written back after; nothing was lost.
-  Decide and fix: publish the image so that it leaves NVS alone (bootloader, partition table and app
-  as separate files at their offsets, or the merged image without the NVS range), or keep the merged
-  image for a first install and say in README and the release notes that it resets the device, with
-  the update path beside it. Acceptance: the documented update keeps a provisioned device's
-  networks, token and city (a hand check on the Sticky), and `RELEASE.md` step 4 follows it.
-
 - [ ] **HUD-037 — The city picker on the Wi-Fi keyboard.**
   Asked by the owner on 2026-12-04: the city picker's alphabetical keys give way to the Wi-Fi
   password's keyboard (one layout, SEARCH for JOIN, 2 to 24 characters); CLEAR is a button of the

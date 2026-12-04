@@ -20,6 +20,23 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-04 — branch `docs/HUD-038-release-image-nvs`
+
+- [x] **HUD-038 — The release image wipes the device's settings.**
+  Found on 2026-12-04 while checking the v0.20.1 draft: `aherald-hud-v0.20.1.bin` runs from 0x0 to
+  the app's end with the NVS range (0x9000, 24K) all 0xFF, so `write_flash 0x0` erased the saved
+  networks, the token, the city and the page settings. That check read NVS before and wrote it back
+  after; nothing was lost. The owner chose to fix it and release 0.20.2; 0.20.1 stays an
+  unpublished draft.
+  - The `Release` workflow writes `aherald-hud-vX.Y.Z.hex` (`merge_bin --format hex`): the
+    bootloader 0x0–0x5190, the partition table 0x8000–0x8c00 and the app from 0x10000, nothing in
+    between. README's Install section, `RELEASE.md` steps 3 and 4 and the changelog follow; README
+    said settings stay, which was not true of the `.bin`.
+  - 2026-12-04 **checked by hand on hardware** (Sticky on USB, external power, esptool 4.14 from
+    ESP-IDF 5.4, image built from `deaa1d9`): NVS read, the `.hex` written with
+    `write_flash 0x0`, NVS read again 4 s after the reset: byte for byte the same.
+  - zizmor on `release.yml`: no findings (ran locally); actionlint runs in CI.
+
 ## 2026-12-04 — branch `feature/HUD-020-023-clock-about`
 
 - [x] **HUD-020 — Drawn digits fast enough to switch views.**

@@ -23,15 +23,19 @@ nothing. Example: 0.2.0 with eighteen features and one fix becomes 0.20.1.
 
 3. The `Release` workflow checks that the tag is on `master` and matches `version.txt` and a
    `CHANGELOG.md` section, runs the host tests, builds the firmware and drafts a GitHub release with
-   `aherald-hud-vX.Y.Z.bin` (bootloader, partition table and app merged at their offsets) and its
-   `.sha256`, with the changelog section as notes.
+   `aherald-hud-vX.Y.Z.hex` (bootloader, partition table and app at their offsets, in Intel HEX so
+   that the NVS range between them is not written, HUD-038) and its `.sha256`, with the changelog
+   section as notes.
 4. Flash the draft's image on a Sticky and check it boots, shows data over USB and answers buttons
    and touch:
 
    ```sh
-   sha256sum -c aherald-hud-vX.Y.Z.bin.sha256
-   esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin
+   sha256sum -c aherald-hud-vX.Y.Z.hex.sha256
+   esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.hex
    ```
+
+   On a provisioned Sticky, check too that the saved networks, the token and the city are still
+   there after the flash.
 
 5. Publish the draft. Record the release in `DONE.md` (version, date, image size, the check of
    step 4) and, if aHerald needs to know, in aHerald's `DONE.md`.

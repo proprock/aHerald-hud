@@ -43,15 +43,15 @@ jobs:
       - name: Host tests
         shell: bash
         run: make -C test/host test
-      - name: Firmware and merged image
+      - name: Firmware and merged image (Intel HEX, without the NVS range, HUD-038)
         shell: bash
         run: |
           . "$IDF_PATH/export.sh"
           idf.py set-target esp32s3
           idf.py build
           mkdir -p release
-          (cd build && esptool.py --chip esp32s3 merge_bin -o "../release/aherald-hud-$RELEASE_TAG.bin" @flash_args)
-          (cd release && sha256sum "aherald-hud-$RELEASE_TAG.bin" > "aherald-hud-$RELEASE_TAG.bin.sha256")
+          (cd build && esptool.py --chip esp32s3 merge_bin --format hex -o "../release/aherald-hud-$RELEASE_TAG.hex" @flash_args)
+          (cd release && sha256sum "aherald-hud-$RELEASE_TAG.hex" > "aherald-hud-$RELEASE_TAG.hex.sha256")
           version="${RELEASE_TAG#v}"
           awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > release/notes.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -78,8 +78,8 @@ jobs:
       - name: Create or update the draft
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" release/*.bin release/*.sha256 --clobber
+            gh release upload "$RELEASE_TAG" release/*.hex release/*.sha256 --clobber
           else
             gh release create "$RELEASE_TAG" --draft --verify-tag --title "aHerald HUD $RELEASE_TAG" \
-              --notes-file release/notes.md release/*.bin release/*.sha256
+              --notes-file release/notes.md release/*.hex release/*.sha256
           fi
