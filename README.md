@@ -12,9 +12,9 @@ run a command. The wire format is aHerald's
 
 - **Home**: a launcher, like the stock firmware's, with a tile per page: its icon, its name and a
   live hint (how many sessions, the first session, the first quota, how many wait, the link), in
-  the order Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings. The selected tile has a
-  thick bar down its right side. The free slot names a problem: no data yet, token refused, update
-  firmware.
+  the order Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings, About. The selected tile has a
+  thick bar down its right side. The About tile shows the version, and a black disc with a white `!`
+  while there is a problem (no data yet, token refused, update firmware).
 - **Agent**: the first session (waiting ones come first) with the harness, what it does and for how
   long, its session name and folder (when aHerald is allowed to send them), and how many other
   sessions wait. Claude and Codex sessions show their mascot, half the screen high. The second view
@@ -60,6 +60,10 @@ run a command. The wire format is aHerald's
   again keeps them. Below them: the
   link, how old the data is, and whether Wi-Fi is provisioned or why it is off. The Wi-Fi password
   and the token are never shown.
+- **About**: opened from its tile on Home, over any problem like Settings: the firmware's version,
+  its commit's date in UTC (a reproducible build has no build time), the app partition's size, the
+  image's share of it and the free room ("APP 1.2M OF 1.5M", "277K FREE"), how full NVS is, and at the
+  bottom the problem, if any. OK held goes Home.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep and this
   page over whatever was on. Any button acknowledges it and brings that page back; the same wait
   going on does not cover the screen or beep again.
@@ -79,6 +83,7 @@ are not on it.
 | Home | previous tile | next tile | open the tile | - |
 | Agent to Weather | previous page | next page | the page's next view, kept as its default | Home |
 | Settings | previous item | next item | change the item | Home |
+| About | - | - | - | Home |
 | City picker (Settings, CITY) | previous key or city | next key or city | press the key, choose the city | Settings, or from the list back to the keys |
 | Needs you | back to the page | back to the page | back to the page | back to the page |
 

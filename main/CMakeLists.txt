@@ -5,6 +5,7 @@ idf_component_register(
     SRCS
         "main.cpp"
         # Pure core, also built and tested on the host (test/host)
+        "core/about.cpp"
         "core/clock.cpp"
         "core/crc32.cpp"
         "core/dashboard.cpp"
@@ -29,6 +30,7 @@ idf_component_register(
         # Device glue
         "app/app_event.cpp"
         "app/battery.cpp"
+        "app/firmware_info.cpp"
         "app/model.cpp"
         "app/rtc.cpp"
         "app/screen.cpp"
@@ -49,6 +51,8 @@ idf_component_register(
         "seeed/sticky_sht40.cpp"
     INCLUDE_DIRS "." "core" "app" "seeed"
     REQUIRES
+        app_update
+        bootloader_support
         button
         driver
         esp_driver_gpio
@@ -69,6 +73,27 @@ idf_component_register(
         seeed_epaper
 )
 target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_FIRMWARE_VERSION="${AHUD_VERSION}")
+# The About page's date (HUD-023): the commit's, in UTC, which a reproducible build keeps, unlike the
+# build's time; empty without git. A new commit or checkout configures again to pick it up.
+execute_process(
+    COMMAND ${CMAKE_COMMAND} -E env TZ=UTC git log -1 --format=%cd "--date=format-local:%Y-%m-%d %H:%M"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+    OUTPUT_VARIABLE AHUD_COMMIT_DATE
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+if(NOT AHUD_COMMIT_DATE MATCHES "^[0-9-]+ [0-9:]+$")
+    set(AHUD_COMMIT_DATE "")
+endif()
+execute_process(
+    COMMAND git rev-parse --absolute-git-dir
+    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+    OUTPUT_VARIABLE AHUD_GIT_DIR
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+if(AHUD_GIT_DIR AND EXISTS "${AHUD_GIT_DIR}/logs/HEAD")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${AHUD_GIT_DIR}/logs/HEAD")
+endif()
+target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_COMMIT_DATE="${AHUD_COMMIT_DATE}")
 # `idf.py -DAHUD_MEASURE=ON build` logs the time of each draw's steps (HUD-008).
 option(AHUD_MEASURE "Log draw timings" OFF)
 if(AHUD_MEASURE)

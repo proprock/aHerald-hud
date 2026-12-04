@@ -12,6 +12,7 @@
 #include "esp_log.h"
 #include "esp_pm.h"
 #include "esp_timer.h"
+#include "firmware_info.h"
 #include "frame.h"
 #include "model.h"
 #include "nav.h"
@@ -255,6 +256,7 @@ extern "C" void app_main()
     hud::Nav nav;
     hud::Device device;
     device.prefs = app::prefs_load();
+    device.firmware = app::firmware_info();
     {
         hud::Provision provision;
         device.provisioned = app::settings_load(provision);
@@ -292,6 +294,8 @@ extern "C" void app_main()
     const char *cause = "boot";
     while (true) {
         if (draw) {
+            // Settings saved since boot change NVS's use, which About shows (HUD-023).
+            if (nav.page() == hud::Page::About) app::firmware_nvs(device.firmware);
 #if AHUD_MEASURE
             const int64_t t_start = esp_timer_get_time();
             int64_t t_locked = 0;
