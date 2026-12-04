@@ -12,6 +12,7 @@
 #include "esp_log.h"
 #include "esp_pm.h"
 #include "esp_timer.h"
+#include "frame.h"
 #include "model.h"
 #include "nav.h"
 #include "orientation.h"
@@ -28,6 +29,7 @@
 #include "touch_panel.h"
 #include "refresh.h"
 #include "screen.h"
+#include "show.h"
 #include "rtc.h"
 #include "weather_link.h"
 #include "usb_link.h"
@@ -94,7 +96,8 @@ std::optional<hud::Button> button_of(AppEvent event)
     case AppEvent::DataChanged:
     case AppEvent::OrientationChanged:
     case AppEvent::Touched:
-    case AppEvent::WeatherReady: break;
+    case AppEvent::WeatherReady:
+    case AppEvent::Show: break;
     }
     return std::nullopt;
 }
@@ -110,6 +113,7 @@ const char *event_name(AppEvent event)
     case AppEvent::OrientationChanged: return "imu-event";
     case AppEvent::Touched: return "touch";
     case AppEvent::WeatherReady: return "weather";
+    case AppEvent::Show: return "show";
     }
     return "?";
 }
@@ -274,6 +278,12 @@ extern "C" void app_main()
     bool forecast_asked = false;
     hud::Orientation orientation = hud::Orientation::Landscape;
     hud::Settler settler(orientation);
+    // What the accelerometer settled on, and the orientation a request over USB holds instead until
+    // it asks for auto (HUD-019); never stored, so a restart follows the accelerometer again.
+    hud::Orientation sensed = orientation;
+    std::optional<hud::Orientation> held;
+    // The request to answer once the page it asked for is on the panel; 0 for none.
+    uint32_t answer_show = 0;
     bool full = true;
     bool draw = true;
     hud::Power power_shown;
@@ -361,6 +371,12 @@ extern "C" void app_main()
             draw = false;
             drawn = xTaskGetTickCount();
             if (const auto utc = device.clock.utc(app::now_ms())) minute_shown = *utc / 60;
+            if (answer_show != 0) {
+                const hud::Page page = nav.page();
+                app::usb_link_send(hud::make_frame(hud::shown_record(
+                    answer_show, page, device.prefs.view(page), orientation, !held.has_value())));
+                answer_show = 0;
+            }
         }
         if (app::model_take_cue()) {
             // A new wait: the screen shows it until a button is pressed, with one beep unless the
@@ -436,13 +452,25 @@ extern "C" void app_main()
                 full = true;
             }
             apply_city_action(action, after, device, weather_poll);
+            hud::ShowRequest show;
+            if (event == AppEvent::Show && app::usb_link_take_show(show)) {
+                if (show.page) nav.show(*show.page);
+                // In memory only: the buttons' choice stays the one kept in NVS.
+                if (show.view) device.prefs = hud::with_view(device.prefs, nav.page(), *show.view);
+                held = hud::held_after(held, show.layout);
+                orientation = hud::shown_orientation(held, sensed);
+                // A full refresh, as for OK's view change, so the screenshot after it is clean.
+                full = true;
+                answer_show = show.id;
+            }
             if (event == AppEvent::WeatherReady && take_weather(device, nav, weather_poll)) forecast_asked = false;
         }
         StickyImuState reading;
         if (imu && sticky_imu_get_state(reading) == ESP_OK && reading.valid) {
-            const hud::Orientation turned = settler.feed(
+            sensed = settler.feed(
                 {reading.acceleration_x_g, reading.acceleration_y_g, reading.acceleration_z_g},
                 app::now_ms());
+            const hud::Orientation turned = hud::shown_orientation(held, sensed);
             if (turned != orientation) {
                 orientation = turned;
                 // A partial refresh: about 1 s instead of 2 s, and no ghost of the old layout was

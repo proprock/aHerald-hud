@@ -8,6 +8,8 @@
 #include <string_view>
 #include <vector>
 
+#include "pages.h"
+
 namespace hud {
 
 constexpr uint32_t kProtocolVersion = 1;
@@ -75,8 +77,19 @@ struct Provision {
     std::string token;
 };
 
-// Shot: the host asks for a screenshot over USB (HUD-018).
-enum class Kind { Invalid, UnknownVersion, Snapshot, Heartbeat, Provision, Shot };
+// How a request to show a page lays it out (HUD-019): held one way, or turned by the accelerometer.
+enum class Layout { Auto, Landscape, Portrait };
+
+// `{"show":{"id","page","view","orientation"}}` (HUD-019); a field left out or unknown is absent.
+struct ShowRequest {
+    uint32_t id = 0;
+    std::optional<Page> page;
+    std::optional<int> view;
+    std::optional<Layout> layout;
+};
+
+// Shot: the host asks for a screenshot over USB (HUD-018); Show: to show a page (HUD-019).
+enum class Kind { Invalid, UnknownVersion, Snapshot, Heartbeat, Provision, Shot, Show };
 
 struct Message {
     Kind kind = Kind::Invalid;
@@ -84,6 +97,7 @@ struct Message {
     int64_t heartbeat_now = 0;
     Provision provision;
     uint32_t shot_id = 0;  // 1 to 4294967295
+    ShowRequest show;
 };
 
 // Parses one record. A snapshot over kMaxSnapshotBytes, a wrong type or a missing field is Invalid;

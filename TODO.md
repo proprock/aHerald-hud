@@ -143,3 +143,25 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   device turned to portrait: each PNG matches the panel, upright, in under about 5 s, while agent
   events during the transfer still reach the panel. Record the firmware commit, aHerald version, OS
   and times in `DONE.md` (and AH-347 in aHerald's `DONE.md`).
+
+- [ ] **HUD-019 — Show a page and orientation on request over USB.**
+  Driven by aHerald's AH-348 (asked by the owner on 2026-12-04: "expand api a bit to be able to
+  switch pages + orientation, it makes life easier"), so that with HUD-018 any page can be looked at
+  in either orientation without touching the device. Protocol: aHerald's `docs/hud-protocol.md`, "Show
+  a page (USB only)"; fixtures in `test/fixtures/show/`.
+  - The hello names `"show"` in `caps`. `{"show":{"id","page","view","orientation"}}` over USB goes
+    through the event queue like a button: the page as if chosen with the buttons (a wait that covers
+    the screen is acknowledged), the view kept within the page's views, `landscape` / `portrait` held
+    until `auto` or a restart. Once the panel shows it the device answers `{"shown":{…}}`.
+  - Nothing is written to NVS: a restart shows what the buttons last chose. Never over Wi-Fi.
+
+  Acceptance: host tests read the request fixture, take only known values, keep the view within the
+  page, hold the orientation until `auto`, move the page and acknowledge a wait, and write the answer
+  fixture byte for byte; `idf.py build` passes.
+
+  Hand check (still open): device on USB, aHerald from `feature/AH-348-hud-show`.
+  `aherald --hud-show weather --view 1 --orientation portrait --hud-screenshot w.png` with the device
+  standing in landscape: the panel turns to the Weather page's second view in portrait and the PNG
+  matches it; turning the device changes nothing until `aherald --hud-show current --orientation
+  auto`; after a restart the device follows the accelerometer and shows the view its buttons chose.
+  Record the firmware commit, aHerald version, OS and times in `DONE.md`.

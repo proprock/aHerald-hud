@@ -7,7 +7,9 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "app_event.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "frame.h"
 #include "message.h"
@@ -27,6 +29,23 @@ constexpr int64_t kHelloAfterMs = 60'000;  // Three missed 20-second heartbeats.
 void send_line(const std::string &line)
 {
     uart_write_bytes(kPort, line.data(), line.size());
+}
+
+// The request to show a page that the display loop has not taken yet (HUD-019); a newer one
+// replaces it.
+SemaphoreHandle_t s_show_lock = nullptr;
+bool s_show_waiting = false;
+hud::ShowRequest s_show;
+
+void post_show(const hud::ShowRequest &request)
+{
+    if (s_show_lock == nullptr) return;
+    xSemaphoreTake(s_show_lock, portMAX_DELAY);
+    s_show = request;
+    s_show_waiting = true;
+    xSemaphoreGive(s_show_lock);
+    // Through the queue, like a button, so it never races a panel refresh.
+    app_event_post(AppEvent::Show);
 }
 
 void send(const std::string &json) { send_line(hud::make_frame(json)); }
@@ -122,6 +141,9 @@ void task(void *)
                 last_frame = now_ms();
                 if (message.kind == hud::Kind::Provision) {
                     provision(message.provision);
+                } else if (message.kind == hud::Kind::Show) {
+                    // Only here, on the cable, like the screenshot.
+                    post_show(message.show);
                 } else if (message.kind == hud::Kind::Shot) {
                     // Only here, on the cable: the Wi-Fi link never answers one.
                     shot.start(message.shot_id);
@@ -143,8 +165,23 @@ void task(void *)
 
 }  // namespace
 
+bool usb_link_take_show(hud::ShowRequest &request)
+{
+    if (s_show_lock == nullptr) return false;
+    xSemaphoreTake(s_show_lock, portMAX_DELAY);
+    const bool waiting = s_show_waiting;
+    if (waiting) request = s_show;
+    s_show_waiting = false;
+    xSemaphoreGive(s_show_lock);
+    return waiting;
+}
+
+void usb_link_send(const std::string &line) { send_line(line); }
+
 esp_err_t usb_link_start()
 {
+    // Without the lock the device works as before and ignores requests to show a page.
+    if (s_show_lock == nullptr) s_show_lock = xSemaphoreCreateMutex();
     uart_config_t config = {};
     config.baud_rate = 115200;
     config.data_bits = UART_DATA_8_BITS;
