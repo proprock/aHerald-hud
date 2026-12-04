@@ -84,8 +84,16 @@ do not duplicate them here, link them.
 - A bug fix starts with a test that reproduces it, for link and timing bugs as a sequence of events
   with controlled time, no network. Never weaken an assertion or change an expected result just to
   pass; when a ticket changes a contract, say so in the commit.
-- Rendering tests assert pixels or regions of the rendered frame and write `.pgm` images to
-  `test/host/build/` for inspection; they do not compare against source text.
+- Rendering tests assert invariants of the rendered frame: drawn inside the frame and its area,
+  nothing clipped or overlapping, legible in both orientations, black and white where the panel needs
+  it. They write `.pgm` images to `test/host/build/` for inspection and do not compare against source
+  text. Positions, sizes, gaps and alignment the owner chose are not pinned by tests: the `.pgm`
+  pages and the panel check them.
+- Design changes the owner asked for or agreed (layout, sizes, order, wording on screen) go in one
+  commit with their docs, without a red/green pair. A new test comes only with new logic (how text is
+  cut or wrapped, what is chosen to show, a policy); a test that only restated the old layout and now
+  fails is removed or reduced to the invariant it guarded, and the commit says so. Remove such tests
+  when you meet them, so the suite stays quick and its failures mean defects.
 - Behaviour that only hardware shows (panel refresh, ghosting, buttons, buzzer, IMU turns, battery,
   USB reset on open, Wi-Fi roaming) gets a concrete manual check defined before implementing; its
   result is reported separately. Never claim a red phase or a hardware result you did not observe.
@@ -139,5 +147,6 @@ make -C test/host test            # ASan + UBSan, -Werror; needs IDF_PATH for cJ
   work.
 - Conventional Commits: `type: imperative summary (ID)`, one coherent change with its tests and docs
   per commit; inspect the staged diff.
-- TDD pairs: first the failing tests alone (`test: … (ID)`, a line `Expected failing: <test names>`,
-  trailer `TDD: red`), then the solution (`TDD: green`). Merge with merge commits, not squash.
+- TDD pairs, for behaviour and bug fixes (not agreed design changes): first the failing tests alone
+  (`test: … (ID)`, a line `Expected failing: <test names>`, trailer `TDD: red`), then the solution
+  (`TDD: green`). Merge with merge commits, not squash.
