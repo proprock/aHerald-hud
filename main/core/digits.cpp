@@ -4,6 +4,8 @@
 #include <cmath>
 #include <vector>
 
+#include "text.h"
+
 namespace hud {
 
 namespace {
@@ -49,6 +51,8 @@ double advance(char c)
     if (c >= '0' && c <= '9') return 72;
     if (c == ':') return 30;
     if (c == '-') return 50;
+    if (c == 'C') return 72;
+    if (c == kDegree) return 38;
     return 0;
 }
 
@@ -79,7 +83,11 @@ Shape shape(char c)
     case '9': return {arc(kMid, 31, kRound, 0, 360), {{59.5, 38}, {28, kBottom}}};
     case ':': return {{{15, 32}}, {{15, 70}}};
     case '-': return {{{12, 50}, {38, 50}}};
-    default: return {};
+    case 'C':
+        return {arc(kMid, 31, kRound, 40, 180), {{kLeft, 31}, {kLeft, 69}}, arc(kMid, 69, kRound, 180, 320)};
+    default:
+        if (c == kDegree) return {arc(19, 18.5, 12, 0, 360)};
+        return {};
     }
 }
 
@@ -105,27 +113,53 @@ void capsule(Canvas &canvas, Point a, Point b, double r, GrayLevel ink)
         }
 }
 
+// The margin either side of a character's ink when spaced by its ink.
+constexpr double kSide = 5;
+constexpr double kDot = 8;  // the radius of the colon's dots
+
+// Where a character starts within its box and how wide it is, in units.
+struct Place {
+    double shift = 0;
+    double width = 0;
+};
+
+Place place(char c, Spacing spacing)
+{
+    if (spacing == Spacing::Fixed || advance(c) == 0) return {0, advance(c)};
+    double low = 1e9;
+    double high = -1e9;
+    const double r = c == ':' ? kDot : kStroke / 2;
+    for (const Path &path : shape(c))
+        for (const Point &p : path) {
+            low = std::min(low, p.x - r);
+            high = std::max(high, p.x + r);
+        }
+    return {kSide - low, high - low + 2 * kSide};
+}
+
 }  // namespace
 
-int clock_digits_width(const std::string &value, int height)
+int clock_digits_width(const std::string &value, int height, Spacing spacing)
 {
     int width = 0;
-    for (const char c : value) width += static_cast<int>(std::lround(advance(c) * height / 100));
+    for (const char c : value) width += static_cast<int>(std::lround(place(c, spacing).width * height / 100));
     return width;
 }
 
-void clock_digits(Canvas &canvas, int x, int y, const std::string &value, int height, GrayLevel ink)
+void clock_digits(Canvas &canvas, int x, int y, const std::string &value, int height, GrayLevel ink,
+                  Spacing spacing)
 {
     if (height <= 0) return;
     const double scale = height / 100.0;
     const double r = kStroke / 2 * scale;
     for (const char c : value) {
+        const double shift = place(c, spacing).shift;
         for (const Path &path : shape(c)) {
-            const auto at = [&](Point p) { return Point{x + p.x * scale, y + p.y * scale}; };
-            if (path.size() == 1) capsule(canvas, at(path[0]), at(path[0]), c == ':' ? 8 * scale : r, ink);
+            const auto at = [&](Point p) { return Point{x + (p.x + shift) * scale, y + p.y * scale}; };
+            if (path.size() == 1) capsule(canvas, at(path[0]), at(path[0]), c == ':' ? kDot * scale : r, ink);
             for (size_t i = 1; i < path.size(); ++i) capsule(canvas, at(path[i - 1]), at(path[i]), r, ink);
         }
-        x += clock_digits_width(std::string(1, c), height);
+        x += clock_digits_width(std::string(1, c), height, spacing);
     }
 }
 

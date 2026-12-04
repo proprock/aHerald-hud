@@ -103,7 +103,7 @@ struct WeatherState {
 constexpr int64_t kWeatherOldAfterMs = 3 * 60 * 60 * 1000;
 
 // The page's lines below its title (tests check these; the page draws the temperature large).
-// View 0: the city, the temperature ("6°C"), the word, today's high and low ("High 7° • Low 1°"),
+// View 0: the city, the temperature ("6°C"), the word, today's high and low ("HIGH 7° • LOW 1°"),
 // the wind, the room ("ROOM 21.9°C 34%"), the age when old, the attribution. View 1: the city, one
 // line per day ("TODAY OVERCAST 7°/1°", "FRI LIGHT RAIN 1°/-1°"), the room, the attribution. Without a
 // city: what to do, the room.

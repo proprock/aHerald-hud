@@ -288,7 +288,7 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
             lines.push_back(format_temperature(w.temperature));
             lines.push_back(weather_word(w.code));
             if (!w.days.empty()) {
-                lines.push_back("High " + degrees(w.days[0].high) + kDegree + " " + kBullet + " Low " +
+                lines.push_back("HIGH " + degrees(w.days[0].high) + kDegree + " " + kBullet + " LOW " +
                                 degrees(w.days[0].low) + kDegree);
             }
             if (w.wind >= 0) lines.push_back("WIND " + degrees(w.wind) + " KM/H");

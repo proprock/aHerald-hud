@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "digits.h"
 #include "font.h"
 #include "text.h"
 
@@ -245,51 +246,15 @@ void weather_icon(Canvas &canvas, int x, int y, int size, int code)
     }
 }
 
-namespace {
-
-// The large temperature's parts: the number, then a ring and the C, each `gap` from the last ink.
-struct BigTemperature {
-    std::string number;
-    std::string unit;
-    int ink = 0;    // from the left to past the number's last column inked beside the ring
-    int outer = 0;  // the ring's radius
-    int gap = 0;
-};
-
-BigTemperature big_parts(const std::string &value, int scale)
-{
-    BigTemperature parts;
-    const size_t at = value.find(kDegree);
-    parts.number = value.substr(0, at);
-    parts.unit = at == std::string::npos ? "" : value.substr(at + 1);
-    parts.outer = scale + scale / 2;
-    parts.gap = std::max(1, scale * 3 / 4);
-    int last = kFontWidth - 1;
-    if (!parts.number.empty()) {
-        const FontGlyph &g = glyph(parts.number.back());
-        // Only the rows beside the ring count: the foot of a "1" sits below it.
-        while (last > 0 && (g.columns[last] & 0x0F) == 0) --last;
-    }
-    parts.ink = parts.number.empty() ? 0 : text_width(parts.number, scale) - (kFontWidth + kFontSpacing - 1 - last) * scale;
-    return parts;
-}
-
-}  // namespace
-
 int big_temperature_width(const std::string &value, int scale)
 {
-    const BigTemperature parts = big_parts(value, scale);
-    return parts.ink + 2 * parts.gap + 2 * parts.outer + 1 + text_width(parts.unit, scale) - kFontSpacing * scale;
+    return clock_digits_width(value, kFontHeight * scale, Spacing::Proportional);
 }
 
-// A temperature written large with a degree ring between the number and its C.
+// A temperature written large in the Clock's drawn figures, each as wide as its ink (HUD-017).
 void big_temperature(Canvas &canvas, int x, int y, const std::string &value, int scale)
 {
-    const BigTemperature parts = big_parts(value, scale);
-    text(canvas, x, y, parts.number, scale);
-    const int cx = x + parts.ink + parts.gap + parts.outer;
-    ring(canvas, cx, y + parts.outer, parts.outer, scale / 2 + 1, GrayLevel::Black);
-    text(canvas, cx + parts.outer + 1 + parts.gap, y, parts.unit, scale);
+    clock_digits(canvas, x, y, value, kFontHeight * scale, GrayLevel::Black, Spacing::Proportional);
 }
 
 }  // namespace hud
