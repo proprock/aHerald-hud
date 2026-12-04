@@ -1,1 +1,2 @@
 *.pgm binary
+test/fixtures/shot/*.txt text eol=lf

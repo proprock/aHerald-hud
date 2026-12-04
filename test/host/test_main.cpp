@@ -27,6 +27,7 @@
 #include "font.h"
 #include "refresh.h"
 #include "render.h"
+#include "shot.h"
 #include "text.h"
 #include "touch.h"
 #include "weather.h"
@@ -250,6 +251,145 @@ void a_session_in_an_unknown_state_is_left_out()
         "{\"v\":1,\"rev\":1,\"now\":1,\"stale_after\":60,\"sessions\":[{\"id\":\"a\",\"harness\":"
         "\"claude\",\"state\":\"dreaming\",\"since\":1}],\"usage\":{}}");
     CHECK(m.kind == Kind::Snapshot && m.snapshot.sessions.empty());
+}
+
+// --- screenshot (HUD-018) --------------------------------------------------------------------
+
+std::string read_file(const std::string &name)
+{
+    std::ifstream file(g_fixtures + "/" + name, std::ios::binary);
+    std::stringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+
+// aHerald's fixture frame (shot/frame.pgm, greys 0/85/170/255) packed as Canvas stores it, its
+// padding bits white.
+struct ShotFixture {
+    int w = 0;
+    int h = 0;
+    std::vector<uint8_t> raw;
+};
+
+ShotFixture shot_fixture()
+{
+    ShotFixture f;
+    const std::string pgm = read_file("shot/frame.pgm");
+    const std::string header = "P5\n158 120\n255\n";
+    CHECK(pgm.compare(0, header.size(), header) == 0);
+    f.w = 158;
+    f.h = 120;
+    const int stride = (f.w + 3) / 4;
+    f.raw.assign(static_cast<size_t>(stride * f.h), 0xFF);
+    Canvas canvas(static_cast<uint16_t>(f.w), static_cast<uint16_t>(f.h), f.raw.data(), f.raw.size());
+    for (int y = 0; y < f.h; ++y)
+        for (int x = 0; x < f.w; ++x) {
+            const size_t at = header.size() + static_cast<size_t>(y * f.w + x);
+            if (at >= pgm.size()) return f;
+            const int level = static_cast<uint8_t>(pgm[at]) / 85;
+            canvas.draw_pixel(x, y, static_cast<GrayLevel>(level));
+        }
+    return f;
+}
+
+std::vector<uint8_t> rle1(const std::vector<uint8_t> &data)
+{
+    std::vector<uint8_t> out(rle1_bound(data.size()));
+    out.resize(rle1_encode(data.data(), data.size(), out.data()));
+    return out;
+}
+
+void the_screenshot_request_is_read_and_a_bad_one_refused()
+{
+    const Message fixture = parse_message(read_fixture("shot/request.txt").substr(15));
+    CHECK(fixture.kind == Kind::Shot && fixture.shot_id == 7);
+    const Message largest = parse_message("{\"shot\":4294967295}");
+    CHECK(largest.kind == Kind::Shot && largest.shot_id == 4294967295u);
+    for (const char *bad : {"{\"shot\":0}", "{\"shot\":-1}", "{\"shot\":4294967296}",
+                            "{\"shot\":\"7\"}", "{\"shot\":1.5}", "{\"shot\":7,\"hb\":1}"}) {
+        CHECK(parse_message(bad).kind == Kind::Invalid);
+    }
+}
+
+void the_request_fixture_is_a_valid_frame()
+{
+    const auto json = parse_frame(read_fixture("shot/request.txt"));
+    CHECK(json && *json == "{\"shot\":7}");
+}
+
+void rle1_packs_runs_and_literals_as_the_reference_does()
+{
+    CHECK((rle1({1, 2, 2, 3, 3, 3}) == std::vector<uint8_t>{0x02, 1, 2, 2, 0x81, 3}));
+    CHECK((rle1(std::vector<uint8_t>(130, 9)) == std::vector<uint8_t>{0xFF, 9, 0x00, 9}));
+    std::vector<uint8_t> literal(200);
+    for (size_t i = 0; i < literal.size(); ++i) literal[i] = static_cast<uint8_t>(i);
+    const std::vector<uint8_t> packed = rle1(literal);
+    CHECK(packed.size() == 202 && packed[0] == 0x7F && packed[129] == 71);
+    CHECK(packed.size() <= rle1_bound(literal.size()));
+    CHECK(rle1(std::vector<uint8_t>(96000, 0xFF)).size() < 1600);
+    CHECK(rle1({}).empty());
+}
+
+void base64_matches_the_rfc_vectors()
+{
+    const std::pair<const char *, const char *> vectors[] = {
+        {"", ""}, {"f", "Zg=="}, {"fo", "Zm8="}, {"foo", "Zm9v"}, {"foob", "Zm9vYg=="},
+        {"fooba", "Zm9vYmE="}, {"foobar", "Zm9vYmFy"}};
+    for (const auto &[in, out] : vectors) {
+        CHECK(base64(reinterpret_cast<const uint8_t *>(in), std::strlen(in)) == out);
+    }
+    const uint8_t high[] = {0xFB, 0xFF};
+    CHECK(base64(high, 2) == "+/8=");
+}
+
+void the_reply_matches_aheralds_fixture_byte_for_byte()
+{
+    const ShotFixture f = shot_fixture();
+    const std::vector<uint8_t> encoded = rle1(f.raw);
+    ShotReply reply;
+    reply.id = 7;
+    reply.width = f.w;
+    reply.height = f.h;
+    reply.crc = crc32(f.raw.data(), f.raw.size());
+    reply.encoded = encoded.data();
+    reply.encoded_size = encoded.size();
+    CHECK(reply.chunks() == 2);
+    std::string lines;
+    for (size_t i = 0; i < reply.chunks(); ++i) {
+        const std::string line = shot_chunk(reply, i);
+        CHECK(line.size() <= kMaxLine);
+        lines += line;
+    }
+    CHECK(lines == read_file("shot/reply.txt"));
+    CHECK(shot_chunk(reply, 2).empty());
+}
+
+void a_whole_incompressible_screen_fits_the_line_limit()
+{
+    std::vector<uint8_t> raw(96000);
+    uint32_t seed = 1;
+    for (uint8_t &byte : raw) {
+        seed = seed * 1103515245u + 12345u;
+        byte = static_cast<uint8_t>(seed >> 16);
+    }
+    const std::vector<uint8_t> encoded = rle1(raw);
+    CHECK(encoded.size() <= rle1_bound(raw.size()));
+    ShotReply reply{9, 800, 480, crc32(raw.data(), raw.size()), encoded.data(), encoded.size()};
+    CHECK(reply.chunks() <= 64);
+    for (size_t i = 0; i < reply.chunks(); ++i) CHECK(shot_chunk(reply, i).size() <= kMaxLine);
+}
+
+void a_refusal_names_the_request_and_the_reason()
+{
+    CHECK(shot_refusal(7, "no_frame") == make_frame("{\"shot\":{\"id\":7,\"error\":\"no_frame\"}}"));
+    CHECK(shot_refusal(4294967295u, "busy") ==
+          make_frame("{\"shot\":{\"id\":4294967295,\"error\":\"busy\"}}"));
+}
+
+void the_hello_names_the_screenshot_cap()
+{
+    CHECK(hello_record("0.3.0") ==
+          "{\"hello\":{\"fw\":\"0.3.0\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\"]}}");
 }
 
 // --- state -----------------------------------------------------------------------------------
@@ -2947,6 +3087,18 @@ int main(int argc, char **argv)
          the_truncated_fixture_counts_what_was_left_out},
         {"a_heartbeat_and_a_provision_record_are_recognized",
          a_heartbeat_and_a_provision_record_are_recognized},
+        {"the_screenshot_request_is_read_and_a_bad_one_refused",
+         the_screenshot_request_is_read_and_a_bad_one_refused},
+        {"the_request_fixture_is_a_valid_frame", the_request_fixture_is_a_valid_frame},
+        {"rle1_packs_runs_and_literals_as_the_reference_does",
+         rle1_packs_runs_and_literals_as_the_reference_does},
+        {"base64_matches_the_rfc_vectors", base64_matches_the_rfc_vectors},
+        {"the_reply_matches_aheralds_fixture_byte_for_byte",
+         the_reply_matches_aheralds_fixture_byte_for_byte},
+        {"a_whole_incompressible_screen_fits_the_line_limit",
+         a_whole_incompressible_screen_fits_the_line_limit},
+        {"a_refusal_names_the_request_and_the_reason", a_refusal_names_the_request_and_the_reason},
+        {"the_hello_names_the_screenshot_cap", the_hello_names_the_screenshot_cap},
         {"another_version_or_a_broken_record_is_not_a_snapshot",
          another_version_or_a_broken_record_is_not_a_snapshot},
         {"a_session_in_an_unknown_state_is_left_out", a_session_in_an_unknown_state_is_left_out},

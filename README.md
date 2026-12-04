@@ -120,6 +120,11 @@ stays in landscape.
   failed attempt, up to once a minute. If Wi-Fi cannot start at all, the device logs the stage that
   failed and keeps running on USB.
 - A provisioning record is accepted only over USB.
+- **Screenshot**: with the device on USB and aHerald running, `aherald --hud-screenshot shot.png`
+  writes the screen as a PNG, upright as the device stands (HUD-018, aHerald's AH-347; aHerald newer
+  than 0.21.0). The device sends the frame last drawn on the panel only on that request and only over
+  the cable, a chunk at a time between the frames it reads, so a typical screen takes 1–3 s and data
+  keeps arriving meanwhile.
 
 ## Install
 

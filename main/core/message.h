@@ -75,13 +75,15 @@ struct Provision {
     std::string token;
 };
 
-enum class Kind { Invalid, UnknownVersion, Snapshot, Heartbeat, Provision };
+// Shot: the host asks for a screenshot over USB (HUD-018).
+enum class Kind { Invalid, UnknownVersion, Snapshot, Heartbeat, Provision, Shot };
 
 struct Message {
     Kind kind = Kind::Invalid;
     Snapshot snapshot;
     int64_t heartbeat_now = 0;
     Provision provision;
+    uint32_t shot_id = 0;  // 1 to 4294967295
 };
 
 // Parses one record. A snapshot over kMaxSnapshotBytes, a wrong type or a missing field is Invalid;
