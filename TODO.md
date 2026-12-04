@@ -179,8 +179,8 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   taps; a wrong password ends in COULD NOT JOIN; a screenshot shows no more of the password than its
   last character. Remains, on the Sticky:
   1. the list, keyboard and results in landscape;
-  2. a network joined from the device is listed by `aherald --hud-networks` and joined again after a
-     restart;
+  2. a network joined from the device is listed by `aherald --hud-networks` (joined again after a
+     restart: checked on 2026-12-04, firmware 0.2.0+69c66fa);
   3. on a device with nothing saved the screen starts the radio and lists networks.
 
 - [ ] **HUD-036 — Settings redesigned after pocketplay's settings screen.**
