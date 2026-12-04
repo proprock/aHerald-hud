@@ -3394,14 +3394,33 @@ void open_city_picker(Nav &nav, const HudState &state)
     nav.press(Button::Ok, state, kSettingItems);
 }
 
-// Moves the picker's cursor to `key` with DOWN and presses OK.
-Action press_key(Nav &nav, const HudState &state, int key)
+// The index of the picker's key that types `c`, of the first key of `kind`, or of CLEAR.
+int city_entry(Nav &nav, const HudState &state, KeyKind kind, char c = 0, bool clear = false)
 {
-    for (int i = 0; i < kCityKeyCount && nav.view(state).key != key; ++i) nav.press(Button::Down, state, kSettingItems);
+    const Keyboard kb = nav.view(state).keyboard;
+    if (clear) return clear_index(kb);
+    const std::vector<Key> keys = keyboard_keys(kb);
+    for (size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i].kind == kind && (kind != KeyKind::Char || keys[i].c == c)) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+// Moves the picker's cursor to `entry` with DOWN and presses OK.
+Action press_entry(Nav &nav, const HudState &state, int entry)
+{
+    CHECK(entry >= 0);
+    for (int i = 0; i < 60 && nav.view(state).keyboard.key != entry; ++i) nav.press(Button::Down, state, kSettingItems);
     return nav.press(Button::Ok, state, kSettingItems);
 }
 
-// Settings lists the city as its third item; OK on it opens the picker, OK held closes it again.
+Action press_city(Nav &nav, const HudState &state, KeyKind kind, char c = 0)
+{
+    return press_entry(nav, state, city_entry(nav, state, kind, c));
+}
+
+// Settings lists the city as its third item; OK on it opens the picker on the keyboard of the
+// Wi-Fi password, with SEARCH for JOIN (HUD-037); OK held closes it again.
 void settings_has_a_city_item_that_opens_the_picker()
 {
     CHECK(kSettingItems == 4 && kCityItem == 2 && kWifiItem == 3);
@@ -3416,36 +3435,39 @@ void settings_has_a_city_item_that_opens_the_picker()
 
     Nav nav;
     open_city_picker(nav, state);
-    CHECK(nav.view(state).city && screen_for(state, nav.view(state)) == Screen::City);
-    CHECK(nav.view(state).typed.empty() && nav.view(state).key == 0);
+    const View view = nav.view(state);
+    CHECK(view.city && screen_for(state, view) == Screen::City);
+    CHECK(view.typed.empty() && view.keyboard.key == 0 && view.keyboard.search);
+    const int join = city_entry(nav, state, KeyKind::Join);
+    CHECK(join >= 0 && key_label(keyboard_keys(view.keyboard)[static_cast<size_t>(join)], view.keyboard) == "SEARCH");
     nav.press(Button::LongOk, state, kSettingItems);
     CHECK(!nav.view(state).city && screen_for(state, nav.view(state)) == Screen::Settings);
 }
 
-// The keys type letters and spaces, delete, stop at the longest name, and wrap round; SEARCH
-// asks for two letters at least.
+// The keys type letters and spaces, delete, stop at the longest name, and wrap round through
+// CLEAR; SEARCH asks for two letters at least.
 void the_picker_types_a_name_and_searches_it()
 {
     const HudState state = with_data();
     Nav nav;
     open_city_picker(nav, state);
     nav.press(Button::Up, state, kSettingItems);
-    CHECK(nav.view(state).key == kCityKeyCount - 1);
+    CHECK(nav.view(state).keyboard.key == clear_index(nav.view(state).keyboard));
     nav.press(Button::Down, state, kSettingItems);
-    CHECK(nav.view(state).key == 0);
-    CHECK(press_key(nav, state, 'W' - 'A') == Action::None);
-    CHECK(press_key(nav, state, kSearchKey) == Action::None);  // one letter is too short
-    press_key(nav, state, 'A' - 'A');
-    press_key(nav, state, kSpaceKey);
-    press_key(nav, state, 'X' - 'A');
-    CHECK(nav.view(state).typed == "WA X");
-    press_key(nav, state, kDeleteKey);
-    press_key(nav, state, kDeleteKey);
-    CHECK(nav.view(state).typed == "WA");
-    CHECK(press_key(nav, state, kSearchKey) == Action::SearchCity);
-    CHECK(nav.view(state).typed == "WA" && !nav.view(state).listing);
-    for (size_t i = 0; i < kMaxTyped + 5; ++i) press_key(nav, state, 'Z' - 'A');
-    CHECK(nav.view(state).typed.size() == kMaxTyped);
+    CHECK(nav.view(state).keyboard.key == 0);
+    CHECK(press_city(nav, state, KeyKind::Char, 'w') == Action::None);
+    CHECK(press_city(nav, state, KeyKind::Join) == Action::None);  // one letter is too short
+    press_city(nav, state, KeyKind::Char, 'a');
+    press_city(nav, state, KeyKind::Space);
+    press_city(nav, state, KeyKind::Char, 'x');
+    CHECK(nav.view(state).typed == "wa x");
+    press_city(nav, state, KeyKind::Delete);
+    press_city(nav, state, KeyKind::Delete);
+    CHECK(nav.view(state).typed == "wa");
+    CHECK(press_city(nav, state, KeyKind::Join) == Action::SearchCity);
+    CHECK(nav.view(state).typed == "wa" && !nav.view(state).listing);
+    for (size_t i = 0; i < kMaxCity + 5; ++i) press_city(nav, state, KeyKind::Char, 'z');
+    CHECK(nav.view(state).typed.size() == kMaxCity);
 }
 
 // A search that found cities lists them: UP and DOWN pick one, OK chooses it and closes the
@@ -3455,9 +3477,9 @@ void the_picker_lists_the_cities_found_and_chooses_one()
     const HudState state = with_data();
     Nav nav;
     open_city_picker(nav, state);
-    press_key(nav, state, 'W' - 'A');
-    press_key(nav, state, 'A' - 'A');
-    press_key(nav, state, kSearchKey);
+    press_city(nav, state, KeyKind::Char, 'w');
+    press_city(nav, state, KeyKind::Char, 'a');
+    press_city(nav, state, KeyKind::Join);
     nav.on_search_result(0);
     CHECK(!nav.view(state).listing);
     nav.on_search_result(5);
@@ -3468,7 +3490,7 @@ void the_picker_lists_the_cities_found_and_chooses_one()
     nav.press(Button::Down, state, kSettingItems);
     CHECK(nav.view(state).choice == 1);
     nav.press(Button::LongOk, state, kSettingItems);
-    CHECK(nav.view(state).city && !nav.view(state).listing && nav.view(state).typed == "WA");
+    CHECK(nav.view(state).city && !nav.view(state).listing && nav.view(state).typed == "wa");
     nav.on_search_result(5);
     nav.press(Button::Down, state, kSettingItems);
     CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::ChooseCity);
@@ -3479,16 +3501,16 @@ void the_picker_lists_the_cities_found_and_chooses_one()
     CHECK(!nav.view(state).city);
 }
 
-// CLEAR turns the weather off and BACK leaves, both closing the picker.
+// CLEAR beside the field turns the weather off and BACK leaves, both closing the picker.
 void the_picker_clears_the_city_or_goes_back()
 {
     const HudState state = with_data();
     Nav nav;
     open_city_picker(nav, state);
-    CHECK(press_key(nav, state, kClearKey) == Action::ClearCity);
+    CHECK(press_entry(nav, state, city_entry(nav, state, KeyKind::Char, 0, true)) == Action::ClearCity);
     CHECK(!nav.view(state).city && nav.page() == Page::Settings);
     open_city_picker(nav, state);
-    CHECK(press_key(nav, state, kBackKey) == Action::None);
+    CHECK(press_city(nav, state, KeyKind::Back) == Action::None);
     CHECK(!nav.view(state).city && nav.page() == Page::Settings);
     // Swiping up goes Home from the picker.
     open_city_picker(nav, state);
@@ -3505,18 +3527,15 @@ void taps_hit_the_picker_keys_and_cities()
         Nav nav;
         open_city_picker(nav, state);
         View view = nav.view(state);
-        for (int i = 0; i < kCityKeyCount; ++i) {
-            const Rect k = city_key(area, i);
-            CHECK(k.w > 30 && k.h > 30 && inside(k, area) && k.y >= kStatusBarHeight);
-            CHECK(tap_target(view, area, k.x + k.w / 2, k.y + k.h / 2) == i);
-            for (int j = 0; j < i; ++j) CHECK(!overlaps(k, city_key(area, j)));
-        }
-        const Rect w = city_key(area, 'W' - 'A');
+        const Rect clear = keyboard_clear(area);
+        CHECK(clear.w > 30 && clear.h > 30 && inside(clear, area) && clear.y >= kStatusBarHeight);
+        CHECK(tap_target(view, area, clear.x + clear.w / 2, clear.y + clear.h / 2) == clear_index(view.keyboard));
+        const Rect w = keyboard_key(area, view.keyboard, city_entry(nav, state, KeyKind::Char, 'w'));
         nav.tap(tap_target(view, area, w.x + 2, w.y + 2), state, kSettingItems);
-        const Rect a = city_key(area, 0);
+        const Rect a = keyboard_key(area, view.keyboard, city_entry(nav, state, KeyKind::Char, 'a'));
         nav.tap(tap_target(view, area, a.x + 2, a.y + 2), state, kSettingItems);
-        CHECK(nav.view(state).typed == "WA");
-        const Rect s = city_key(area, kSearchKey);
+        CHECK(nav.view(state).typed == "wa");
+        const Rect s = keyboard_key(area, view.keyboard, city_entry(nav, state, KeyKind::Join));
         CHECK(nav.tap(tap_target(view, area, s.x + 2, s.y + 2), state, kSettingItems) == Action::SearchCity);
         nav.on_search_result(5);
         view = nav.view(state);
@@ -3545,8 +3564,8 @@ void the_picker_draws_keys_and_cities()
         device.provisioned = true;
         Image empty(w, h);
         render(empty.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
-        press_key(nav, state, 'W' - 'A');
-        press_key(nav, state, 'A' - 'A');
+        press_city(nav, state, KeyKind::Char, 'w');
+        press_city(nav, state, KeyKind::Char, 'a');
         Image typed(w, h);
         render(typed.canvas, state, nav.view(state), Transport::Usb, kNow, Power{}, device);
         typed.save(std::string("city-keys-") + std::to_string(w));
@@ -3806,9 +3825,12 @@ void the_password_shows_only_its_last_character_until_the_next_key()
     // Moving wraps both ways.
     kb.key = 0;
     move_key(kb, -1);
-    CHECK(kb.key == static_cast<int>(keyboard_keys(kb).size()) - 1);
+    CHECK(kb.key == clear_index(kb));
     move_key(kb, 1);
     CHECK(kb.key == 0);
+    // CLEAR beside the field empties it (HUD-037).
+    CHECK(clear_index(kb) == static_cast<int>(keyboard_keys(kb).size()));
+    CHECK(press_key(kb, clear_index(kb)) == KeyResult::Clear && kb.typed.empty());
 }
 
 void the_wifi_list_marks_saved_and_open_networks_strongest_first()
@@ -3878,6 +3900,9 @@ void a_locked_network_asks_for_its_password_and_a_failed_join_offers_the_way_bac
     Keyboard kb = nav.view(state).keyboard;
     const int x = key_at(kb, KeyKind::Char, 'x');
     for (int i = 0; i < 8; ++i) CHECK(nav.tap(x, state, kSettingItems) == Action::None);
+    CHECK(nav.tap(clear_index(kb), state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).wifi == WifiStep::Keys && nav.view(state).keyboard.typed.empty());
+    for (int i = 0; i < 8; ++i) nav.tap(x, state, kSettingItems);
     CHECK(nav.tap(key_at(kb, KeyKind::Join), state, kSettingItems) == Action::JoinWifi);
     View v = nav.view(state);
     CHECK(v.wifi == WifiStep::Joining && v.with_password && v.keyboard.typed == "xxxxxxxx");
@@ -3967,12 +3992,15 @@ void taps_hit_the_wifi_rows_and_keys()
             view.keyboard = kb;
             const int keys = static_cast<int>(keyboard_keys(kb).size());
             for (int i = 0; i < keys; ++i) {
-                const Rect k = wifi_key(area, kb, i);
+                const Rect k = keyboard_key(area, kb, i);
                 CHECK(k.w > 30 && k.h > 30 && inside(k, area) && k.y >= kStatusBarHeight + 100);
                 CHECK(tap_target(view, area, k.x + k.w / 2, k.y + k.h / 2) == i);
-                for (int j = 0; j < i; ++j) CHECK(!overlaps(k, wifi_key(area, kb, j)));
+                for (int j = 0; j < i; ++j) CHECK(!overlaps(k, keyboard_key(area, kb, j)));
+                CHECK(!overlaps(k, keyboard_clear(area)));
             }
         }
+        const Rect clear = keyboard_clear(area);
+        CHECK(tap_target(view, area, clear.x + clear.w / 2, clear.y + clear.h / 2) == clear_index(view.keyboard));
     }
 }
 

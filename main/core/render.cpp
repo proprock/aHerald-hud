@@ -561,7 +561,9 @@ Rect wifi_button(const Rect &area, int i)
     return Rect{last.x + i * (width + kMargin), last.y, width, last.h};
 }
 
-Rect wifi_key(const Rect &area, const Keyboard &keyboard, int i)
+Rect keyboard_clear(const Rect &) { return Rect{}; }
+
+Rect keyboard_key(const Rect &area, const Keyboard &keyboard, int i)
 {
     const std::vector<Key> keys = keyboard_keys(keyboard);
     if (i < 0 || i >= static_cast<int>(keys.size())) return Rect{};
@@ -595,7 +597,7 @@ int tap_target(const View &view, const Rect &area, int x, int y)
         if (view.wifi == WifiStep::Keys) {
             const int keys = static_cast<int>(keyboard_keys(view.keyboard).size());
             for (int i = 0; i < keys; ++i) {
-                if (contains(wifi_key(area, view.keyboard, i), x, y)) return i;
+                if (contains(keyboard_key(area, view.keyboard, i), x, y)) return i;
             }
         } else if (view.wifi == WifiStep::List) {
             const int listed = static_cast<int>(view.heard.size());
@@ -981,7 +983,7 @@ void wifi_screen(Canvas &canvas, const Rect &area, const View &view, const Devic
                  typed < kMinPassword ? "8 TO 63 CHARACTERS" : std::to_string(typed) + " CHARACTERS, JOIN WHEN DONE", 2);
         const std::vector<Key> keys = keyboard_keys(view.keyboard);
         for (int i = 0; i < static_cast<int>(keys.size()); ++i) {
-            const Rect key = wifi_key(area, view.keyboard, i);
+            const Rect key = keyboard_key(area, view.keyboard, i);
             const bool selected = i == view.keyboard.key;
             fill(canvas, key, GrayLevel::Black);
             if (!selected) fill(canvas, Rect{key.x + 2, key.y + 2, key.w - 4, key.h - 4}, GrayLevel::White);

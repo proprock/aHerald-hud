@@ -84,6 +84,8 @@ KeyResult press_key(Keyboard &keyboard, int index)
     return KeyResult::None;
 }
 
+int clear_index(const Keyboard &) { return -1; }
+
 void move_key(Keyboard &keyboard, int step)
 {
     const int count = static_cast<int>(keyboard_keys(keyboard).size());
