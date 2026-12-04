@@ -2529,9 +2529,10 @@ void the_forecast_days_share_one_size()
     }
 }
 
-// The Dashboard's weather block shows the day's range, the wind and the room under the word, all
-// at the small text size and inside the block, in either orientation; where "HIGH … • LOW …" is
-// too wide it takes two lines rather than a smaller size (HUD-017).
+// The Dashboard's weather block shows the symbol and temperature without the city, and the day's
+// range, the wind and the room under the word, all at the small text size and inside the block, in
+// either orientation; where "HIGH … • LOW …" is too wide it takes two lines rather than a smaller
+// size (HUD-017).
 void the_dashboard_weather_block_shows_the_day()
 {
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
@@ -2550,10 +2551,12 @@ void the_dashboard_weather_block_shows_the_day()
             if (!bands.empty() && bands.back().second == y - 1) bands.back().second = y;
             else bands.emplace_back(y, y);
         }
-        // The city, the symbol and temperature, the word, the range, the wind, the room.
-        CHECK(bands.size() >= 6);
-        if (bands.size() < 6) continue;
-        for (size_t i = 3; i < bands.size(); ++i) CHECK(bands[i].second - bands[i].first + 1 >= kFontHeight * 2 - 1);
+        // No city (the Weather page has it): the symbol and temperature, at least 40 px tall, then
+        // the word, the range, the wind, the room.
+        CHECK(bands.size() >= 5);
+        if (bands.size() < 5) continue;
+        CHECK(bands[0].second - bands[0].first + 1 >= 40);
+        for (size_t i = 1; i < bands.size(); ++i) CHECK(bands[i].second - bands[i].first + 1 >= kFontHeight * 2 - 1);
         CHECK(bands.back().second < block.y + block.h - 4);
     }
 }
