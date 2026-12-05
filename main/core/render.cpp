@@ -1231,4 +1231,9 @@ void render(Canvas &canvas, const HudState &state, const View &view, Transport t
            local_ms, power, device);
 }
 
+std::vector<size_t> debug_screen_starts(const std::vector<std::string> &, const Rect &)
+{
+    return {1};
+}
+
 }  // namespace hud

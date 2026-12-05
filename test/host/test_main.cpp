@@ -3253,9 +3253,10 @@ void about_ok_steps_round_its_views()
     CHECK(nav.view(state).debug == -1);
 }
 
-// On the problems' page DOWN scrolls the log to older problems and UP back, within the ring; leaving
-// the page starts it at the newest again (HUD-046).
-void up_and_down_scroll_the_problem_log()
+// On the problems' page DOWN steps to the next screen of older problems and UP to the one before,
+// round the screens as UP and DOWN go round elsewhere; leaving the page starts it at the first
+// again (HUD-046).
+void up_and_down_step_the_problem_screens()
 {
     const HudState state = with_data();
     Nav nav;
@@ -3263,37 +3264,63 @@ void up_and_down_scroll_the_problem_log()
     for (int i = 0; i < kDebugPages; ++i) nav.press(Button::Ok, state, kSettingItems);
     CHECK(nav.view(state).debug == 2 && nav.view(state).log == 0);
     nav.press(Button::Up, state, kSettingItems);
-    CHECK(nav.view(state).log == 0);
+    CHECK(nav.view(state).log == -1);  // the last screen
     nav.press(Button::Down, state, kSettingItems);
     nav.press(Button::Down, state, kSettingItems);
-    CHECK(nav.view(state).log == 2);
-    nav.press(Button::Up, state, kSettingItems);
     CHECK(nav.view(state).log == 1);
-    for (int i = 0; i < 30; ++i) nav.press(Button::Down, state, kSettingItems);
-    CHECK(nav.view(state).log == static_cast<int>(ProblemLog::kCapacity) - 1);
     nav.press(Button::Ok, state, kSettingItems);
     for (int i = 0; i < kDebugPages; ++i) nav.press(Button::Ok, state, kSettingItems);
     CHECK(nav.view(state).debug == 2 && nav.view(state).log == 0);
 
+    // The problems' page lists every problem kept; the screens split them.
     DebugInfo info;
-    for (int i = 0; i < 5; ++i) info.problems.push_back({kNow - i * 60'000, "STAGE " + std::to_string(i)});
-    info.problems_total = 5;
-    CHECK(debug_lines(info, 2, {"LINK: USB"}, std::nullopt, kNow, 3) ==
-          (std::vector<std::string>{"PROBLEMS FROM 4 OF 5", "3M AGO STAGE 3", "4M AGO STAGE 4"}));
-    // Past the last one it shows the last.
-    CHECK(debug_lines(info, 2, {"LINK: USB"}, std::nullopt, kNow, 9) ==
-          (std::vector<std::string>{"PROBLEMS FROM 5 OF 5", "4M AGO STAGE 4"}));
+    for (int i = 0; i < 40; ++i) info.problems.push_back({kNow - i * 60'000, "poll open: ESP_ERR_HTTP_CONNECT"});
+    info.problems_total = 40;
+    const auto lines = debug_lines(info, 2, {"LINK: USB"}, std::nullopt, kNow);
+    CHECK(lines.size() == 41 && lines[0] == "PROBLEMS" && lines[40] == "39M AGO poll open: ESP_ERR_HTTP_CONNECT");
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect body{0, kStatusBarHeight, w, h - kStatusBarHeight};
+        const auto starts = debug_screen_starts(lines, body);
+        CHECK(starts.size() > 2 && starts.front() == 1);
+        for (size_t i = 1; i < starts.size(); ++i) CHECK(starts[i] > starts[i - 1] && starts[i] < lines.size());
+        CHECK((debug_screen_starts({"PROBLEMS", "NONE SINCE BOOT"}, body) == std::vector<size_t>{1}));
+        // Each screen shows its own problems; stepping past the last comes round to the first.
+        Device device;
+        device.debug = info;
+        View view{Page::About};
+        view.debug = 2;
+        const auto shot = [&](int log) {
+            view.log = log;
+            Image image(w, h);
+            render(image.canvas, with_data(), view, Transport::Usb, kNow, Power{}, device);
+            return image;
+        };
+        const int screens = static_cast<int>(starts.size());
+        const Image first = shot(0);
+        const Image second = shot(1);
+        const Image round = shot(screens);
+        const Image last = shot(screens - 1);
+        const Image before = shot(-1);
+        first.save(std::string("debug-problems-1-") + std::to_string(w));
+        last.save(std::string("debug-problems-last-") + std::to_string(w));
+        CHECK(!same(first, second, 0, kStatusBarHeight, w, h - kStatusBarHeight));
+        CHECK(same(first, round, 0, 0, w, h) && same(last, before, 0, 0, w, h));
+    }
 }
 
-// The problem log keeps the latest twelve, the newest first, counts all, and folds and cuts each.
+// The problem log keeps the latest kCapacity, the newest first, counts all, and folds and cuts each.
 void the_problem_log_keeps_the_latest_newest_first()
 {
     ProblemLog log;
     CHECK(log.newest_first().empty() && log.total() == 0);
-    for (int i = 0; i < 15; ++i) log.add(i * 1000, "STAGE " + std::to_string(i));
+    const int added = static_cast<int>(ProblemLog::kCapacity) + 3;
+    for (int i = 0; i < added; ++i) log.add(i * 1000, "STAGE " + std::to_string(i));
     const auto kept = log.newest_first();
-    CHECK(kept.size() == ProblemLog::kCapacity && log.total() == 15);
-    CHECK(!kept.empty() && kept.front().what == "STAGE 14" && kept.front().ms == 14000);
+    CHECK(kept.size() == ProblemLog::kCapacity && log.total() == static_cast<size_t>(added));
+    CHECK(!kept.empty() && kept.front().what == "STAGE " + std::to_string(added - 1) &&
+          kept.front().ms == (added - 1) * 1000);
     CHECK(!kept.empty() && kept.back().what == "STAGE 3");
     ProblemLog one;
     one.add(5, "Wi-Fi: Сеть " + std::string(80, 'x'));
@@ -4695,7 +4722,7 @@ int main(int argc, char **argv)
         {"about_shows_the_battery_run", about_shows_the_battery_run},
         {"about_ok_steps_round_its_views", about_ok_steps_round_its_views},
         {"the_problem_log_keeps_the_latest_newest_first", the_problem_log_keeps_the_latest_newest_first},
-        {"up_and_down_scroll_the_problem_log", up_and_down_scroll_the_problem_log},
+        {"up_and_down_step_the_problem_screens", up_and_down_step_the_problem_screens},
         {"the_debug_pages_list_the_system_the_link_and_the_problems", the_debug_pages_list_the_system_the_link_and_the_problems},
         {"the_debug_page_writes_its_lines", the_debug_page_writes_its_lines},
         {"a_battery_run_survives_its_encoding", a_battery_run_survives_its_encoding},

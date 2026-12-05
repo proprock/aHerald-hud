@@ -56,6 +56,12 @@ struct Rect {
     int h = 0;
 };
 
+// The debug pages' screens (HUD-046): for `lines` (a title, then its lines) drawn in `body`, the
+// index of the first line on each screen after the title, which every screen repeats; one screen
+// when all fit. UP and DOWN step round them.
+std::vector<size_t> debug_screen_starts(const std::vector<std::string> &lines, const Rect &body);
+
+
 // How `area` stands: portrait when taller than wide (HUD-024).
 inline Stand stand_of(const Rect &area) { return area.h > area.w ? Stand::Portrait : Stand::Landscape; }
 

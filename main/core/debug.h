@@ -21,7 +21,7 @@ struct LoggedProblem {
 // The latest problems in a small ring in RAM (not NVS, which wears); a restart clears it.
 class ProblemLog {
 public:
-    static constexpr size_t kCapacity = 12;
+    static constexpr size_t kCapacity = 100;  // RAM allows many (HUD-046)
     static constexpr size_t kChars = 40;  // a problem's text is cut to this
 
     void add(int64_t ms, std::string_view what);
