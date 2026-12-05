@@ -91,9 +91,45 @@ std::pair<std::string, std::string> fit_pair(const std::string &left, const std:
     return {cut(left, left_keep), cut(right, right_keep)};
 }
 
-std::vector<std::pair<std::string, std::string>> name_and_folder(const std::string &, const std::string &, int)
+namespace {
+
+// `value` in at most two lines of `chars`, the end of what does not fit cut and marked "..".
+std::vector<std::string> two_lines(const std::string &value, size_t chars)
 {
-    return {};
+    std::vector<std::string> lines = wrap(value, chars, 3);
+    if (lines.size() < 3) return lines;
+    lines.pop_back();
+    std::string &last = lines.back();
+    last = last.size() + 2 <= chars ? last + ".." : cut(last + "..", chars);
+    return lines;
+}
+
+}  // namespace
+
+std::vector<std::pair<std::string, std::string>> name_and_folder(const std::string &name,
+                                                                 const std::string &folder, int chars)
+{
+    const size_t room = static_cast<size_t>(std::max(chars, 0));
+    std::vector<std::pair<std::string, std::string>> lines;
+    if (name.empty() && folder.empty()) return lines;
+    if (name.empty() || folder.empty()) {
+        for (std::string &line : two_lines(name.empty() ? folder : name, room)) {
+            lines.push_back(name.empty() ? std::pair{std::string{}, line} : std::pair{line, std::string{}});
+        }
+        return lines;
+    }
+    if (name.size() + 1 + folder.size() <= room) return {{name, folder}};
+    // The name's first line, then its rest and the folder sharing the second.
+    const std::vector<std::string> first = wrap(name, room, 2);
+    std::string rest;
+    if (first.size() > 1) {
+        size_t start = first[0].size();
+        while (start < name.size() && name[start] == ' ') ++start;
+        rest = name.substr(start);
+    }
+    lines.push_back({first[0], ""});
+    lines.push_back(fit_pair(rest, folder, chars));
+    return lines;
 }
 
 AgentCard agent_card(const Rect &card, int mascot, int name_scale)
@@ -222,10 +258,15 @@ void session_row(Canvas &canvas, const Rect &row, const Session &session, int64_
     const int since_x = right - text_width(since, 3);
     text(canvas, since_x, row.y + kTop + 2, since, 3, ink);
     text(canvas, x, row.y + kTop + 2, status.substr(0, static_cast<size_t>(chars_in(since_x - 18 - x, 3))), 3, ink);
-    const auto [name, folder] =
-        fit_pair(ascii_fold(session.name, 80), ascii_fold(session.folder, 80), chars_in(right - x, 2));
-    if (!name.empty()) text(canvas, x, row.y + kTop + 40, name, 2, ink);
-    if (!folder.empty()) text(canvas, right - text_width(folder, 2), row.y + kTop + 40, folder, 2, ink);
+    // One line where both fit; two, a little higher, where they do not (HUD-028).
+    const auto lines = name_and_folder(ascii_fold(session.name, 80), ascii_fold(session.folder, 80),
+                                       chars_in(right - x, 2));
+    int y = row.y + kTop + (lines.size() > 1 ? 34 : 40);
+    for (const auto &[left, right_part] : lines) {
+        if (!left.empty()) text(canvas, x, y, left, 2, ink);
+        if (!right_part.empty()) text(canvas, right - text_width(right_part, 2), y, right_part, 2, ink);
+        y += (kFontHeight + 2) * 2;
+    }
 }
 
 void agent_half_card(Canvas &canvas, const Rect &half, std::string_view harness, const Session *session,

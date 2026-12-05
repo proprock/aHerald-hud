@@ -298,6 +298,12 @@ firmware c15d089).
   orientations that assert the whole folder or an ellipsis is drawn within the row; `.pgm` pages
   inspected; `idf.py build` passes; on the Sticky the same session reads whole in both
   orientations. Related: aHerald's AH-354 (the same session listed twice).
+  Simplified by the owner on 2026-12-05: at most two lines at the same size, the rest cut with
+  `..`; no smaller font. Implemented on `fix/HUD-028-wrap-labels` (`name_and_folder` in
+  `main/core/blocks.*`, used by `session_row`): host tests, `.pgm` pages
+  (`sessions-long-label-*`), `idf.py build`. Needs you lays its name and folder out on its own
+  lines since HUD-032 and is unchanged. Remains, on the Sticky: a long session name with its folder
+  on Sessions in both orientations.
 
 - [ ] **HUD-027 — Cyrillic in Latin.**
   Seen by the owner on 2026-12-04: a session named in Russian showed as "???????? About ?" on the
