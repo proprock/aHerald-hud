@@ -21,6 +21,7 @@
 #include "orientation.h"
 #include "render.h"
 #include "settings.h"
+#include "awake.h"
 #include "battery.h"
 #include "sticky_buttons.h"
 #include "sticky_buzzer.h"
@@ -57,10 +58,14 @@ void optional(const char *name, esp_err_t result)
 void click(hud::Click kind)
 {
     const int ms = hud::click_ms(kind);
-    if (ms > 0) optional("Buzzer", sticky_buzzer_beep_ms(static_cast<uint32_t>(ms)));
+    if (ms <= 0) return;
+    const app::Awake awake;  // light sleep would stop the LEDC mid-beep (HUD-043)
+    optional("Buzzer", sticky_buzzer_beep_ms(static_cast<uint32_t>(ms)));
 }
 
-// Light sleep on battery only: with the cable in, the UART must keep receiving.
+// Light sleep on battery only: with the cable in, the UART must keep receiving. The CPU goes no
+// lower than 80 MHz so that the APB clock, which the UART's baud rate and the buzzer's LEDC count
+// from, stays at 80 MHz (HUD-043).
 class PowerPolicy {
 public:
     void init()
@@ -68,11 +73,12 @@ public:
 #if CONFIG_PM_ENABLE
         esp_pm_config_t config = {};
         config.max_freq_mhz = 160;
-        config.min_freq_mhz = 40;
+        config.min_freq_mhz = 80;
         config.light_sleep_enable = true;
         optional("Power management", esp_pm_configure(&config));
         optional("Power lock", esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb", &lock_));
 #endif
+        optional("Awake lock", app::awake_init());
     }
 
     void update()
@@ -238,6 +244,8 @@ extern "C" void app_main()
     optional("Buzzer", sticky_buzzer_init());
     optional("Power detection", sticky_charger_init());
     optional("Touch", app::touch_start());
+    // Every output is configured by now; light sleep must not let go of them (HUD-043).
+    optional("Outputs in sleep", app::keep_outputs_in_sleep());
     PowerPolicy power;
     power.init();
     power.update();
@@ -372,6 +380,9 @@ extern "C" void app_main()
                           : hud::plan_refresh(shown, canvas->data(), canvas->width(), canvas->height(),
                                               canvas->stride(), full);
             if (plan.kind != hud::Refresh::None) {
+                // No light sleep from the first byte to standby: on battery it cut refreshes short
+                // during the BUSY wait and left the panel grey (HUD-043).
+                const app::Awake awake;
                 esp_err_t result = ESP_OK;
                 if (plan.kind == hud::Refresh::Full) {
                     result = plan.grey ? sticky_display_refresh() : sticky_display_refresh_monochrome();
@@ -424,7 +435,10 @@ extern "C" void app_main()
             // sound is off.
             draw = true;
             cause = "wait";
-            if (nav.on_new_wait(device.prefs)) optional("Buzzer", sticky_buzzer_beep());
+            if (nav.on_new_wait(device.prefs)) {
+                const app::Awake awake;  // the whole beep (HUD-043)
+                optional("Buzzer", sticky_buzzer_beep());
+            }
         }
         power.update();
 

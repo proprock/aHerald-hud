@@ -394,6 +394,15 @@ and polling; and on battery with no saved network in reach.
   5 times too large (`+5728 MA` while charging, which the BQ25616 cannot give; 3461 mAh for 45 %
   means a 7.7 Ah battery): its design capacity or sense resistor is likely not set for this battery.
   Compare the steps by the charge's percent an hour until the gauge is calibrated.
+  Steps 1 and 2 (2026-12-05, on `feature/HUD-043-light-sleep`): `app::Awake` holds a
+  no-light-sleep lock over each panel refresh to its standby and over each beep; power management
+  and tickless idle are on, the CPU between 160 and 80 MHz (80 keeps the APB clock, and with it the
+  UART's baud rate and the buzzer's tone, fixed). Tickless idle brings IDF's ESP32-S3 GPIO-reset
+  workaround, which releases every pin in light sleep; `app::keep_outputs_in_sleep()` exempts the
+  board's outputs (power hold and lock, the panel's power, reset, select and DC, SD, touch, mic,
+  charger, buzzer), likely what cut refreshes short before. Hand check for these two steps: checks
+  (1), (2), (3), (7), (8) and (9) above, and the device stays on for an hour on battery; then a
+  night's run against the baseline.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no

@@ -30,6 +30,7 @@ idf_component_register(
         "core/touch.cpp"
         # Device glue
         "app/app_event.cpp"
+        "app/awake.cpp"
         "app/battery.cpp"
         "app/firmware_info.cpp"
         "app/model.cpp"
