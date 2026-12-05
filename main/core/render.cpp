@@ -1211,7 +1211,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         const std::string link = links.empty() ? std::string() : links.front().substr(links.front().find(": ") + 2);
         const std::optional<int64_t> age =
             state.snapshot() ? std::optional<int64_t>(state.silent_ms(local_ms)) : std::nullopt;
-        debug_page(canvas, body, debug_lines(device.debug, view.debug, link, age, local_ms));
+        debug_page(canvas, body, debug_lines(device.debug, view.debug, link, age, local_ms, view.log));
         break;
     }
     case Screen::About:

@@ -1,5 +1,7 @@
 #include "nav.h"
 
+#include <algorithm>
+
 namespace hud {
 
 namespace {
@@ -41,6 +43,7 @@ void Nav::move_to(Page page)
     if (page == page_) return;
     city_ = false;
     debug_ = -1;
+    log_ = 0;
     close_wifi();
     if (page == Page::Home) tile_ = tile_index(page_);
     if (page == Page::Settings) setting_ = 0;
@@ -81,6 +84,10 @@ Action Nav::press(Button button, const HudState &state, int settings)
             move_to(Page::Home);
         } else if (button == Button::Ok) {
             debug_ = debug_ + 1 < kDebugPages ? debug_ + 1 : -1;
+            log_ = 0;
+        } else if (debug_ == kDebugPages - 1) {
+            // On the problems' page UP and DOWN scroll the log, DOWN to older ones.
+            log_ = std::clamp(log_ + step, 0, static_cast<int>(ProblemLog::kCapacity) - 1);
         }
         return Action::None;
     default:

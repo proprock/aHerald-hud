@@ -101,7 +101,7 @@ run a command. The wire format is aHerald's
   since boot. LINK & BATTERY: the link, the Wi-Fi signal, the data's and the last poll's age, the
   battery's charge, voltage and current, whether the charger charges or eco charge holds it, the run
   on battery. PROBLEMS: the last twelve since boot, the newest first, each with its age, stage and
-  error. They are redrawn with the minute. They never show the Wi-Fi password, the token, aHerald's
+  error; DOWN scrolls to older ones, UP back. They are redrawn with the minute. They never show the Wi-Fi password, the token, aHerald's
   URL or snapshot content; the problems live in RAM only, so a restart clears them.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep (unless the
   wait sound is off) and this page over whatever was on, black on white like the others: the agent
