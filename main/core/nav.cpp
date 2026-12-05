@@ -86,8 +86,9 @@ Action Nav::press(Button button, const HudState &state, int settings)
             debug_ = debug_ + 1 < kDebugPages ? debug_ + 1 : -1;
             log_ = 0;
         } else if (debug_ == kDebugPages - 1) {
-            // On the problems' page UP and DOWN scroll the log, DOWN to older ones.
-            log_ = std::clamp(log_ + step, 0, static_cast<int>(ProblemLog::kCapacity) - 1);
+            // On the problems' page UP and DOWN step round its screens, DOWN to older problems; the
+            // page takes the step modulo its screens.
+            log_ = std::clamp(log_ + step, -1000, 1000);
         }
         return Action::None;
     default:

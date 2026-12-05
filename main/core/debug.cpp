@@ -1,7 +1,5 @@
 #include "debug.h"
 
-#include <algorithm>
-
 #include "text.h"
 
 namespace hud {
@@ -48,7 +46,7 @@ std::vector<LoggedProblem> ProblemLog::newest_first() const
 }
 
 std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std::vector<std::string> &links,
-                                     std::optional<int64_t> data_age_ms, int64_t local_ms, int from)
+                                     std::optional<int64_t> data_age_ms, int64_t local_ms)
 {
     std::vector<std::string> lines;
     if (page == 0) {
@@ -73,19 +71,14 @@ std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std:
                                         : "CHARGER: HELD BY ECO CHARGE");
         if (!info.run.empty()) lines.push_back(info.run);
     } else {
-        const int kept = static_cast<int>(info.problems.size());
-        from = kept == 0 ? 0 : std::clamp(from, 0, kept - 1);
         std::string head = "PROBLEMS";
-        if (from > 0) {
-            head += " FROM " + std::to_string(from + 1) + " OF " + std::to_string(kept);
-        } else if (info.problems_total > info.problems.size()) {
+        if (info.problems_total > info.problems.size()) {
             head += ", LAST " + std::to_string(info.problems.size()) + " OF " +
                     std::to_string(info.problems_total);
         }
         lines.push_back(head);
         if (info.problems.empty()) lines.push_back("NONE SINCE BOOT");
-        for (int i = from; i < kept; ++i) {
-            const LoggedProblem &problem = info.problems[static_cast<size_t>(i)];
+        for (const LoggedProblem &problem : info.problems) {
             lines.push_back(ago(local_ms - problem.ms) + " " + problem.what);
         }
     }

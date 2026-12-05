@@ -568,7 +568,8 @@ and polling; and on battery with no saved network in reach.
   PROBLEMS, the log on its own third page); then (same day) OK steps round About's views as on the
   other pages, About, SYSTEM, LINK & BATTERY, PROBLEMS, About, and on PROBLEMS UP and DOWN scroll
   the log; then (same day) About's own view keeps only the firmware's lines and a small hint,
-  `OK: SYSTEM · LINK · PROBLEMS`: the battery's current, the run and the links (HUD-043, HUD-048)
+  `OK: SYSTEM · LINK · PROBLEMS`; then (same day) the log keeps 100 problems and UP and DOWN step
+  round its screens, not lines, the title numbering them (`PROBLEMS 2/4`): the battery's current, the run and the links (HUD-043, HUD-048)
   are on LINK & BATTERY, the token's state with them; OK held goes Home; redrawn with the minute like the other pages; a USB screenshot carries
   them as it carries any page (no new record).
   Done on `feature/HUD-046-debug-page`: `ProblemLog` and `debug_lines()` in `main/core/debug.*`,
