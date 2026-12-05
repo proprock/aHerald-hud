@@ -501,6 +501,11 @@ and polling; and on battery with no saved network in reach.
   plugging into a charger-only port, no response to UP/DOWN); note what brings it back (OK held,
   the cable); (4) on the cable both read `UNPLUG FIRST` and do nothing; (5) taps on both buttons do
   the same as OK.
+  Hand results so far (owner, 2026-12-05, on battery, combined build with HUD-043 step 7, HUD-044
+  and HUD-050): POWER OFF twice switches the board off (after the fix that pulses POWER_LOCK as
+  Seeed's `demo_power.cpp` does); OK held for about 2 s brings it back. SLEEP in portrait on Clock
+  wakes back to Clock in portrait (after the resume word). Open: the current in sleep, (2), (4)
+  and (5) after HUD-050's lift.
 
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
