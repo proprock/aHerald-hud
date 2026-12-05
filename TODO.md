@@ -403,6 +403,13 @@ and polling; and on battery with no saved network in reach.
   charger, buzzer), likely what cut refreshes short before. Hand check for these two steps: checks
   (1), (2), (3), (7), (8) and (9) above, and the device stays on for an hour on battery; then a
   night's run against the baseline.
+  Steps 3 to 6 (2026-12-05, same branch): the buttons' `enable_power_save` (level wakeup, no 5 ms
+  scan while idle); touch waits for GT911's INT (GPIO 21) on the level its Module_Switch1 trigger
+  gives, reads every 30 ms only during a stroke, with a read each second behind it that falls back
+  to 30 ms polling after two reports INT missed; no IMU interrupt reaches the ESP32 (none in
+  `pin_config.h`), so on battery the accelerometer is read once a second, every 100 ms on the cable
+  or while a turn settles; on battery GPIO 9 going high is an interrupt and a wakeup that posts
+  `AppEvent::Cable`. Hand check: all of (1) to (9) above, then a night's run.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no

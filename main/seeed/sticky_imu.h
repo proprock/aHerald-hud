@@ -32,3 +32,5 @@ esp_err_t sticky_imu_stop_monitoring();
 
 // Copies the latest stable state collected by the monitoring task.
 esp_err_t sticky_imu_get_state(StickyImuState &state);
+// How often the monitoring task reads the accelerometer; 100 ms until set (HUD-043).
+void sticky_imu_set_interval_ms(uint32_t ms);

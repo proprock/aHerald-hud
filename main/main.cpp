@@ -23,6 +23,7 @@
 #include "settings.h"
 #include "awake.h"
 #include "battery.h"
+#include "cable.h"
 #include "sticky_buttons.h"
 #include "sticky_buzzer.h"
 #include "sticky_charger.h"
@@ -45,7 +46,6 @@ constexpr char kTag[] = "ahud";
 // Durations and countdowns are drawn to the minute; redraw often enough to keep them current.
 constexpr TickType_t kRedraw = pdMS_TO_TICKS(30'000);
 // How often the accelerometer's latest reading is looked at for a turn.
-constexpr TickType_t kTurnPoll = pdMS_TO_TICKS(100);
 // How often the SHT40 is read for the Weather page.
 constexpr int64_t kRoomEveryMs = 60'000;
 
@@ -79,13 +79,20 @@ public:
         optional("Power lock", esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb", &lock_));
 #endif
         optional("Awake lock", app::awake_init());
+        optional("Cable watch", app::cable_watch_start());
     }
 
     void update()
     {
-#if CONFIG_PM_ENABLE
         bool external = true;
         sticky_charger_read(external);
+        // On battery the cable's coming wakes the device at once (HUD-043).
+        if (!armed_ || external != armed_external_) {
+            app::cable_watch_arm(external);
+            armed_ = true;
+            armed_external_ = external;
+        }
+#if CONFIG_PM_ENABLE
         if (lock_ == nullptr || external == held_) return;
         if (external) esp_pm_lock_acquire(lock_);
         else esp_pm_lock_release(lock_);
@@ -94,6 +101,8 @@ public:
     }
 
 private:
+    bool armed_ = false;
+    bool armed_external_ = false;
 #if CONFIG_PM_ENABLE
     esp_pm_lock_handle_t lock_ = nullptr;
     bool held_ = false;
@@ -114,6 +123,7 @@ std::optional<hud::Button> button_of(AppEvent event)
     case AppEvent::Touched:
     case AppEvent::WeatherReady:
     case AppEvent::WifiReady:
+    case AppEvent::Cable:
     case AppEvent::Show: break;
     }
     return std::nullopt;
@@ -132,6 +142,7 @@ const char *event_name(AppEvent event)
     case AppEvent::WeatherReady: return "weather";
     case AppEvent::Show: return "show";
     case AppEvent::WifiReady: return "wifi";
+    case AppEvent::Cable: return "cable";
     }
     return "?";
 }
@@ -442,11 +453,17 @@ extern "C" void app_main()
         }
         power.update();
 
-        // With the accelerometer, its latest reading (Seeed's task samples it every 100 ms) is
-        // looked at as often, between events.
+        // With the accelerometer, its latest reading is looked at as often as Seeed's task takes
+        // one, between events.
         // Every page shows the time in the status bar (HUD-015): wake up for the next minute at
         // the latest.
-        TickType_t wait = imu ? kTurnPoll : kRedraw;
+        // The accelerometer every 100 ms on the cable or while a turn settles, else once a second
+        // so the CPU can sleep (HUD-043).
+        bool on_cable = true;
+        sticky_charger_read(on_cable);
+        const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending());
+        if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
+        TickType_t wait = imu ? pdMS_TO_TICKS(turn_poll) : kRedraw;
         const auto utc = device.clock.utc(app::now_ms());
         if (utc) {
             wait = std::min(wait, pdMS_TO_TICKS(hud::ms_to_next_minute(*utc) + 20));

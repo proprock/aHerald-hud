@@ -21,10 +21,14 @@ enum class AppEvent {
     Show,
     // The Wi-Fi screen's scan or join finished; app::wifi_link_take() has it (HUD-035).
     WifiReady,
+    // The cable was plugged in while on battery (HUD-043).
+    Cable,
 };
 
 esp_err_t app_event_init();
 bool app_event_post(AppEvent event);
+// From an interrupt handler; sets `woken` when a task of a higher priority was woken.
+bool app_event_post_from_isr(AppEvent event, BaseType_t *woken);
 bool app_event_wait(AppEvent &event, TickType_t timeout);
 // Drops the DataChanged events at the head of the queue, up to the first other one: the draw that
 // follows reads the newest data anyway. Button presses keep their order.

@@ -1,5 +1,6 @@
 #include "app_event.h"
 
+#include "esp_attr.h"
 #include "freertos/queue.h"
 
 namespace {
@@ -17,6 +18,11 @@ esp_err_t app_event_init()
 bool app_event_post(AppEvent event)
 {
     return s_queue != nullptr && xQueueSend(s_queue, &event, 0) == pdTRUE;
+}
+
+bool IRAM_ATTR app_event_post_from_isr(AppEvent event, BaseType_t *woken)
+{
+    return s_queue != nullptr && xQueueSendFromISR(s_queue, &event, woken) == pdTRUE;
 }
 
 bool app_event_wait(AppEvent &event, TickType_t timeout)

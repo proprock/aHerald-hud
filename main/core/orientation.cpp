@@ -153,9 +153,9 @@ Orientation Settler::feed(const Reading &reading, int64_t ms)
     return shown_;
 }
 
-int turn_poll_ms(bool, bool)
+int turn_poll_ms(bool external, bool settling)
 {
-    return 0;
+    return external || settling ? 100 : 1000;
 }
 
 }  // namespace hud
