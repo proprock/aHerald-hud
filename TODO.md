@@ -414,6 +414,20 @@ and polling; and on battery with no saved network in reach.
   checks (1) to (9) passed, no problem seen; turns are perhaps a little slower (the 1 s reading),
   accepted. With INT confirmed, the 1 s backstop read behind it is dropped. Remains: the night's
   run against the baseline.
+  Next steps (agreed with the owner, 2026-12-05), each measured against the run before it, by the
+  charge's percent an hour:
+  7. Wi-Fi: `WIFI_PS_MAX_MODEM` with a listen interval of about 1 s instead of `WIFI_PS_MIN_MODEM`
+     (`wifi_link.cpp`), since the device only polls aHerald (every 60 s on battery) and receives
+     nothing unasked; likely the largest saving left. Check: a new wait still shows within one poll
+     interval, the Wi-Fi screen's scan and join work.
+  8. The GT911's own draw: measure it (About's current with touch powered and in its sleep mode)
+     before deciding; its sleep mode cannot be woken by a tap, so only its green or gesture mode
+     could stay.
+  9. Small ones, together perhaps 1-3 mA: the CPU down to 40 MHz on battery (APB with it; a beep
+     holds APB at its maximum, the UART only matters on the cable, where 80 MHz stays); no 30 s
+     timer redraw when nothing changed (the minute redraw stays); `SD_EN` low while no card is used
+     (a change to Seeed's `board.cpp`, recorded in `NOTICE.md`); the accelerometer's output rate
+     from 104 Hz to about 12.5 Hz.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
