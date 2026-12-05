@@ -44,8 +44,9 @@
 namespace {
 
 constexpr char kTag[] = "ahud";
-// Durations and countdowns are drawn to the minute; redraw often enough to keep them current.
-constexpr TickType_t kRedraw = pdMS_TO_TICKS(30'000);
+// Durations and countdowns are drawn to the minute: without a clock a timer keeps them current
+// (with one, each new minute redraws, HUD-043).
+constexpr TickType_t kRedraw = pdMS_TO_TICKS(hud::kTimerRedrawMs);
 // How often the accelerometer's latest reading is looked at for a turn.
 // How often the SHT40 is read for the Weather page.
 constexpr int64_t kRoomEveryMs = 60'000;
@@ -612,12 +613,13 @@ extern "C" void app_main()
             draw = true;
             cause = "minute";
         }
-        if (xTaskGetTickCount() - drawn >= kRedraw) {
+        if (hud::timer_redraw_due(device.clock.utc(app::now_ms()).has_value(),
+                                  static_cast<int64_t>(pdTICKS_TO_MS(xTaskGetTickCount() - drawn)))) {
             draw = true;
             cause = "timer";
         }
         track_battery_run();
-        // The bolt follows the cable at once; the charge itself changes slowly and waits for kRedraw.
+        // The bolt follows the cable at once; the charge itself changes slowly and waits for the next minute's redraw.
         bool external = power_shown.external;
         if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) {
             draw = true;
