@@ -4671,15 +4671,13 @@ void a_tap_on_settings_acts_on_the_item_it_hits()
         Nav nav;
         open_from_home(nav, state, Page::Settings);
         const View view = nav.view(state);
-        for (int i = 0; i < kSettingItems; ++i) {
+        for (int i = 0; i < kSettingRows; ++i) {
             const Rect r = settings_row(area, i);
             CHECK(r.h > 30 && inside(r, area) && r.y >= kStatusBarHeight);
             CHECK(tap_target(view, area, r.x + r.w / 2, r.y + r.h / 2) == i);
             for (int j = 0; j < i; ++j) CHECK(!overlaps(r, settings_row(area, j)));
-            // The link lines at the bottom stay clear of every item (HUD-042: five items).
-            for (int j = kSettingItems; j < kSettingItems + 3; ++j) {
-                CHECK(!overlaps(r, settings_row(area, j)) && r.y < settings_row(area, j).y);
-            }
+            // The SLEEP and POWER OFF buttons below stay clear of every row (HUD-049).
+            for (int j = 0; j < 2; ++j) CHECK(!overlaps(r, settings_button(area, j)));
         }
         const Rect mascots = settings_row(area, 1);
         CHECK(nav.tap(tap_target(view, area, mascots.x + 4, mascots.y + 4), state, kSettingItems) ==

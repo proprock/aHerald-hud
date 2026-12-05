@@ -47,6 +47,7 @@ void Nav::move_to(Page page)
     close_wifi();
     if (page == Page::Home) tile_ = tile_index(page_);
     if (page == Page::Settings) setting_ = 0;
+    armed_ = -1;
     page_ = page;
 }
 
@@ -65,6 +66,18 @@ Action Nav::press(Button button, const HudState &state, int settings)
     case Page::Settings:
         if (city_) return city_press(button, step);
         if (wifi_ != WifiStep::Off) return wifi_press(button, step);
+        if (button == Button::Ok && (setting_ == kSleepItem || setting_ == kPowerOffItem)) {
+            // A first press arms the button, a second acts; on the cable neither (HUD-049).
+            if (external_) return Action::None;
+            if (armed_ == setting_) {
+                armed_ = -1;
+                return setting_ == kSleepItem ? Action::Sleep : Action::PowerOff;
+            }
+            armed_ = setting_;
+            armed_ms_ = now_ms_;
+            return Action::None;
+        }
+        armed_ = -1;  // any other press lets a first one go
         if (button == Button::Ok && setting_ == kWifiItem) return open_wifi();
         if (button == Button::Ok && setting_ == kCityItem) {
             open_city();
@@ -137,6 +150,7 @@ Action Nav::tap(int tile, const HudState &state, int settings)
     if (page_ == Page::Settings && !city_) {
         if (acknowledged(state)) return Action::None;
         if (tile < 0 || tile >= settings) return Action::None;
+        if (tile != setting_) armed_ = -1;
         setting_ = tile;
         return press(Button::Ok, state, settings);
     }
@@ -151,14 +165,16 @@ Action Nav::tap(int tile, const HudState &state, int settings)
 
 void Nav::on_power(bool external)
 {
-    external_ = !external;
-    armed_ms_ = now_ms_;
+    external_ = external;
+    if (external) armed_ = -1;
 }
 
 bool Nav::tick(int64_t now_ms)
 {
     now_ms_ = now_ms;
-    return armed_ > 0;
+    if (armed_ < 0 || now_ms - armed_ms_ < kArmMs) return false;
+    armed_ = -1;
+    return true;
 }
 
 void Nav::go_home(const HudState &state)
@@ -344,6 +360,8 @@ View Nav::view(const HudState &state) const
     view.with_password = with_password_;
     view.keyboard = city_ ? city_keys_ : keyboard_;
     view.joined = joined_;
+    if (page_ == Page::Settings) view.armed = armed_;
+    view.unplug = external_;
     if (page_ == Page::About) {
         view.debug = debug_;
         view.log = log_;

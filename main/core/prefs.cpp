@@ -129,7 +129,7 @@ Prefs decode_prefs(std::optional<uint8_t> stored)
     return prefs;
 }
 
-std::vector<std::string> settings_lines(const Device &device, int selected, int, bool)
+std::vector<std::string> settings_lines(const Device &device, int selected, int armed, bool unplug)
 {
     std::vector<std::string> lines;
     const std::string items[kSettingRows] = {
@@ -144,6 +144,14 @@ std::vector<std::string> settings_lines(const Device &device, int selected, int,
                                                    : std::string("NONE SAVED")),
     };
     for (int i = 0; i < kSettingRows; ++i) lines.push_back((i == selected ? "> " : "  ") + items[i]);
+    // The buttons (HUD-049): what a first press armed asks for the second; off on the cable.
+    for (int item : {kSleepItem, kPowerOffItem}) {
+        const bool sleep = item == kSleepItem;
+        const std::string label = unplug         ? "UNPLUG FIRST"
+                                  : armed == item ? (sleep ? "SLEEP? OK" : "OFF? OK")
+                                                  : (sleep ? "SLEEP" : "POWER OFF");
+        lines.push_back((item == selected ? "> " : "  ") + label);
+    }
     return lines;
 }
 
