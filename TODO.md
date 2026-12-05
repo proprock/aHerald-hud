@@ -469,6 +469,22 @@ and polling; and on battery with no saved network in reach.
   a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
   asleep the battery level is recorded and compared with an hour awake without a network.
 
+- [ ] **HUD-051 — A show request opens About's debug screens.**
+  Asked by the owner on 2026-12-05, so the debug screens (HUD-046) can be shot over USB:
+  `aherald --hud-show about --view N` opens the screen OK steps to, 0 About, 1 SYSTEM, 2 LINK,
+  3 PROBLEMS, 4 and up PROBLEMS' later screens counted round as DOWN does; the `shown` answer numbers
+  them alike. The protocol's line is aHerald's AH-361. `Nav::show_view` and `Nav::own_view` in
+  `main/core/nav.*`; other pages keep their views in Prefs as before.
+  - Depends on HUD-046 (the debug pages) and HUD-019 (the show request).
+  Acceptance: host test (views, answer, buttons after it, other pages untouched); `idf.py build`.
+  Hand check on the Sticky: `--hud-show about --view 1`, `2`, `3`, `4` with `--hud-screenshot` show
+  SYSTEM, LINK, PROBLEMS and its second screen, each answer saying that view; then OK on the device
+  returns to About.
+  Checked by hand on hardware (2026-12-05, combined build, on USB, aHerald 0.27.3): views 1 to 4
+  showed SYSTEM, LINK & BATTERY, PROBLEMS and PROBLEMS again (one screen of problems, counted
+  round), each answer `about, view N`. The owner then pressed OK on the device: it steps round the
+  screens back to About as before; no problem seen. Done; to `DONE.md` when the pull request merges.
+
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
   held full ages faster. The BQ25616 charger's EN_BAT_CHGn (GPIO 39, `PIN_BAT_CHG_EN`, active low) is
