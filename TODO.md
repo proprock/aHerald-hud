@@ -576,7 +576,15 @@ and polling; and on battery with no saved network in reach.
   `Screen::Debug`; `app::debug_problem()` records failures of the optional parts, the panel's
   refresh, Wi-Fi's start, scan and poll (open, HTTP status), touch's INT and the saved networks;
   `battery_voltage_mv()`, `wifi_link_rssi()`, `wifi_link_last_poll_ms()`; host tests, `.pgm`
-  pages, `idf.py build`. Remains: the hand check.
+  pages, `idf.py build`.
+  Hand check (owner and Claude, 2026-12-05, firmware `0.20.2+0a84101` then `+322e13f`, aHerald
+  0.27.3, USB on external power, landscape, read by USB screenshots): taps on About stepped to
+  SYSTEM (`RESET: POWER ON` after an app flash, uptime, heap, PSRAM, refreshes), LINK & BATTERY
+  (USB, `-77 DBM`, `DATA: NOW`, `POLL: NONE` while USB is fresh, `99%, 4139 MV, 0 MA`, `HELD BY
+  ECO CHARGE`) and PROBLEMS (`NONE SINCE BOOT`); with aHerald stopped for 2 and then 4 minutes the
+  Wi-Fi polls' failures appeared as `poll open: ESP_ERR_HTTP_CONNECT`, newest first, and 15 of them
+  split into `PROBLEMS 1/2` (11) and `2/2` (4) with DOWN. Remains: DOWN from the last screen to the
+  first and UP, OK back to About, portrait, and a restart's reason after a reset by the button.
 
 - [ ] **HUD-018 — A screenshot over USB.**
   Driven by aHerald's AH-347 (asked by the owner on 2026-12-03, who agreed that the device sends its
