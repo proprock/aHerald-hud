@@ -2,9 +2,18 @@
 
 namespace hud {
 
-bool ChargeGate::update(bool, std::optional<int>)
+bool ChargeGate::update(bool eco, std::optional<int> percent)
 {
-    return true;
+    if (!eco || !percent) {
+        charging_ = true;
+    } else if (*percent >= kChargeStopPercent) {
+        charging_ = false;
+    } else if (*percent <= kChargeStartPercent) {
+        charging_ = true;
+    } else if (!charging_) {
+        charging_ = false;
+    }
+    return *charging_;
 }
 
 }  // namespace hud

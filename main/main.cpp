@@ -8,6 +8,7 @@
 #include "app_event.h"
 #include "board.h"
 #include "buttons.h"
+#include "charge.h"
 #include "build_info.h"
 #include "canvas.h"
 #include "esp_heap_caps.h"
@@ -336,6 +337,8 @@ extern "C" void app_main()
     bool full = true;
     bool draw = true;
     hud::Power power_shown;
+    hud::ChargeGate charge_gate;
+    std::optional<bool> charge_set;  // the charger pin's level as last set (HUD-045)
     TickType_t drawn = xTaskGetTickCount();
     // Why the next draw happens, for the measurement build (HUD-008).
     const char *cause = "boot";
@@ -365,6 +368,15 @@ extern "C" void app_main()
             power_shown.percent = app::battery_percent();
             bool external = false;
             if (sticky_charger_read(external) == ESP_OK) power_shown.external = external;
+            // Eco charge (HUD-045): decided with each draw, at least once a minute.
+            const bool may_charge = charge_gate.update(
+                device.prefs.eco,
+                power_shown.percent >= 0 ? std::optional<int>(power_shown.percent) : std::nullopt);
+            if (may_charge != charge_set) {
+                optional("Charger", sticky_charger_enable(may_charge));
+                charge_set = may_charge;
+            }
+            power_shown.charging = may_charge;
             app::model_read([&](const hud::HudState &state, hud::Transport transport) {
 #if AHUD_MEASURE
                 t_locked = esp_timer_get_time();

@@ -27,7 +27,8 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
   HUD-047); `sticky_buttons`
   turns on the button component's `enable_power_save`, so idle buttons wake the CPU by their level
   instead of a 5 ms scan (HUD-043); `sticky_imu` adds `sticky_imu_set_interval_ms()`, so the app
-  reads the accelerometer once a second on battery (HUD-043).
+  reads the accelerometer once a second on battery (HUD-043); `sticky_charger` adds
+  `sticky_charger_enable()`, which sets EN_BAT_CHGn for eco charge (HUD-045).
 
 The MIT License text of that repository:
 

@@ -464,7 +464,7 @@ and polling; and on battery with no saved network in reach.
   a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
   asleep the battery level is recorded and compared with an hour awake without a network.
 
-- [ ] **HUD-045 — Keep the battery between 40 and 80 % on the cable.**
+- [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
   held full ages faster. The BQ25616 charger's EN_BAT_CHGn (GPIO 39, `PIN_BAT_CHG_EN`, active low) is
   set low once at boot by Seeed's `sticky_charger_init()`; its power path runs the device from the
@@ -479,11 +479,21 @@ and polling; and on battery with no saved network in reach.
     not charging" from "charging". The change to `main/seeed/sticky_charger.cpp`, if any, goes into
     `NOTICE.md`.
   - Depends on nothing; HUD-043's light sleep must keep the pin's level.
+  Settled by the owner on 2026-12-05: the limits are 60 and 80 % (the lower one sets the least
+  charge the Sticky leaves the cable with; aging is mostly the 80 % ceiling); `ECO CHARGE: ON/OFF`
+  on Settings after CLICK SOUND, on by default, OFF charges to full; the status bar shows a plug
+  instead of the bolt while the charger is held off. The pin keeps its level in light sleep
+  (`keep_outputs_in_sleep()`, HUD-043); at boot Seeed's init enables charging and the first draw
+  applies the rule, the first decision between the limits being not to charge.
   Acceptance: host tests for the hysteresis; `idf.py build`. Hand check on the Sticky (defined
   before implementing): (1) on the cable above 80 % the gauge's current goes to about 0 mA (About)
-  and the level stays; (2) on battery down to below 40 %, then on the cable, it charges (positive
-  current) up to 80 % and stops; (3) a restart and a USB port opening in between keep the rule;
-  (4) unplugged, the device runs from the battery as before.
+  and the level stays, the plug shows; (2) on battery down to below 60 %, then on the cable, it
+  charges (positive current, the bolt) up to 80 % and stops; (3) a restart and a USB port opening
+  in between keep the rule; (4) unplugged, the device runs from the battery as before; (5) ECO
+  CHARGE OFF on the cable at 80 % charges on.
+  Done on `feature/HUD-045-eco-charge`: `ChargeGate` in `main/core/charge.*`, the prefs' bit 0,
+  `sticky_charger_enable()`, the plug icon; host tests, `.pgm` pages, `idf.py build`. Remains: the
+  hand check.
 
 - [ ] **HUD-048 — The links' lines from Settings to About.**
   Asked by the owner on 2026-12-05, before HUD-047: the link, the data's age and the token's state

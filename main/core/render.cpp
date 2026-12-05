@@ -69,6 +69,16 @@ void bolt_icon(Canvas &canvas, int x, int y)
     stroke(canvas, x + 9, y + 10, x + 3, y + 21);
 }
 
+// A plug 12 x 22: two prongs, the body, the cord (HUD-045: on the cable, not charging).
+void plug_icon(Canvas &canvas, int x, int y)
+{
+    fill(canvas, Rect{x + 3, y, 2, 5}, GrayLevel::Black);
+    fill(canvas, Rect{x + 7, y, 2, 5}, GrayLevel::Black);
+    fill(canvas, Rect{x + 1, y + 5, 10, 8}, GrayLevel::Black);
+    fill(canvas, Rect{x + 3, y + 13, 6, 3}, GrayLevel::Black);
+    fill(canvas, Rect{x + 5, y + 16, 2, 6}, GrayLevel::Black);
+}
+
 // A battery 38 x 20 with a terminal on the right, filled to `percent` (none when unknown).
 void battery_icon(Canvas &canvas, int x, int y, int percent)
 {
@@ -118,14 +128,16 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
         text(canvas, area.x + (area.w - text_width(hhmm, kScale)) / 2, text_y, hhmm, kScale);
     }
 
-    // Right: the charge, the battery before it, and a bolt on external power.
+    // Right: the charge, the battery before it, and on external power a bolt while it may charge,
+    // a plug while eco charge holds it off (HUD-045).
     const std::string charge =
         power.percent >= 0 ? std::to_string(std::min(power.percent, 100)) + "%" : "--%";
     int right = area.x + area.w - kMargin - text_width(charge, kScale);
     text(canvas, right, text_y, charge, kScale);
     right -= 8 + 38;
     battery_icon(canvas, right, middle - 10, power.percent);
-    if (power.external) bolt_icon(canvas, right - 6 - 12, middle - 11);
+    if (power.external && power.charging) bolt_icon(canvas, right - 6 - 12, middle - 11);
+    if (power.external && !power.charging) plug_icon(canvas, right - 6 - 12, middle - 11);
 }
 
 void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLevel ink)

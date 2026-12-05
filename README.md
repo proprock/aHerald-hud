@@ -61,11 +61,13 @@ run a command. The wire format is aHerald's
   [docs/privacy.md](docs/privacy.md). Weather data by Open-Meteo.com, place names by GeoNames, both
   CC BY 4.0.
 - **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
-  refused or aHerald needs newer firmware, and says which of those it is. Five items: the mascots on
+  refused or aHerald needs newer firmware, and says which of those it is. Six items: the mascots on
   the pages, on by default; the wait sound, which OK steps round OFF, LOW, MID, HIGH, HIGH by
   default (OFF keeps the Needs-you page, only without the beep), each step playing its beep; the click
   sound, off by default (on: a soft, short tick for each press of UP, DOWN or OK and each tap or
-  swipe, a longer one when OK held fires, the same at any wait volume; turning it on plays one); the city for the Weather page; and WI-FI with
+  swipe, a longer one when OK held fires, the same at any wait volume; turning it on plays one); ECO CHARGE, on by default (on the cable the battery charges up to
+  80 % and again only from 60 %, so it does not stand at 100 %; OFF charges to full); the city for
+  the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart
   from the Wi-Fi settings, so provisioning again keeps them.
   Laid out after pocketplay's settings screen (HUD-036): a framed row each under the status bar, the
@@ -107,7 +109,8 @@ run a command. The wire format is aHerald's
   **STALE** and how long take the icon's place, the Settings tile says `NO LINK` and the Settings
   page names the last link. In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
   every page. At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
-  be read), with a bolt while external power is in. Other screens: waiting for aHerald, token refused
+  be read), with a bolt while external power is in and the battery may charge, a plug while eco
+  charge holds it off. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
 
 UP and DOWN go round the ring Dashboard, Agent, Quota, Sessions, Clock, Weather; Home and Settings
