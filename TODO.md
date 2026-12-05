@@ -219,6 +219,12 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   fresh sdkconfig. Remains, on the Sticky: save NVS at 0x9000, write the merged image at 0x0 with
   the dump at 0x800000 in one `write_flash`, and find the networks, the token, the city and the
   page settings kept; then a second `write_flash 0x0` of the image keeps them too.
+  Checked by hand on hardware (2026-12-05, Sticky on USB, external power, combined build
+  `0.20.2+7e3aaab` with HUD-028, HUD-043 step 7, HUD-044, HUD-049, HUD-050): NVS read at 0x9000
+  (24K), then one `write_flash 0x0 <merged .bin, 0x15b1a0 bytes> 0x800000 <dump>`, both hashes
+  verified. After boot: About `APP 1.3M OF 7.9M`, `NVS 12% USED`; Settings kept (sounds, eco
+  charge, the city, the Wi-Fi network); the forecast arrived over Wi-Fi. Remains: the token, seen
+  when the device polls aHerald over Wi-Fi on battery, and a second `write_flash 0x0` of an image.
 
 - [ ] **HUD-037 — The city picker on the Wi-Fi keyboard.**
   Asked by the owner on 2026-12-04: the city picker's alphabetical keys give way to the Wi-Fi
