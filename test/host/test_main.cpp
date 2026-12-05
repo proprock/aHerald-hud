@@ -2300,30 +2300,50 @@ void settings_lists_the_items_and_the_link()
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     const Device device = device_with(Prefs{false, true, true}, true, "");
-    const std::vector<std::string> usb = settings_lines(state, Transport::Usb, kNow + 12'000, device, 1);
-    const std::vector<std::string> expected = {"  MASCOTS: ON",     "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
-                                               "  CITY: NONE",      "  WI-FI: NOT JOINED", "LINK: USB",
-                                               "DATA: 12s AGO",     "AHERALD TOKEN: SET"};
-    CHECK(usb == expected);
-    const std::vector<std::string> stale =
-        settings_lines(state, Transport::WiFi, kNow + 120'000, Device{}, 0);
+    // The items only; the lines about the links are on About (HUD-048).
+    const std::vector<std::string> items = settings_lines(device, 1);
+    const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
+                                               "  CITY: NONE", "  WI-FI: NOT JOINED"};
+    CHECK(items == expected);
+    CHECK((link_lines(state, Transport::Usb, kNow + 12'000, device) ==
+           std::vector<std::string>{"LINK: USB", "TOKEN: SET"}));
     // Stale data means no live link; the page names the last one (HUD-029).
-    const std::vector<std::string> expected_stale = {"> MASCOTS: ON", "  WAIT SOUND: ON", "  CLICK SOUND: OFF",
-                                                     "  CITY: NONE", "  WI-FI: NONE SAVED", "LINK: NONE, LAST WI-FI",
-                                                     "DATA: STALE, 2m AGO", "AHERALD TOKEN: NOT SET"};
-    CHECK(stale == expected_stale);
+    CHECK((link_lines(state, Transport::WiFi, kNow + 120'000, Device{}) ==
+           std::vector<std::string>{"LINK: NONE, LAST WI-FI", "TOKEN: NOT SET"}));
 }
 
 // Without provisioning or data Settings still works; a Wi-Fi that failed to start says why.
 void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
 {
     const HudState nothing;
-    const std::vector<std::string> lines =
-        settings_lines(nothing, Transport::None, kNow, device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM"), 0);
-    CHECK(lines.size() == 8);
-    CHECK(lines.size() == 8 && lines[4] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
-    CHECK(lines.size() == 8 && lines[5] == "LINK: NONE");
-    CHECK(lines.size() == 8 && lines[6] == "DATA: NONE YET");
+    const Device device = device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM");
+    const std::vector<std::string> lines = settings_lines(device, 0);
+    CHECK(lines.size() == 5 && lines[4] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK((link_lines(nothing, Transport::None, kNow, device) ==
+           std::vector<std::string>{"LINK: NONE", "TOKEN: SET"}));
+}
+
+// About standing wide (HUD-048): the battery's lines become one and the links one, joined by " · " as
+// on the Weather page; standing tall each keeps its line; nothing to join stays as it is.
+void about_joins_its_battery_and_link_lines_when_wide()
+{
+    FirmwareInfo info;
+    info.version = "0.2.0";
+    info.current_ma = -38;
+    info.run = "LAST 2H10M -54MAH -25MA";
+    const std::vector<std::string> links = {"LINK: USB", "TOKEN: SET"};
+    const std::string dot = std::string(" ") + kBullet + " ";
+    // Under "VERSION 0.2.0", "APP SIZE UNKNOWN" and "NVS UNKNOWN".
+    const auto wide = about_page_lines(info, links, true);
+    CHECK(wide.size() == 5);
+    CHECK(wide.size() == 5 && wide[3] == "BATTERY -38 MA" + dot + "LAST 2H10M -54MAH -25MA");
+    CHECK(wide.size() == 5 && wide[4] == "LINK: USB" + dot + "TOKEN: SET");
+    const auto tall = about_page_lines(info, links, false);
+    CHECK(tall.size() == 7 && tall[3] == "BATTERY -38 MA" && tall[4] == "LAST 2H10M -54MAH -25MA" &&
+          tall[6] == "TOKEN: SET");
+    info.run.clear();
+    const auto one = about_page_lines(info, {}, true);
+    CHECK(one.back() == "BATTERY -38 MA");
 }
 
 // With the sound off a new wait still takes the screen over; it only does not beep.
@@ -2365,7 +2385,7 @@ void the_settings_page_draws_its_lines()
         render(second.canvas, state, View{Page::Settings, false, 1}, Transport::Usb, kNow);
         first.save(w > h ? "settings" : "settings-portrait");
         CHECK(first.only_black_and_white());
-        // Title, two items and three lines about the links.
+        // The items (the lines about the links are on About, HUD-048).
         CHECK(first.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 3000);
         CHECK(first.buffer != second.buffer);
     }
@@ -3178,9 +3198,10 @@ void the_about_page_shows_its_lines_and_the_problem()
         fine.save(std::string("about-") + std::to_string(w));
         problem.save(std::string("about-problem-") + std::to_string(w));
         CHECK(fine.only_black_and_white());
-        // The title and seven lines, the battery's current and its last run the last (HUD-043).
+        // The title, five lines about the firmware, then the battery (HUD-043) and the links
+        // (HUD-048): one line each standing wide, two each standing tall.
         const auto bands = row_bands(fine, kStatusBarHeight + 1, h);
-        CHECK(bands.size() == 8);
+        CHECK(bands.size() == (w > h ? 8U : 10U));
         // The problem boxed at the bottom, which is empty without one.
         CHECK(fine.black(0, h - 56, w, 56) == 0);
         CHECK(problem.black(0, h - 56, w, 56) > 300);
@@ -3580,10 +3601,10 @@ void settings_has_a_city_item_that_opens_the_picker()
     CHECK(kSettingItems == 5 && kCityItem == 3 && kWifiItem == 4);
     const HudState state = with_data();
     Device device;
-    std::vector<std::string> lines = settings_lines(state, Transport::Usb, kNow, device, kCityItem);
+    std::vector<std::string> lines = settings_lines(device, kCityItem);
     CHECK(lines.size() > 3 && lines[3] == "> CITY: NONE");
     device.weather.city = City{"WARSAW", "MAZOVIA", "PL", 52.22977, 21.01178};
-    lines = settings_lines(state, Transport::Usb, kNow, device, 0);
+    lines = settings_lines(device, 0);
     CHECK(lines.size() > 3 && lines[3] == "  CITY: WARSAW");
     CHECK(change_setting(Prefs{}, kCityItem).sound == Prefs{}.sound);
 
@@ -4086,11 +4107,11 @@ void the_wifi_item_names_the_network_joined()
 {
     const HudState state = with_data();
     Device device;
-    CHECK(settings_lines(state, Transport::Usb, kNow, device, 0)[kWifiItem] == "  WI-FI: NONE SAVED");
+    CHECK(settings_lines(device, 0)[kWifiItem] == "  WI-FI: NONE SAVED");
     device.provisioned = true;
-    CHECK(settings_lines(state, Transport::Usb, kNow, device, 0)[kWifiItem] == "  WI-FI: NOT JOINED");
+    CHECK(settings_lines(device, 0)[kWifiItem] == "  WI-FI: NOT JOINED");
     device.wifi_joined = "Home";
-    CHECK(settings_lines(state, Transport::Usb, kNow, device, kWifiItem)[kWifiItem] == "> WI-FI: Home");
+    CHECK(settings_lines(device, kWifiItem)[kWifiItem] == "> WI-FI: Home");
 }
 
 // A tap on Settings acts on the item it hits, not on the one selected; a tap beside the items does
@@ -4391,6 +4412,7 @@ int main(int argc, char **argv)
         {"ok_on_settings_switches_the_selected_item_only", ok_on_settings_switches_the_selected_item_only},
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
         {"settings_tells_why_wifi_is_off_and_when_there_is_no_data", settings_tells_why_wifi_is_off_and_when_there_is_no_data},
+        {"about_joins_its_battery_and_link_lines_when_wide", about_joins_its_battery_and_link_lines_when_wide},
         {"with_the_sound_off_a_new_wait_takes_over_without_a_beep", with_the_sound_off_a_new_wait_takes_over_without_a_beep},
         {"with_mascots_off_agent_draws_none", with_mascots_off_agent_draws_none},
         {"the_settings_page_draws_its_lines", the_settings_page_draws_its_lines},

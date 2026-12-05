@@ -71,7 +71,7 @@ Rect home_tile(const Rect &area, int index);
 
 // The city picker's key `i` and listed city `i` in `area` (HUD-014).
 Rect city_row(const Rect &area, int i);
-// Settings' row `i` in `area`: its items, then the lines about the links (HUD-036).
+// Settings' row `i` in `area`, an item (HUD-036).
 Rect settings_row(const Rect &area, int i);
 // The Wi-Fi screen's row `i` (a network, or an entry under a join's result)
 // and keyboard key `i` in `area` (HUD-035).

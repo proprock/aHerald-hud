@@ -1,7 +1,7 @@
 #pragma once
 
 // The device's own preferences, changed on the Settings page and kept in NVS apart from the Wi-Fi
-// provisioning (HUD-006), and what Settings tells about the links. Pure.
+// provisioning (HUD-006), and what About tells about the links. Pure.
 
 #include <array>
 #include <cstdint>
@@ -72,9 +72,12 @@ struct Device {
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with
-// '>' (the last names the Wi-Fi network joined, HUD-035), then the link, the age of the data and
-// whether aHerald's token is set.
-std::vector<std::string> settings_lines(const HudState &state, Transport transport,
-                                        int64_t local_ms, const Device &device, int selected);
+// '>' (the last names the Wi-Fi network joined, HUD-035).
+std::vector<std::string> settings_lines(const Device &device, int selected);
+
+// The lines about the links, on the About page since HUD-048: the link and whether aHerald's token
+// is set (never the token).
+std::vector<std::string> link_lines(const HudState &state, Transport transport, int64_t local_ms,
+                                    const Device &device);
 
 }  // namespace hud

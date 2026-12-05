@@ -81,8 +81,7 @@ Prefs decode_prefs(std::optional<uint8_t> stored)
     return Prefs{(bits & kSoundOff) == 0, (bits & kMascotsOff) == 0, (bits & kClickOn) != 0};
 }
 
-std::vector<std::string> settings_lines(const HudState &state, Transport transport,
-                                        int64_t local_ms, const Device &device, int selected)
+std::vector<std::string> settings_lines(const Device &device, int selected)
 {
     std::vector<std::string> lines;
     const std::string items[kSettingItems] = {
@@ -96,23 +95,22 @@ std::vector<std::string> settings_lines(const HudState &state, Transport transpo
                                                    : std::string("NONE SAVED")),
     };
     for (int i = 0; i < kSettingItems; ++i) lines.push_back((i == selected ? "> " : "  ") + items[i]);
+    return lines;
+}
 
+std::vector<std::string> link_lines(const HudState &state, Transport transport, int64_t local_ms,
+                                    const Device &device)
+{
+    std::vector<std::string> lines;
     const char *link = transport == Transport::Usb    ? "USB"
                        : transport == Transport::WiFi ? "WI-FI"
                                                       : "NONE";
     // Stale data means no live link; the last one is named (HUD-029).
     const bool stale = state.freshness(local_ms) == Freshness::Stale && transport != Transport::None;
     lines.push_back(stale ? std::string("LINK: NONE, LAST ") + link : std::string("LINK: ") + link);
-
-    const std::string age = format_duration(state.silent_ms(local_ms) / 1000);
-    switch (state.freshness(local_ms)) {
-    case Freshness::None: lines.push_back("DATA: NONE YET"); break;
-    case Freshness::Fresh: lines.push_back("DATA: " + age + " AGO"); break;
-    case Freshness::Stale: lines.push_back("DATA: STALE, " + age + " AGO"); break;
-    }
-
+    // The data's age is the status bar's STALE and, later, the debug page's (HUD-046).
     // Whether it is set, never the token itself.
-    lines.push_back(device.token_set ? "AHERALD TOKEN: SET" : "AHERALD TOKEN: NOT SET");
+    lines.push_back(device.token_set ? "TOKEN: SET" : "TOKEN: NOT SET");
     return lines;
 }
 
