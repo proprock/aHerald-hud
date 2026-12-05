@@ -306,6 +306,10 @@ firmware c15d089).
   (`sessions-long-label-*`), `idf.py build`. Needs you lays its name and folder out on its own
   lines since HUD-032 and is unchanged. Remains, on the Sticky: a long session name with its folder
   on Sessions in both orientations.
+  Checked by hand on hardware (2026-12-05, combined build `0.20.2+7e3aaab`, on USB, synthetic
+  snapshot `long-labels.json` from `scripts/hud-feed.py`): in portrait long names wrap onto the
+  second line with the folder at its end, a long folder is cut with `..`, a name without spaces
+  breaks after a `-`, a folder alone wraps at `/`; in landscape the same rows fit as designed.
 
 - [ ] **HUD-027 — Cyrillic in Latin.**
   Seen by the owner on 2026-12-04: a session named in Russian showed as "???????? About ?" on the
