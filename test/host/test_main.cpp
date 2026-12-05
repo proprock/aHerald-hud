@@ -1581,6 +1581,15 @@ void a_current_401_stops_polling_until_provisioned_again()
     CHECK(!restarted.polling_stopped());
 }
 
+// On battery the joined radio listens to one beacon in ten, about once a second; on the cable to
+// every one, so a poll is answered quickly (HUD-043).
+void the_radio_sleeps_longer_on_battery()
+{
+    CHECK(wifi_sleep(true) == WifiSleep::EveryBeacon);
+    CHECK(wifi_sleep(false) == WifiSleep::ListenInterval);
+    CHECK(kListenBeacons * 1024 / 10 >= 900 && kListenBeacons * 1024 / 10 <= 1100);  // about a second
+}
+
 // --- Wi-Fi reconnection (HUD-002) -------------------------------------------------------------
 
 // After the connection drops the device tries again soon, then less and less often while the access
@@ -4657,6 +4666,7 @@ int main(int argc, char **argv)
         {"a_late_401_while_usb_is_fresh_is_ignored", a_late_401_while_usb_is_fresh_is_ignored},
         {"a_current_401_stops_polling_until_provisioned_again", a_current_401_stops_polling_until_provisioned_again},
         {"reconnecting_backs_off_to_once_a_minute", reconnecting_backs_off_to_once_a_minute},
+        {"the_radio_sleeps_longer_on_battery", the_radio_sleeps_longer_on_battery},
         {"on_settings_the_buttons_pick_and_change_items", on_settings_the_buttons_pick_and_change_items},
         {"a_new_wait_takes_over_once_and_any_button_returns", a_new_wait_takes_over_once_and_any_button_returns},
         {"a_takeover_whose_wait_ended_does_not_swallow_a_press", a_takeover_whose_wait_ended_does_not_swallow_a_press},

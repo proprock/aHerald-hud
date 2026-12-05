@@ -56,4 +56,9 @@ int64_t reconnect_delay_ms(int failures)
     return std::min(kLongestMs, kFirstMs << doublings);
 }
 
+WifiSleep wifi_sleep(bool)
+{
+    return WifiSleep::EveryBeacon;
+}
+
 }  // namespace hud
