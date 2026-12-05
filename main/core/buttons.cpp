@@ -31,16 +31,16 @@ int click_ms(Click click)
     return 0;
 }
 
-// The buzzer's loudest frequency and the duties of the volume's steps are set by ear on the panel
-// (HUD-047); half duty drives a piezo hardest.
-constexpr int kResonanceHz = 2400;
+// The buzzer's loudest frequency and the duties of the volume's steps, chosen by the owner by ear
+// on the Sticky (2026-12-05, HUD-047); half duty drives a piezo hardest.
+constexpr int kResonanceHz = 3600;
 constexpr int kWaitMs = 60;
-constexpr int kWaitDutyLow = 48;
-constexpr int kWaitDutyMid = 160;
+constexpr int kWaitDutyLow = 32;
+constexpr int kWaitDutyMid = 96;
 constexpr int kWaitDutyHigh = 512;
 // A click sits well below the resonance and at a small duty: a soft tick, like a taptic tap.
-constexpr int kClickHz = 1000;
-constexpr int kClickDuty = 24;
+constexpr int kClickHz = 1500;
+constexpr int kClickDuty = 16;
 
 Tone wait_tone(Volume volume)
 {

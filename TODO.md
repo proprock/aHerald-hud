@@ -518,9 +518,11 @@ and polling; and on battery with no saved network in reach.
   Then (owner, same day) the volume is the wait sound's own value, `WAIT SOUND: OFF / LOW / MID /
   HIGH`, one item, no compatibility with the old byte needed.
   Done on `feature/HUD-047-wait-volume`: `WAIT SOUND` steps OFF, LOW, MID, HIGH, prefs bits 3–4; `wait_tone()`/`click_tone()` in `main/core/buttons.cpp`;
-  `sticky_buzzer_tone()`; host tests, `.pgm` pages, `idf.py build`. Placeholders until the sweep:
-  wait 2400 Hz, duties 48 / 160 / 512, 60 ms; click 1000 Hz, duty 24. Remains: the sweep and the
-  hand check above.
+  `sticky_buzzer_tone()`; host tests, `.pgm` pages, `idf.py build`.
+  Sweep by ear (owner, 2026-12-05, throwaway builds not committed): 2000 to 4500 Hz in 250 Hz steps
+  at half duty, loudest 3500; then a tuner on About (OK the frequency, UP/DOWN the duty, a tap a
+  20 ms click): the wait beep at 3600 Hz, LOW 32, MID 96, HIGH 512 of 1024, 60 ms; the click at
+  1500 Hz, duty 16. Remains: the hand check above with these numbers.
 
 ## Diagnostics
 
