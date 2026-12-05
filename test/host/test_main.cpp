@@ -3362,6 +3362,7 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     CHECK(debug_lines(bare, 2, "USB", std::nullopt, now) ==
           (std::vector<std::string>{"PROBLEMS 3/3", "1M AGO http: open ESP_FAIL", "3H00M AGO INT unused"}));
     bare.problems_total = 30;
+    CHECK(debug_lines(bare, 1, "USB", 0, now)[3] == "DATA: NOW");
     const auto many = debug_lines(bare, 2, "USB", std::nullopt, now);
     CHECK(!many.empty() && many.front() == "PROBLEMS 3/3, LAST 2 OF 30");
     DebugInfo cable;
@@ -3401,8 +3402,10 @@ void the_debug_page_writes_its_lines()
             const auto bands = row_bands(image, kStatusBarHeight + 1, h);
             const size_t lines =
                 debug_lines(device.debug, page, "USB", std::nullopt, kNow).size();
-            // Every line drawn, or as many problems as fit and at least eight.
-            CHECK(bands.size() == lines || (page == 2 && bands.size() >= 9 && bands.size() <= lines));
+            // Every line drawn (a long one wrapped standing tall), or as many problems as fit and at
+            // least eight.
+            CHECK(bands.size() >= std::min<size_t>(lines, 9));
+            CHECK(w < h || page == 2 || bands.size() == lines);
             CHECK(image.black(0, h - 4, w, 4) == 0 && image.black(w - 4, kStatusBarHeight, 4, h - kStatusBarHeight) == 0);
         }
     }
