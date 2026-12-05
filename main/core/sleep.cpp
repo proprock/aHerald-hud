@@ -31,4 +31,9 @@ std::string sleeping_label(const std::optional<WallTime> &time)
     return "SLEEPING SINCE " + clock_lines(time).front();
 }
 
+std::string off_label(const std::optional<WallTime> &)
+{
+    return {};
+}
+
 }  // namespace hud

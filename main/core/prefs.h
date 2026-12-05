@@ -51,7 +51,11 @@ void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional
 
 // Items on Settings, in the owner's order (2026-12-04, HUD-042): the mascots, the wait sound with
 // its volume (HUD-047), the click sound, eco charge (HUD-045), the city, Wi-Fi.
-constexpr int kSettingItems = 6;
+// The items UP and DOWN step through: the rows, then the SLEEP and POWER OFF buttons (HUD-049).
+constexpr int kSettingItems = 8;
+constexpr int kSettingRows = 6;
+constexpr int kSleepItem = 6;     // deep sleep until a button or the cable, on a second press
+constexpr int kPowerOffItem = 7;  // the board switches its power off, on a second press
 constexpr int kSoundItem = 1;  // steps the wait sound OFF, LOW, MID, HIGH (HUD-047)
 constexpr int kClickItem = 2;
 constexpr int kEcoItem = 3;  // eco charge on or off (HUD-045)
@@ -80,11 +84,15 @@ struct Device {
     FirmwareInfo firmware;          // for the About page (HUD-023)
     DebugInfo debug;                // for the debug pages, read while one shows (HUD-046)
     bool asleep = false;            // the device is falling asleep: the status bar says so (HUD-044)
+    bool off = false;               // the device is switching off: the status bar says so (HUD-049)
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with
 // '>' (the last names the Wi-Fi network joined, HUD-035).
-std::vector<std::string> settings_lines(const Device &device, int selected);
+// Then the buttons: "SLEEP" and "POWER OFF"; the one armed by a first press "SLEEP? OK" or
+// "OFF? OK"; both "UNPLUG FIRST" on external power (HUD-049).
+std::vector<std::string> settings_lines(const Device &device, int selected, int armed = -1,
+                                        bool unplug = false);
 
 // The lines about the links, on the About page since HUD-048: the link and whether aHerald's token
 // is set (never the token).

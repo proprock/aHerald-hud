@@ -38,4 +38,7 @@ private:
 // "SLEEPING" when the time is unknown.
 std::string sleeping_label(const std::optional<WallTime> &time);
 
+// The same when switching off (HUD-049): "OFF SINCE HH:MM", "OFF" when the time is unknown.
+std::string off_label(const std::optional<WallTime> &time);
+
 }  // namespace hud

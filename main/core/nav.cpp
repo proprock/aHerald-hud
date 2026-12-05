@@ -149,6 +149,18 @@ Action Nav::tap(int tile, const HudState &state, int settings)
     return Action::None;
 }
 
+void Nav::on_power(bool external)
+{
+    external_ = !external;
+    armed_ms_ = now_ms_;
+}
+
+bool Nav::tick(int64_t now_ms)
+{
+    now_ms_ = now_ms;
+    return armed_ > 0;
+}
+
 void Nav::go_home(const HudState &state)
 {
     if (acknowledged(state)) return;

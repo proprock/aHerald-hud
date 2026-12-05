@@ -541,6 +541,11 @@ Rect settings_row(const Rect &area, int i)
     return Rect{area.x + kMargin, area.y + kStatusBarHeight + 12 + i * kRow, area.w - 2 * kMargin, kRow - 6};
 }
 
+Rect settings_button(const Rect &area, int i)
+{
+    return settings_row(area, i);
+}
+
 Rect wifi_row(const Rect &area, int i)
 {
     const int top = area.y + kStatusBarHeight + kListTop;

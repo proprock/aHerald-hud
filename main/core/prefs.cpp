@@ -129,10 +129,10 @@ Prefs decode_prefs(std::optional<uint8_t> stored)
     return prefs;
 }
 
-std::vector<std::string> settings_lines(const Device &device, int selected)
+std::vector<std::string> settings_lines(const Device &device, int selected, int, bool)
 {
     std::vector<std::string> lines;
-    const std::string items[kSettingItems] = {
+    const std::string items[kSettingRows] = {
         std::string("MASCOTS: ") + on_off(device.prefs.mascots),
         std::string("WAIT SOUND: ") + sound_name(device.prefs.sound),
         std::string("CLICK SOUND: ") + on_off(device.prefs.click),
@@ -143,7 +143,7 @@ std::vector<std::string> settings_lines(const Device &device, int selected)
                      : device.provisioned          ? std::string("NOT JOINED")
                                                    : std::string("NONE SAVED")),
     };
-    for (int i = 0; i < kSettingItems; ++i) lines.push_back((i == selected ? "> " : "  ") + items[i]);
+    for (int i = 0; i < kSettingRows; ++i) lines.push_back((i == selected ? "> " : "  ") + items[i]);
     return lines;
 }
 
