@@ -46,7 +46,7 @@ std::vector<LoggedProblem> ProblemLog::newest_first() const
 }
 
 std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std::string &link,
-                                     std::optional<int64_t> data_age_ms, int64_t local_ms)
+                                     std::optional<int64_t> data_age_ms, int64_t local_ms, int)
 {
     std::vector<std::string> lines;
     if (page == 0) {

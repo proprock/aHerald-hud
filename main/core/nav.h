@@ -70,6 +70,7 @@ struct View {
     Keyboard keyboard;
     bool joined = false;            // how the last join went
     int debug = -1;                 // the debug page open over About, -1 none (HUD-046)
+    int log = 0;                    // the first problem shown on the problems' page
 
     View() = default;
     View(Page page_) : page(page_) {}  // NOLINT: a page alone is a view without takeover
@@ -124,6 +125,7 @@ private:
     Page page_ = Page::Home;
     int setting_ = 0;
     int debug_ = -1;  // the debug page open over About (HUD-046)
+    int log_ = 0;     // the first problem shown on the problems' page
     int tile_ = 0;
     bool takeover_ = false;
     bool city_ = false;

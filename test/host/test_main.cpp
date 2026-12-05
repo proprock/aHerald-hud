@@ -3299,6 +3299,38 @@ void about_ok_steps_round_its_views()
     CHECK(nav.view(state).debug == -1);
 }
 
+// On the problems' page DOWN scrolls the log to older problems and UP back, within the ring; leaving
+// the page starts it at the newest again (HUD-046).
+void up_and_down_scroll_the_problem_log()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_from_home(nav, state, Page::About);
+    for (int i = 0; i < kDebugPages; ++i) nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).debug == 2 && nav.view(state).log == 0);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.view(state).log == 0);
+    nav.press(Button::Down, state, kSettingItems);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).log == 2);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.view(state).log == 1);
+    for (int i = 0; i < 30; ++i) nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).log == static_cast<int>(ProblemLog::kCapacity) - 1);
+    nav.press(Button::Ok, state, kSettingItems);
+    for (int i = 0; i < kDebugPages; ++i) nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).debug == 2 && nav.view(state).log == 0);
+
+    DebugInfo info;
+    for (int i = 0; i < 5; ++i) info.problems.push_back({kNow - i * 60'000, "STAGE " + std::to_string(i)});
+    info.problems_total = 5;
+    CHECK(debug_lines(info, 2, "USB", std::nullopt, kNow, 3) ==
+          (std::vector<std::string>{"PROBLEMS FROM 4 OF 5", "3M AGO STAGE 3", "4M AGO STAGE 4"}));
+    // Past the last one it shows the last.
+    CHECK(debug_lines(info, 2, "USB", std::nullopt, kNow, 9) ==
+          (std::vector<std::string>{"PROBLEMS FROM 5 OF 5", "4M AGO STAGE 4"}));
+}
+
 // The problem log keeps the latest twelve, the newest first, counts all, and folds and cuts each.
 void the_problem_log_keeps_the_latest_newest_first()
 {
@@ -4714,6 +4746,7 @@ int main(int argc, char **argv)
         {"about_shows_the_battery_run", about_shows_the_battery_run},
         {"about_ok_steps_round_its_views", about_ok_steps_round_its_views},
         {"the_problem_log_keeps_the_latest_newest_first", the_problem_log_keeps_the_latest_newest_first},
+        {"up_and_down_scroll_the_problem_log", up_and_down_scroll_the_problem_log},
         {"the_debug_pages_list_the_system_the_link_and_the_problems", the_debug_pages_list_the_system_the_link_and_the_problems},
         {"the_debug_page_writes_its_lines", the_debug_page_writes_its_lines},
         {"a_battery_run_survives_its_encoding", a_battery_run_survives_its_encoding},
