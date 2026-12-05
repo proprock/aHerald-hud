@@ -2570,12 +2570,15 @@ void the_touch_int_level_follows_the_gt911_trigger()
     CHECK(!touch_int_active_high(0x3D));  // falling, with other bits set
 }
 
-// A short stroke is a tap where it ended; a long one from the bottom up goes Home; a long one to the
+// A short stroke is a tap where it ended, kTapLift higher (HUD-050); a long one from the bottom up goes Home; a long one to the
 // left is the next page (as DOWN), to the right the previous one (as UP); anything else does nothing.
 void strokes_are_taps_home_next_previous_or_nothing()
 {
     const Gesture tap = classify({200, 300}, {210, 290});
-    CHECK(tap.kind == GestureKind::Tap && tap.at.x == 210 && tap.at.y == 290);
+    CHECK(tap.kind == GestureKind::Tap && tap.at.x == 210 && tap.at.y == 290 - 13);
+    CHECK(kTapLift == 13);
+    // Never above the page's top.
+    CHECK(classify({50, 5}, {50, 5}).at.y == 0);
     CHECK(classify({200, 600}, {210, 300}).kind == GestureKind::Home);
     CHECK(classify({100, 200}, {400, 230}).kind == GestureKind::Previous);
     CHECK(classify({400, 200}, {100, 170}).kind == GestureKind::Next);
