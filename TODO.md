@@ -434,6 +434,11 @@ and polling; and on battery with no saved network in reach.
      timer redraw when nothing changed (the minute redraw stays); `SD_EN` low while no card is used
      (a change to Seeed's `board.cpp`, recorded in `NOTICE.md`); the accelerometer's output rate
      from 104 Hz to about 12.5 Hz.
+     Done (owner, 2026-12-05, `feature/HUD-043-no-timer-redraw`): the 30 s timer redraws only while
+     the clock is unknown (`timer_redraw_due()`); with a clock the minute's redraw keeps durations,
+     the charge and eco charge (HUD-045) current. Hand check: with the clock known, About's and the
+     status bar's minute labels still change each minute; after a boot without aHerald, `STALE`'s
+     age still counts up.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
