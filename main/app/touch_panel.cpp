@@ -32,8 +32,6 @@ constexpr uint16_t kDisplayHeight = 480;
 constexpr uint16_t kPortraitWidth = 480;
 constexpr uint16_t kPortraitHeight = 800;
 constexpr TickType_t kPollInterval = pdMS_TO_TICKS(30);
-// Between strokes, a read this often backs INT up (hud::TouchIntWatch).
-constexpr TickType_t kBackstop = pdMS_TO_TICKS(1000);
 // Module_Switch1, the configuration byte that holds INT's trigger.
 constexpr uint16_t kModuleSwitch1 = 0x804D;
 constexpr gpio_num_t kInt = static_cast<gpio_num_t>(PIN_TOUCH_INT);
@@ -123,32 +121,20 @@ private:
 void task(void *)
 {
     Reader reader;
-    hud::TouchIntWatch watch;
-    bool interrupt = use_int();
+    // Polling only when INT could not be set up; it was checked on the Sticky on 2026-12-05.
+    const bool interrupt = use_int();
     while (true) {
-        if (!interrupt || watch.broken() || reader.touching()) {
+        if (!interrupt || reader.touching()) {
             // Polling: without INT, or following a stroke to its release.
-            if (interrupt && watch.broken()) {
-                ESP_LOGW(kTag, "INT missed reports; polling from now on");
-                gpio_intr_disable(kInt);
-                gpio_wakeup_disable(kInt);
-                interrupt = false;
-            }
             reader.read();
             vTaskDelay(kPollInterval);
             continue;
         }
         xSemaphoreTake(s_report, 0);  // a pulse from before, while INT was off
         gpio_intr_enable(kInt);
-        if (xSemaphoreTake(s_report, kBackstop) == pdTRUE) {
-            watch.on_interrupt();
-            // A report may come a moment after the pulse; then INT has its idle level again.
-            if (reader.read() == GT911::kNoUpdate) vTaskDelay(pdMS_TO_TICKS(5));
-        } else {
-            gpio_intr_disable(kInt);
-            const int8_t count = reader.read();
-            watch.on_backstop(count >= 0);
-        }
+        xSemaphoreTake(s_report, portMAX_DELAY);
+        // A report may come a moment after the pulse; then INT has its idle level again.
+        if (reader.read() == GT911::kNoUpdate) vTaskDelay(pdMS_TO_TICKS(5));
     }
 }
 
