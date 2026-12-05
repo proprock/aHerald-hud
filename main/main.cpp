@@ -10,6 +10,7 @@
 #include "buttons.h"
 #include "charge.h"
 #include "debug_log.h"
+#include "deep_sleep.h"
 #include "esp_system.h"
 #include "build_info.h"
 #include "canvas.h"
@@ -33,6 +34,7 @@
 #include "sticky_display.h"
 #include "sticky_imu.h"
 #include "sticky_sht40.h"
+#include "sleep.h"
 #include "touch.h"
 #include "touch_panel.h"
 #include "refresh.h"
@@ -303,6 +305,8 @@ extern "C" void app_main()
     ESP_ERROR_CHECK(sticky_display_init());
     ESP_ERROR_CHECK(app_event_init());
     app::model_init();
+    // The press that woke the device from deep sleep only wakes it (HUD-044).
+    app::deep_sleep_wait_released();
     optional("Buttons", sticky_buttons_init());
     optional("Buzzer", sticky_buzzer_init());
     optional("Power detection", sticky_charger_init());
@@ -390,6 +394,9 @@ extern "C" void app_main()
     std::string battery_line;  // the run on battery's line (HUD-043)
     int full_refreshes = 0;  // since boot, for the debug pages (HUD-046)
     int partial_refreshes = 0;
+    // Deep sleep on battery out of reach (HUD-044); the start counts as input.
+    hud::SleepRule sleep_rule;
+    sleep_rule.input(app::now_ms());
     TickType_t drawn = xTaskGetTickCount();
     // Why the next draw happens, for the measurement build (HUD-008).
     const char *cause = "boot";
@@ -511,6 +518,16 @@ extern "C" void app_main()
                     !held.has_value())));
                 answer_show = 0;
             }
+            if (device.asleep) {
+                // SLEEPING SINCE is on the panel: sleep until a button or the cable, which restarts.
+                const esp_err_t slept = app::deep_sleep_start();
+                // Here only when it could not: stay awake, try again after the quiet minutes.
+                app::debug_problem("deep sleep", slept);
+                device.asleep = false;
+                sleep_rule.input(app::now_ms());
+                draw = true;
+                cause = "awake";
+            }
         }
         if (app::model_take_cue()) {
             // A new wait: the screen shows it until a button is pressed, with one beep unless the
@@ -547,6 +564,7 @@ extern "C" void app_main()
             // What a press or a stroke asks besides redrawing; `selected` is the Settings item.
             hud::Action action = hud::Action::None;
             hud::View after;  // the view the press or stroke left, for the action's details
+            if (button_of(event) || event == AppEvent::Touched) sleep_rule.input(app::now_ms());
             if (const auto button = button_of(event)) {
                 click(hud::click_for(device.prefs, *button));
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
@@ -679,6 +697,16 @@ extern "C" void app_main()
         if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) {
             draw = true;
             cause = "power";
+        }
+        // On battery with no network in reach and nobody at it: say so on the panel, then sleep.
+        bool sleep_due = false;
+        app::model_read([&](const hud::HudState &state, hud::Transport) {
+            sleep_due = sleep_rule.due(app::now_ms(), external, app::wifi_link_out_of_reach(), nav.view(state));
+        });
+        if (sleep_due && !device.asleep) {
+            device.asleep = true;
+            draw = true;
+            cause = "sleep";
         }
     }
 }

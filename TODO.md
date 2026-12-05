@@ -458,6 +458,12 @@ and polling; and on battery with no saved network in reach.
     deep-sleep wake); check that the panel is not cleared or fully redrawn on waking unless needed.
   - Never on external power, and never while the Wi-Fi screen waits for a scan or a join.
   - Depends on nothing; independent of HUD-043.
+  Implemented on `feature/HUD-044-deep-sleep` (2026-12-05): `hud::SleepRule`, `hud::out_of_reach`
+  and `hud::sleeping_label` in `main/core/sleep.*` with host tests; `main/app/deep_sleep.*` holds
+  the power and the outputs (the panel's and the touch panel's power off), wakes on ext1 (UP, DOWN,
+  OK low, RTC pull-ups) and ext0 (the cable high), and after a wake by a button waits until it is
+  released before the buttons start. Host tests and `idf.py build` ran locally; the hand checks
+  below are open. On waking the panel is redrawn in full: its controller lost its memory.
   Acceptance: host tests for the sleep rule (battery, delay reached, failed round, quiet minutes;
   none of these alone suffices; any input or the cable resets it) and for the status bar text;
   `idf.py build`. Hand check on the Sticky on battery (defined before implementing): (1) with no
