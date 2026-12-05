@@ -61,4 +61,9 @@ Tone click_tone(Click click)
     return {kClickHz, kClickDuty, ms};
 }
 
+Tone setting_tone(const Prefs &, int)
+{
+    return {};
+}
+
 }  // namespace hud

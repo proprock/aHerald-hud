@@ -41,5 +41,8 @@ Tone wait_tone(Volume volume);
 // A click is only feedback that a press or tap was taken: quiet, off the resonance, the same at any
 // wait volume; no sound for Click::None.
 Tone click_tone(Click click);
+// What changing Settings item `item` to `after` plays, so the owner hears the choice (HUD-047): the
+// wait beep at its new volume, a click when the click sound comes on; nothing otherwise.
+Tone setting_tone(const Prefs &after, int item);
 
 }  // namespace hud

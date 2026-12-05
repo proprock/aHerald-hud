@@ -2313,6 +2313,30 @@ void ok_on_the_wait_sound_steps_it_round()
     }
 }
 
+// Changing a sound setting plays what was chosen: the wait beep at the new volume, nothing for OFF,
+// a click when the click sound comes on and none when it goes off; other items stay silent
+// (HUD-047).
+void a_sound_setting_plays_its_choice()
+{
+    for (Volume sound : {Volume::Low, Volume::Mid, Volume::High}) {
+        Prefs prefs;
+        prefs.sound = sound;
+        const Tone played = setting_tone(prefs, kSoundItem);
+        const Tone wanted = wait_tone(sound);
+        CHECK(played.hz == wanted.hz && played.duty == wanted.duty && played.ms == wanted.ms);
+    }
+    Prefs off;
+    off.sound = Volume::Off;
+    CHECK(setting_tone(off, kSoundItem).ms == 0);
+    Prefs clicking;
+    clicking.click = true;
+    const Tone click = setting_tone(clicking, kClickItem);
+    const Tone wanted = click_tone(Click::Short);
+    CHECK(click.ms > 0 && click.hz == wanted.hz && click.duty == wanted.duty && click.ms == wanted.ms);
+    CHECK(setting_tone(Prefs{}, kClickItem).ms == 0);
+    for (int item : {0, kCityItem, kWifiItem}) CHECK(setting_tone(clicking, item).ms == 0);
+}
+
 // The wait beep sounds on the resonance, louder at each step up to half duty, the loudest, and not
 // at all when off; a click is quieter than the softest wait beep and off the resonance, whatever
 // the volume (HUD-047).
@@ -4449,6 +4473,7 @@ int main(int argc, char **argv)
         {"preferences_default_on_and_read_back_as_stored", preferences_default_on_and_read_back_as_stored},
         {"ok_on_settings_switches_the_selected_item_only", ok_on_settings_switches_the_selected_item_only},
         {"ok_on_the_wait_sound_steps_it_round", ok_on_the_wait_sound_steps_it_round},
+        {"a_sound_setting_plays_its_choice", a_sound_setting_plays_its_choice},
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
         {"settings_tells_why_wifi_is_off_and_when_there_is_no_data", settings_tells_why_wifi_is_off_and_when_there_is_no_data},
