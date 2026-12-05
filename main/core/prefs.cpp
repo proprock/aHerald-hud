@@ -7,10 +7,51 @@ namespace hud {
 namespace {
 
 // Bits set mean "off" for what is on by default and "on" for what is off by default, so a stored 0
-// and nothing stored both read as the defaults, and a byte from before a new bit keeps its values.
-constexpr uint8_t kSoundOff = 1;
+// and nothing stored both read as the defaults.
 constexpr uint8_t kMascotsOff = 2;
 constexpr uint8_t kClickOn = 4;  // HUD-042
+// The wait sound's steps below HIGH, in bits 3 and 4: 0 HIGH, 1 MID, 2 LOW, 3 OFF (HUD-047).
+constexpr int kSoundShift = 3;
+constexpr uint8_t kSoundMask = 3;
+
+uint8_t sound_steps(Volume sound)
+{
+    switch (sound) {
+    case Volume::Off: return 3;
+    case Volume::Low: return 2;
+    case Volume::Mid: return 1;
+    case Volume::High: break;
+    }
+    return 0;
+}
+
+Volume sound_of(uint8_t steps)
+{
+    return steps == 3 ? Volume::Off : steps == 2 ? Volume::Low : steps == 1 ? Volume::Mid : Volume::High;
+}
+
+// The next step round the ring, as pocketplay steps its settings: OFF, LOW, MID, HIGH, OFF.
+Volume next_sound(Volume sound)
+{
+    switch (sound) {
+    case Volume::Off: return Volume::Low;
+    case Volume::Low: return Volume::Mid;
+    case Volume::Mid: return Volume::High;
+    case Volume::High: break;
+    }
+    return Volume::Off;
+}
+
+const char *sound_name(Volume sound)
+{
+    switch (sound) {
+    case Volume::Off: return "OFF";
+    case Volume::Low: return "LOW";
+    case Volume::Mid: return "MID";
+    case Volume::High: break;
+    }
+    return "HIGH";
+}
 
 const char *on_off(bool on) { return on ? "ON" : "OFF"; }
 
@@ -64,21 +105,25 @@ void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional
 Prefs change_setting(Prefs prefs, int item)
 {
     if (item == 0) prefs.mascots = !prefs.mascots;
-    if (item == 1) prefs.sound = !prefs.sound;
-    if (item == 2) prefs.click = !prefs.click;
+    if (item == kSoundItem) prefs.sound = next_sound(prefs.sound);
+    if (item == kClickItem) prefs.click = !prefs.click;
     return prefs;
 }
 
 uint8_t encode_prefs(const Prefs &prefs)
 {
-    return static_cast<uint8_t>((prefs.sound ? 0 : kSoundOff) | (prefs.mascots ? 0 : kMascotsOff) |
-                                (prefs.click ? kClickOn : 0));
+    return static_cast<uint8_t>((prefs.mascots ? 0 : kMascotsOff) |
+                                (prefs.click ? kClickOn : 0) | (sound_steps(prefs.sound) << kSoundShift));
 }
 
 Prefs decode_prefs(std::optional<uint8_t> stored)
 {
     const uint8_t bits = stored.value_or(0);
-    return Prefs{(bits & kSoundOff) == 0, (bits & kMascotsOff) == 0, (bits & kClickOn) != 0};
+    Prefs prefs;
+    prefs.mascots = (bits & kMascotsOff) == 0;
+    prefs.click = (bits & kClickOn) != 0;
+    prefs.sound = sound_of((bits >> kSoundShift) & kSoundMask);
+    return prefs;
 }
 
 std::vector<std::string> settings_lines(const Device &device, int selected)
@@ -86,7 +131,7 @@ std::vector<std::string> settings_lines(const Device &device, int selected)
     std::vector<std::string> lines;
     const std::string items[kSettingItems] = {
         std::string("MASCOTS: ") + on_off(device.prefs.mascots),
-        std::string("WAIT SOUND: ") + on_off(device.prefs.sound),
+        std::string("WAIT SOUND: ") + sound_name(device.prefs.sound),
         std::string("CLICK SOUND: ") + on_off(device.prefs.click),
         "CITY: " + (device.weather.city ? device.weather.city->name : std::string("NONE")),
         "WI-FI: " + (!device.wifi_problem.empty() ? "OFF, " + ascii_fold(device.wifi_problem, 60)

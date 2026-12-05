@@ -19,10 +19,14 @@ namespace hud {
 
 enum class Transport { None, Usb, WiFi };
 
+// The wait sound: off or the beep's volume (HUD-047); OK on its item steps OFF, LOW, MID, HIGH and
+// round again.
+enum class Volume { Off, Low, Mid, High };
+
 struct Prefs {
-    bool sound = true;    // beep when a new wait starts
-    bool mascots = true;  // draw the harness mascot on Agent
-    bool click = false;   // click on each press and gesture (HUD-042)
+    Volume sound = Volume::High;  // the beep when a new wait starts (HUD-047)
+    bool mascots = true;          // draw the harness mascot on Agent
+    bool click = false;           // click on each press and gesture (HUD-042)
     // The view OK last chose on each page, by stand (landscape, portrait) and Page; 0 is the first
     // (HUD-024).
     std::array<std::array<uint8_t, 9>, 2> views{};
@@ -43,9 +47,11 @@ Prefs change_view(Prefs prefs, Page page, Stand stand);
 uint32_t encode_views(const Prefs &prefs, Stand stand);
 void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional<uint32_t> portrait);
 
-// Items on Settings, in the owner's order (2026-12-04, HUD-042): the mascots, the wait sound, the
-// click sound, the city, Wi-Fi.
+// Items on Settings, in the owner's order (2026-12-04, HUD-042): the mascots, the wait sound with
+// its volume (HUD-047), the click sound, the city, Wi-Fi.
 constexpr int kSettingItems = 5;
+constexpr int kSoundItem = 1;  // steps the wait sound OFF, LOW, MID, HIGH (HUD-047)
+constexpr int kClickItem = 2;
 // The Settings item that opens the city picker (HUD-014).
 constexpr int kCityItem = 3;
 constexpr int kWifiItem = 4;  // opens the Wi-Fi screen (HUD-035)

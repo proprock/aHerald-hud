@@ -2259,13 +2259,13 @@ void the_dashboard_second_view_writes_agents_as_lines()
 
 // --- Settings (HUD-006) -----------------------------------------------------------------------
 
-// A device that never stored preferences beeps and shows mascots, without clicks; stored ones read
-// back as they were. A byte stored before the click sound (HUD-042) keeps its values, clicks off.
+// A device that never stored preferences beeps at HIGH and shows mascots, without clicks; stored
+// ones read back as they were.
 void preferences_default_on_and_read_back_as_stored()
 {
     const Prefs defaults = decode_prefs(std::nullopt);
-    CHECK(defaults.sound && defaults.mascots && !defaults.click);
-    for (bool sound : {false, true}) {
+    CHECK(defaults.sound == Volume::High && defaults.mascots && !defaults.click);
+    for (Volume sound : {Volume::Off, Volume::Low, Volume::Mid, Volume::High}) {
         for (bool mascots : {false, true}) {
             for (bool click : {false, true}) {
                 const Prefs back = decode_prefs(encode_prefs(Prefs{sound, mascots, click}));
@@ -2273,8 +2273,6 @@ void preferences_default_on_and_read_back_as_stored()
             }
         }
     }
-    const Prefs older = decode_prefs(uint8_t{3});  // sound and mascots off, from before HUD-042
-    CHECK(!older.sound && !older.mascots && !older.click);
 }
 
 void ok_on_settings_switches_the_selected_item_only()
@@ -2282,24 +2280,88 @@ void ok_on_settings_switches_the_selected_item_only()
     // The owner's order (2026-12-04, HUD-042): mascots, wait sound, click sound, city, Wi-Fi.
     const Prefs on;
     const Prefs plain = change_setting(on, 0);
-    CHECK(plain.sound && !plain.mascots && !plain.click);
-    const Prefs quiet = change_setting(on, 1);
-    CHECK(!quiet.sound && quiet.mascots && !quiet.click);
-    CHECK(change_setting(quiet, 1).sound);
-    const Prefs clicking = change_setting(on, 2);
-    CHECK(clicking.sound && clicking.mascots && clicking.click);
-    CHECK(!change_setting(clicking, 2).click);
+    CHECK(plain.sound == Volume::High && !plain.mascots && !plain.click);
+    const Prefs clicking = change_setting(on, kClickItem);
+    CHECK(clicking.sound == Volume::High && clicking.mascots && clicking.click);
+    CHECK(!change_setting(clicking, kClickItem).click);
     for (int item : {kCityItem, kWifiItem, kSettingItems}) {
         const Prefs same = change_setting(on, item);
-        CHECK(same.sound && same.mascots && !same.click);
+        CHECK(same.sound == Volume::High && same.mascots && !same.click);
     }
+}
+
+// OK on the wait sound steps it round, as pocketplay's settings do: HIGH, OFF, LOW, MID, HIGH;
+// nothing else changes, the line names the step, and OFF keeps the takeover without the beep
+// (HUD-047).
+void ok_on_the_wait_sound_steps_it_round()
+{
+    const Prefs high;
+    const Prefs off = change_setting(high, kSoundItem);
+    CHECK(off.sound == Volume::Off && off.mascots && !off.click);
+    const Prefs low = change_setting(off, kSoundItem);
+    CHECK(low.sound == Volume::Low);
+    const Prefs mid = change_setting(low, kSoundItem);
+    CHECK(mid.sound == Volume::Mid);
+    CHECK(change_setting(mid, kSoundItem).sound == Volume::High);
+    Device device;
+    const std::pair<Prefs, const char *> steps[] = {{off, "OFF"}, {low, "LOW"}, {mid, "MID"}, {high, "HIGH"}};
+    for (const auto &[prefs, name] : steps) {
+        device.prefs = prefs;
+        CHECK(settings_lines(device, kSoundItem)[kSoundItem] == std::string("> WAIT SOUND: ") + name);
+        Nav nav;
+        CHECK(nav.on_new_wait(prefs) == (prefs.sound != Volume::Off));
+    }
+}
+
+// Changing a sound setting plays what was chosen: the wait beep at the new volume, nothing for OFF,
+// a click when the click sound comes on and none when it goes off; other items stay silent
+// (HUD-047).
+void a_sound_setting_plays_its_choice()
+{
+    for (Volume sound : {Volume::Low, Volume::Mid, Volume::High}) {
+        Prefs prefs;
+        prefs.sound = sound;
+        const Tone played = setting_tone(prefs, kSoundItem);
+        const Tone wanted = wait_tone(sound);
+        CHECK(played.hz == wanted.hz && played.duty == wanted.duty && played.ms == wanted.ms);
+    }
+    Prefs off;
+    off.sound = Volume::Off;
+    CHECK(setting_tone(off, kSoundItem).ms == 0);
+    Prefs clicking;
+    clicking.click = true;
+    const Tone click = setting_tone(clicking, kClickItem);
+    const Tone wanted = click_tone(Click::Short);
+    CHECK(click.ms > 0 && click.hz == wanted.hz && click.duty == wanted.duty && click.ms == wanted.ms);
+    CHECK(setting_tone(Prefs{}, kClickItem).ms == 0);
+    for (int item : {0, kCityItem, kWifiItem}) CHECK(setting_tone(clicking, item).ms == 0);
+}
+
+// The wait beep sounds on the resonance, louder at each step up to half duty, the loudest, and not
+// at all when off; a click is quieter than the softest wait beep and off the resonance, whatever
+// the volume (HUD-047).
+void the_wait_beep_follows_its_volume_and_clicks_stay_quiet()
+{
+    CHECK(wait_tone(Volume::Off).ms == 0);
+    const Tone low = wait_tone(Volume::Low);
+    const Tone mid = wait_tone(Volume::Mid);
+    const Tone high = wait_tone(Volume::High);
+    CHECK(low.hz > 0 && low.hz == mid.hz && mid.hz == high.hz);
+    CHECK(0 < low.duty && low.duty < mid.duty && mid.duty < high.duty && high.duty == 512);
+    CHECK(low.ms > 0 && low.ms == mid.ms && mid.ms == high.ms);
+    const Tone tap = click_tone(Click::Short);
+    const Tone held = click_tone(Click::Long);
+    CHECK(tap.hz > 0 && tap.hz != high.hz && tap.hz == held.hz);
+    CHECK(0 < tap.duty && tap.duty < low.duty && tap.duty == held.duty);
+    CHECK(tap.ms == click_ms(Click::Short) && held.ms == click_ms(Click::Long));
+    CHECK(click_tone(Click::None).ms == 0);
 }
 
 void settings_lists_the_items_and_the_link()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    const Device device = device_with(Prefs{false, true, true}, true, "");
+    const Device device = device_with(Prefs{Volume::Off, true, true}, true, "");
     // The items only; the lines about the links are on About (HUD-048).
     const std::vector<std::string> items = settings_lines(device, 1);
     const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
@@ -2318,7 +2380,7 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
     const HudState nothing;
     const Device device = device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM");
     const std::vector<std::string> lines = settings_lines(device, 0);
-    CHECK(lines.size() == 5 && lines[4] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK(lines.size() == 5 && lines[kWifiItem] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
     CHECK((link_lines(nothing, Transport::None, kNow, device) ==
            std::vector<std::string>{"LINK: NONE", "TOKEN: SET"}));
 }
@@ -2351,7 +2413,7 @@ void with_the_sound_off_a_new_wait_takes_over_without_a_beep()
 {
     const HudState state = with_data("sessions-and-quota.json", false);
     Nav quiet;
-    CHECK(!quiet.on_new_wait(Prefs{false, true}));
+    CHECK(!quiet.on_new_wait(Prefs{Volume::Off, true}));
     CHECK(screen_for(state, quiet.view(state)) == Screen::NeedsYou);
     Nav loud;
     CHECK(loud.on_new_wait(Prefs{}));
@@ -2364,7 +2426,7 @@ void with_mascots_off_agent_draws_none()
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Image image;
     render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{},
-           device_with(Prefs{true, false}, false, ""));
+           device_with(Prefs{Volume::High, false}, false, ""));
     image.save("agent-mascots-off");
     const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
     CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
@@ -3594,18 +3656,18 @@ Action press_city(Nav &nav, const HudState &state, KeyKind kind, char c = 0)
     return press_entry(nav, state, city_entry(nav, state, kind, c));
 }
 
-// Settings lists the city as its fourth item; OK on it opens the picker on the keyboard of the
+// Settings lists the city as one of its items; OK on it opens the picker on the keyboard of the
 // Wi-Fi password, with SEARCH for JOIN (HUD-037); OK held closes it again.
 void settings_has_a_city_item_that_opens_the_picker()
 {
-    CHECK(kSettingItems == 5 && kCityItem == 3 && kWifiItem == 4);
+    CHECK(kCityItem < kSettingItems && kWifiItem < kSettingItems && kCityItem != kWifiItem);
     const HudState state = with_data();
     Device device;
     std::vector<std::string> lines = settings_lines(device, kCityItem);
-    CHECK(lines.size() > 3 && lines[3] == "> CITY: NONE");
+    CHECK(int(lines.size()) == kSettingItems && lines[kCityItem] == "> CITY: NONE");
     device.weather.city = City{"WARSAW", "MAZOVIA", "PL", 52.22977, 21.01178};
     lines = settings_lines(device, 0);
-    CHECK(lines.size() > 3 && lines[3] == "  CITY: WARSAW");
+    CHECK(lines[kCityItem] == "  CITY: WARSAW");
     CHECK(change_setting(Prefs{}, kCityItem).sound == Prefs{}.sound);
 
     Nav nav;
@@ -4410,6 +4472,9 @@ int main(int argc, char **argv)
         {"the_dashboard_second_view_writes_agents_as_lines", the_dashboard_second_view_writes_agents_as_lines},
         {"preferences_default_on_and_read_back_as_stored", preferences_default_on_and_read_back_as_stored},
         {"ok_on_settings_switches_the_selected_item_only", ok_on_settings_switches_the_selected_item_only},
+        {"ok_on_the_wait_sound_steps_it_round", ok_on_the_wait_sound_steps_it_round},
+        {"a_sound_setting_plays_its_choice", a_sound_setting_plays_its_choice},
+        {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
         {"settings_tells_why_wifi_is_off_and_when_there_is_no_data", settings_tells_why_wifi_is_off_and_when_there_is_no_data},
         {"about_joins_its_battery_and_link_lines_when_wide", about_joins_its_battery_and_link_lines_when_wide},

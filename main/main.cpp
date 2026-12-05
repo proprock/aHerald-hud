@@ -54,14 +54,17 @@ void optional(const char *name, esp_err_t result)
     if (result != ESP_OK) ESP_LOGW(kTag, "%s unavailable: %s", name, esp_err_to_name(result));
 }
 
-// The click sound (HUD-042), before the press or gesture redraws anything.
-void click(hud::Click kind)
+// One tone of the buzzer, the CPU kept awake for it.
+void beep(const hud::Tone &tone)
 {
-    const int ms = hud::click_ms(kind);
-    if (ms <= 0) return;
+    if (tone.ms <= 0) return;
     const app::Awake awake;  // light sleep would stop the LEDC mid-beep (HUD-043)
-    optional("Buzzer", sticky_buzzer_beep_ms(static_cast<uint32_t>(ms)));
+    optional("Buzzer", sticky_buzzer_tone(static_cast<uint32_t>(tone.hz), static_cast<uint32_t>(tone.duty),
+                                          static_cast<uint32_t>(tone.ms)));
 }
+
+// The click sound (HUD-042), before the press or gesture redraws anything.
+void click(hud::Click kind) { beep(hud::click_tone(kind)); }
 
 // Light sleep on battery only: with the cable in, the UART must keep receiving. The CPU goes no
 // lower than 80 MHz so that the APB clock, which the UART's baud rate and the buzzer's LEDC count
@@ -446,10 +449,7 @@ extern "C" void app_main()
             // sound is off.
             draw = true;
             cause = "wait";
-            if (nav.on_new_wait(device.prefs)) {
-                const app::Awake awake;  // the whole beep (HUD-043)
-                optional("Buzzer", sticky_buzzer_beep());
-            }
+            if (nav.on_new_wait(device.prefs)) beep(hud::wait_tone(device.prefs.sound));
         }
         power.update();
 
@@ -516,6 +516,7 @@ extern "C" void app_main()
             }
             if (action == hud::Action::ChangeSetting) {
                 device.prefs = hud::change_setting(device.prefs, after.setting);
+                beep(hud::setting_tone(device.prefs, after.setting));  // the choice, heard (HUD-047)
                 optional("Saving the settings", app::prefs_save(device.prefs));
             }
             if (action == hud::Action::ChangeView) {

@@ -414,6 +414,12 @@ and polling; and on battery with no saved network in reach.
   checks (1) to (9) passed, no problem seen; turns are perhaps a little slower (the 1 s reading),
   accepted. With INT confirmed, the 1 s backstop read behind it is dropped. Remains: the night's
   run against the baseline.
+  First run with steps 1 to 6 (2026-12-05 morning, firmware `0.20.2+7b5f228`, Wi-Fi to aHerald
+  0.27.3, turned and tapped for a few minutes, then untouched on About): `LAST 2H24M -254MAH
+  -105MA`, the current about 4.5 times below the baseline's `-477MA`. The start's percent is not
+  kept; at the baseline's ratio (3461 gauge mAh for 45 %) that is about 3.3 % in 2.4 h, some
+  1.4 % an hour, perhaps 70 h from full. Too short to settle it: the night's run from 100 % still
+  decides.
   Next steps (agreed with the owner, 2026-12-05), each measured against the run before it, by the
   charge's percent an hour:
   7. Wi-Fi: `WIFI_PS_MAX_MODEM` with a listen interval of about 1 s instead of `WIFI_PS_MIN_MODEM`
@@ -509,6 +515,16 @@ and polling; and on battery with no saved network in reach.
   sounds each event uses; `idf.py build`. Hand check on the Sticky: each wait volume is audibly
   different and `HIGH` is the loudest the buzzer gives; clicks are quiet but heard; a restart keeps
   the volume; on battery the beeps sound whole (HUD-043's lock).
+  Then (owner, same day) the volume is the wait sound's own value, `WAIT SOUND: OFF / LOW / MID /
+  HIGH`, one item, no compatibility with the old byte needed.
+  Done on `feature/HUD-047-wait-volume`: `WAIT SOUND` steps OFF, LOW, MID, HIGH, prefs bits 3–4; `wait_tone()`/`click_tone()` in `main/core/buttons.cpp`;
+  `sticky_buzzer_tone()`; host tests, `.pgm` pages, `idf.py build`.
+  Sweep by ear (owner, 2026-12-05, throwaway builds not committed): 2000 to 4500 Hz in 250 Hz steps
+  at half duty, loudest 3500; then a tuner on About (OK the frequency, UP/DOWN the duty, a tap a
+  20 ms click): the wait beep at 3600 Hz, LOW 32, MID 96, HIGH 512 of 1024, 60 ms; the click at
+  1500 Hz, duty 16. Then (owner, same day) a change of a sound setting plays the choice: the wait
+  beep at its new volume, a click when the click sound comes on (`setting_tone()`). Remains: the
+  hand check above with these numbers, and hearing each choice as it is made.
 
 ## Diagnostics
 
