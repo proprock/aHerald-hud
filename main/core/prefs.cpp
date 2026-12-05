@@ -117,7 +117,7 @@ std::vector<std::string> link_lines(const HudState &state, Transport transport, 
     }
 
     // Whether it is set, never the token itself.
-    lines.push_back(device.token_set ? "AHERALD TOKEN: SET" : "AHERALD TOKEN: NOT SET");
+    lines.push_back(device.token_set ? "TOKEN: SET" : "TOKEN: NOT SET");
     return lines;
 }
 

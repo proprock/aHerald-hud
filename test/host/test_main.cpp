@@ -2306,12 +2306,12 @@ void settings_lists_the_items_and_the_link()
                                                "  CITY: NONE", "  WI-FI: NOT JOINED"};
     CHECK(items == expected);
     CHECK((link_lines(state, Transport::Usb, kNow + 12'000, device) ==
-           std::vector<std::string>{"LINK: USB", "DATA: 12s AGO", "AHERALD TOKEN: SET"}));
+           std::vector<std::string>{"LINK: USB", "DATA: 12s AGO", "TOKEN: SET"}));
     // Data of this very second is "JUST NOW", not "now AGO".
     CHECK(link_lines(state, Transport::Usb, kNow, device)[1] == "DATA: JUST NOW");
     // Stale data means no live link; the page names the last one (HUD-029).
     CHECK((link_lines(state, Transport::WiFi, kNow + 120'000, Device{}) ==
-           std::vector<std::string>{"LINK: NONE, LAST WI-FI", "DATA: STALE, 2m AGO", "AHERALD TOKEN: NOT SET"}));
+           std::vector<std::string>{"LINK: NONE, LAST WI-FI", "DATA: STALE, 2m AGO", "TOKEN: NOT SET"}));
 }
 
 // Without provisioning or data Settings still works; a Wi-Fi that failed to start says why.
@@ -2322,7 +2322,7 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
     const std::vector<std::string> lines = settings_lines(device, 0);
     CHECK(lines.size() == 5 && lines[4] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
     CHECK((link_lines(nothing, Transport::None, kNow, device) ==
-           std::vector<std::string>{"LINK: NONE", "DATA: NONE YET", "AHERALD TOKEN: SET"}));
+           std::vector<std::string>{"LINK: NONE", "DATA: NONE YET", "TOKEN: SET"}));
 }
 
 // About standing wide (HUD-048): the battery's lines become one and the links one, joined by " · " as
@@ -2333,13 +2333,13 @@ void about_joins_its_battery_and_link_lines_when_wide()
     info.version = "0.2.0";
     info.current_ma = -38;
     info.run = "LAST 2H10M -54MAH -25MA";
-    const std::vector<std::string> links = {"LINK: USB", "DATA: 12s AGO", "AHERALD TOKEN: SET"};
+    const std::vector<std::string> links = {"LINK: USB", "DATA: 12s AGO", "TOKEN: SET"};
     const std::string dot = std::string(" ") + kBullet + " ";
     // Under "VERSION 0.2.0", "APP SIZE UNKNOWN" and "NVS UNKNOWN".
     const auto wide = about_page_lines(info, links, true);
     CHECK(wide.size() == 5);
     CHECK(wide.size() == 5 && wide[3] == "BATTERY -38 MA" + dot + "LAST 2H10M -54MAH -25MA");
-    CHECK(wide.size() == 5 && wide[4] == "LINK: USB" + dot + "DATA: 12s AGO" + dot + "AHERALD TOKEN: SET");
+    CHECK(wide.size() == 5 && wide[4] == "LINK: USB" + dot + "DATA: 12s AGO" + dot + "TOKEN: SET");
     const auto tall = about_page_lines(info, links, false);
     CHECK(tall.size() == 8 && tall[3] == "BATTERY -38 MA" && tall[4] == "LAST 2H10M -54MAH -25MA" &&
           tall[6] == "DATA: 12s AGO");
