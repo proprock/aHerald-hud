@@ -45,3 +45,10 @@ esp_err_t sticky_charger_read(bool &charging)
     charging = level != 0;
     return ESP_OK;
 }
+
+esp_err_t sticky_charger_enable(bool enable)
+{
+    if (!s_initialized) return ESP_ERR_INVALID_STATE;
+    // EN_BAT_CHGn is active low.
+    return gpio_set_level(static_cast<gpio_num_t>(PIN_BAT_CHG_EN), enable ? 0 : 1);
+}

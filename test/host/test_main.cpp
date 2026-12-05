@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "about.h"
+#include "charge.h"
 #include "canvas.h"
 #include "clock.h"
 #include "crc32.h"
@@ -939,6 +940,11 @@ void the_battery_fills_with_its_charge_and_a_bolt_shows_on_external_power()
     const Image unknown = draw(state, Page::Sessions, Transport::WiFi, kNow, "battery-unknown");
     CHECK(right(high) > right(low) + 100);
     CHECK(right(plugged) > right(high) + 20);
+    // On the cable with the charger held off (HUD-045) a plug shows instead of the bolt.
+    const Image held =
+        draw(state, Page::Sessions, Transport::Usb, kNow, "battery-external-held", Power{90, true, false});
+    CHECK(right(held) > right(high) + 20);
+    CHECK(!same(held, plugged, kWidth - 160, 0, 160, kStatusBarHeight));
     // Without a reading the outline and "--%" still show.
     CHECK(right(unknown) > 40);
     CHECK(!same(unknown, low, kWidth - 160, 0, 160, kStatusBarHeight));
@@ -2286,8 +2292,45 @@ void ok_on_settings_switches_the_selected_item_only()
     CHECK(!change_setting(clicking, kClickItem).click);
     for (int item : {kCityItem, kWifiItem, kSettingItems}) {
         const Prefs same = change_setting(on, item);
-        CHECK(same.sound == Volume::High && same.mascots && !same.click);
+        CHECK(same.sound == Volume::High && same.mascots && !same.click && same.eco);
     }
+}
+
+// Eco charge (HUD-045) is on by default, OK switches it, NVS keeps it, and its line names it.
+void eco_charge_is_a_setting_on_by_default()
+{
+    const Prefs on;
+    CHECK(on.eco && decode_prefs(std::nullopt).eco);
+    const Prefs off = change_setting(on, kEcoItem);
+    CHECK(!off.eco && off.sound == Volume::High && off.mascots && !off.click);
+    CHECK(change_setting(off, kEcoItem).eco);
+    CHECK(!decode_prefs(encode_prefs(off)).eco && decode_prefs(encode_prefs(on)).eco);
+    Prefs mixed = off;
+    mixed.sound = Volume::Low;
+    mixed.click = true;
+    const Prefs back = decode_prefs(encode_prefs(mixed));
+    CHECK(!back.eco && back.sound == Volume::Low && back.click && back.mascots);
+    Device device;
+    device.prefs = off;
+    CHECK(settings_lines(device, kEcoItem)[kEcoItem] == "> ECO CHARGE: OFF");
+}
+
+// On the cable the charger stops at 80 % and starts again at 60 %, keeping its last decision in
+// between; without eco charge or a reading it charges (HUD-045).
+void eco_charge_holds_the_battery_between_60_and_80()
+{
+    ChargeGate fresh;
+    CHECK(!fresh.update(true, 70));  // the first decision in between: no charge
+    ChargeGate gate;
+    CHECK(gate.update(true, 40));
+    CHECK(gate.update(true, 61) && gate.update(true, 79) && gate.charging());
+    CHECK(!gate.update(true, 80) && !gate.charging());
+    CHECK(!gate.update(true, 79) && !gate.update(true, 61));
+    CHECK(gate.update(true, 60));
+    CHECK(gate.update(true, 75));
+    CHECK(gate.update(true, std::nullopt));  // no reading: charge
+    CHECK(gate.update(false, 95));           // eco off: charge to full
+    CHECK(!gate.update(true, 95));
 }
 
 // OK on the wait sound steps it round, as pocketplay's settings do: HIGH, OFF, LOW, MID, HIGH;
@@ -2365,7 +2408,7 @@ void settings_lists_the_items_and_the_link()
     // The items only; the lines about the links are on About (HUD-048).
     const std::vector<std::string> items = settings_lines(device, 1);
     const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
-                                               "  CITY: NONE", "  WI-FI: NOT JOINED"};
+                                               "  ECO CHARGE: ON", "  CITY: NONE", "  WI-FI: NOT JOINED"};
     CHECK(items == expected);
     CHECK((link_lines(state, Transport::Usb, kNow + 12'000, device) ==
            std::vector<std::string>{"LINK: USB", "TOKEN: SET"}));
@@ -2380,7 +2423,7 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
     const HudState nothing;
     const Device device = device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM");
     const std::vector<std::string> lines = settings_lines(device, 0);
-    CHECK(lines.size() == 5 && lines[kWifiItem] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK(int(lines.size()) == kSettingItems && lines[kWifiItem] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
     CHECK((link_lines(nothing, Transport::None, kNow, device) ==
            std::vector<std::string>{"LINK: NONE", "TOKEN: SET"}));
 }
@@ -4473,6 +4516,8 @@ int main(int argc, char **argv)
         {"preferences_default_on_and_read_back_as_stored", preferences_default_on_and_read_back_as_stored},
         {"ok_on_settings_switches_the_selected_item_only", ok_on_settings_switches_the_selected_item_only},
         {"ok_on_the_wait_sound_steps_it_round", ok_on_the_wait_sound_steps_it_round},
+        {"eco_charge_is_a_setting_on_by_default", eco_charge_is_a_setting_on_by_default},
+        {"eco_charge_holds_the_battery_between_60_and_80", eco_charge_holds_the_battery_between_60_and_80},
         {"a_sound_setting_plays_its_choice", a_sound_setting_plays_its_choice},
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
