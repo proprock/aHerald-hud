@@ -516,6 +516,7 @@ extern "C" void app_main()
             }
             if (action == hud::Action::ChangeSetting) {
                 device.prefs = hud::change_setting(device.prefs, after.setting);
+                beep(hud::setting_tone(device.prefs, after.setting));  // the choice, heard (HUD-047)
                 optional("Saving the settings", app::prefs_save(device.prefs));
             }
             if (action == hud::Action::ChangeView) {

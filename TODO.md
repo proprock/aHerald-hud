@@ -522,7 +522,9 @@ and polling; and on battery with no saved network in reach.
   Sweep by ear (owner, 2026-12-05, throwaway builds not committed): 2000 to 4500 Hz in 250 Hz steps
   at half duty, loudest 3500; then a tuner on About (OK the frequency, UP/DOWN the duty, a tap a
   20 ms click): the wait beep at 3600 Hz, LOW 32, MID 96, HIGH 512 of 1024, 60 ms; the click at
-  1500 Hz, duty 16. Remains: the hand check above with these numbers.
+  1500 Hz, duty 16. Then (owner, same day) a change of a sound setting plays the choice: the wait
+  beep at its new volume, a click when the click sound comes on (`setting_tone()`). Remains: the
+  hand check above with these numbers, and hearing each choice as it is made.
 
 ## Diagnostics
 

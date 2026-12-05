@@ -61,8 +61,10 @@ Tone click_tone(Click click)
     return {kClickHz, kClickDuty, ms};
 }
 
-Tone setting_tone(const Prefs &, int)
+Tone setting_tone(const Prefs &after, int item)
 {
+    if (item == kSoundItem) return wait_tone(after.sound);
+    if (item == kClickItem && after.click) return click_tone(Click::Short);
     return {};
 }
 
