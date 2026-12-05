@@ -2435,6 +2435,44 @@ void a_touch_maps_back_to_the_upright_page_in_every_orientation()
     }
 }
 
+// GT911's INT trigger (Module_Switch1, 0x804D, bits 0-1) says which level a report shows: high for
+// a rising edge or high level, low for a falling edge or low level; the other bits do not matter.
+void the_touch_int_level_follows_the_gt911_trigger()
+{
+    CHECK(touch_int_active_high(0x00));
+    CHECK(!touch_int_active_high(0x01));
+    CHECK(!touch_int_active_high(0x02));
+    CHECK(touch_int_active_high(0x03));
+    CHECK(touch_int_active_high(0x0C));   // rising, with other bits set
+    CHECK(!touch_int_active_high(0x3D));  // falling, with other bits set
+}
+
+// The slow poll behind INT: a report it finds with no interrupt since the last poll is a miss; two
+// in a row and INT is given up for good; an interrupt or an empty poll in between clears the count.
+void touch_falls_back_to_polling_when_int_misses_reports()
+{
+    TouchIntWatch watch;
+    watch.on_backstop(false);
+    CHECK(!watch.broken());
+    watch.on_interrupt();
+    watch.on_backstop(true);  // INT came: no miss
+    CHECK(!watch.broken());
+    watch.on_backstop(true);  // a miss
+    CHECK(!watch.broken());
+    watch.on_backstop(false);  // an empty poll clears it
+    watch.on_backstop(true);
+    CHECK(!watch.broken());
+    watch.on_interrupt();  // as does an interrupt
+    watch.on_backstop(true);
+    watch.on_backstop(true);
+    CHECK(!watch.broken());
+    watch.on_backstop(true);  // the second miss in a row
+    CHECK(watch.broken());
+    watch.on_interrupt();
+    watch.on_backstop(false);
+    CHECK(watch.broken());  // for good
+}
+
 // A short stroke is a tap where it ended; a long one from the bottom up goes Home; a long one to the
 // left is the next page (as DOWN), to the right the previous one (as UP); anything else does nothing.
 void strokes_are_taps_home_next_previous_or_nothing()
@@ -4403,6 +4441,8 @@ int main(int argc, char **argv)
         {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
         {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
         {"about_shows_the_battery_current", about_shows_the_battery_current},
+        {"the_touch_int_level_follows_the_gt911_trigger", the_touch_int_level_follows_the_gt911_trigger},
+        {"touch_falls_back_to_polling_when_int_misses_reports", touch_falls_back_to_polling_when_int_misses_reports},
         {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},
         {"about_shows_the_battery_run", about_shows_the_battery_run},
         {"a_battery_run_survives_its_encoding", a_battery_run_survives_its_encoding},

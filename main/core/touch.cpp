@@ -32,4 +32,24 @@ Gesture classify(Point from, Point to)
     return {};
 }
 
+bool touch_int_active_high(uint8_t)
+{
+    return false;
+}
+
+void TouchIntWatch::on_interrupt()
+{
+    interrupted_ = false;
+}
+
+void TouchIntWatch::on_backstop(bool)
+{
+    misses_ = 0;
+}
+
+bool TouchIntWatch::broken() const
+{
+    return false;
+}
+
 }  // namespace hud
