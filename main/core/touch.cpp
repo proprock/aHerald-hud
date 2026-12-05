@@ -32,24 +32,31 @@ Gesture classify(Point from, Point to)
     return {};
 }
 
-bool touch_int_active_high(uint8_t)
+bool touch_int_active_high(uint8_t module_switch1)
 {
-    return false;
+    const uint8_t trigger = module_switch1 & 0x03;
+    return trigger == 0 || trigger == 3;
 }
 
 void TouchIntWatch::on_interrupt()
 {
-    interrupted_ = false;
+    interrupted_ = true;
 }
 
-void TouchIntWatch::on_backstop(bool)
+void TouchIntWatch::on_backstop(bool report)
 {
-    misses_ = 0;
+    if (misses_ >= 2) return;  // given up for good
+    if (interrupted_ || !report) {
+        misses_ = 0;
+    } else if (misses_ < 2) {
+        ++misses_;
+    }
+    interrupted_ = false;
 }
 
 bool TouchIntWatch::broken() const
 {
-    return false;
+    return misses_ >= 2;
 }
 
 }  // namespace hud

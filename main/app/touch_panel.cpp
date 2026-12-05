@@ -1,7 +1,8 @@
 // Adapted from Seeed's examples/esp-idf/dashboard/main/devices/sticky_touch.cpp (MIT, see
 // NOTICE.md): the power-up, the bus, the polling and the coordinate transform are theirs; strokes
 // go to a queue for the display loop instead of being classified here, since what a stroke means
-// depends on how the device stands.
+// depends on how the device stands. Between strokes the task waits for the GT911's INT line, which
+// also wakes the CPU from light sleep, instead of reading every 30 ms (HUD-043).
 #include "touch_panel.h"
 
 #include <algorithm>
@@ -10,12 +11,16 @@
 #include "app_event.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_sleep.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "gt911.h"
 #include "pin_config.h"
+#include "touch.h"
 
 namespace app {
 
@@ -27,10 +32,16 @@ constexpr uint16_t kDisplayHeight = 480;
 constexpr uint16_t kPortraitWidth = 480;
 constexpr uint16_t kPortraitHeight = 800;
 constexpr TickType_t kPollInterval = pdMS_TO_TICKS(30);
+// Between strokes, a read this often backs INT up (hud::TouchIntWatch).
+constexpr TickType_t kBackstop = pdMS_TO_TICKS(1000);
+// Module_Switch1, the configuration byte that holds INT's trigger.
+constexpr uint16_t kModuleSwitch1 = 0x804D;
+constexpr gpio_num_t kInt = static_cast<gpio_num_t>(PIN_TOUCH_INT);
 
 i2c_master_bus_handle_t s_bus = nullptr;
 GT911 s_controller;
 QueueHandle_t s_strokes = nullptr;
+SemaphoreHandle_t s_report = nullptr;
 
 uint16_t scale_coordinate(uint16_t value, uint16_t source_max, uint16_t target_max)
 {
@@ -52,27 +63,92 @@ hud::Point to_canvas(uint16_t touch_x, uint16_t touch_y)
     return {kDisplayWidth - framebuffer_x - 1, kDisplayHeight - framebuffer_y - 1};
 }
 
-void task(void *)
+void IRAM_ATTR on_int(void *)
 {
-    bool touching = false;
-    Stroke stroke;
-    TickType_t next_poll = xTaskGetTickCount();
-    while (true) {
+    BaseType_t woken = pdFALSE;
+    gpio_intr_disable(kInt);
+    xSemaphoreGiveFromISR(s_report, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+
+// INT on its active level, as an interrupt and as a light-sleep wakeup (both are level only).
+bool use_int()
+{
+    uint8_t module_switch1 = 0;
+    if (!s_controller.readRegisters(kModuleSwitch1, &module_switch1, 1)) return false;
+    const bool active_high = hud::touch_int_active_high(module_switch1);
+    esp_err_t result = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+    if (result == ESP_ERR_INVALID_STATE) result = ESP_OK;  // the buttons installed it
+    if (result == ESP_OK) result = gpio_isr_handler_add(kInt, on_int, nullptr);
+    if (result == ESP_OK) result = gpio_wakeup_enable(kInt, active_high ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL);
+    if (result == ESP_OK) result = esp_sleep_enable_gpio_wakeup();
+    if (result != ESP_OK) {
+        ESP_LOGW(kTag, "INT unused, polling: %s", esp_err_to_name(result));
+        gpio_intr_disable(kInt);
+        return false;
+    }
+    gpio_intr_disable(kInt);
+    return true;
+}
+
+class Reader {
+public:
+    // Reads the controller once and follows the stroke; returns read_points()'s count.
+    int8_t read()
+    {
         GTPoint point = {};
         const int8_t count = s_controller.read_points(&point, 1);
         if (count == GT911::kNoUpdate) {
             // No fresh report is not a release.
         } else if (count > 0) {
-            stroke.to = to_canvas(point.x, point.y);
-            if (!touching) stroke.from = stroke.to;
-            touching = true;
-        } else if (count == 0 && touching) {
-            touching = false;
-            if (xQueueSend(s_strokes, &stroke, 0) == pdTRUE) app_event_post(AppEvent::Touched);
+            stroke_.to = to_canvas(point.x, point.y);
+            if (!touching_) stroke_.from = stroke_.to;
+            touching_ = true;
+        } else if (count == 0 && touching_) {
+            touching_ = false;
+            if (xQueueSend(s_strokes, &stroke_, 0) == pdTRUE) app_event_post(AppEvent::Touched);
         } else if (count < 0) {
-            touching = false;
+            touching_ = false;
         }
-        vTaskDelayUntil(&next_poll, kPollInterval);
+        return count;
+    }
+
+    bool touching() const { return touching_; }
+
+private:
+    bool touching_ = false;
+    Stroke stroke_;
+};
+
+void task(void *)
+{
+    Reader reader;
+    hud::TouchIntWatch watch;
+    bool interrupt = use_int();
+    while (true) {
+        if (!interrupt || watch.broken() || reader.touching()) {
+            // Polling: without INT, or following a stroke to its release.
+            if (interrupt && watch.broken()) {
+                ESP_LOGW(kTag, "INT missed reports; polling from now on");
+                gpio_intr_disable(kInt);
+                gpio_wakeup_disable(kInt);
+                interrupt = false;
+            }
+            reader.read();
+            vTaskDelay(kPollInterval);
+            continue;
+        }
+        xSemaphoreTake(s_report, 0);  // a pulse from before, while INT was off
+        gpio_intr_enable(kInt);
+        if (xSemaphoreTake(s_report, kBackstop) == pdTRUE) {
+            watch.on_interrupt();
+            // A report may come a moment after the pulse; then INT has its idle level again.
+            if (reader.read() == GT911::kNoUpdate) vTaskDelay(pdMS_TO_TICKS(5));
+        } else {
+            gpio_intr_disable(kInt);
+            const int8_t count = reader.read();
+            watch.on_backstop(count >= 0);
+        }
     }
 }
 
@@ -81,7 +157,8 @@ void task(void *)
 esp_err_t touch_start()
 {
     s_strokes = xQueueCreate(4, sizeof(Stroke));
-    if (s_strokes == nullptr) return ESP_ERR_NO_MEM;
+    s_report = xSemaphoreCreateBinary();
+    if (s_strokes == nullptr || s_report == nullptr) return ESP_ERR_NO_MEM;
     gpio_config_t power = {};
     power.pin_bit_mask = 1ULL << PIN_TOUCH_EN;
     power.mode = GPIO_MODE_OUTPUT;
