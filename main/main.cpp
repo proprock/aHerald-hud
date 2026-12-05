@@ -378,7 +378,12 @@ extern "C" void app_main()
     hud::WeatherPoll weather_poll;
     int64_t room_read_ms = -kRoomEveryMs;
     bool forecast_asked = false;
-    hud::Orientation orientation = hud::Orientation::Landscape;
+    // A wake from deep sleep comes back on the page and in the orientation it fell asleep on
+    // (HUD-049); any other start on Home in landscape until the accelerometer settles.
+    const std::optional<uint32_t> resume_word = app::deep_sleep_resume();
+    const std::optional<hud::Resume> resume = resume_word ? hud::decode_resume(*resume_word) : std::nullopt;
+    if (resume) nav.show(resume->page);
+    hud::Orientation orientation = resume ? resume->orientation : hud::Orientation::Landscape;
     hud::Settler settler(orientation);
     // What the accelerometer settled on, and the orientation a request over USB holds instead until
     // it asks for auto (HUD-019); never stored, so a restart follows the accelerometer again.
@@ -529,7 +534,7 @@ extern "C" void app_main()
             }
             if (device.asleep) {
                 // SLEEPING SINCE is on the panel: sleep until a button or the cable, which restarts.
-                const esp_err_t slept = app::deep_sleep_start();
+                const esp_err_t slept = app::deep_sleep_start(hud::encode_resume({nav.page(), orientation}));
                 // Here only when it could not: stay awake, try again after the quiet minutes.
                 app::debug_problem("deep sleep", slept);
                 device.asleep = false;

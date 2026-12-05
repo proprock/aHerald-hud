@@ -3,17 +3,24 @@
 // Deep sleep on battery when no network is in reach (HUD-044): hud::SleepRule decides when; this
 // puts the board to sleep until UP, DOWN, OK or the cable, and waking is a restart.
 
+#include <cstdint>
+#include <optional>
+
 #include "esp_err.h"
 
 namespace app {
 
 // Holds the board's power and its outputs, arms the wakeups and sleeps; returns only when it could
 // not (an error, or the cable or a button is already there), having armed nothing that stays.
-// Call with the panel in standby and the last frame on it.
-esp_err_t deep_sleep_start();
+// Call with the panel in standby and the last frame on it. `resume` (hud::encode_resume) is kept in
+// RTC memory for the wake.
+esp_err_t deep_sleep_start(uint32_t resume);
+// After a wake from deep sleep, the word deep_sleep_start() kept, once; empty after any other start.
+std::optional<uint32_t> deep_sleep_resume();
 
-// Switches the board off (HUD-049): POWER_HOLD and POWER_LOCK low, so on battery it loses power and
-// comes back as its power button brings it. Returns only when it is still running 2 s later (the
+// Switches the board off (HUD-049) as Seeed's peripherals example does: POWER_HOLD low, then a
+// pulse on POWER_LOCK, which clocks the power latch off; on battery the board loses power and comes
+// back as its power button brings it. Returns only when it is still running 2 s later (the
 // cable powers it), having held its power again.
 esp_err_t power_off();
 
