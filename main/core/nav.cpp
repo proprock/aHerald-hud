@@ -161,14 +161,20 @@ void Nav::show(Page page)
     move_to(page);
 }
 
-bool Nav::show_view(int)
+bool Nav::show_view(int view)
 {
-    return false;
+    if (page_ != Page::About) return false;
+    view = std::clamp(view, 0, 1000);
+    debug_ = std::min(view, kDebugPages) - 1;
+    log_ = std::max(0, view - kDebugPages);
+    return true;
 }
 
 std::optional<int> Nav::own_view() const
 {
-    return std::nullopt;
+    if (page_ != Page::About) return std::nullopt;
+    if (debug_ < kDebugPages - 1) return debug_ + 1;
+    return kDebugPages + std::max(0, log_);
 }
 
 void Nav::open_city()
