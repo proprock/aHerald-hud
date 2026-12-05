@@ -475,6 +475,9 @@ and polling; and on battery with no saved network in reach.
   (three taps aimed at MASCOTS' first letter, middle at y 80, landed at y 93), so taps at the bottom
   of a target missed it. `hud::classify` now takes a tap `kTapLift` (13 px) higher on the page, never
   above its top; swipes are unchanged.
+  - First look with the lift (2026-12-05, owner, on the cable, debug marks): no misses; near the top
+    a tap lands slightly high and near the bottom slightly low, which hints at a small vertical
+    scale error rather than an offset. Kept as is by the owner's decision.
   - Depends on nothing.
   Acceptance: host test for the lift; `idf.py build`. Hand check on the Sticky: taps aimed at the
   middle of Settings' rows, SLEEP and POWER OFF and of Home's tiles hit them in landscape and in
