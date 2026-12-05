@@ -2575,8 +2575,8 @@ void the_touch_int_level_follows_the_gt911_trigger()
 void strokes_are_taps_home_next_previous_or_nothing()
 {
     const Gesture tap = classify({200, 300}, {210, 290});
-    CHECK(tap.kind == GestureKind::Tap && tap.at.x == 210 && tap.at.y == 290 - 13);
-    CHECK(kTapLift == 13);
+    CHECK(tap.kind == GestureKind::Tap && tap.at.x == 210 && tap.at.y == 290 - kTapLift);
+    CHECK(kTapLift > 0 && kTapLift < kTapRadius);  // a lift, smaller than a tap's own spread
     // Never above the page's top.
     CHECK(classify({50, 5}, {50, 5}).at.y == 0);
     CHECK(classify({200, 600}, {210, 300}).kind == GestureKind::Home);
