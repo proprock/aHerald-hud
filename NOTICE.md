@@ -16,7 +16,7 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
   the display loop instead of being classified there, and between strokes it waits for the GT911's
   INT line instead of polling (HUD-043).
 - `components/button` (Espressif's button component as shipped there; Apache-2.0, see its
-  `license.txt`): unchanged.
+  `license.txt`): with the local patches its `LOCAL_PATCHES.md` lists.
 - `main/seeed/`: `board`, `canvas`, `font`, `pin_config.h`, `sticky_buttons`, `sticky_buzzer`,
   `sticky_charger`, `sticky_display`, `sticky_imu` and `sticky_sht40` from
   `examples/esp-idf/dashboard/main`, unchanged except that `canvas.h` exposes the buffer's

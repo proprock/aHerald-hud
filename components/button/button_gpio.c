@@ -59,6 +59,10 @@ static esp_err_t button_gpio_set_intr(int gpio_num, gpio_int_type_t intr_type, g
     ESP_RETURN_ON_FALSE(ret == ESP_OK, ret, TAG, "Set gpio interrupt type failed");
     if (!isr_service_installed) {
         ret = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+        /* Local patch: the board installs the service first; that is not an error. */
+        if (ret == ESP_ERR_INVALID_STATE) {
+            ret = ESP_OK;
+        }
         ESP_RETURN_ON_FALSE(ret == ESP_OK, ret, TAG, "Install gpio interrupt service failed");
         isr_service_installed = true;
     }
