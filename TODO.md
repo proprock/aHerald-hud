@@ -388,6 +388,12 @@ and polling; and on battery with no saved network in reach.
   in and read it with `aherald --hud-show about --hud-screenshot PATH`. Done on
   `feature/HUD-043-light-sleep`: the About lines (host tests, `idf.py build`); the panel not checked
   yet. Next: the baseline run with today's firmware, then step 1.
+  Baseline (2026-12-04 23:58 to 2026-12-05 07:13, firmware `0.20.2+e0db215`, no sleep, Wi-Fi joined
+  and polling aHerald 0.27.3, About on screen, untouched): `LAST 7H15M -3461MAH -477MA`, the charge
+  from 100 % to 55 %, so about 6.2 % an hour, some 16 h from full. The gauge's mA and mAh look about
+  5 times too large (`+5728 MA` while charging, which the BQ25616 cannot give; 3461 mAh for 45 %
+  means a 7.7 Ah battery): its design capacity or sense resistor is likely not set for this battery.
+  Compare the steps by the charge's percent an hour until the gauge is calibrated.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
