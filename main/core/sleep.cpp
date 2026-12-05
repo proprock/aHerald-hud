@@ -31,6 +31,16 @@ std::string sleeping_label(const std::optional<WallTime> &time)
     return "SLEEPING SINCE " + clock_lines(time).front();
 }
 
+uint32_t encode_resume(const Resume &)
+{
+    return 0;
+}
+
+std::optional<Resume> decode_resume(uint32_t)
+{
+    return std::nullopt;
+}
+
 std::string off_label(const std::optional<WallTime> &time)
 {
     if (!time) return "OFF";

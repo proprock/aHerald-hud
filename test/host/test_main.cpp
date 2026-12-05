@@ -4430,6 +4430,12 @@ void the_settings_buttons_sit_in_one_row_at_the_bottom()
         CHECK(tap_target(view, area, sleep.x + sleep.w / 2, sleep.y + sleep.h / 2) == kSleepItem);
         CHECK(tap_target(view, area, off.x + off.w / 2, off.y + off.h / 2) == kPowerOffItem);
         CHECK(tap_target(view, area, last.x + 4, last.y + last.h / 2) == kSettingRows - 1);
+        // The room between the rows and the buttons counts for the button under it, so a tap
+        // a little high still presses it.
+        const int gap = (last.y + last.h + sleep.y) / 2;
+        CHECK(tap_target(view, area, sleep.x + 4, gap) == kSleepItem);
+        CHECK(tap_target(view, area, off.x + off.w - 4, gap) == kPowerOffItem);
+        CHECK(tap_target(view, area, sleep.x + 4, last.y + last.h + 2) == kSleepItem);
         Image plain(w, h);
         Image selected(w, h);
         render(plain.canvas, state, View{Page::Settings, false, 0}, Transport::Usb, kNow);
@@ -4460,6 +4466,25 @@ void the_status_bar_says_off_when_switching_off()
     CHECK(!same(a, b, kWidth / 2 - 120, 0, 240, kStatusBarHeight - 4));
     CHECK(!same(awake, b, kWidth / 2 - 120, 0, 240, kStatusBarHeight - 4));
     CHECK(same(a, b, 0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight));
+}
+
+// A wake from deep sleep resumes the page and the orientation it fell asleep on (HUD-049).
+void a_wake_resumes_the_page_and_the_orientation()
+{
+    const Page pages[] = {Page::Home,  Page::Agent,   Page::Dashboard, Page::Sessions, Page::Quota,
+                          Page::Clock, Page::Weather, Page::Settings,  Page::About};
+    const Orientation orientations[] = {Orientation::Landscape, Orientation::Portrait,
+                                        Orientation::LandscapeFlipped, Orientation::PortraitFlipped};
+    for (Page page : pages) {
+        for (Orientation orientation : orientations) {
+            const auto back = decode_resume(encode_resume(Resume{page, orientation}));
+            CHECK(back && back->page == page && back->orientation == orientation);
+        }
+    }
+    // RTC memory after a power cycle holds anything.
+    CHECK(!decode_resume(0));
+    CHECK(!decode_resume(0xFFFFFFFFu));
+    CHECK(!decode_resume(encode_resume(Resume{Page::About, Orientation::PortraitFlipped}) + 0x10));
 }
 
 // --- joining a network from the device (HUD-035) ---------------------------------------------
@@ -5058,6 +5083,7 @@ int main(int argc, char **argv)
         {"the_off_label_names_the_time_it_switched_off", the_off_label_names_the_time_it_switched_off},
         {"the_settings_buttons_sit_in_one_row_at_the_bottom", the_settings_buttons_sit_in_one_row_at_the_bottom},
         {"the_status_bar_says_off_when_switching_off", the_status_bar_says_off_when_switching_off},
+        {"a_wake_resumes_the_page_and_the_orientation", a_wake_resumes_the_page_and_the_orientation},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
