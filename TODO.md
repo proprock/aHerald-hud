@@ -474,6 +474,11 @@ and polling; and on battery with no saved network in reach.
   (5) back in reach of a saved network, a button press wakes it and it joins and polls; (6) pressing
   a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
   asleep the battery level is recorded and compared with an hour awake without a network.
+  Hand results (owner, 2026-12-05, on battery, combined build with HUD-028, HUD-039, HUD-043
+  step 7, HUD-049, HUD-051): on a walk with no network the device fell asleep as expected (1, the
+  current not recorded); the owner woke it and plugged the cable in, and USB data came back: About's
+  SYSTEM view showed `RESET: DEEP SLEEP`, the USB mark and 95 % on the cable (3, in part). Remain:
+  the current in sleep (1), sleeping again after a button wake (2), touch (4), (5), (6), (7), (8).
 
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
