@@ -91,6 +91,11 @@ std::pair<std::string, std::string> fit_pair(const std::string &left, const std:
     return {cut(left, left_keep), cut(right, right_keep)};
 }
 
+std::vector<std::pair<std::string, std::string>> name_and_folder(const std::string &, const std::string &, int)
+{
+    return {};
+}
+
 AgentCard agent_card(const Rect &card, int mascot, int name_scale)
 {
     constexpr int kBeforeWords = 24;
