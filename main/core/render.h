@@ -33,6 +33,7 @@ enum class Screen {
     Weather,
     Settings,
     About,
+    Debug,  // a debug page over About (HUD-046)
 };
 
 constexpr int kWidth = 800;

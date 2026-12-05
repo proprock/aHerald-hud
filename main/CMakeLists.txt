@@ -7,6 +7,7 @@ idf_component_register(
         "core/charge.cpp"
         "core/clock.cpp"
         "core/crc32.cpp"
+        "core/debug.cpp"
         "core/dashboard.cpp"
         "core/digits.cpp"
         "core/blocks.cpp"

@@ -1183,6 +1183,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
     case Screen::Quota:
         quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota, stand_of(area)));
         break;
+    case Screen::Debug: break;
     case Screen::About:
         about_page(canvas, body, state,
                    about_page_lines(device.firmware, link_lines(state, transport, local_ms, device),

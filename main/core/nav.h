@@ -69,6 +69,7 @@ struct View {
     bool with_password = false;     // joined with the password typed, not a saved one or none
     Keyboard keyboard;
     bool joined = false;            // how the last join went
+    int debug = -1;                 // the debug page open over About, -1 none (HUD-046)
 
     View() = default;
     View(Page page_) : page(page_) {}  // NOLINT: a page alone is a view without takeover
@@ -122,6 +123,7 @@ private:
 
     Page page_ = Page::Home;
     int setting_ = 0;
+    int debug_ = -1;  // the debug page open over About (HUD-046)
     int tile_ = 0;
     bool takeover_ = false;
     bool city_ = false;

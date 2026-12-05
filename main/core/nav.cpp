@@ -317,6 +317,7 @@ View Nav::view(const HudState &state) const
     view.with_password = with_password_;
     view.keyboard = city_ ? city_keys_ : keyboard_;
     view.joined = joined_;
+    if (page_ == Page::About) view.debug = debug_;
     return view;
 }
 
