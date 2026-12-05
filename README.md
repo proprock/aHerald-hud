@@ -37,7 +37,8 @@ run a command. The wire format is aHerald's
   ones are spelled in Latin ("Добавить" reads "Dobavit"), and any other character is a `?`.
 - **Sessions**: two lines per session: the harness (or, in the second view, its mascot) and the
   state at the left, how long at the right; under them the session name at the left and the folder
-  at the right, each cut with `..` when both do not fit. Without a mascot, a sign in a thin ring at
+  at the right. When both do not fit one line, the name wraps onto a second line and the folder
+  ends it; what still does not fit is cut with `..` (HUD-028). Without a mascot, a sign in a thin ring at
   the left, centred in the row, gives the state: `?` waits, a play triangle works, a stop square
   done, a pause sign idle (HUD-040).
 - **Quota**: what aHerald's tray menu shows for each agent, the mascot in place of its name: a line

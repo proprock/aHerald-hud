@@ -34,6 +34,12 @@ std::pair<std::string, std::string> session_status(const Session &session, int64
 // as they are when they fit; otherwise the right one keeps up to half, the left the rest, each cut
 // marked "..".
 std::pair<std::string, std::string> fit_pair(const std::string &left, const std::string &right, int chars);
+// A session's name and folder in lines of `chars` characters, each line a left and a right part
+// (HUD-028): one line, the name at the left and the folder at the right, when they fit; otherwise
+// the name wraps onto two lines and the folder shares the second with the name's rest as fit_pair
+// shares a line. One label alone wraps onto two lines (at the right for a folder), the rest cut.
+std::vector<std::pair<std::string, std::string>> name_and_folder(const std::string &name,
+                                                                 const std::string &folder, int chars);
 
 // Where an agent card puts its parts (the owner, 2026-12-04). Standing tall (or without a mascot):
 // the mascot at the top centre, the agent's name centred under it, then the words. Standing wide:
