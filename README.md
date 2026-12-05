@@ -195,24 +195,42 @@ stays in landscape.
 
 ## Install
 
-Each [release](https://github.com/proprock/aHerald-hud/releases) has one image, an Intel HEX file
-with the bootloader, the partition table and the app at their offsets (its `CHANGELOG.md` section
-names the aHerald version it needs). With the Sticky on USB:
+Each [release](https://github.com/proprock/aHerald-hud/releases) has one image,
+`aherald-hud-vX.Y.Z.bin`, written at 0x0: the bootloader, the partition table and the app (its
+`CHANGELOG.md` section names the aHerald version it needs). The settings (saved networks, the
+token, the city, the page settings) live in NVS at 0x800000, after the app, so the image never
+reaches them (HUD-039). With the Sticky on USB, after freeing the port (quit aHerald or, from
+aHerald 0.21, switch the HUD off in the tray):
 
 ```sh
-sha256sum -c aherald-hud-vX.Y.Z.hex.sha256
-# Save the settings first (NVS at 0x9000, 24K); the file holds the Wi-Fi passwords and the token,
+sha256sum -c aherald-hud-vX.Y.Z.bin.sha256
+# Save the settings first (NVS at 0x800000, 24K); the file holds the Wi-Fi passwords and the token,
 # so keep it private and never commit it.
-esptool.py --chip esp32s3 -p /dev/ttyACM0 read_flash 0x9000 0x6000 sticky-nvs-backup.bin
-esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.hex
-# Only if the settings are gone:
-# esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x9000 sticky-nvs-backup.bin
+esptool.py --chip esp32s3 -p /dev/ttyACM0 read_flash 0x800000 0x6000 sticky-nvs-backup.bin
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin
 ```
 
-Free the port first: quit aHerald or, from aHerald 0.21, switch the HUD off in the tray. The image
-leaves the NVS partition alone, so saved networks, the token, the city and the page settings stay;
-run `esptool.py erase_flash` first for a clean start. (Up to v0.20.1 the image was a `.bin` that
-covered NVS and erased them.)
+Run `esptool.py erase_flash` first for a clean start.
+
+**From 0.20.2 or older** (NVS at 0x9000, which the new image covers): move the settings by hand
+in the same write, so the new firmware finds them at its first boot:
+
+```sh
+esptool.py --chip esp32s3 -p /dev/ttyACM0 read_flash 0x9000 0x6000 sticky-nvs-backup.bin
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin 0x800000 sticky-nvs-backup.bin
+```
+
+**From another firmware** (Seeed's, pocketplay): its settings are not ours. If you had this firmware
+before, save its NVS before installing the other one (`read_flash 0x800000 0x6000`, or
+`read_flash 0x9000 0x6000` from 0.20.2 or older); to come back, start clean and write the saved file with the
+image:
+
+```sh
+esptool.py --chip esp32s3 -p /dev/ttyACM0 erase_flash
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin 0x800000 sticky-nvs-backup.bin
+```
+
+Without a saved file, leave out its pair and provision again over USB (`aherald --hud-provision`).
 
 ## Build
 
@@ -224,6 +242,11 @@ idf.py set-target esp32s3
 idf.py build
 idf.py -p /dev/ttyACM0 flash
 ```
+
+The first `idf.py flash` onto a Sticky that still has the old table (NVS at 0x9000) starts with
+empty settings: save the old range first and write it at 0x800000 after, as Install shows. Later
+`idf.py app-flash` writes only the app and keeps them. An `sdkconfig` generated before HUD-039 keeps
+the old table: run `idf.py set-target esp32s3` once to generate it again from `sdkconfig.defaults`.
 
 Every build names its commit in the version, `0.2.0+2ade1f3` (`version.txt`, then the first seven
 digits of the commit), with `.dirty` after it when tracked files differ from that commit; the hello
