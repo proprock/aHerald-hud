@@ -583,8 +583,9 @@ and polling; and on battery with no saved network in reach.
   (USB, `-77 DBM`, `DATA: NOW`, `POLL: NONE` while USB is fresh, `99%, 4139 MV, 0 MA`, `HELD BY
   ECO CHARGE`) and PROBLEMS (`NONE SINCE BOOT`); with aHerald stopped for 2 and then 4 minutes the
   Wi-Fi polls' failures appeared as `poll open: ESP_ERR_HTTP_CONNECT`, newest first, and 15 of them
-  split into `PROBLEMS 1/2` (11) and `2/2` (4) with DOWN. Remains: DOWN from the last screen to the
-  first and UP, OK back to About, portrait, and a restart's reason after a reset by the button.
+  split into `PROBLEMS 1/2` (11) and `2/2` (4) with DOWN; DOWN and UP go round the screens both
+  ways (owner). Remains: OK back to About, portrait, and a restart's reason after a reset by the
+  button.
 
 - [ ] **HUD-018 — A screenshot over USB.**
   Driven by aHerald's AH-347 (asked by the owner on 2026-12-03, who agreed that the device sends its
