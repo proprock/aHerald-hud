@@ -3269,9 +3269,10 @@ void about_opens_from_its_tile_and_held_ok_goes_home()
     }
 }
 
-// OK or a tap on About opens the debug pages (HUD-046) over any problem; DOWN and UP page round
-// the three, OK or a tap closes them back to About, OK held goes Home and About opens closed again.
-void about_ok_opens_the_debug_pages()
+// OK or a tap on About steps round its views over any problem, as on the other pages: About, then
+// the three debug pages (HUD-046), then About again; UP and DOWN leave the view; OK held goes Home
+// and About opens on its own view again.
+void about_ok_steps_round_its_views()
 {
     const HudState state = with_data();
     Nav nav;
@@ -3280,20 +3281,17 @@ void about_ok_opens_the_debug_pages()
     CHECK(nav.page() == Page::About && nav.view(state).debug == 0);
     CHECK(screen_for(state, nav.view(state)) == Screen::Debug);
     CHECK(screen_for(HudState{}, nav.view(HudState{})) == Screen::Debug);
-    nav.press(Button::Down, state, kSettingItems);
+    for (Button button : {Button::Up, Button::Down}) {
+        nav.press(button, state, kSettingItems);
+        CHECK(nav.page() == Page::About && nav.view(state).debug == 0);
+    }
+    nav.tap(-1, state, kSettingItems);
     CHECK(nav.view(state).debug == 1);
-    nav.press(Button::Down, state, kSettingItems);
-    nav.press(Button::Down, state, kSettingItems);
-    CHECK(nav.view(state).debug == 0);
-    nav.press(Button::Up, state, kSettingItems);
+    nav.press(Button::Ok, state, kSettingItems);
     CHECK(nav.view(state).debug == kDebugPages - 1);
     nav.press(Button::Ok, state, kSettingItems);
     CHECK(nav.page() == Page::About && nav.view(state).debug == -1);
     CHECK(screen_for(state, nav.view(state)) == Screen::About);
-    nav.tap(-1, state, kSettingItems);
-    CHECK(nav.view(state).debug == 0);
-    nav.tap(-1, state, kSettingItems);
-    CHECK(nav.view(state).debug == -1);
     nav.press(Button::Ok, state, kSettingItems);
     nav.press(Button::LongOk, state, kSettingItems);
     CHECK(nav.page() == Page::Home);
@@ -3318,7 +3316,7 @@ void the_problem_log_keeps_the_latest_newest_first()
           folded[0].what.rfind("Wi-Fi: Set", 0) == 0);
 }
 
-// The debug pages' lines: a title with the page's number, the system, the link and the battery
+// The debug pages' lines: a title, the system, the link and the battery
 // (unknown values as "--"), and the problems with their age, the newest first.
 void the_debug_pages_list_the_system_the_link_and_the_problems()
 {
@@ -3333,7 +3331,7 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     info.partial_refreshes = 340;
     const int64_t now = 10'000'000;
     const auto system = debug_lines(info, 0, "USB", std::nullopt, now);
-    CHECK((system == std::vector<std::string>{"SYSTEM 1/3", "RESET: PANIC", "UP 2H05M", "HEAP 191K, MIN 150K",
+    CHECK((system == std::vector<std::string>{"SYSTEM", "RESET: PANIC", "UP 2H05M", "HEAP 191K, MIN 150K",
                                              "PSRAM 7800K FREE", "WOKE: MINUTE",
                                              "REFRESHES: 12 FULL, 340 PARTIAL"}));
     info.rssi = -55;
@@ -3345,26 +3343,26 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     info.charging = false;
     info.run = "LAST 2H24M -254MAH -105MA";
     const auto link = debug_lines(info, 1, "WI-FI", 12'000, now);
-    CHECK((link == std::vector<std::string>{"LINK & BATTERY 2/3", "LINK: WI-FI", "WI-FI: -55 DBM",
+    CHECK((link == std::vector<std::string>{"LINK & BATTERY", "LINK: WI-FI", "WI-FI: -55 DBM",
                                            "DATA: 12S AGO", "POLL: 30S AGO", "BATTERY: 78%, 3950 MV, -25 MA",
                                            "CHARGER: HELD BY ECO CHARGE", "LAST 2H24M -254MAH -105MA"}));
     DebugInfo bare;
     const auto unknown = debug_lines(bare, 1, "NONE", std::nullopt, now);
-    CHECK((unknown == std::vector<std::string>{"LINK & BATTERY 2/3", "LINK: NONE", "WI-FI: NOT JOINED",
+    CHECK((unknown == std::vector<std::string>{"LINK & BATTERY", "LINK: NONE", "WI-FI: NOT JOINED",
                                               "DATA: NONE", "POLL: NONE", "BATTERY: --%, -- MV, -- MA",
                                               "CHARGER: ON BATTERY"}));
     const auto bare_system = debug_lines(bare, 0, "USB", std::nullopt, now);
     CHECK(bare_system.size() > 3 && bare_system[3] == "HEAP --K, MIN --K");
     CHECK(debug_lines(bare, 2, "USB", std::nullopt, now) ==
-          (std::vector<std::string>{"PROBLEMS 3/3", "NONE SINCE BOOT"}));
+          (std::vector<std::string>{"PROBLEMS", "NONE SINCE BOOT"}));
     bare.problems = {{now - 90'000, "http: open ESP_FAIL"}, {now - 3 * 3600 * 1000, "INT unused"}};
     bare.problems_total = 2;
     CHECK(debug_lines(bare, 2, "USB", std::nullopt, now) ==
-          (std::vector<std::string>{"PROBLEMS 3/3", "1M AGO http: open ESP_FAIL", "3H00M AGO INT unused"}));
+          (std::vector<std::string>{"PROBLEMS", "1M AGO http: open ESP_FAIL", "3H00M AGO INT unused"}));
     bare.problems_total = 30;
     CHECK(debug_lines(bare, 1, "USB", 0, now)[3] == "DATA: NOW");
     const auto many = debug_lines(bare, 2, "USB", std::nullopt, now);
-    CHECK(!many.empty() && many.front() == "PROBLEMS 3/3, LAST 2 OF 30");
+    CHECK(!many.empty() && many.front() == "PROBLEMS, LAST 2 OF 30");
     DebugInfo cable;
     cable.external = true;
     const auto charging = debug_lines(cable, 1, "USB", std::nullopt, now);
@@ -4714,7 +4712,7 @@ int main(int argc, char **argv)
         {"the_touch_int_level_follows_the_gt911_trigger", the_touch_int_level_follows_the_gt911_trigger},
         {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},
         {"about_shows_the_battery_run", about_shows_the_battery_run},
-        {"about_ok_opens_the_debug_pages", about_ok_opens_the_debug_pages},
+        {"about_ok_steps_round_its_views", about_ok_steps_round_its_views},
         {"the_problem_log_keeps_the_latest_newest_first", the_problem_log_keeps_the_latest_newest_first},
         {"the_debug_pages_list_the_system_the_link_and_the_problems", the_debug_pages_list_the_system_the_link_and_the_problems},
         {"the_debug_page_writes_its_lines", the_debug_page_writes_its_lines},

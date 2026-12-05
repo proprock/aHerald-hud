@@ -565,8 +565,9 @@ and polling; and on battery with no saved network in reach.
   restart's reason after a reset, a Wi-Fi failure appears with its stage, and it closes back to
   About.
   Settled by the owner on 2026-12-05: all four groups, on three pages (SYSTEM; LINK & BATTERY;
-  PROBLEMS, the log on its own third page); UP and DOWN page round them, OK or a tap closes back to
-  About, OK held goes Home; redrawn with the minute like the other pages; a USB screenshot carries
+  PROBLEMS, the log on its own third page); then (same day) OK steps round About's views as on the
+  other pages, About, SYSTEM, LINK & BATTERY, PROBLEMS, About, and on PROBLEMS UP and DOWN scroll
+  the log; OK held goes Home; redrawn with the minute like the other pages; a USB screenshot carries
   them as it carries any page (no new record).
   Done on `feature/HUD-046-debug-page`: `ProblemLog` and `debug_lines()` in `main/core/debug.*`,
   `Screen::Debug`; `app::debug_problem()` records failures of the optional parts, the panel's

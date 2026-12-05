@@ -21,11 +21,6 @@ std::string kib(int value)
     return (value >= 0 ? std::to_string(value) : std::string("--")) + "K";
 }
 
-std::string title(const char *name, int page)
-{
-    return std::string(name) + " " + std::to_string(page + 1) + "/" + std::to_string(kDebugPages);
-}
-
 }  // namespace
 
 void ProblemLog::add(int64_t ms, std::string_view what)
@@ -55,7 +50,7 @@ std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std:
 {
     std::vector<std::string> lines;
     if (page == 0) {
-        lines.push_back(title("SYSTEM", page));
+        lines.push_back("SYSTEM");
         lines.push_back("RESET: " + upper(info.reset));
         lines.push_back("UP " + upper(format_duration(info.uptime_ms / 1000)));
         lines.push_back("HEAP " + kib(info.heap_k) + ", MIN " + kib(info.heap_min_k));
@@ -64,7 +59,7 @@ std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std:
         lines.push_back("REFRESHES: " + std::to_string(info.full_refreshes) + " FULL, " +
                         std::to_string(info.partial_refreshes) + " PARTIAL");
     } else if (page == 1) {
-        lines.push_back(title("LINK & BATTERY", page));
+        lines.push_back("LINK & BATTERY");
         lines.push_back("LINK: " + link);
         lines.push_back(info.rssi ? "WI-FI: " + std::to_string(*info.rssi) + " DBM" : "WI-FI: NOT JOINED");
         lines.push_back(data_age_ms ? "DATA: " + ago(*data_age_ms) : "DATA: NONE");
@@ -76,7 +71,7 @@ std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std:
                                         : "CHARGER: HELD BY ECO CHARGE");
         if (!info.run.empty()) lines.push_back(info.run);
     } else {
-        std::string head = title("PROBLEMS", page);
+        std::string head = "PROBLEMS";
         if (info.problems_total > info.problems.size()) {
             head += ", LAST " + std::to_string(info.problems.size()) + " OF " +
                     std::to_string(info.problems_total);

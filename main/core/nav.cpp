@@ -74,13 +74,13 @@ Action Nav::press(Button button, const HudState &state, int settings)
             setting_ = wrap(setting_ + step, settings);
         }
         return Action::None;
-    case Page::About:  // one view; OK opens and closes the debug pages, UP and DOWN page them (HUD-046)
+    case Page::About:
+        // OK steps round About's views as on the other pages: About, then the debug pages (HUD-046);
+        // they are not kept as the page's default.
         if (button == Button::LongOk) {
             move_to(Page::Home);
         } else if (button == Button::Ok) {
-            debug_ = debug_ < 0 ? 0 : -1;
-        } else if (debug_ >= 0) {
-            debug_ = wrap(debug_ + step, kDebugPages);
+            debug_ = debug_ + 1 < kDebugPages ? debug_ + 1 : -1;
         }
         return Action::None;
     default:

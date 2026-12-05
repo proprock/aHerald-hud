@@ -95,14 +95,14 @@ run a command. The wire format is aHerald's
   bar's STALE), and at the bottom the problem, if any. Standing wide, the battery's two lines are one
   and the link's two are one, their parts parted by a dot in the middle as on the
   Weather page; standing tall each has its line (HUD-048). OK held goes Home.
-  OK or a tap opens three debug pages over About (HUD-046), which UP and DOWN page round and OK or a
-  tap closes: SYSTEM (why the device last started, uptime, free heap and its lowest, free PSRAM, what
-  last woke the display, refreshes since boot), LINK & BATTERY (the link, the Wi-Fi signal, the
-  data's and the last poll's age, the battery's charge, voltage and current, whether the charger
-  charges or eco charge holds it, the run on battery) and PROBLEMS (the last twelve since boot, the
-  newest first, each with its age, stage and error). They are redrawn with the minute. They never
-  show the Wi-Fi password, the token, aHerald's URL or snapshot content; the problems live in RAM
-  only, so a restart clears them.
+  OK or a tap steps round About's views as on the other pages: About, then three debug pages
+  (HUD-046), then About again; the view is not kept as the page's default. SYSTEM: why the device
+  last started, uptime, free heap and its lowest, free PSRAM, what last woke the display, refreshes
+  since boot. LINK & BATTERY: the link, the Wi-Fi signal, the data's and the last poll's age, the
+  battery's charge, voltage and current, whether the charger charges or eco charge holds it, the run
+  on battery. PROBLEMS: the last twelve since boot, the newest first, each with its age, stage and
+  error. They are redrawn with the minute. They never show the Wi-Fi password, the token, aHerald's
+  URL or snapshot content; the problems live in RAM only, so a restart clears them.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep (unless the
   wait sound is off) and this page over whatever was on, black on white like the others: the agent
   (unless its mascot stands for it) and `WAITS` at the left and how long at the right, the session
