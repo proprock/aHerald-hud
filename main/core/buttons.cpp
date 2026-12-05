@@ -31,4 +31,14 @@ int click_ms(Click click)
     return 0;
 }
 
+Tone wait_tone(Volume)
+{
+    return {};
+}
+
+Tone click_tone(Click)
+{
+    return {};
+}
+
 }  // namespace hud

@@ -2275,24 +2275,71 @@ void preferences_default_on_and_read_back_as_stored()
     }
     const Prefs older = decode_prefs(uint8_t{3});  // sound and mascots off, from before HUD-042
     CHECK(!older.sound && !older.mascots && !older.click);
+    // The wait volume (HUD-047): HIGH unless stored otherwise, also in a byte from before it.
+    CHECK(defaults.volume == Volume::High && older.volume == Volume::High);
+    for (Volume volume : {Volume::Low, Volume::Mid, Volume::High}) {
+        Prefs prefs;
+        prefs.click = true;
+        prefs.volume = volume;
+        const Prefs back = decode_prefs(encode_prefs(prefs));
+        CHECK(back.volume == volume && back.click && back.sound && back.mascots);
+    }
 }
 
 void ok_on_settings_switches_the_selected_item_only()
 {
-    // The owner's order (2026-12-04, HUD-042): mascots, wait sound, click sound, city, Wi-Fi.
+    // The owner's order (2026-12-04, HUD-042; the volume after the wait sound, HUD-047): mascots,
+    // wait sound, its volume, click sound, city, Wi-Fi.
     const Prefs on;
     const Prefs plain = change_setting(on, 0);
-    CHECK(plain.sound && !plain.mascots && !plain.click);
+    CHECK(plain.sound && !plain.mascots && !plain.click && plain.volume == Volume::High);
     const Prefs quiet = change_setting(on, 1);
     CHECK(!quiet.sound && quiet.mascots && !quiet.click);
     CHECK(change_setting(quiet, 1).sound);
-    const Prefs clicking = change_setting(on, 2);
-    CHECK(clicking.sound && clicking.mascots && clicking.click);
-    CHECK(!change_setting(clicking, 2).click);
+    const Prefs clicking = change_setting(on, kClickItem);
+    CHECK(clicking.sound && clicking.mascots && clicking.click && clicking.volume == Volume::High);
+    CHECK(!change_setting(clicking, kClickItem).click);
     for (int item : {kCityItem, kWifiItem, kSettingItems}) {
         const Prefs same = change_setting(on, item);
-        CHECK(same.sound && same.mascots && !same.click);
+        CHECK(same.sound && same.mascots && !same.click && same.volume == Volume::High);
     }
+}
+
+// OK on the volume steps it round, as pocketplay's settings do: HIGH, LOW, MID, HIGH; nothing else
+// changes, and the line names it.
+void ok_on_the_wait_volume_steps_it_round()
+{
+    const Prefs high;
+    const Prefs low = change_setting(high, kVolumeItem);
+    CHECK(low.volume == Volume::Low && low.sound && low.mascots && !low.click);
+    const Prefs mid = change_setting(low, kVolumeItem);
+    CHECK(mid.volume == Volume::Mid);
+    CHECK(change_setting(mid, kVolumeItem).volume == Volume::High);
+    Device device;
+    device.prefs = low;
+    CHECK(settings_lines(device, kVolumeItem)[kVolumeItem] == "> WAIT VOLUME: LOW");
+    device.prefs = mid;
+    CHECK(settings_lines(device, 0)[kVolumeItem] == "  WAIT VOLUME: MID");
+    device.prefs = high;
+    CHECK(settings_lines(device, 0)[kVolumeItem] == "  WAIT VOLUME: HIGH");
+}
+
+// The wait beep sounds on the resonance, louder at each step up to half duty, the loudest; a click
+// is quieter than the softest wait beep and off the resonance, whatever the volume (HUD-047).
+void the_wait_beep_follows_its_volume_and_clicks_stay_quiet()
+{
+    const Tone low = wait_tone(Volume::Low);
+    const Tone mid = wait_tone(Volume::Mid);
+    const Tone high = wait_tone(Volume::High);
+    CHECK(low.hz > 0 && low.hz == mid.hz && mid.hz == high.hz);
+    CHECK(0 < low.duty && low.duty < mid.duty && mid.duty < high.duty && high.duty == 512);
+    CHECK(low.ms > 0 && low.ms == mid.ms && mid.ms == high.ms);
+    const Tone tap = click_tone(Click::Short);
+    const Tone held = click_tone(Click::Long);
+    CHECK(tap.hz > 0 && tap.hz != high.hz && tap.hz == held.hz);
+    CHECK(0 < tap.duty && tap.duty < low.duty && tap.duty == held.duty);
+    CHECK(tap.ms == click_ms(Click::Short) && held.ms == click_ms(Click::Long));
+    CHECK(click_tone(Click::None).ms == 0);
 }
 
 void settings_lists_the_items_and_the_link()
@@ -2302,8 +2349,8 @@ void settings_lists_the_items_and_the_link()
     const Device device = device_with(Prefs{false, true, true}, true, "");
     // The items only; the lines about the links are on About (HUD-048).
     const std::vector<std::string> items = settings_lines(device, 1);
-    const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
-                                               "  CITY: NONE", "  WI-FI: NOT JOINED"};
+    const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  WAIT VOLUME: HIGH",
+                                               "  CLICK SOUND: ON", "  CITY: NONE", "  WI-FI: NOT JOINED"};
     CHECK(items == expected);
     CHECK((link_lines(state, Transport::Usb, kNow + 12'000, device) ==
            std::vector<std::string>{"LINK: USB", "TOKEN: SET"}));
@@ -2318,7 +2365,7 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
     const HudState nothing;
     const Device device = device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM");
     const std::vector<std::string> lines = settings_lines(device, 0);
-    CHECK(lines.size() == 5 && lines[4] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK(lines.size() == 6 && lines[kWifiItem] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
     CHECK((link_lines(nothing, Transport::None, kNow, device) ==
            std::vector<std::string>{"LINK: NONE", "TOKEN: SET"}));
 }
@@ -3594,18 +3641,18 @@ Action press_city(Nav &nav, const HudState &state, KeyKind kind, char c = 0)
     return press_entry(nav, state, city_entry(nav, state, kind, c));
 }
 
-// Settings lists the city as its fourth item; OK on it opens the picker on the keyboard of the
+// Settings lists the city as one of its items; OK on it opens the picker on the keyboard of the
 // Wi-Fi password, with SEARCH for JOIN (HUD-037); OK held closes it again.
 void settings_has_a_city_item_that_opens_the_picker()
 {
-    CHECK(kSettingItems == 5 && kCityItem == 3 && kWifiItem == 4);
+    CHECK(kCityItem < kSettingItems && kWifiItem < kSettingItems && kCityItem != kWifiItem);
     const HudState state = with_data();
     Device device;
     std::vector<std::string> lines = settings_lines(device, kCityItem);
-    CHECK(lines.size() > 3 && lines[3] == "> CITY: NONE");
+    CHECK(int(lines.size()) == kSettingItems && lines[kCityItem] == "> CITY: NONE");
     device.weather.city = City{"WARSAW", "MAZOVIA", "PL", 52.22977, 21.01178};
     lines = settings_lines(device, 0);
-    CHECK(lines.size() > 3 && lines[3] == "  CITY: WARSAW");
+    CHECK(lines[kCityItem] == "  CITY: WARSAW");
     CHECK(change_setting(Prefs{}, kCityItem).sound == Prefs{}.sound);
 
     Nav nav;
@@ -4410,6 +4457,8 @@ int main(int argc, char **argv)
         {"the_dashboard_second_view_writes_agents_as_lines", the_dashboard_second_view_writes_agents_as_lines},
         {"preferences_default_on_and_read_back_as_stored", preferences_default_on_and_read_back_as_stored},
         {"ok_on_settings_switches_the_selected_item_only", ok_on_settings_switches_the_selected_item_only},
+        {"ok_on_the_wait_volume_steps_it_round", ok_on_the_wait_volume_steps_it_round},
+        {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
         {"settings_tells_why_wifi_is_off_and_when_there_is_no_data", settings_tells_why_wifi_is_off_and_when_there_is_no_data},
         {"about_joins_its_battery_and_link_lines_when_wide", about_joins_its_battery_and_link_lines_when_wide},
