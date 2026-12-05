@@ -1,5 +1,6 @@
 #include "wifi_link.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -7,6 +8,7 @@
 #include <vector>
 
 #include "app_event.h"
+#include "debug_log.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -41,6 +43,7 @@ std::string s_joined;
 std::string s_url;
 std::string s_token;
 char s_problem[64] = "";
+std::atomic<int64_t> s_poll_ms{-1};  // local time of the last poll aHerald answered (HUD-046)
 bool s_started = false;
 
 // The Wi-Fi screen's request and its answer, guarded by s_lock (HUD-035).
@@ -100,6 +103,7 @@ esp_err_t failed(Started &started, const char *stage, esp_err_t result)
 {
     std::snprintf(s_problem, sizeof s_problem, "%s: %s", stage, esp_err_to_name(result));
     ESP_LOGW(kTag, "Wi-Fi off, %s", s_problem);
+    debug_problem(std::string("wifi ") + s_problem);
     started.release();
     return result;
 }
@@ -119,7 +123,9 @@ void poll_once()
     if (client == nullptr) return;
     const std::string authorization = "Bearer " + s_token;
     esp_http_client_set_header(client, "Authorization", authorization.c_str());
-    if (esp_http_client_open(client, 0) == ESP_OK) {
+    const esp_err_t opened = esp_http_client_open(client, 0);
+    if (opened != ESP_OK) debug_problem("poll open", opened);
+    if (opened == ESP_OK) {
         esp_http_client_fetch_headers(client);
         const int status = esp_http_client_get_status_code(client);
         if (status == 200) {
@@ -132,12 +138,16 @@ void poll_once()
             }
             body.resize(static_cast<size_t>(total));
             model_apply(hud::parse_message(body), Source::WiFi);
+            s_poll_ms = now_ms();
         } else if (status == 204) {
             model_confirm(Source::WiFi, rev);
+            s_poll_ms = now_ms();
         } else if (status == 401) {
             model_refused(Source::WiFi);
+            debug_problem("poll: HTTP 401");
         } else {
             ESP_LOGW(kTag, "poll answered HTTP %d", status);
+            debug_problem("poll: HTTP " + std::to_string(status));
         }
     }
     esp_http_client_cleanup(client);
@@ -149,6 +159,7 @@ std::vector<hud::Heard> scan()
     std::vector<hud::Heard> heard;
     if (esp_wifi_scan_start(nullptr, true) != ESP_OK) {
         ESP_LOGW(kTag, "scan failed");
+        debug_problem("wifi scan: failed");
         return heard;
     }
     uint16_t count = kMaxHeard;
@@ -402,6 +413,21 @@ const char *wifi_link_problem() { return s_problem; }
 bool wifi_link_connected()
 {
     return s_events != nullptr && (xEventGroupGetBits(s_events) & kConnected) != 0;
+}
+
+std::optional<int> wifi_link_rssi()
+{
+    if (!wifi_link_connected()) return std::nullopt;
+    wifi_ap_record_t ap = {};
+    if (esp_wifi_sta_get_ap_info(&ap) != ESP_OK) return std::nullopt;
+    return ap.rssi;
+}
+
+std::optional<int64_t> wifi_link_last_poll_ms()
+{
+    const int64_t ms = s_poll_ms.load();
+    if (ms < 0) return std::nullopt;
+    return ms;
 }
 
 }  // namespace app

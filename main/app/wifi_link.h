@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -38,5 +39,9 @@ bool wifi_link_take(WifiReply &reply);
 std::string wifi_link_joined();
 // Whether the device has joined the network and holds an address.
 bool wifi_link_connected();
+// The signal of the network joined, dBm; none while not joined (HUD-046).
+std::optional<int> wifi_link_rssi();
+// The local time of the last poll aHerald answered; none before one (HUD-046).
+std::optional<int64_t> wifi_link_last_poll_ms();
 
 }  // namespace app

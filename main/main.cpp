@@ -9,6 +9,8 @@
 #include "board.h"
 #include "buttons.h"
 #include "charge.h"
+#include "debug_log.h"
+#include "esp_system.h"
 #include "build_info.h"
 #include "canvas.h"
 #include "esp_heap_caps.h"
@@ -53,7 +55,49 @@ constexpr int64_t kRoomEveryMs = 60'000;
 
 void optional(const char *name, esp_err_t result)
 {
-    if (result != ESP_OK) ESP_LOGW(kTag, "%s unavailable: %s", name, esp_err_to_name(result));
+    if (result == ESP_OK) return;
+    ESP_LOGW(kTag, "%s unavailable: %s", name, esp_err_to_name(result));
+    app::debug_problem(name, result);
+}
+
+// Why the device last started, for the debug pages (HUD-046).
+const char *reset_name(esp_reset_reason_t reason)
+{
+    switch (reason) {
+    case ESP_RST_POWERON: return "POWER ON";
+    case ESP_RST_EXT: return "EXTERNAL PIN";
+    case ESP_RST_SW: return "SOFTWARE";
+    case ESP_RST_PANIC: return "PANIC";
+    case ESP_RST_INT_WDT: return "INTERRUPT WATCHDOG";
+    case ESP_RST_TASK_WDT: return "TASK WATCHDOG";
+    case ESP_RST_WDT: return "WATCHDOG";
+    case ESP_RST_DEEPSLEEP: return "DEEP SLEEP";
+    case ESP_RST_BROWNOUT: return "BROWNOUT";
+    case ESP_RST_SDIO: return "SDIO";
+    case ESP_RST_USB: return "USB";
+    case ESP_RST_JTAG: return "JTAG";
+    default: return "UNKNOWN";
+    }
+}
+
+// What the debug pages show (HUD-046), read as one is drawn: never a secret or snapshot content.
+void fill_debug(hud::DebugInfo &info, const char *cause, const hud::Power &power, const std::string &run)
+{
+    info.reset = reset_name(esp_reset_reason());
+    info.uptime_ms = app::now_ms();
+    info.heap_k = static_cast<int>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024);
+    info.heap_min_k = static_cast<int>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024);
+    info.psram_k = static_cast<int>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
+    info.woke = cause;
+    info.rssi = app::wifi_link_rssi();
+    info.poll_ms = app::wifi_link_last_poll_ms();
+    info.mv = app::battery_voltage_mv();
+    info.ma = app::battery_current_ma();
+    info.percent = power.percent;
+    info.external = power.external;
+    info.charging = power.charging;
+    info.run = run;
+    app::debug_problems(info.problems, info.problems_total);
 }
 
 // One tone of the buzzer, the CPU kept awake for it.
@@ -252,7 +296,10 @@ extern "C" void app_main()
     // Without the accelerometer the HUD stays in landscape.
     const bool imu = sticky_imu_init(board_sensor_i2c_bus()) == ESP_OK &&
                      sticky_imu_start_monitoring() == ESP_OK;
-    if (!imu) ESP_LOGW(kTag, "Accelerometer unavailable: landscape only");
+    if (!imu) {
+        ESP_LOGW(kTag, "Accelerometer unavailable: landscape only");
+        app::debug_problem("accelerometer: unavailable");
+    }
     ESP_ERROR_CHECK(sticky_display_init());
     ESP_ERROR_CHECK(app_event_init());
     app::model_init();
@@ -340,6 +387,8 @@ extern "C" void app_main()
     hud::Power power_shown;
     hud::ChargeGate charge_gate;
     std::optional<bool> charge_set;  // the charger pin's level as last set (HUD-045)
+    int full_refreshes = 0;  // since boot, for the debug pages (HUD-046)
+    int partial_refreshes = 0;
     TickType_t drawn = xTaskGetTickCount();
     // Why the next draw happens, for the measurement build (HUD-008).
     const char *cause = "boot";
@@ -378,6 +427,11 @@ extern "C" void app_main()
                 charge_set = may_charge;
             }
             power_shown.charging = may_charge;
+            if (nav.page() == hud::Page::About) {
+                fill_debug(device.debug, cause, power_shown, device.firmware.run);
+                device.debug.full_refreshes = full_refreshes;
+                device.debug.partial_refreshes = partial_refreshes;
+            }
             app::model_read([&](const hud::HudState &state, hud::Transport transport) {
 #if AHUD_MEASURE
                 t_locked = esp_timer_get_time();
@@ -417,6 +471,7 @@ extern "C" void app_main()
                     result = sticky_display_refresh_partial(plan.grey);
                 }
                 if (result == ESP_OK) {
+                    ++(plan.kind == hud::Refresh::Full ? full_refreshes : partial_refreshes);
                     std::memcpy(shown, canvas->data(), frame_size);
                     // The frame a screenshot over USB sends (HUD-018).
                     app::screen_update(frame.width(), frame.height(), [&] {
@@ -425,6 +480,7 @@ extern "C" void app_main()
                     orientation_shown = orientation;
                 } else {
                     ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));
+                    app::debug_problem("panel refresh", result);
                 }
 #if AHUD_MEASURE
                 t_refreshed = esp_timer_get_time();

@@ -757,6 +757,29 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
     }
 }
 
+// A debug page (HUD-046): its title at 3, then its lines from the left at one size, 3 when every
+// line fits the width at it, else 2 with a line that still does not fit wrapped; as many as fit the
+// height.
+void debug_page(Canvas &canvas, const Rect &body, const std::vector<std::string> &lines)
+{
+    const int width = body.w - 2 * kMargin;
+    constexpr int kGap = 10;
+    int body_scale = 3;
+    for (size_t i = 1; i < lines.size(); ++i) body_scale = std::min(body_scale, std::max(2, fit(lines[i], 3, width)));
+    int y = body.y + kMargin;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const int scale = i == 0 ? fit(lines[i], 3, width) : body_scale;
+        const int height = kFontHeight * scale;
+        const std::vector<std::string> parts = lines_of(lines[i], chars_in(width, scale));
+        if (y + static_cast<int>(parts.size()) * (height + kGap) - kGap > body.y + body.h - kMargin) break;
+        for (const std::string &part : parts) {
+            text(canvas, body.x + kMargin, y, part, scale);
+            y += height + kGap;
+        }
+        if (i == 0) y += kGap;
+    }
+}
+
 // The About page (HUD-023), in the owner's layout: "aHerald HUD" large in the middle of the top
 // third, then the version a little larger than the lines under it, all centred in the room between
 // the title and the problem, which is boxed at the bottom when there is one.
@@ -1109,7 +1132,7 @@ Screen screen_for(const HudState &state, const View &view)
         return view.wifi != WifiStep::Off ? Screen::Wifi : Screen::Settings;
     }
     // About says what is wrong, so it shows over every problem too (HUD-023).
-    if (view.page == Page::About) return Screen::About;
+    if (view.page == Page::About) return view.debug >= 0 ? Screen::Debug : Screen::About;
     if (view.page == Page::Home) return Screen::Home;
     // The clock runs on the board's RTC without data and over a problem (HUD-013).
     if (view.page == Page::Clock) return Screen::Clock;
@@ -1183,7 +1206,14 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
     case Screen::Quota:
         quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota, stand_of(area)));
         break;
-    case Screen::Debug: break;
+    case Screen::Debug: {
+        const std::vector<std::string> links = link_lines(state, transport, local_ms, device);
+        const std::string link = links.empty() ? std::string() : links.front().substr(links.front().find(": ") + 2);
+        const std::optional<int64_t> age =
+            state.snapshot() ? std::optional<int64_t>(state.silent_ms(local_ms)) : std::nullopt;
+        debug_page(canvas, body, debug_lines(device.debug, view.debug, link, age, local_ms));
+        break;
+    }
     case Screen::About:
         about_page(canvas, body, state,
                    about_page_lines(device.firmware, link_lines(state, transport, local_ms, device),

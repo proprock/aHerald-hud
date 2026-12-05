@@ -34,6 +34,7 @@ idf_component_register(
         "app/app_event.cpp"
         "app/awake.cpp"
         "app/battery.cpp"
+        "app/debug_log.cpp"
         "app/cable.cpp"
         "app/firmware_info.cpp"
         "app/model.cpp"

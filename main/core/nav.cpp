@@ -40,6 +40,7 @@ void Nav::move_to(Page page)
 {
     if (page == page_) return;
     city_ = false;
+    debug_ = -1;
     close_wifi();
     if (page == Page::Home) tile_ = tile_index(page_);
     if (page == Page::Settings) setting_ = 0;
@@ -73,8 +74,14 @@ Action Nav::press(Button button, const HudState &state, int settings)
             setting_ = wrap(setting_ + step, settings);
         }
         return Action::None;
-    case Page::About:  // one view, nothing to change (HUD-023)
-        if (button == Button::LongOk) move_to(Page::Home);
+    case Page::About:  // one view; OK opens and closes the debug pages, UP and DOWN page them (HUD-046)
+        if (button == Button::LongOk) {
+            move_to(Page::Home);
+        } else if (button == Button::Ok) {
+            debug_ = debug_ < 0 ? 0 : -1;
+        } else if (debug_ >= 0) {
+            debug_ = wrap(debug_ + step, kDebugPages);
+        }
         return Action::None;
     default:
         if (button == Button::Ok) return Action::ChangeView;

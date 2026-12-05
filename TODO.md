@@ -564,6 +564,15 @@ and polling; and on battery with no saved network in reach.
   both orientations; `idf.py build`. Hand check on the Sticky: OK on About opens it, it shows a
   restart's reason after a reset, a Wi-Fi failure appears with its stage, and it closes back to
   About.
+  Settled by the owner on 2026-12-05: all four groups, on three pages (SYSTEM; LINK & BATTERY;
+  PROBLEMS, the log on its own third page); UP and DOWN page round them, OK or a tap closes back to
+  About, OK held goes Home; redrawn with the minute like the other pages; a USB screenshot carries
+  them as it carries any page (no new record).
+  Done on `feature/HUD-046-debug-page`: `ProblemLog` and `debug_lines()` in `main/core/debug.*`,
+  `Screen::Debug`; `app::debug_problem()` records failures of the optional parts, the panel's
+  refresh, Wi-Fi's start, scan and poll (open, HTTP status), touch's INT and the saved networks;
+  `battery_voltage_mv()`, `wifi_link_rssi()`, `wifi_link_last_poll_ms()`; host tests, `.pgm`
+  pages, `idf.py build`. Remains: the hand check.
 
 - [ ] **HUD-018 — A screenshot over USB.**
   Driven by aHerald's AH-347 (asked by the owner on 2026-12-03, who agreed that the device sends its

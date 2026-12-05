@@ -16,6 +16,8 @@ int battery_percent();
 // is missing or the read failed (HUD-043).
 std::optional<int> battery_current_ma();
 // The gauge's remaining charge in mAh, or nothing as above (HUD-043).
+// The cell's voltage in mV; none when the gauge cannot be read (HUD-046).
+std::optional<int> battery_voltage_mv();
 std::optional<int> battery_remaining_mah();
 
 }  // namespace app
