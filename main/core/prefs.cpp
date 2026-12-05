@@ -133,6 +133,7 @@ std::vector<std::string> settings_lines(const Device &device, int selected)
         std::string("MASCOTS: ") + on_off(device.prefs.mascots),
         std::string("WAIT SOUND: ") + sound_name(device.prefs.sound),
         std::string("CLICK SOUND: ") + on_off(device.prefs.click),
+        "",
         "CITY: " + (device.weather.city ? device.weather.city->name : std::string("NONE")),
         "WI-FI: " + (!device.wifi_problem.empty() ? "OFF, " + ascii_fold(device.wifi_problem, 60)
                      : !device.wifi_joined.empty() ? ascii_fold(device.wifi_joined, 32)

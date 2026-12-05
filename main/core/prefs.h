@@ -27,6 +27,7 @@ struct Prefs {
     Volume sound = Volume::High;  // the beep when a new wait starts (HUD-047)
     bool mascots = true;          // draw the harness mascot on Agent
     bool click = false;           // click on each press and gesture (HUD-042)
+    bool eco = true;              // charge between 60 and 80 % on the cable (HUD-045)
     // The view OK last chose on each page, by stand (landscape, portrait) and Page; 0 is the first
     // (HUD-024).
     std::array<std::array<uint8_t, 9>, 2> views{};
@@ -48,13 +49,14 @@ uint32_t encode_views(const Prefs &prefs, Stand stand);
 void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional<uint32_t> portrait);
 
 // Items on Settings, in the owner's order (2026-12-04, HUD-042): the mascots, the wait sound with
-// its volume (HUD-047), the click sound, the city, Wi-Fi.
-constexpr int kSettingItems = 5;
+// its volume (HUD-047), the click sound, eco charge (HUD-045), the city, Wi-Fi.
+constexpr int kSettingItems = 6;
 constexpr int kSoundItem = 1;  // steps the wait sound OFF, LOW, MID, HIGH (HUD-047)
 constexpr int kClickItem = 2;
+constexpr int kEcoItem = 3;  // eco charge on or off (HUD-045)
 // The Settings item that opens the city picker (HUD-014).
-constexpr int kCityItem = 3;
-constexpr int kWifiItem = 4;  // opens the Wi-Fi screen (HUD-035)
+constexpr int kCityItem = 4;
+constexpr int kWifiItem = 5;  // opens the Wi-Fi screen (HUD-035)
 
 // `prefs` with item `item` switched; any other item leaves them as they are.
 Prefs change_setting(Prefs prefs, int item);

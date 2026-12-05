@@ -43,6 +43,7 @@ constexpr int kStatusBarHeight = 48;
 struct Power {
     int percent = -1;       // state of charge, 0..100; -1 when the fuel gauge could not be read
     bool external = false;  // external (USB) power is present
+    bool charging = true;   // on external power, whether the charger may charge (HUD-045)
 };
 
 // A part of the canvas a block draws into, so a page can be the whole screen or one tile of a
