@@ -47,7 +47,7 @@ std::vector<LoggedProblem> ProblemLog::newest_first() const
     return kept;
 }
 
-std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std::string &link,
+std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std::vector<std::string> &links,
                                      std::optional<int64_t> data_age_ms, int64_t local_ms, int from)
 {
     std::vector<std::string> lines;
@@ -62,7 +62,7 @@ std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std:
                         std::to_string(info.partial_refreshes) + " PARTIAL");
     } else if (page == 1) {
         lines.push_back("LINK & BATTERY");
-        lines.push_back("LINK: " + link);
+        lines.insert(lines.end(), links.begin(), links.end());
         lines.push_back(info.rssi ? "WI-FI: " + std::to_string(*info.rssi) + " DBM" : "WI-FI: NOT JOINED");
         lines.push_back(data_age_ms ? "DATA: " + ago(*data_age_ms) : "DATA: NONE");
         lines.push_back(info.poll_ms ? "POLL: " + ago(local_ms - *info.poll_ms) : "POLL: NONE");

@@ -65,11 +65,12 @@ struct DebugInfo {
 constexpr int kDebugPages = 3;
 
 // The lines of debug page `page` (0 the system, 1 the link and the battery, 2 the problems), its
-// title first; OK steps through them after About's own view (HUD-046). `link` names the link in use, `data_age_ms` is how old the data is (none without),
+// title first; OK steps through them after About's own view (HUD-046). `links` are link_lines()
+// (the link and the token's state, HUD-048), `data_age_ms` is how old the data is (none without),
 // `local_ms` the time now.
 // On the problems' page `from` is the first problem shown, counted from the newest (UP and DOWN
 // scroll it).
-std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std::string &link,
+std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std::vector<std::string> &links,
                                      std::optional<int64_t> data_age_ms, int64_t local_ms, int from = 0);
 
 }  // namespace hud

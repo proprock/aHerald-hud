@@ -804,7 +804,11 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const s
     constexpr int kGap = 14;
     int block = 0;
     for (size_t i = 0; i < lines.size(); ++i) block += kFontHeight * (i == 0 ? large : small) + kGap;
-    block -= kGap;
+    // The hint at what OK steps to, small under the lines (HUD-046).
+    const std::string dot = std::string(" ") + kBullet + " ";
+    const std::string hint = "OK: SYSTEM" + dot + "LINK" + dot + "PROBLEMS";
+    const int hint_scale = fit(hint, 2, width);
+    block += kGap + kFontHeight * hint_scale;
     // Centred in the room under the title; in portrait, where that leaves a tall gap, half as far
     // from the title (the owner, 2026-12-04).
     int y = body.y + third + (bottom - body.y - third - block) / 2;
@@ -821,6 +825,7 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const s
         centered(canvas, body, y, lines[i], scale);
         y += kFontHeight * (i == 0 ? large : small) + kGap;
     }
+    centered(canvas, body, y + kGap, hint, hint_scale);
 
     if (problem.empty()) return;
     const Rect box{body.x + kMargin, problem_top, width, 0};
@@ -1208,16 +1213,13 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         break;
     case Screen::Debug: {
         const std::vector<std::string> links = link_lines(state, transport, local_ms, device);
-        const std::string link = links.empty() ? std::string() : links.front().substr(links.front().find(": ") + 2);
         const std::optional<int64_t> age =
             state.snapshot() ? std::optional<int64_t>(state.silent_ms(local_ms)) : std::nullopt;
-        debug_page(canvas, body, debug_lines(device.debug, view.debug, link, age, local_ms, view.log));
+        debug_page(canvas, body, debug_lines(device.debug, view.debug, links, age, local_ms, view.log));
         break;
     }
     case Screen::About:
-        about_page(canvas, body, state,
-                   about_page_lines(device.firmware, link_lines(state, transport, local_ms, device),
-                                    body.w > body.h));
+        about_page(canvas, body, state, about_lines(device.firmware));
         break;
     }
 }

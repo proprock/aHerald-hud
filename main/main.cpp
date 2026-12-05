@@ -387,6 +387,7 @@ extern "C" void app_main()
     hud::Power power_shown;
     hud::ChargeGate charge_gate;
     std::optional<bool> charge_set;  // the charger pin's level as last set (HUD-045)
+    std::string battery_line;  // the run on battery's line (HUD-043)
     int full_refreshes = 0;  // since boot, for the debug pages (HUD-046)
     int partial_refreshes = 0;
     TickType_t drawn = xTaskGetTickCount();
@@ -397,11 +398,9 @@ extern "C" void app_main()
             // Settings saved since boot change NVS's use, which About shows (HUD-023).
             if (nav.page() == hud::Page::About) {
                 app::firmware_nvs(device.firmware);
-                // The gauge's average current and the last run, to measure HUD-043's sleep on
-                // battery.
-                device.firmware.current_ma = app::battery_current_ma();
+                // The last run on battery, for the LINK & BATTERY view (HUD-043, HUD-046).
                 const auto now_utc = device.clock.utc(app::now_ms());
-                device.firmware.run = hud::battery_run_line(
+                battery_line = hud::battery_run_line(
                     battery_run, now_utc.value_or(battery_run ? battery_run->start_utc : 0),
                     battery_run && !battery_run->end_utc ? app::battery_remaining_mah() : std::nullopt);
             }
@@ -428,7 +427,7 @@ extern "C" void app_main()
             }
             power_shown.charging = may_charge;
             if (nav.page() == hud::Page::About) {
-                fill_debug(device.debug, cause, power_shown, device.firmware.run);
+                fill_debug(device.debug, cause, power_shown, battery_line);
                 device.debug.full_refreshes = full_refreshes;
                 device.debug.partial_refreshes = partial_refreshes;
             }

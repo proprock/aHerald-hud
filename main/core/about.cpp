@@ -45,11 +45,6 @@ std::vector<std::string> about_lines(const FirmwareInfo &info)
     } else {
         lines.push_back("NVS UNKNOWN");
     }
-    if (info.current_ma) {
-        const int ma = *info.current_ma;
-        lines.push_back("BATTERY " + std::string(ma > 0 ? "+" : "") + std::to_string(ma) + " MA");
-    }
-    if (!info.run.empty()) lines.push_back(info.run);
     return lines;
 }
 
@@ -90,39 +85,6 @@ std::string battery_run_line(const std::optional<BatteryRun> &run, int64_t now_u
         line += " " + std::to_string(static_cast<int>(std::lround(average))) + "MA";
     }
     return line;
-}
-
-namespace {
-
-std::string joined(std::vector<std::string>::const_iterator first,
-                   std::vector<std::string>::const_iterator last)
-{
-    std::string line;
-    for (auto it = first; it != last; ++it) {
-        if (!line.empty()) line += std::string(" ") + kBullet + " ";
-        line += *it;
-    }
-    return line;
-}
-
-}  // namespace
-
-std::vector<std::string> about_page_lines(const FirmwareInfo &info, const std::vector<std::string> &links,
-                                          bool wide)
-{
-    std::vector<std::string> lines = about_lines(info);
-    if (wide) {
-        const size_t battery = (info.current_ma ? 1 : 0) + (info.run.empty() ? 0 : 1);
-        if (battery > 1) {
-            const std::string one = joined(lines.end() - static_cast<long>(battery), lines.end());
-            lines.resize(lines.size() - battery);
-            lines.push_back(one);
-        }
-        if (!links.empty()) lines.push_back(joined(links.begin(), links.end()));
-    } else {
-        lines.insert(lines.end(), links.begin(), links.end());
-    }
-    return lines;
 }
 
 namespace {

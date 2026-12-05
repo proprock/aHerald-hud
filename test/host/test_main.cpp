@@ -2439,29 +2439,6 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
            std::vector<std::string>{"LINK: NONE", "TOKEN: SET"}));
 }
 
-// About standing wide (HUD-048): the battery's lines become one and the links one, joined by " · " as
-// on the Weather page; standing tall each keeps its line; nothing to join stays as it is.
-void about_joins_its_battery_and_link_lines_when_wide()
-{
-    FirmwareInfo info;
-    info.version = "0.2.0";
-    info.current_ma = -38;
-    info.run = "LAST 2H10M -54MAH -25MA";
-    const std::vector<std::string> links = {"LINK: USB", "TOKEN: SET"};
-    const std::string dot = std::string(" ") + kBullet + " ";
-    // Under "VERSION 0.2.0", "APP SIZE UNKNOWN" and "NVS UNKNOWN".
-    const auto wide = about_page_lines(info, links, true);
-    CHECK(wide.size() == 5);
-    CHECK(wide.size() == 5 && wide[3] == "BATTERY -38 MA" + dot + "LAST 2H10M -54MAH -25MA");
-    CHECK(wide.size() == 5 && wide[4] == "LINK: USB" + dot + "TOKEN: SET");
-    const auto tall = about_page_lines(info, links, false);
-    CHECK(tall.size() == 7 && tall[3] == "BATTERY -38 MA" && tall[4] == "LAST 2H10M -54MAH -25MA" &&
-          tall[6] == "TOKEN: SET");
-    info.run.clear();
-    const auto one = about_page_lines(info, {}, true);
-    CHECK(one.back() == "BATTERY -38 MA");
-}
-
 // With the sound off a new wait still takes the screen over; it only does not beep.
 void with_the_sound_off_a_new_wait_takes_over_without_a_beep()
 {
@@ -3163,22 +3140,6 @@ void about_lists_the_firmware_and_its_flash()
     CHECK(about_hint(FirmwareInfo{}).empty());
 }
 
-// The battery's average current from the fuel gauge (HUD-043), signed as the gauge gives it: drawn
-// is negative, charging positive; left out when there is no reading.
-void about_shows_the_battery_current()
-{
-    FirmwareInfo info;
-    info.version = "0.2.0";
-    info.current_ma = -38;
-    CHECK(about_lines(info).back() == "BATTERY -38 MA");
-    info.current_ma = 250;
-    CHECK(about_lines(info).back() == "BATTERY +250 MA");
-    info.current_ma = 0;
-    CHECK(about_lines(info).back() == "BATTERY 0 MA");
-    info.current_ma.reset();
-    CHECK(about_lines(info).back() == "NVS UNKNOWN");
-}
-
 // A run on battery (HUD-043) starts when the cable goes, with the RTC's time and the gauge's
 // remaining charge, and ends when it comes back; nothing changes without both readings, and a run
 // left open by a restart on battery goes on.
@@ -3204,7 +3165,7 @@ void a_battery_run_starts_without_the_cable_and_ends_with_it()
     CHECK(run->start_utc == 9100 && run->start_mah == 1470 && !run->end_utc);
 }
 
-// About's line for the run: how long, the charge used and the average current, "NOW" while it goes
+// The line for the run: how long, the charge used and the average current, "NOW" while it goes
 // on and "LAST" once the cable is back; no average under a minute, no line without a run.
 void about_shows_the_battery_run()
 {
@@ -3219,13 +3180,6 @@ void about_shows_the_battery_run()
     run.end_utc = 1000 + 7800;
     run.end_mah = 1446;
     CHECK(battery_run_line(run, 99999, 1600) == "LAST 2H10M -54MAH -25MA");
-    FirmwareInfo info;
-    info.version = "0.2.0";
-    info.current_ma = -38;
-    info.run = "LAST 2H10M -54MAH -25MA";
-    const auto lines = about_lines(info);
-    CHECK(lines.size() >= 2 && lines[lines.size() - 2] == "BATTERY -38 MA" &&
-          lines.back() == "LAST 2H10M -54MAH -25MA");
 }
 
 // The run is kept in NVS across the restart that opening the USB port causes; anything else read
@@ -3324,10 +3278,10 @@ void up_and_down_scroll_the_problem_log()
     DebugInfo info;
     for (int i = 0; i < 5; ++i) info.problems.push_back({kNow - i * 60'000, "STAGE " + std::to_string(i)});
     info.problems_total = 5;
-    CHECK(debug_lines(info, 2, "USB", std::nullopt, kNow, 3) ==
+    CHECK(debug_lines(info, 2, {"LINK: USB"}, std::nullopt, kNow, 3) ==
           (std::vector<std::string>{"PROBLEMS FROM 4 OF 5", "3M AGO STAGE 3", "4M AGO STAGE 4"}));
     // Past the last one it shows the last.
-    CHECK(debug_lines(info, 2, "USB", std::nullopt, kNow, 9) ==
+    CHECK(debug_lines(info, 2, {"LINK: USB"}, std::nullopt, kNow, 9) ==
           (std::vector<std::string>{"PROBLEMS FROM 5 OF 5", "4M AGO STAGE 4"}));
 }
 
@@ -3348,7 +3302,7 @@ void the_problem_log_keeps_the_latest_newest_first()
           folded[0].what.rfind("Wi-Fi: Set", 0) == 0);
 }
 
-// The debug pages' lines: a title, the system, the link and the battery
+// The debug pages' lines: a title, the system, the links (HUD-048) and the battery
 // (unknown values as "--"), and the problems with their age, the newest first.
 void the_debug_pages_list_the_system_the_link_and_the_problems()
 {
@@ -3362,7 +3316,7 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     info.full_refreshes = 12;
     info.partial_refreshes = 340;
     const int64_t now = 10'000'000;
-    const auto system = debug_lines(info, 0, "USB", std::nullopt, now);
+    const auto system = debug_lines(info, 0, {"LINK: USB"}, std::nullopt, now);
     CHECK((system == std::vector<std::string>{"SYSTEM", "RESET: PANIC", "UP 2H05M", "HEAP 191K, MIN 150K",
                                              "PSRAM 7800K FREE", "WOKE: MINUTE",
                                              "REFRESHES: 12 FULL, 340 PARTIAL"}));
@@ -3374,30 +3328,30 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     info.external = true;
     info.charging = false;
     info.run = "LAST 2H24M -254MAH -105MA";
-    const auto link = debug_lines(info, 1, "WI-FI", 12'000, now);
-    CHECK((link == std::vector<std::string>{"LINK & BATTERY", "LINK: WI-FI", "WI-FI: -55 DBM",
+    const auto link = debug_lines(info, 1, {"LINK: WI-FI", "TOKEN: SET"}, 12'000, now);
+    CHECK((link == std::vector<std::string>{"LINK & BATTERY", "LINK: WI-FI", "TOKEN: SET", "WI-FI: -55 DBM",
                                            "DATA: 12S AGO", "POLL: 30S AGO", "BATTERY: 78%, 3950 MV, -25 MA",
                                            "CHARGER: HELD BY ECO CHARGE", "LAST 2H24M -254MAH -105MA"}));
     DebugInfo bare;
-    const auto unknown = debug_lines(bare, 1, "NONE", std::nullopt, now);
-    CHECK((unknown == std::vector<std::string>{"LINK & BATTERY", "LINK: NONE", "WI-FI: NOT JOINED",
+    const auto unknown = debug_lines(bare, 1, {"LINK: NONE", "TOKEN: NOT SET"}, std::nullopt, now);
+    CHECK((unknown == std::vector<std::string>{"LINK & BATTERY", "LINK: NONE", "TOKEN: NOT SET", "WI-FI: NOT JOINED",
                                               "DATA: NONE", "POLL: NONE", "BATTERY: --%, -- MV, -- MA",
                                               "CHARGER: ON BATTERY"}));
-    const auto bare_system = debug_lines(bare, 0, "USB", std::nullopt, now);
+    const auto bare_system = debug_lines(bare, 0, {"LINK: USB"}, std::nullopt, now);
     CHECK(bare_system.size() > 3 && bare_system[3] == "HEAP --K, MIN --K");
-    CHECK(debug_lines(bare, 2, "USB", std::nullopt, now) ==
+    CHECK(debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now) ==
           (std::vector<std::string>{"PROBLEMS", "NONE SINCE BOOT"}));
     bare.problems = {{now - 90'000, "http: open ESP_FAIL"}, {now - 3 * 3600 * 1000, "INT unused"}};
     bare.problems_total = 2;
-    CHECK(debug_lines(bare, 2, "USB", std::nullopt, now) ==
+    CHECK(debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now) ==
           (std::vector<std::string>{"PROBLEMS", "1M AGO http: open ESP_FAIL", "3H00M AGO INT unused"}));
     bare.problems_total = 30;
-    CHECK(debug_lines(bare, 1, "USB", 0, now)[3] == "DATA: NOW");
-    const auto many = debug_lines(bare, 2, "USB", std::nullopt, now);
+    CHECK(debug_lines(bare, 1, {"LINK: USB"}, 0, now)[3] == "DATA: NOW");
+    const auto many = debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now);
     CHECK(!many.empty() && many.front() == "PROBLEMS, LAST 2 OF 30");
     DebugInfo cable;
     cable.external = true;
-    const auto charging = debug_lines(cable, 1, "USB", std::nullopt, now);
+    const auto charging = debug_lines(cable, 1, {"LINK: USB"}, std::nullopt, now);
     CHECK(charging.size() > 6 && charging[6] == "CHARGER: CHARGING");
 }
 
@@ -3431,7 +3385,7 @@ void the_debug_page_writes_its_lines()
             CHECK(image.only_black_and_white());
             const auto bands = row_bands(image, kStatusBarHeight + 1, h);
             const size_t lines =
-                debug_lines(device.debug, page, "USB", std::nullopt, kNow).size();
+                debug_lines(device.debug, page, {"LINK: USB", "TOKEN: SET"}, std::nullopt, kNow).size();
             // Every line drawn (a long one wrapped standing tall), or as many problems as fit and at
             // least eight.
             CHECK(bands.size() >= std::min<size_t>(lines, 9));
@@ -3476,8 +3430,6 @@ void the_about_page_shows_its_lines_and_the_problem()
         device.firmware.app_partition = 1536000;
         device.firmware.nvs_used = 37;
         device.firmware.nvs_total = 630;
-        device.firmware.current_ma = -38;
-        device.firmware.run = "LAST 2H10M -54MAH -25MA";
         Image fine(w, h);
         Image problem(w, h);
         render(fine.canvas, with_data(), View{Page::About}, Transport::Usb, kNow, Power{}, device);
@@ -3485,10 +3437,9 @@ void the_about_page_shows_its_lines_and_the_problem()
         fine.save(std::string("about-") + std::to_string(w));
         problem.save(std::string("about-problem-") + std::to_string(w));
         CHECK(fine.only_black_and_white());
-        // The title, five lines about the firmware, then the battery (HUD-043) and the links
-        // (HUD-048): one line each standing wide, two each standing tall.
+        // The title, five lines about the firmware and the hint at what OK steps to (HUD-046).
         const auto bands = row_bands(fine, kStatusBarHeight + 1, h);
-        CHECK(bands.size() == (w > h ? 8U : 10U));
+        CHECK(bands.size() == 7U);
         // The problem boxed at the bottom, which is empty without one.
         CHECK(fine.black(0, h - 56, w, 56) == 0);
         CHECK(problem.black(0, h - 56, w, 56) > 300);
@@ -4705,7 +4656,6 @@ int main(int argc, char **argv)
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
         {"settings_tells_why_wifi_is_off_and_when_there_is_no_data", settings_tells_why_wifi_is_off_and_when_there_is_no_data},
-        {"about_joins_its_battery_and_link_lines_when_wide", about_joins_its_battery_and_link_lines_when_wide},
         {"with_the_sound_off_a_new_wait_takes_over_without_a_beep", with_the_sound_off_a_new_wait_takes_over_without_a_beep},
         {"with_mascots_off_agent_draws_none", with_mascots_off_agent_draws_none},
         {"the_settings_page_draws_its_lines", the_settings_page_draws_its_lines},
@@ -4739,7 +4689,6 @@ int main(int argc, char **argv)
         {"views_are_kept_per_orientation", views_are_kept_per_orientation},
         {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
         {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
-        {"about_shows_the_battery_current", about_shows_the_battery_current},
         {"the_accelerometer_is_read_less_often_on_battery", the_accelerometer_is_read_less_often_on_battery},
         {"the_touch_int_level_follows_the_gt911_trigger", the_touch_int_level_follows_the_gt911_trigger},
         {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},
