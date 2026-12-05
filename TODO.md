@@ -414,6 +414,12 @@ and polling; and on battery with no saved network in reach.
   checks (1) to (9) passed, no problem seen; turns are perhaps a little slower (the 1 s reading),
   accepted. With INT confirmed, the 1 s backstop read behind it is dropped. Remains: the night's
   run against the baseline.
+  First run with steps 1 to 6 (2026-12-05 morning, firmware `0.20.2+7b5f228`, Wi-Fi to aHerald
+  0.27.3, turned and tapped for a few minutes, then untouched on About): `LAST 2H24M -254MAH
+  -105MA`, the current about 4.5 times below the baseline's `-477MA`. The start's percent is not
+  kept; at the baseline's ratio (3461 gauge mAh for 45 %) that is about 3.3 % in 2.4 h, some
+  1.4 % an hour, perhaps 70 h from full. Too short to settle it: the night's run from 100 % still
+  decides.
   Next steps (agreed with the owner, 2026-12-05), each measured against the run before it, by the
   charge's percent an hour:
   7. Wi-Fi: `WIFI_PS_MAX_MODEM` with a listen interval of about 1 s instead of `WIFI_PS_MIN_MODEM`
