@@ -2317,6 +2317,16 @@ void eco_charge_is_a_setting_on_by_default()
 
 // On the cable the charger stops at 80 % and starts again at 60 %, keeping its last decision in
 // between; without eco charge or a reading it charges (HUD-045).
+// Without a clock a timer redraws every 30 s so durations stay current; with one the minute's
+// redraw does it, and the timer never wakes the device (HUD-043).
+void the_timer_redraws_only_without_a_clock()
+{
+    CHECK(!timer_redraw_due(false, kTimerRedrawMs - 1));
+    CHECK(timer_redraw_due(false, kTimerRedrawMs));
+    CHECK(!timer_redraw_due(true, kTimerRedrawMs));
+    CHECK(!timer_redraw_due(true, 10 * kTimerRedrawMs));
+}
+
 void eco_charge_holds_the_battery_between_60_and_80()
 {
     ChargeGate fresh;
@@ -4518,6 +4528,7 @@ int main(int argc, char **argv)
         {"ok_on_the_wait_sound_steps_it_round", ok_on_the_wait_sound_steps_it_round},
         {"eco_charge_is_a_setting_on_by_default", eco_charge_is_a_setting_on_by_default},
         {"eco_charge_holds_the_battery_between_60_and_80", eco_charge_holds_the_battery_between_60_and_80},
+        {"the_timer_redraws_only_without_a_clock", the_timer_redraws_only_without_a_clock},
         {"a_sound_setting_plays_its_choice", a_sound_setting_plays_its_choice},
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},

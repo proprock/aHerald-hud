@@ -23,4 +23,10 @@ struct RefreshPlan {
 RefreshPlan plan_refresh(const uint8_t *shown, const uint8_t *next, int width, int height, int stride,
                          bool force_full);
 
+// Durations and countdowns are drawn to the minute. With a known clock each new minute redraws the
+// page; without one a timer does it every kTimerRedrawMs (HUD-043: no wake-up the clock makes
+// needless).
+constexpr int64_t kTimerRedrawMs = 30'000;
+bool timer_redraw_due(bool clock_known, int64_t since_drawn_ms);
+
 }  // namespace hud

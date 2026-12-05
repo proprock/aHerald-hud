@@ -62,4 +62,9 @@ RefreshPlan plan_refresh(const uint8_t *shown, const uint8_t *next, int width, i
     return plan;
 }
 
+bool timer_redraw_due(bool, int64_t)
+{
+    return true;
+}
+
 }  // namespace hud
