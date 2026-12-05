@@ -224,7 +224,8 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   (24K), then one `write_flash 0x0 <merged .bin, 0x15b1a0 bytes> 0x800000 <dump>`, both hashes
   verified. After boot: About `APP 1.3M OF 7.9M`, `NVS 12% USED`; Settings kept (sounds, eco
   charge, the city, the Wi-Fi network); the forecast arrived over Wi-Fi; About's LINK reads
-  `TOKEN: SET`. Remains: a second `write_flash 0x0` of an image keeps them.
+  `TOKEN: SET`; unplugged, the device polled aHerald over Wi-Fi with it and new sessions showed
+  with little delay (owner). Remains: a second `write_flash 0x0` of an image keeps them.
 
 - [ ] **HUD-037 — The city picker on the Wi-Fi keyboard.**
   Asked by the owner on 2026-12-04: the city picker's alphabetical keys give way to the Wi-Fi
