@@ -543,50 +543,6 @@ and polling; and on battery with no saved network in reach.
 
 ## Diagnostics
 
-- [ ] **HUD-046 — A debug page from About.**
-  Asked by the owner on 2026-12-05: a short OK (or a tap) on About opens a page of debug
-  information, something like a log; today About ignores UP, DOWN and OK (HUD-023).
-  - Candidates for its content, to settle with the owner before implementing: the reason of the
-    last restart and the uptime; the last few problems with their stage and time (Wi-Fi, HTTP,
-    gauge, panel refresh, a fallback such as touch polling); the link in use, the last good poll and
-    the Wi-Fi signal; the data's age (`DATA: 12s AGO`, which left About in HUD-048); free heap and
-    PSRAM; the battery's voltage, current and charge; the run on
-    battery (HUD-043); what woke the display loop last (`cause`), counts of refreshes by kind.
-  - What a log keeps lives in a small ring in RAM (not NVS, which wears), filled by the device glue
-    through one function; the lines and the page's layout are decided in `main/core/` with host
-    tests. Never the Wi-Fi password, the HUD token, aHerald's URL or snapshot content (session
-    labels, folder names): AGENTS.md's secrets and privacy rules apply to the page as to logs.
-  - Open: how to page through more lines than fit (UP and DOWN), how to leave it (held OK as on
-    About, or OK again), whether it refreshes while open, whether the same lines go out with a USB
-    screenshot only (no new protocol record).
-  - Depends on nothing; useful for HUD-043 and HUD-044.
-  Acceptance: host tests for the ring and the lines (cut, order, nothing secret); `.pgm` pages in
-  both orientations; `idf.py build`. Hand check on the Sticky: OK on About opens it, it shows a
-  restart's reason after a reset, a Wi-Fi failure appears with its stage, and it closes back to
-  About.
-  Settled by the owner on 2026-12-05: all four groups, on three pages (SYSTEM; LINK & BATTERY;
-  PROBLEMS, the log on its own third page); then (same day) OK steps round About's views as on the
-  other pages, About, SYSTEM, LINK & BATTERY, PROBLEMS, About, and on PROBLEMS UP and DOWN scroll
-  the log; then (same day) About's own view keeps only the firmware's lines and a small hint,
-  `OK: SYSTEM · LINK · PROBLEMS`; then (same day) the log keeps 100 problems and UP and DOWN step
-  round its screens, not lines, the title numbering them (`PROBLEMS 2/4`): the battery's current, the run and the links (HUD-043, HUD-048)
-  are on LINK & BATTERY, the token's state with them; OK held goes Home; redrawn with the minute like the other pages; a USB screenshot carries
-  them as it carries any page (no new record).
-  Done on `feature/HUD-046-debug-page`: `ProblemLog` and `debug_lines()` in `main/core/debug.*`,
-  `Screen::Debug`; `app::debug_problem()` records failures of the optional parts, the panel's
-  refresh, Wi-Fi's start, scan and poll (open, HTTP status), touch's INT and the saved networks;
-  `battery_voltage_mv()`, `wifi_link_rssi()`, `wifi_link_last_poll_ms()`; host tests, `.pgm`
-  pages, `idf.py build`.
-  Hand check (owner and Claude, 2026-12-05, firmware `0.20.2+0a84101` then `+322e13f`, aHerald
-  0.27.3, USB on external power, landscape, read by USB screenshots): taps on About stepped to
-  SYSTEM (`RESET: POWER ON` after an app flash, uptime, heap, PSRAM, refreshes), LINK & BATTERY
-  (USB, `-77 DBM`, `DATA: NOW`, `POLL: NONE` while USB is fresh, `99%, 4139 MV, 0 MA`, `HELD BY
-  ECO CHARGE`) and PROBLEMS (`NONE SINCE BOOT`); with aHerald stopped for 2 and then 4 minutes the
-  Wi-Fi polls' failures appeared as `poll open: ESP_ERR_HTTP_CONNECT`, newest first, and 15 of them
-  split into `PROBLEMS 1/2` (11) and `2/2` (4) with DOWN; DOWN and UP go round the screens both
-  ways (owner). Remains: OK back to About, portrait, and a restart's reason after a reset by the
-  button.
-
 - [ ] **HUD-018 — A screenshot over USB.**
   Driven by aHerald's AH-347 (asked by the owner on 2026-12-03, who agreed that the device sends its
   screen back on this explicit request over the cable). Protocol: aHerald's `docs/hud-protocol.md`,
