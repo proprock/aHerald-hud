@@ -15,6 +15,7 @@
 #include "canvas.h"
 #include "clock.h"
 #include "crc32.h"
+#include "debug.h"
 #include "dashboard.h"
 #include "digits.h"
 #include "frame.h"
@@ -2438,29 +2439,6 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
            std::vector<std::string>{"LINK: NONE", "TOKEN: SET"}));
 }
 
-// About standing wide (HUD-048): the battery's lines become one and the links one, joined by " · " as
-// on the Weather page; standing tall each keeps its line; nothing to join stays as it is.
-void about_joins_its_battery_and_link_lines_when_wide()
-{
-    FirmwareInfo info;
-    info.version = "0.2.0";
-    info.current_ma = -38;
-    info.run = "LAST 2H10M -54MAH -25MA";
-    const std::vector<std::string> links = {"LINK: USB", "TOKEN: SET"};
-    const std::string dot = std::string(" ") + kBullet + " ";
-    // Under "VERSION 0.2.0", "APP SIZE UNKNOWN" and "NVS UNKNOWN".
-    const auto wide = about_page_lines(info, links, true);
-    CHECK(wide.size() == 5);
-    CHECK(wide.size() == 5 && wide[3] == "BATTERY -38 MA" + dot + "LAST 2H10M -54MAH -25MA");
-    CHECK(wide.size() == 5 && wide[4] == "LINK: USB" + dot + "TOKEN: SET");
-    const auto tall = about_page_lines(info, links, false);
-    CHECK(tall.size() == 7 && tall[3] == "BATTERY -38 MA" && tall[4] == "LAST 2H10M -54MAH -25MA" &&
-          tall[6] == "TOKEN: SET");
-    info.run.clear();
-    const auto one = about_page_lines(info, {}, true);
-    CHECK(one.back() == "BATTERY -38 MA");
-}
-
 // With the sound off a new wait still takes the screen over; it only does not beep.
 void with_the_sound_off_a_new_wait_takes_over_without_a_beep()
 {
@@ -3162,22 +3140,6 @@ void about_lists_the_firmware_and_its_flash()
     CHECK(about_hint(FirmwareInfo{}).empty());
 }
 
-// The battery's average current from the fuel gauge (HUD-043), signed as the gauge gives it: drawn
-// is negative, charging positive; left out when there is no reading.
-void about_shows_the_battery_current()
-{
-    FirmwareInfo info;
-    info.version = "0.2.0";
-    info.current_ma = -38;
-    CHECK(about_lines(info).back() == "BATTERY -38 MA");
-    info.current_ma = 250;
-    CHECK(about_lines(info).back() == "BATTERY +250 MA");
-    info.current_ma = 0;
-    CHECK(about_lines(info).back() == "BATTERY 0 MA");
-    info.current_ma.reset();
-    CHECK(about_lines(info).back() == "NVS UNKNOWN");
-}
-
 // A run on battery (HUD-043) starts when the cable goes, with the RTC's time and the gauge's
 // remaining charge, and ends when it comes back; nothing changes without both readings, and a run
 // left open by a restart on battery goes on.
@@ -3203,7 +3165,7 @@ void a_battery_run_starts_without_the_cable_and_ends_with_it()
     CHECK(run->start_utc == 9100 && run->start_mah == 1470 && !run->end_utc);
 }
 
-// About's line for the run: how long, the charge used and the average current, "NOW" while it goes
+// The line for the run: how long, the charge used and the average current, "NOW" while it goes
 // on and "LAST" once the cable is back; no average under a minute, no line without a run.
 void about_shows_the_battery_run()
 {
@@ -3218,13 +3180,6 @@ void about_shows_the_battery_run()
     run.end_utc = 1000 + 7800;
     run.end_mah = 1446;
     CHECK(battery_run_line(run, 99999, 1600) == "LAST 2H10M -54MAH -25MA");
-    FirmwareInfo info;
-    info.version = "0.2.0";
-    info.current_ma = -38;
-    info.run = "LAST 2H10M -54MAH -25MA";
-    const auto lines = about_lines(info);
-    CHECK(lines.size() >= 2 && lines[lines.size() - 2] == "BATTERY -38 MA" &&
-          lines.back() == "LAST 2H10M -54MAH -25MA");
 }
 
 // The run is kept in NVS across the restart that opening the USB port causes; anything else read
@@ -3245,7 +3200,7 @@ void a_battery_run_survives_its_encoding()
     CHECK(!decode_battery_run(std::vector<uint8_t>(5, 0)));
 }
 
-// About opens from its tile, shows over any problem like Settings, and ignores UP, DOWN and OK; OK
+// About opens from its tile, shows over any problem like Settings, and ignores UP and DOWN; OK
 // held goes Home with its tile selected. It is not on the ring.
 void about_opens_from_its_tile_and_held_ok_goes_home()
 {
@@ -3255,17 +3210,215 @@ void about_opens_from_its_tile_and_held_ok_goes_home()
     CHECK(nav.page() == Page::About);
     CHECK(screen_for(state, nav.view(state)) == Screen::About);
     CHECK(screen_for(HudState{}, nav.view(HudState{})) == Screen::About);
-    for (Button button : {Button::Up, Button::Down, Button::Ok}) {
+    for (Button button : {Button::Up, Button::Down}) {
         CHECK(nav.press(button, state, kSettingItems) == Action::None);
-        CHECK(nav.page() == Page::About);
+        CHECK(nav.page() == Page::About && nav.view(state).debug == -1);
     }
-    CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
     nav.press(Button::LongOk, state, kSettingItems);
     CHECK(nav.page() == Page::Home && kTiles[nav.view(state).tile] == Page::About);
     open_from_home(nav, state, Page::Weather);
     for (int i = 0; i < 8; ++i) {
         nav.press(Button::Down, state, kSettingItems);
         CHECK(nav.page() != Page::About);
+    }
+}
+
+// OK or a tap on About steps round its views over any problem, as on the other pages: About, then
+// the three debug pages (HUD-046), then About again; UP and DOWN leave the view; OK held goes Home
+// and About opens on its own view again.
+void about_ok_steps_round_its_views()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_from_home(nav, state, Page::About);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.page() == Page::About && nav.view(state).debug == 0);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Debug);
+    CHECK(screen_for(HudState{}, nav.view(HudState{})) == Screen::Debug);
+    for (Button button : {Button::Up, Button::Down}) {
+        nav.press(button, state, kSettingItems);
+        CHECK(nav.page() == Page::About && nav.view(state).debug == 0);
+    }
+    nav.tap(-1, state, kSettingItems);
+    CHECK(nav.view(state).debug == 1);
+    nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).debug == kDebugPages - 1);
+    nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.page() == Page::About && nav.view(state).debug == -1);
+    CHECK(screen_for(state, nav.view(state)) == Screen::About);
+    nav.press(Button::Ok, state, kSettingItems);
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(nav.page() == Page::Home);
+    open_from_home(nav, state, Page::About);
+    CHECK(nav.view(state).debug == -1);
+}
+
+// On the problems' page DOWN steps to the next screen of older problems and UP to the one before,
+// round the screens as UP and DOWN go round elsewhere; leaving the page starts it at the first
+// again (HUD-046).
+void up_and_down_step_the_problem_screens()
+{
+    const HudState state = with_data();
+    Nav nav;
+    open_from_home(nav, state, Page::About);
+    for (int i = 0; i < kDebugPages; ++i) nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).debug == 2 && nav.view(state).log == 0);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.view(state).log == -1);  // the last screen
+    nav.press(Button::Down, state, kSettingItems);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).log == 1);
+    nav.press(Button::Ok, state, kSettingItems);
+    for (int i = 0; i < kDebugPages; ++i) nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).debug == 2 && nav.view(state).log == 0);
+
+    // The problems' page lists every problem kept; the screens split them.
+    DebugInfo info;
+    for (int i = 0; i < 40; ++i) info.problems.push_back({kNow - i * 60'000, "poll open: ESP_ERR_HTTP_CONNECT"});
+    info.problems_total = 40;
+    const auto lines = debug_lines(info, 2, {"LINK: USB"}, std::nullopt, kNow);
+    CHECK(lines.size() == 41 && lines[0] == "PROBLEMS" && lines[40] == "39M AGO poll open: ESP_ERR_HTTP_CONNECT");
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect body{0, kStatusBarHeight, w, h - kStatusBarHeight};
+        const auto starts = debug_screen_starts(lines, body);
+        CHECK(starts.size() > 2 && starts.front() == 1);
+        for (size_t i = 1; i < starts.size(); ++i) CHECK(starts[i] > starts[i - 1] && starts[i] < lines.size());
+        CHECK((debug_screen_starts({"PROBLEMS", "NONE SINCE BOOT"}, body) == std::vector<size_t>{1}));
+        // Each screen shows its own problems; stepping past the last comes round to the first.
+        Device device;
+        device.debug = info;
+        View view{Page::About};
+        view.debug = 2;
+        const auto shot = [&](int log) {
+            view.log = log;
+            Image image(w, h);
+            render(image.canvas, with_data(), view, Transport::Usb, kNow, Power{}, device);
+            return image;
+        };
+        const int screens = static_cast<int>(starts.size());
+        const Image first = shot(0);
+        const Image second = shot(1);
+        const Image round = shot(screens);
+        const Image last = shot(screens - 1);
+        const Image before = shot(-1);
+        first.save(std::string("debug-problems-1-") + std::to_string(w));
+        last.save(std::string("debug-problems-last-") + std::to_string(w));
+        CHECK(!same(first, second, 0, kStatusBarHeight, w, h - kStatusBarHeight));
+        CHECK(same(first, round, 0, 0, w, h) && same(last, before, 0, 0, w, h));
+    }
+}
+
+// The problem log keeps the latest kCapacity, the newest first, counts all, and folds and cuts each.
+void the_problem_log_keeps_the_latest_newest_first()
+{
+    ProblemLog log;
+    CHECK(log.newest_first().empty() && log.total() == 0);
+    const int added = static_cast<int>(ProblemLog::kCapacity) + 3;
+    for (int i = 0; i < added; ++i) log.add(i * 1000, "STAGE " + std::to_string(i));
+    const auto kept = log.newest_first();
+    CHECK(kept.size() == ProblemLog::kCapacity && log.total() == static_cast<size_t>(added));
+    CHECK(!kept.empty() && kept.front().what == "STAGE " + std::to_string(added - 1) &&
+          kept.front().ms == (added - 1) * 1000);
+    CHECK(!kept.empty() && kept.back().what == "STAGE 3");
+    ProblemLog one;
+    one.add(5, "Wi-Fi: Сеть " + std::string(80, 'x'));
+    const auto folded = one.newest_first();
+    CHECK(folded.size() == 1 && folded[0].what.size() <= ProblemLog::kChars &&
+          folded[0].what.rfind("Wi-Fi: Set", 0) == 0);
+}
+
+// The debug pages' lines: a title, the system, the links (HUD-048) and the battery
+// (unknown values as "--"), and the problems with their age, the newest first.
+void the_debug_pages_list_the_system_the_link_and_the_problems()
+{
+    DebugInfo info;
+    info.reset = "PANIC";
+    info.uptime_ms = 2 * 3600 * 1000 + 5 * 60 * 1000;
+    info.heap_k = 191;
+    info.heap_min_k = 150;
+    info.psram_k = 7800;
+    info.woke = "minute";
+    info.full_refreshes = 12;
+    info.partial_refreshes = 340;
+    const int64_t now = 10'000'000;
+    const auto system = debug_lines(info, 0, {"LINK: USB"}, std::nullopt, now);
+    CHECK((system == std::vector<std::string>{"SYSTEM", "RESET: PANIC", "UP 2H05M", "HEAP 191K, MIN 150K",
+                                             "PSRAM 7800K FREE", "WOKE: MINUTE",
+                                             "REFRESHES: 12 FULL, 340 PARTIAL"}));
+    info.rssi = -55;
+    info.poll_ms = now - 30'000;
+    info.mv = 3950;
+    info.ma = -25;
+    info.percent = 78;
+    info.external = true;
+    info.charging = false;
+    info.run = "LAST 2H24M -254MAH -105MA";
+    const auto link = debug_lines(info, 1, {"LINK: WI-FI", "TOKEN: SET"}, 12'000, now);
+    CHECK((link == std::vector<std::string>{"LINK & BATTERY", "LINK: WI-FI", "TOKEN: SET", "WI-FI: -55 DBM",
+                                           "DATA: 12S AGO", "POLL: 30S AGO", "BATTERY: 78%, 3950 MV, -25 MA",
+                                           "CHARGER: HELD BY ECO CHARGE", "LAST 2H24M -254MAH -105MA"}));
+    DebugInfo bare;
+    const auto unknown = debug_lines(bare, 1, {"LINK: NONE", "TOKEN: NOT SET"}, std::nullopt, now);
+    CHECK((unknown == std::vector<std::string>{"LINK & BATTERY", "LINK: NONE", "TOKEN: NOT SET", "WI-FI: NOT JOINED",
+                                              "DATA: NONE", "POLL: NONE", "BATTERY: --%, -- MV, -- MA",
+                                              "CHARGER: ON BATTERY"}));
+    const auto bare_system = debug_lines(bare, 0, {"LINK: USB"}, std::nullopt, now);
+    CHECK(bare_system.size() > 3 && bare_system[3] == "HEAP --K, MIN --K");
+    CHECK(debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now) ==
+          (std::vector<std::string>{"PROBLEMS", "NONE SINCE BOOT"}));
+    bare.problems = {{now - 90'000, "http: open ESP_FAIL"}, {now - 3 * 3600 * 1000, "INT unused"}};
+    bare.problems_total = 2;
+    CHECK(debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now) ==
+          (std::vector<std::string>{"PROBLEMS", "1M AGO http: open ESP_FAIL", "3H00M AGO INT unused"}));
+    bare.problems_total = 30;
+    CHECK(debug_lines(bare, 1, {"LINK: USB"}, 0, now)[3] == "DATA: NOW");
+    const auto many = debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now);
+    CHECK(!many.empty() && many.front() == "PROBLEMS, LAST 2 OF 30");
+    DebugInfo cable;
+    cable.external = true;
+    const auto charging = debug_lines(cable, 1, {"LINK: USB"}, std::nullopt, now);
+    CHECK(charging.size() > 6 && charging[6] == "CHARGER: CHARGING");
+}
+
+// A debug page writes its lines inside the frame below the status bar, black and white, in both
+// orientations (HUD-046).
+void the_debug_page_writes_its_lines()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        device.debug.reset = "POWER ON";
+        device.debug.uptime_ms = 3'600'000;
+        device.debug.heap_k = 191;
+        device.debug.heap_min_k = 150;
+        device.debug.psram_k = 7800;
+        device.debug.woke = "button";
+        device.debug.mv = 3950;
+        device.debug.ma = -25;
+        device.debug.percent = 78;
+        device.debug.run = "NOW 2H10M -54MAH -25MA";
+        for (int i = 0; i < 12; ++i)
+            device.debug.problems.push_back({kNow - i * 60'000, "wifi: esp_wifi_connect ESP_ERR_WIFI_CONN"});
+        device.debug.problems_total = 14;
+        View view{Page::About};
+        for (int page = 0; page < kDebugPages; ++page) {
+            view.debug = page;
+            Image image(w, h);
+            render(image.canvas, with_data(), view, Transport::Usb, kNow, Power{}, device);
+            image.save(std::string("debug-") + std::to_string(page) + "-" + std::to_string(w));
+            CHECK(image.only_black_and_white());
+            const auto bands = row_bands(image, kStatusBarHeight + 1, h);
+            const size_t lines =
+                debug_lines(device.debug, page, {"LINK: USB", "TOKEN: SET"}, std::nullopt, kNow).size();
+            // Every line drawn (a long one wrapped standing tall), or as many problems as fit and at
+            // least eight.
+            CHECK(bands.size() >= std::min<size_t>(lines, 9));
+            CHECK(w < h || page == 2 || bands.size() == lines);
+            CHECK(image.black(0, h - 4, w, 4) == 0 && image.black(w - 4, kStatusBarHeight, 4, h - kStatusBarHeight) == 0);
+        }
     }
 }
 
@@ -3304,8 +3457,6 @@ void the_about_page_shows_its_lines_and_the_problem()
         device.firmware.app_partition = 1536000;
         device.firmware.nvs_used = 37;
         device.firmware.nvs_total = 630;
-        device.firmware.current_ma = -38;
-        device.firmware.run = "LAST 2H10M -54MAH -25MA";
         Image fine(w, h);
         Image problem(w, h);
         render(fine.canvas, with_data(), View{Page::About}, Transport::Usb, kNow, Power{}, device);
@@ -3313,10 +3464,9 @@ void the_about_page_shows_its_lines_and_the_problem()
         fine.save(std::string("about-") + std::to_string(w));
         problem.save(std::string("about-problem-") + std::to_string(w));
         CHECK(fine.only_black_and_white());
-        // The title, five lines about the firmware, then the battery (HUD-043) and the links
-        // (HUD-048): one line each standing wide, two each standing tall.
+        // The title, five lines about the firmware and the hint at what OK steps to (HUD-046).
         const auto bands = row_bands(fine, kStatusBarHeight + 1, h);
-        CHECK(bands.size() == (w > h ? 8U : 10U));
+        CHECK(bands.size() == 7U);
         // The problem boxed at the bottom, which is empty without one.
         CHECK(fine.black(0, h - 56, w, 56) == 0);
         CHECK(problem.black(0, h - 56, w, 56) > 300);
@@ -4533,7 +4683,6 @@ int main(int argc, char **argv)
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
         {"settings_tells_why_wifi_is_off_and_when_there_is_no_data", settings_tells_why_wifi_is_off_and_when_there_is_no_data},
-        {"about_joins_its_battery_and_link_lines_when_wide", about_joins_its_battery_and_link_lines_when_wide},
         {"with_the_sound_off_a_new_wait_takes_over_without_a_beep", with_the_sound_off_a_new_wait_takes_over_without_a_beep},
         {"with_mascots_off_agent_draws_none", with_mascots_off_agent_draws_none},
         {"the_settings_page_draws_its_lines", the_settings_page_draws_its_lines},
@@ -4567,11 +4716,15 @@ int main(int argc, char **argv)
         {"views_are_kept_per_orientation", views_are_kept_per_orientation},
         {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
         {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
-        {"about_shows_the_battery_current", about_shows_the_battery_current},
         {"the_accelerometer_is_read_less_often_on_battery", the_accelerometer_is_read_less_often_on_battery},
         {"the_touch_int_level_follows_the_gt911_trigger", the_touch_int_level_follows_the_gt911_trigger},
         {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},
         {"about_shows_the_battery_run", about_shows_the_battery_run},
+        {"about_ok_steps_round_its_views", about_ok_steps_round_its_views},
+        {"the_problem_log_keeps_the_latest_newest_first", the_problem_log_keeps_the_latest_newest_first},
+        {"up_and_down_step_the_problem_screens", up_and_down_step_the_problem_screens},
+        {"the_debug_pages_list_the_system_the_link_and_the_problems", the_debug_pages_list_the_system_the_link_and_the_problems},
+        {"the_debug_page_writes_its_lines", the_debug_page_writes_its_lines},
         {"a_battery_run_survives_its_encoding", a_battery_run_survives_its_encoding},
         {"about_opens_from_its_tile_and_held_ok_goes_home", about_opens_from_its_tile_and_held_ok_goes_home},
         {"the_about_tile_marks_a_problem", the_about_tile_marks_a_problem},

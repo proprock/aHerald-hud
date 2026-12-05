@@ -1,5 +1,7 @@
 #include "nav.h"
 
+#include <algorithm>
+
 namespace hud {
 
 namespace {
@@ -40,6 +42,8 @@ void Nav::move_to(Page page)
 {
     if (page == page_) return;
     city_ = false;
+    debug_ = -1;
+    log_ = 0;
     close_wifi();
     if (page == Page::Home) tile_ = tile_index(page_);
     if (page == Page::Settings) setting_ = 0;
@@ -73,8 +77,19 @@ Action Nav::press(Button button, const HudState &state, int settings)
             setting_ = wrap(setting_ + step, settings);
         }
         return Action::None;
-    case Page::About:  // one view, nothing to change (HUD-023)
-        if (button == Button::LongOk) move_to(Page::Home);
+    case Page::About:
+        // OK steps round About's views as on the other pages: About, then the debug pages (HUD-046);
+        // they are not kept as the page's default.
+        if (button == Button::LongOk) {
+            move_to(Page::Home);
+        } else if (button == Button::Ok) {
+            debug_ = debug_ + 1 < kDebugPages ? debug_ + 1 : -1;
+            log_ = 0;
+        } else if (debug_ == kDebugPages - 1) {
+            // On the problems' page UP and DOWN step round its screens, DOWN to older problems; the
+            // page takes the step modulo its screens.
+            log_ = std::clamp(log_ + step, -1000, 1000);
+        }
         return Action::None;
     default:
         if (button == Button::Ok) return Action::ChangeView;
@@ -317,6 +332,10 @@ View Nav::view(const HudState &state) const
     view.with_password = with_password_;
     view.keyboard = city_ ? city_keys_ : keyboard_;
     view.joined = joined_;
+    if (page_ == Page::About) {
+        view.debug = debug_;
+        view.log = log_;
+    }
     return view;
 }
 

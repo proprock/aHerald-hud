@@ -85,16 +85,20 @@ run a command. The wire format is aHerald's
   needs `aherald --hud-provision` once over USB for the token. A failed join offers TRY AGAIN,
   PASSWORD and BACK.
 - **About**: opened from its tile on Home, over any problem like Settings: the firmware's version with
-  its commit (see Build),
-  its commit's date in UTC (a reproducible build has no build time), the app partition's size, the
-  image's share of it and the free room ("APP 1.2M OF 1.5M", "277K FREE"), how full NVS is, the
-  battery's average current from the fuel gauge ("BATTERY -38 MA", drawn negative, charging positive),
-  the run on battery ("NOW 2H10M -54MAH -25MA" while unplugged, "LAST ..." once the cable is back: how
-  long, the charge used and the average current, kept across a restart), then the link and whether
-  aHerald's token is set (never the token itself or the Wi-Fi password; the data's age is the status
-  bar's STALE), and at the bottom the problem, if any. Standing wide, the battery's two lines are one
-  and the link's two are one, their parts parted by a dot in the middle as on the
-  Weather page; standing tall each has its line (HUD-048). OK held goes Home.
+  its commit (see Build), its commit's date in UTC (a reproducible build has no build time), the app
+  partition's size, the image's share of it and the free room ("APP 1.2M OF 1.5M", "277K FREE"), how
+  full NVS is, a small hint at what OK steps to, and at the bottom the problem, if any. OK held goes
+  Home.
+  OK or a tap steps round About's views as on the other pages: About, then three debug pages
+  (HUD-046), then About again; the view is not kept as the page's default. SYSTEM: why the device
+  last started, uptime, free heap and its lowest, free PSRAM, what last woke the display, refreshes
+  since boot. LINK & BATTERY: the link, whether aHerald's token is set (never the token), the Wi-Fi
+  signal, the data's and the last poll's age, the
+  battery's charge, voltage and current, whether the charger charges or eco charge holds it, the run
+  on battery. PROBLEMS: the last hundred since boot, the newest first, each with its age, stage and
+  error, a screen at a time ("PROBLEMS 2/4"): DOWN steps to the next screen of older ones, UP back,
+  round as elsewhere. They are redrawn with the minute. They never show the Wi-Fi password, the token, aHerald's
+  URL or snapshot content; the problems live in RAM only, so a restart clears them.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep (unless the
   wait sound is off) and this page over whatever was on, black on white like the others: the agent
   (unless its mascot stands for it) and `WAITS` at the left and how long at the right, the session

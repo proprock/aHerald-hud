@@ -13,6 +13,7 @@ namespace {
 constexpr uint8_t kStateOfCharge = 0x2C;
 // AverageCurrent(), a standard command: two bytes, little-endian, signed, in mA (TI SLUUBD4).
 constexpr uint8_t kAverageCurrent = 0x0C;
+constexpr uint8_t kVoltage = 0x08;  // the cell's voltage, mV (HUD-046)
 // RemainingCapacity(), a standard command: two bytes, little-endian, unsigned, in mAh (TI SLUUBD4).
 constexpr uint8_t kRemainingCapacity = 0x10;
 constexpr uint32_t kI2cClockHz = 400000;
@@ -72,6 +73,13 @@ std::optional<int> battery_current_ma()
     const auto word = read_word(kAverageCurrent);
     if (!word) return std::nullopt;
     return static_cast<int16_t>(*word);
+}
+
+std::optional<int> battery_voltage_mv()
+{
+    const auto word = read_word(kVoltage);
+    if (!word) return std::nullopt;
+    return static_cast<int>(*word);
 }
 
 std::optional<int> battery_remaining_mah()

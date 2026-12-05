@@ -757,6 +757,46 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
     }
 }
 
+// A debug page (HUD-046): its title at 3 on every screen, then its lines from the left at one size,
+// 3 when every line fits the width at it, else 2 with a line that still does not fit wrapped.
+constexpr int kDebugGap = 10;
+constexpr int kDebugTitleScale = 3;
+
+int debug_body_scale(const std::vector<std::string> &lines, int width)
+{
+    int scale = 3;
+    for (size_t i = 1; i < lines.size(); ++i) scale = std::min(scale, std::max(2, fit(lines[i], 3, width)));
+    return scale;
+}
+
+// The top of a screen's first line under the title.
+int debug_lines_top(const Rect &body)
+{
+    return body.y + kMargin + kFontHeight * kDebugTitleScale + 2 * kDebugGap;
+}
+
+void debug_page(Canvas &canvas, const Rect &body, const std::vector<std::string> &lines, int screen)
+{
+    if (lines.empty()) return;
+    const int width = body.w - 2 * kMargin;
+    const std::vector<size_t> starts = debug_screen_starts(lines, body);
+    const int count = static_cast<int>(starts.size());
+    const int shown = ((screen % count) + count) % count;
+    std::string title = lines[0];
+    if (count > 1) title += " " + std::to_string(shown + 1) + "/" + std::to_string(count);
+    text(canvas, body.x + kMargin, body.y + kMargin, title, fit(title, kDebugTitleScale, width));
+    const int scale = debug_body_scale(lines, width);
+    const int height = kFontHeight * scale;
+    const size_t end = shown + 1 < count ? starts[static_cast<size_t>(shown) + 1] : lines.size();
+    int y = debug_lines_top(body);
+    for (size_t i = starts[static_cast<size_t>(shown)]; i < end; ++i) {
+        for (const std::string &part : lines_of(lines[i], chars_in(width, scale))) {
+            text(canvas, body.x + kMargin, y, part, scale);
+            y += height + kDebugGap;
+        }
+    }
+}
+
 // The About page (HUD-023), in the owner's layout: "aHerald HUD" large in the middle of the top
 // third, then the version a little larger than the lines under it, all centred in the room between
 // the title and the problem, which is boxed at the bottom when there is one.
@@ -781,7 +821,11 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const s
     constexpr int kGap = 14;
     int block = 0;
     for (size_t i = 0; i < lines.size(); ++i) block += kFontHeight * (i == 0 ? large : small) + kGap;
-    block -= kGap;
+    // The hint at what OK steps to, small under the lines (HUD-046).
+    const std::string dot = std::string(" ") + kBullet + " ";
+    const std::string hint = "OK: SYSTEM" + dot + "LINK" + dot + "PROBLEMS";
+    const int hint_scale = fit(hint, 2, width);
+    block += kGap + kFontHeight * hint_scale;
     // Centred in the room under the title; in portrait, where that leaves a tall gap, half as far
     // from the title (the owner, 2026-12-04).
     int y = body.y + third + (bottom - body.y - third - block) / 2;
@@ -798,6 +842,7 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const s
         centered(canvas, body, y, lines[i], scale);
         y += kFontHeight * (i == 0 ? large : small) + kGap;
     }
+    centered(canvas, body, y + kGap, hint, hint_scale);
 
     if (problem.empty()) return;
     const Rect box{body.x + kMargin, problem_top, width, 0};
@@ -1109,7 +1154,7 @@ Screen screen_for(const HudState &state, const View &view)
         return view.wifi != WifiStep::Off ? Screen::Wifi : Screen::Settings;
     }
     // About says what is wrong, so it shows over every problem too (HUD-023).
-    if (view.page == Page::About) return Screen::About;
+    if (view.page == Page::About) return view.debug >= 0 ? Screen::Debug : Screen::About;
     if (view.page == Page::Home) return Screen::Home;
     // The clock runs on the board's RTC without data and over a problem (HUD-013).
     if (view.page == Page::Clock) return Screen::Clock;
@@ -1183,10 +1228,15 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
     case Screen::Quota:
         quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota, stand_of(area)));
         break;
+    case Screen::Debug: {
+        const std::vector<std::string> links = link_lines(state, transport, local_ms, device);
+        const std::optional<int64_t> age =
+            state.snapshot() ? std::optional<int64_t>(state.silent_ms(local_ms)) : std::nullopt;
+        debug_page(canvas, body, debug_lines(device.debug, view.debug, links, age, local_ms), view.log);
+        break;
+    }
     case Screen::About:
-        about_page(canvas, body, state,
-                   about_page_lines(device.firmware, link_lines(state, transport, local_ms, device),
-                                    body.w > body.h));
+        about_page(canvas, body, state, about_lines(device.firmware));
         break;
     }
 }
@@ -1196,6 +1246,27 @@ void render(Canvas &canvas, const HudState &state, const View &view, Transport t
 {
     render(canvas, Rect{0, 0, canvas.width(), canvas.height()}, state, view, transport,
            local_ms, power, device);
+}
+
+std::vector<size_t> debug_screen_starts(const std::vector<std::string> &lines, const Rect &body)
+{
+    std::vector<size_t> starts{1};
+    const int width = body.w - 2 * kMargin;
+    const int scale = debug_body_scale(lines, width);
+    const int height = kFontHeight * scale;
+    const int top = debug_lines_top(body);
+    const int bottom = body.y + body.h - kMargin;
+    int y = top;
+    for (size_t i = 1; i < lines.size(); ++i) {
+        const int parts = static_cast<int>(lines_of(lines[i], chars_in(width, scale)).size());
+        const int room = parts * (height + kDebugGap) - kDebugGap;
+        if (y + room > bottom && i != starts.back()) {
+            starts.push_back(i);
+            y = top;
+        }
+        y += parts * (height + kDebugGap);
+    }
+    return starts;
 }
 
 }  // namespace hud
