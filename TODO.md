@@ -489,6 +489,10 @@ and polling; and on battery with no saved network in reach.
     POWER_LOCK go low and the board loses power; it comes back as the board's power button brings it.
     If it is still running 2 s later (the cable came), it holds its power again and logs a problem.
   - Depends on HUD-044 (deep sleep).
+  Implemented on `feature/HUD-049-sleep-power-off` (2026-12-05): the confirmation in `hud::Nav`
+  (`on_power`, `tick`, `View::armed`, `View::unplug`), the buttons in `settings_lines` and
+  `settings_button`, `off_label`; `app::power_off()` in `main/app/deep_sleep.*`. Host tests and
+  `idf.py build` ran locally; the hand checks below are open.
   Acceptance: host tests for the confirmation (arm, act, cancel by moving, leaving or time, nothing
   on the cable), the labels and the buttons' place and taps in both orientations; `idf.py build`.
   Hand check on the Sticky (defined before implementing): (1) on battery, SLEEP then OK again shows

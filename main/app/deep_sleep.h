@@ -12,6 +12,11 @@ namespace app {
 // Call with the panel in standby and the last frame on it.
 esp_err_t deep_sleep_start();
 
+// Switches the board off (HUD-049): POWER_HOLD and POWER_LOCK low, so on battery it loses power and
+// comes back as its power button brings it. Returns only when it is still running 2 s later (the
+// cable powers it), having held its power again.
+esp_err_t power_off();
+
 // After a wake by a button: waits, at most a few seconds, until no button is down, so the press
 // that woke the device only wakes it. Call before the buttons start.
 void deep_sleep_wait_released();

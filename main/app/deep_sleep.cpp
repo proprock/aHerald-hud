@@ -68,6 +68,20 @@ esp_err_t deep_sleep_start()
     esp_deep_sleep_start();
 }
 
+esp_err_t power_off()
+{
+    const auto hold = static_cast<gpio_num_t>(PIN_POWER_HOLD);
+    const auto lock = static_cast<gpio_num_t>(PIN_POWER_LOCK);
+    gpio_set_level(static_cast<gpio_num_t>(PIN_BUZZER), 0);
+    gpio_set_level(lock, 0);
+    gpio_set_level(hold, 0);
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    // Still here: something else powers the board. Hold it again, as board_init() does.
+    gpio_set_level(hold, 1);
+    gpio_set_level(lock, 1);
+    return ESP_ERR_INVALID_STATE;
+}
+
 void deep_sleep_wait_released()
 {
     if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT1) return;
