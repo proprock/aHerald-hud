@@ -475,6 +475,29 @@ and polling; and on battery with no saved network in reach.
   a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
   asleep the battery level is recorded and compared with an hour awake without a network.
 
+- [ ] **HUD-049 — SLEEP and POWER OFF buttons at the bottom of Settings.**
+  Asked by the owner on 2026-12-05: put the device to deep sleep or switch it off by hand.
+  - Two buttons in one row under Settings' items, SLEEP at the left and POWER OFF at the right;
+    UP and DOWN reach them as the items after WI-FI, OK or a tap presses them.
+  - Decided by the owner on 2026-12-05: a second press confirms. The first turns the button into
+    `SLEEP? OK` or `OFF? OK`; the second within 5 s acts; moving away, leaving Settings or 5 s
+    without it cancels.
+  - Decided by the owner on 2026-12-05: on external power both are off and read `UNPLUG FIRST`
+    (the board cannot switch itself off while USB powers it, and the cable would wake it at once).
+  - SLEEP: as HUD-044's sleep, the status bar `SLEEPING SINCE HH:MM`; UP, DOWN, OK or the cable wake
+    it. POWER OFF: the status bar `OFF SINCE HH:MM` (`OFF` without a clock), then POWER_HOLD and
+    POWER_LOCK go low and the board loses power; it comes back as the board's power button brings it.
+    If it is still running 2 s later (the cable came), it holds its power again and logs a problem.
+  - Depends on HUD-044 (deep sleep).
+  Acceptance: host tests for the confirmation (arm, act, cancel by moving, leaving or time, nothing
+  on the cable), the labels and the buttons' place and taps in both orientations; `idf.py build`.
+  Hand check on the Sticky (defined before implementing): (1) on battery, SLEEP then OK again shows
+  `SLEEPING SINCE` and the current drops; UP wakes it; (2) a single SLEEP press reverts after 5 s
+  and after DOWN; (3) POWER OFF twice shows `OFF SINCE`, the board is off (no USB enumeration after
+  plugging into a charger-only port, no response to UP/DOWN); note what brings it back (OK held,
+  the cable); (4) on the cable both read `UNPLUG FIRST` and do nothing; (5) taps on both buttons do
+  the same as OK.
+
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
   held full ages faster. The BQ25616 charger's EN_BAT_CHGn (GPIO 39, `PIN_BAT_CHG_EN`, active low) is
