@@ -432,6 +432,9 @@ and polling; and on battery with no saved network in reach.
      failure goes to the problem log. Hand check: on battery a new wait shows within a minute, the
      Wi-Fi screen scans and joins, no `poll open` problems pile up; then a night's run against the
      baseline.
+     Hand results (owner, 2026-12-05, on battery, combined build with HUD-044, HUD-049 and HUD-050,
+     Wi-Fi to aHerald): a new wait showed in about 10 s; the Wi-Fi screen scans and joins. Open: the
+     problem log after a while on battery, then the night's run.
   8. The GT911's own draw: measure it (About's current with touch powered and in its sleep mode)
      before deciding; its sleep mode cannot be woken by a tap, so only its green or gesture mode
      could stay.
