@@ -3202,6 +3202,36 @@ void a_battery_run_survives_its_encoding()
 
 // About opens from its tile, shows over any problem like Settings, and ignores UP and DOWN; OK
 // held goes Home with its tile selected. It is not on the ring.
+// A show request's view on About opens the screens its OK steps through, the problems' later
+// screens after them, and the answer numbers them alike; other pages keep their views in Prefs
+// (HUD-051, aHerald's AH-361).
+void a_show_request_opens_about_views()
+{
+    HudState state;
+    Nav nav;
+    nav.show(Page::About);
+    CHECK(nav.own_view() == 0);
+    CHECK(nav.show_view(2));
+    CHECK(nav.view(state).debug == 1 && nav.own_view() == 2);
+    CHECK(nav.show_view(3));
+    CHECK(nav.view(state).debug == 2 && nav.view(state).log == 0 && nav.own_view() == 3);
+    CHECK(nav.show_view(6));
+    CHECK(nav.view(state).debug == 2 && nav.view(state).log == 3 && nav.own_view() == 6);
+    // As the buttons: DOWN steps on from the screen shown, OK goes back to About.
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).log == 4 && nav.own_view() == 7);
+    nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).debug == -1 && nav.own_view() == 0);
+    CHECK(nav.show_view(1) && nav.show_view(0));
+    CHECK(nav.view(state).debug == -1);
+    CHECK(nav.show_view(-1) && nav.view(state).debug == -1);
+    // Another page: Prefs keep its view.
+    nav.show(Page::Clock);
+    CHECK(!nav.show_view(1));
+    CHECK(!nav.own_view().has_value());
+    CHECK(nav.view(state).debug == -1);
+}
+
 void about_opens_from_its_tile_and_held_ok_goes_home()
 {
     const HudState state = with_data();
@@ -4727,6 +4757,7 @@ int main(int argc, char **argv)
         {"the_debug_page_writes_its_lines", the_debug_page_writes_its_lines},
         {"a_battery_run_survives_its_encoding", a_battery_run_survives_its_encoding},
         {"about_opens_from_its_tile_and_held_ok_goes_home", about_opens_from_its_tile_and_held_ok_goes_home},
+        {"a_show_request_opens_about_views", a_show_request_opens_about_views},
         {"the_about_tile_marks_a_problem", the_about_tile_marks_a_problem},
         {"the_about_page_shows_its_lines_and_the_problem", the_about_page_shows_its_lines_and_the_problem},
         {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},

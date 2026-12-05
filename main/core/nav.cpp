@@ -161,6 +161,16 @@ void Nav::show(Page page)
     move_to(page);
 }
 
+bool Nav::show_view(int)
+{
+    return false;
+}
+
+std::optional<int> Nav::own_view() const
+{
+    return std::nullopt;
+}
+
 void Nav::open_city()
 {
     city_ = true;
