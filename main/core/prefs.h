@@ -79,6 +79,7 @@ struct Device {
     WeatherState weather;           // the city, the forecast and the room (HUD-014)
     FirmwareInfo firmware;          // for the About page (HUD-023)
     DebugInfo debug;                // for the debug pages, read while one shows (HUD-046)
+    bool asleep = false;            // the device is falling asleep: the status bar says so (HUD-044)
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with
