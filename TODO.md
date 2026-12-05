@@ -483,8 +483,9 @@ and polling; and on battery with no saved network in reach.
   Asked by the owner on 2026-12-05, before HUD-047: the link, the data's age and the token's state
   leave Settings for About, under the battery's lines (HUD-043). Standing tall each keeps its line;
   standing wide the battery's lines become one and the links' one, parted by " · " (`kBullet`) as on
-  the Weather page. Settings keeps only its items. Fresh data of this second reads `DATA: JUST NOW`
-  instead of `now AGO`. Depends on HUD-043's About lines (its branch). Done on
+  the Weather page. Settings keeps only its items. Then (owner, same day) the token's line reads
+  `TOKEN`, and the data's age (`DATA: ... AGO`, which said `now AGO` for fresh data) leaves the page:
+  the status bar's `STALE` tells it, and HUD-046's debug page will. Depends on HUD-043's About lines (its branch). Done on
   `feature/HUD-048-about-info`: host tests, `.pgm` pages, `idf.py build`. Remains: the panel in
   both orientations (legible, the wide link line at its smaller size).
 
@@ -517,7 +518,8 @@ and polling; and on battery with no saved network in reach.
   - Candidates for its content, to settle with the owner before implementing: the reason of the
     last restart and the uptime; the last few problems with their stage and time (Wi-Fi, HTTP,
     gauge, panel refresh, a fallback such as touch polling); the link in use, the last good poll and
-    the Wi-Fi signal; free heap and PSRAM; the battery's voltage, current and charge; the run on
+    the Wi-Fi signal; the data's age (`DATA: 12s AGO`, which left About in HUD-048); free heap and
+    PSRAM; the battery's voltage, current and charge; the run on
     battery (HUD-043); what woke the display loop last (`cause`), counts of refreshes by kind.
   - What a log keeps lives in a small ring in RAM (not NVS, which wears), filled by the device glue
     through one function; the lines and the page's layout are decided in `main/core/` with host

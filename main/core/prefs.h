@@ -75,8 +75,8 @@ struct Device {
 // '>' (the last names the Wi-Fi network joined, HUD-035).
 std::vector<std::string> settings_lines(const Device &device, int selected);
 
-// The lines about the links, on the About page since HUD-048: the link, the age of the data and
-// whether aHerald's token is set (never the token).
+// The lines about the links, on the About page since HUD-048: the link and whether aHerald's token
+// is set (never the token).
 std::vector<std::string> link_lines(const HudState &state, Transport transport, int64_t local_ms,
                                     const Device &device);
 

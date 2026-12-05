@@ -2306,12 +2306,10 @@ void settings_lists_the_items_and_the_link()
                                                "  CITY: NONE", "  WI-FI: NOT JOINED"};
     CHECK(items == expected);
     CHECK((link_lines(state, Transport::Usb, kNow + 12'000, device) ==
-           std::vector<std::string>{"LINK: USB", "DATA: 12s AGO", "TOKEN: SET"}));
-    // Data of this very second is "JUST NOW", not "now AGO".
-    CHECK(link_lines(state, Transport::Usb, kNow, device)[1] == "DATA: JUST NOW");
+           std::vector<std::string>{"LINK: USB", "TOKEN: SET"}));
     // Stale data means no live link; the page names the last one (HUD-029).
     CHECK((link_lines(state, Transport::WiFi, kNow + 120'000, Device{}) ==
-           std::vector<std::string>{"LINK: NONE, LAST WI-FI", "DATA: STALE, 2m AGO", "TOKEN: NOT SET"}));
+           std::vector<std::string>{"LINK: NONE, LAST WI-FI", "TOKEN: NOT SET"}));
 }
 
 // Without provisioning or data Settings still works; a Wi-Fi that failed to start says why.
@@ -2322,7 +2320,7 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
     const std::vector<std::string> lines = settings_lines(device, 0);
     CHECK(lines.size() == 5 && lines[4] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
     CHECK((link_lines(nothing, Transport::None, kNow, device) ==
-           std::vector<std::string>{"LINK: NONE", "DATA: NONE YET", "TOKEN: SET"}));
+           std::vector<std::string>{"LINK: NONE", "TOKEN: SET"}));
 }
 
 // About standing wide (HUD-048): the battery's lines become one and the links one, joined by " · " as
@@ -2333,16 +2331,16 @@ void about_joins_its_battery_and_link_lines_when_wide()
     info.version = "0.2.0";
     info.current_ma = -38;
     info.run = "LAST 2H10M -54MAH -25MA";
-    const std::vector<std::string> links = {"LINK: USB", "DATA: 12s AGO", "TOKEN: SET"};
+    const std::vector<std::string> links = {"LINK: USB", "TOKEN: SET"};
     const std::string dot = std::string(" ") + kBullet + " ";
     // Under "VERSION 0.2.0", "APP SIZE UNKNOWN" and "NVS UNKNOWN".
     const auto wide = about_page_lines(info, links, true);
     CHECK(wide.size() == 5);
     CHECK(wide.size() == 5 && wide[3] == "BATTERY -38 MA" + dot + "LAST 2H10M -54MAH -25MA");
-    CHECK(wide.size() == 5 && wide[4] == "LINK: USB" + dot + "DATA: 12s AGO" + dot + "TOKEN: SET");
+    CHECK(wide.size() == 5 && wide[4] == "LINK: USB" + dot + "TOKEN: SET");
     const auto tall = about_page_lines(info, links, false);
-    CHECK(tall.size() == 8 && tall[3] == "BATTERY -38 MA" && tall[4] == "LAST 2H10M -54MAH -25MA" &&
-          tall[6] == "DATA: 12s AGO");
+    CHECK(tall.size() == 7 && tall[3] == "BATTERY -38 MA" && tall[4] == "LAST 2H10M -54MAH -25MA" &&
+          tall[6] == "TOKEN: SET");
     info.run.clear();
     const auto one = about_page_lines(info, {}, true);
     CHECK(one.back() == "BATTERY -38 MA");
@@ -3201,9 +3199,9 @@ void the_about_page_shows_its_lines_and_the_problem()
         problem.save(std::string("about-problem-") + std::to_string(w));
         CHECK(fine.only_black_and_white());
         // The title, five lines about the firmware, then the battery (HUD-043) and the links
-        // (HUD-048): one line each standing wide, two and three standing tall.
+        // (HUD-048): one line each standing wide, two each standing tall.
         const auto bands = row_bands(fine, kStatusBarHeight + 1, h);
-        CHECK(bands.size() == (w > h ? 8U : 11U));
+        CHECK(bands.size() == (w > h ? 8U : 10U));
         // The problem boxed at the bottom, which is empty without one.
         CHECK(fine.black(0, h - 56, w, 56) == 0);
         CHECK(problem.black(0, h - 56, w, 56) > 300);

@@ -108,14 +108,7 @@ std::vector<std::string> link_lines(const HudState &state, Transport transport, 
     // Stale data means no live link; the last one is named (HUD-029).
     const bool stale = state.freshness(local_ms) == Freshness::Stale && transport != Transport::None;
     lines.push_back(stale ? std::string("LINK: NONE, LAST ") + link : std::string("LINK: ") + link);
-
-    const std::string age = format_duration(state.silent_ms(local_ms) / 1000);
-    switch (state.freshness(local_ms)) {
-    case Freshness::None: lines.push_back("DATA: NONE YET"); break;
-    case Freshness::Fresh: lines.push_back(age == "now" ? "DATA: JUST NOW" : "DATA: " + age + " AGO"); break;
-    case Freshness::Stale: lines.push_back("DATA: STALE, " + age + " AGO"); break;
-    }
-
+    // The data's age is the status bar's STALE and, later, the debug page's (HUD-046).
     // Whether it is set, never the token itself.
     lines.push_back(device.token_set ? "TOKEN: SET" : "TOKEN: NOT SET");
     return lines;
