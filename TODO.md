@@ -465,6 +465,27 @@ and polling; and on battery with no saved network in reach.
   current) up to 80 % and stops; (3) a restart and a USB port opening in between keep the rule;
   (4) unplugged, the device runs from the battery as before.
 
+- [ ] **HUD-047 — The wait beep's volume; quieter clicks.**
+  Decided by the owner on 2026-12-05. The buzzer is passive, driven by the LEDC at 2400 Hz and 25 %
+  duty today (`sticky_buzzer.cpp`); a piezo is loudest at 50 % duty and at its resonance.
+  - The wait beep (a session starts to wait) gets a volume in Settings, `LOW`, `MID`, `HIGH`, kept
+    in NVS with the other preferences; default `HIGH`; it sounds at the buzzer's resonant frequency.
+    The steps' duties are chosen by ear on the Sticky.
+  - Clicks (HUD-042) are only feedback that a press or tap was taken, like a phone's taptic: one
+    fixed quiet sound, low duty and off the resonance; not affected by the wait volume. The click
+    sound switch stays as it is.
+  - First, a hand sweep on the Sticky to find the resonance: a throwaway build beeps 2000 to
+    4500 Hz in steps of 250 Hz at one duty, the owner says which is loudest; then the same for a
+    few duties at that frequency to pick `LOW`, `MID`, `HIGH` and the click's sound. The build is not
+    committed; the chosen numbers are recorded here.
+  - `sticky_buzzer` gains a beep of a given frequency, duty and length (a local change, recorded in
+    `NOTICE.md`); the volume's steps and what each sound uses live in `main/core/` with host tests.
+  - Depends on nothing.
+  Acceptance: host tests for the setting (its default, NVS encoding, the Settings line) and for the
+  sounds each event uses; `idf.py build`. Hand check on the Sticky: each wait volume is audibly
+  different and `HIGH` is the loudest the buzzer gives; clicks are quiet but heard; a restart keeps
+  the volume; on battery the beeps sound whole (HUD-043's lock).
+
 ## Diagnostics
 
 - [ ] **HUD-046 — A debug page from About.**
