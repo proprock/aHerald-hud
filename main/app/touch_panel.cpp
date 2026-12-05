@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include "app_event.h"
+#include "debug_log.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_attr.h"
@@ -82,6 +83,7 @@ bool use_int()
     if (result == ESP_OK) result = esp_sleep_enable_gpio_wakeup();
     if (result != ESP_OK) {
         ESP_LOGW(kTag, "INT unused, polling: %s", esp_err_to_name(result));
+        debug_problem("touch INT unused, polling", result);
         gpio_intr_disable(kInt);
         return false;
     }

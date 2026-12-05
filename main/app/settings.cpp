@@ -1,5 +1,6 @@
 #include "settings.h"
 
+#include "debug_log.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -90,6 +91,7 @@ void load_networks()
                 s_networks = std::move(*networks);
             } else {
                 ESP_LOGW(kTag, "the saved networks are unreadable; provision again");
+                debug_problem("nvs: saved networks unreadable");
             }
         }
     } else {

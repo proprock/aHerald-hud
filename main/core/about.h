@@ -17,10 +17,6 @@ struct FirmwareInfo {
     uint32_t app_partition = 0;  // its partition's bytes; 0 when unknown
     uint32_t nvs_used = 0;       // NVS entries in use, of nvs_total; nvs_total 0 when unknown
     uint32_t nvs_total = 0;
-    // The battery's average current from the fuel gauge, mA: negative drawn, positive charging;
-    // empty when there is no reading (HUD-043). Not firmware, but About is where it is shown.
-    std::optional<int> current_ma;
-    std::string run;  // battery_run_line() for the last run on battery; empty for none (HUD-043)
 };
 
 // A run on battery (HUD-043): from the cable going to its coming back, by the RTC's UTC seconds and
@@ -36,17 +32,11 @@ struct BatteryRun {
 // seen on the cable; needs both readings. True when `run` changed (to be saved).
 bool battery_run_update(std::optional<BatteryRun> &run, bool external, std::optional<int64_t> utc,
                         std::optional<int> mah);
-// "NOW 2H10M -54MAH -25MA" while it goes on (measured to now), "LAST ..." once it ended: how long,
+// For the LINK & BATTERY view (HUD-046): "NOW 2H10M -54MAH -25MA" while it goes on (measured to now), "LAST ..." once it ended: how long,
 // the charge used and the average current; the charge only with a reading, the average from a
 // minute on; empty without a run. Short enough for the larger font in portrait.
 std::string battery_run_line(const std::optional<BatteryRun> &run, int64_t now_utc,
                              std::optional<int> now_mah);
-// The About page's lines (HUD-048): about_lines(), then `links` (link_lines()). Standing wide, the
-// battery's lines become one, and the links one, their parts joined by " · " (kBullet) as on the
-// Weather page; standing tall each keeps its own line.
-std::vector<std::string> about_page_lines(const FirmwareInfo &info, const std::vector<std::string> &links,
-                                          bool wide);
-
 // For NVS: 24 bytes, little-endian; anything else decodes as no run.
 std::vector<uint8_t> encode_battery_run(const BatteryRun &run);
 std::optional<BatteryRun> decode_battery_run(const std::vector<uint8_t> &bytes);
@@ -57,8 +47,8 @@ std::string format_size(uint32_t bytes);
 // The hint on Home's About tile: "VERSION 0.2.0"; empty without a version.
 std::string about_hint(const FirmwareInfo &info);
 
-// The About page's lines under its title: the version, the date, the app partition, its free room,
-// how full NVS is and the battery's current.
+// The About page's lines under its title: the version, the date, the app partition, its free room
+// and how full NVS is; the battery and the links are on its LINK & BATTERY view (HUD-046).
 std::vector<std::string> about_lines(const FirmwareInfo &info);
 
 }  // namespace hud

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "about.h"
+#include "debug.h"
 #include "hud_state.h"
 #include "clock.h"
 #include "pages.h"
@@ -77,6 +78,7 @@ struct Device {
     std::optional<int> utc_offset;  // the last offset the host sent, kept in NVS
     WeatherState weather;           // the city, the forecast and the room (HUD-014)
     FirmwareInfo firmware;          // for the About page (HUD-023)
+    DebugInfo debug;                // for the debug pages, read while one shows (HUD-046)
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with
