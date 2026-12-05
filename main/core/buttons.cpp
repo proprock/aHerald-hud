@@ -46,6 +46,7 @@ Tone wait_tone(Volume volume)
 {
     int duty = kWaitDutyHigh;
     switch (volume) {
+    case Volume::Off: return {};
     case Volume::Low: duty = kWaitDutyLow; break;
     case Volume::Mid: duty = kWaitDutyMid; break;
     case Volume::High: break;

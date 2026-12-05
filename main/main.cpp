@@ -449,7 +449,7 @@ extern "C" void app_main()
             // sound is off.
             draw = true;
             cause = "wait";
-            if (nav.on_new_wait(device.prefs)) beep(hud::wait_tone(device.prefs.volume));
+            if (nav.on_new_wait(device.prefs)) beep(hud::wait_tone(device.prefs.sound));
         }
         power.update();
 

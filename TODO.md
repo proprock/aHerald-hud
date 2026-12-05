@@ -509,8 +509,9 @@ and polling; and on battery with no saved network in reach.
   sounds each event uses; `idf.py build`. Hand check on the Sticky: each wait volume is audibly
   different and `HIGH` is the loudest the buzzer gives; clicks are quiet but heard; a restart keeps
   the volume; on battery the beeps sound whole (HUD-043's lock).
-  Done on `feature/HUD-047-wait-volume`: `WAIT VOLUME` after `WAIT SOUND` (CLICK SOUND, CITY and
-  WI-FI move down one), prefs bits 3–4; `wait_tone()`/`click_tone()` in `main/core/buttons.cpp`;
+  Then (owner, same day) the volume is the wait sound's own value, `WAIT SOUND: OFF / LOW / MID /
+  HIGH`, one item, no compatibility with the old byte needed.
+  Done on `feature/HUD-047-wait-volume`: `WAIT SOUND` steps OFF, LOW, MID, HIGH, prefs bits 3–4; `wait_tone()`/`click_tone()` in `main/core/buttons.cpp`;
   `sticky_buzzer_tone()`; host tests, `.pgm` pages, `idf.py build`. Placeholders until the sweep:
   wait 2400 Hz, duties 48 / 160 / 512, 60 ms; click 1000 Hz, duty 24. Remains: the sweep and the
   hand check above.

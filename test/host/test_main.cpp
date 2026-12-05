@@ -2259,13 +2259,13 @@ void the_dashboard_second_view_writes_agents_as_lines()
 
 // --- Settings (HUD-006) -----------------------------------------------------------------------
 
-// A device that never stored preferences beeps and shows mascots, without clicks; stored ones read
-// back as they were. A byte stored before the click sound (HUD-042) keeps its values, clicks off.
+// A device that never stored preferences beeps at HIGH and shows mascots, without clicks; stored
+// ones read back as they were.
 void preferences_default_on_and_read_back_as_stored()
 {
     const Prefs defaults = decode_prefs(std::nullopt);
-    CHECK(defaults.sound && defaults.mascots && !defaults.click);
-    for (bool sound : {false, true}) {
+    CHECK(defaults.sound == Volume::High && defaults.mascots && !defaults.click);
+    for (Volume sound : {Volume::Off, Volume::Low, Volume::Mid, Volume::High}) {
         for (bool mascots : {false, true}) {
             for (bool click : {false, true}) {
                 const Prefs back = decode_prefs(encode_prefs(Prefs{sound, mascots, click}));
@@ -2273,61 +2273,52 @@ void preferences_default_on_and_read_back_as_stored()
             }
         }
     }
-    const Prefs older = decode_prefs(uint8_t{3});  // sound and mascots off, from before HUD-042
-    CHECK(!older.sound && !older.mascots && !older.click);
-    // The wait volume (HUD-047): HIGH unless stored otherwise, also in a byte from before it.
-    CHECK(defaults.volume == Volume::High && older.volume == Volume::High);
-    for (Volume volume : {Volume::Low, Volume::Mid, Volume::High}) {
-        Prefs prefs;
-        prefs.click = true;
-        prefs.volume = volume;
-        const Prefs back = decode_prefs(encode_prefs(prefs));
-        CHECK(back.volume == volume && back.click && back.sound && back.mascots);
-    }
 }
 
 void ok_on_settings_switches_the_selected_item_only()
 {
-    // The owner's order (2026-12-04, HUD-042; the volume after the wait sound, HUD-047): mascots,
-    // wait sound, its volume, click sound, city, Wi-Fi.
+    // The owner's order (2026-12-04, HUD-042): mascots, wait sound, click sound, city, Wi-Fi.
     const Prefs on;
     const Prefs plain = change_setting(on, 0);
-    CHECK(plain.sound && !plain.mascots && !plain.click && plain.volume == Volume::High);
-    const Prefs quiet = change_setting(on, 1);
-    CHECK(!quiet.sound && quiet.mascots && !quiet.click);
-    CHECK(change_setting(quiet, 1).sound);
+    CHECK(plain.sound == Volume::High && !plain.mascots && !plain.click);
     const Prefs clicking = change_setting(on, kClickItem);
-    CHECK(clicking.sound && clicking.mascots && clicking.click && clicking.volume == Volume::High);
+    CHECK(clicking.sound == Volume::High && clicking.mascots && clicking.click);
     CHECK(!change_setting(clicking, kClickItem).click);
     for (int item : {kCityItem, kWifiItem, kSettingItems}) {
         const Prefs same = change_setting(on, item);
-        CHECK(same.sound && same.mascots && !same.click && same.volume == Volume::High);
+        CHECK(same.sound == Volume::High && same.mascots && !same.click);
     }
 }
 
-// OK on the volume steps it round, as pocketplay's settings do: HIGH, LOW, MID, HIGH; nothing else
-// changes, and the line names it.
-void ok_on_the_wait_volume_steps_it_round()
+// OK on the wait sound steps it round, as pocketplay's settings do: HIGH, OFF, LOW, MID, HIGH;
+// nothing else changes, the line names the step, and OFF keeps the takeover without the beep
+// (HUD-047).
+void ok_on_the_wait_sound_steps_it_round()
 {
     const Prefs high;
-    const Prefs low = change_setting(high, kVolumeItem);
-    CHECK(low.volume == Volume::Low && low.sound && low.mascots && !low.click);
-    const Prefs mid = change_setting(low, kVolumeItem);
-    CHECK(mid.volume == Volume::Mid);
-    CHECK(change_setting(mid, kVolumeItem).volume == Volume::High);
+    const Prefs off = change_setting(high, kSoundItem);
+    CHECK(off.sound == Volume::Off && off.mascots && !off.click);
+    const Prefs low = change_setting(off, kSoundItem);
+    CHECK(low.sound == Volume::Low);
+    const Prefs mid = change_setting(low, kSoundItem);
+    CHECK(mid.sound == Volume::Mid);
+    CHECK(change_setting(mid, kSoundItem).sound == Volume::High);
     Device device;
-    device.prefs = low;
-    CHECK(settings_lines(device, kVolumeItem)[kVolumeItem] == "> WAIT VOLUME: LOW");
-    device.prefs = mid;
-    CHECK(settings_lines(device, 0)[kVolumeItem] == "  WAIT VOLUME: MID");
-    device.prefs = high;
-    CHECK(settings_lines(device, 0)[kVolumeItem] == "  WAIT VOLUME: HIGH");
+    const std::pair<Prefs, const char *> steps[] = {{off, "OFF"}, {low, "LOW"}, {mid, "MID"}, {high, "HIGH"}};
+    for (const auto &[prefs, name] : steps) {
+        device.prefs = prefs;
+        CHECK(settings_lines(device, kSoundItem)[kSoundItem] == std::string("> WAIT SOUND: ") + name);
+        Nav nav;
+        CHECK(nav.on_new_wait(prefs) == (prefs.sound != Volume::Off));
+    }
 }
 
-// The wait beep sounds on the resonance, louder at each step up to half duty, the loudest; a click
-// is quieter than the softest wait beep and off the resonance, whatever the volume (HUD-047).
+// The wait beep sounds on the resonance, louder at each step up to half duty, the loudest, and not
+// at all when off; a click is quieter than the softest wait beep and off the resonance, whatever
+// the volume (HUD-047).
 void the_wait_beep_follows_its_volume_and_clicks_stay_quiet()
 {
+    CHECK(wait_tone(Volume::Off).ms == 0);
     const Tone low = wait_tone(Volume::Low);
     const Tone mid = wait_tone(Volume::Mid);
     const Tone high = wait_tone(Volume::High);
@@ -2346,11 +2337,11 @@ void settings_lists_the_items_and_the_link()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
-    const Device device = device_with(Prefs{false, true, true}, true, "");
+    const Device device = device_with(Prefs{Volume::Off, true, true}, true, "");
     // The items only; the lines about the links are on About (HUD-048).
     const std::vector<std::string> items = settings_lines(device, 1);
-    const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  WAIT VOLUME: HIGH",
-                                               "  CLICK SOUND: ON", "  CITY: NONE", "  WI-FI: NOT JOINED"};
+    const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
+                                               "  CITY: NONE", "  WI-FI: NOT JOINED"};
     CHECK(items == expected);
     CHECK((link_lines(state, Transport::Usb, kNow + 12'000, device) ==
            std::vector<std::string>{"LINK: USB", "TOKEN: SET"}));
@@ -2365,7 +2356,7 @@ void settings_tells_why_wifi_is_off_and_when_there_is_no_data()
     const HudState nothing;
     const Device device = device_with(Prefs{}, true, "esp_wifi_init: ESP_ERR_NO_MEM");
     const std::vector<std::string> lines = settings_lines(device, 0);
-    CHECK(lines.size() == 6 && lines[kWifiItem] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
+    CHECK(lines.size() == 5 && lines[kWifiItem] == "  WI-FI: OFF, esp_wifi_init: ESP_ERR_NO_MEM");
     CHECK((link_lines(nothing, Transport::None, kNow, device) ==
            std::vector<std::string>{"LINK: NONE", "TOKEN: SET"}));
 }
@@ -2398,7 +2389,7 @@ void with_the_sound_off_a_new_wait_takes_over_without_a_beep()
 {
     const HudState state = with_data("sessions-and-quota.json", false);
     Nav quiet;
-    CHECK(!quiet.on_new_wait(Prefs{false, true}));
+    CHECK(!quiet.on_new_wait(Prefs{Volume::Off, true}));
     CHECK(screen_for(state, quiet.view(state)) == Screen::NeedsYou);
     Nav loud;
     CHECK(loud.on_new_wait(Prefs{}));
@@ -2411,7 +2402,7 @@ void with_mascots_off_agent_draws_none()
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Image image;
     render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{},
-           device_with(Prefs{true, false}, false, ""));
+           device_with(Prefs{Volume::High, false}, false, ""));
     image.save("agent-mascots-off");
     const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
     CHECK(mascot_frame_ink(image, spot) < spot.h / 4);
@@ -4457,7 +4448,7 @@ int main(int argc, char **argv)
         {"the_dashboard_second_view_writes_agents_as_lines", the_dashboard_second_view_writes_agents_as_lines},
         {"preferences_default_on_and_read_back_as_stored", preferences_default_on_and_read_back_as_stored},
         {"ok_on_settings_switches_the_selected_item_only", ok_on_settings_switches_the_selected_item_only},
-        {"ok_on_the_wait_volume_steps_it_round", ok_on_the_wait_volume_steps_it_round},
+        {"ok_on_the_wait_sound_steps_it_round", ok_on_the_wait_sound_steps_it_round},
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},
         {"settings_lists_the_items_and_the_link", settings_lists_the_items_and_the_link},
         {"settings_tells_why_wifi_is_off_and_when_there_is_no_data", settings_tells_why_wifi_is_off_and_when_there_is_no_data},

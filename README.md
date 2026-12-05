@@ -61,9 +61,9 @@ run a command. The wire format is aHerald's
   [docs/privacy.md](docs/privacy.md). Weather data by Open-Meteo.com, place names by GeoNames, both
   CC BY 4.0.
 - **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
-  refused or aHerald needs newer firmware, and says which of those it is. Six items: the mascots on
-  the pages and the wait sound (off keeps the Needs-you page, only without the beep), both on by
-  default; the wait beep's volume, which OK steps round LOW, MID, HIGH, HIGH by default; the click
+  refused or aHerald needs newer firmware, and says which of those it is. Five items: the mascots on
+  the pages, on by default; the wait sound, which OK steps round OFF, LOW, MID, HIGH, HIGH by
+  default (OFF keeps the Needs-you page, only without the beep); the click
   sound, off by default (on: a soft, short tick for each press of UP, DOWN or OK and each tap or
   swipe, a longer one when OK held fires, the same at any wait volume); the city for the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart

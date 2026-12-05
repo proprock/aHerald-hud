@@ -36,7 +36,7 @@ struct Tone {
     int ms = 0;
 };
 // The wait beep at its volume, on the buzzer's resonance; the volume's steps grow to HIGH, the
-// loudest.
+// loudest; no sound for Volume::Off.
 Tone wait_tone(Volume volume);
 // A click is only feedback that a press or tap was taken: quiet, off the resonance, the same at any
 // wait volume; no sound for Click::None.
