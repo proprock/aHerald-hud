@@ -2435,6 +2435,16 @@ void a_touch_maps_back_to_the_upright_page_in_every_orientation()
     }
 }
 
+// The accelerometer is read every 100 ms on the cable or while a turn settles, once a second on
+// battery otherwise (HUD-043).
+void the_accelerometer_is_read_less_often_on_battery()
+{
+    CHECK(turn_poll_ms(true, false) == 100);
+    CHECK(turn_poll_ms(true, true) == 100);
+    CHECK(turn_poll_ms(false, true) == 100);
+    CHECK(turn_poll_ms(false, false) == 1000);
+}
+
 // GT911's INT trigger (Module_Switch1, 0x804D, bits 0-1) says which level a report shows: high for
 // a rising edge or high level, low for a falling edge or low level; the other bits do not matter.
 void the_touch_int_level_follows_the_gt911_trigger()
@@ -4441,6 +4451,7 @@ int main(int argc, char **argv)
         {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
         {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
         {"about_shows_the_battery_current", about_shows_the_battery_current},
+        {"the_accelerometer_is_read_less_often_on_battery", the_accelerometer_is_read_less_often_on_battery},
         {"the_touch_int_level_follows_the_gt911_trigger", the_touch_int_level_follows_the_gt911_trigger},
         {"touch_falls_back_to_polling_when_int_misses_reports", touch_falls_back_to_polling_when_int_misses_reports},
         {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},

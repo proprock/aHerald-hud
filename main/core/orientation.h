@@ -68,4 +68,9 @@ private:
     Reading last_;
 };
 
+// How often to read the accelerometer, ms (HUD-043): every 100 ms on the cable or while a turn
+// settles, once a second otherwise, so that on battery the CPU can sleep between readings and a
+// turn shows within about a second and a half.
+int turn_poll_ms(bool external, bool settling);
+
 }  // namespace hud
