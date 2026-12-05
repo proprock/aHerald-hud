@@ -648,13 +648,13 @@ int tap_target(const View &view, const Rect &area, int x, int y)
         for (int i = 0; i < kSettingRows; ++i) {
             if (contains(settings_row(area, i), x, y)) return i;
         }
-        // A button takes the room above it up to the rows too: taps near the panel's edge land a
-        // little high (HUD-049).
+        // A button takes the room above it up to the rows and under it down to the panel's edge too
+        // (HUD-049).
         const Rect last = settings_row(area, kSettingRows - 1);
         for (int i = 0; i < 2; ++i) {
             const Rect button = settings_button(area, i);
             const int top = last.y + last.h + 1;
-            if (contains(Rect{button.x, top, button.w, button.y + button.h - top}, x, y)) return kSleepItem + i;
+            if (contains(Rect{button.x, top, button.w, area.y + area.h - top}, x, y)) return kSleepItem + i;
         }
         return -1;
     }
