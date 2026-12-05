@@ -22,8 +22,9 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
   `examples/esp-idf/dashboard/main`, unchanged except that `canvas.h` exposes the buffer's
   `capacity()`; `sticky_buttons` and `sticky_imu` post to this
   project's `main/app/app_event.h`; `sticky_buttons` takes its press timings from
-  `main/core/buttons.h` (HUD-041); `sticky_buzzer` adds `sticky_buzzer_beep_ms()`, a beep of a
-  given length, which `sticky_buzzer_beep()` now calls with its 60 ms (HUD-042); `sticky_buttons`
+  `main/core/buttons.h` (HUD-041); `sticky_buzzer` adds `sticky_buzzer_tone()`, a beep of a
+  given frequency, duty and length, which `sticky_buzzer_beep()` now calls with its own (HUD-042,
+  HUD-047); `sticky_buttons`
   turns on the button component's `enable_power_save`, so idle buttons wake the CPU by their level
   instead of a 5 ms scan (HUD-043); `sticky_imu` adds `sticky_imu_set_interval_ms()`, so the app
   reads the accelerometer once a second on battery (HUD-043).

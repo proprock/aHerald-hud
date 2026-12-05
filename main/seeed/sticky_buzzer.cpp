@@ -50,15 +50,15 @@ esp_err_t sticky_buzzer_init()
 
 esp_err_t sticky_buzzer_beep()
 {
-    return sticky_buzzer_beep_ms(pdTICKS_TO_MS(kBeepDuration));
+    return sticky_buzzer_tone(kBeepFrequencyHz, kBeepDuty, pdTICKS_TO_MS(kBeepDuration));
 }
 
-esp_err_t sticky_buzzer_beep_ms(uint32_t duration_ms)
+esp_err_t sticky_buzzer_tone(uint32_t hz, uint32_t duty, uint32_t duration_ms)
 {
     ESP_RETURN_ON_ERROR(
-        ledc_set_freq(kSpeedMode, kTimer, kBeepFrequencyHz),
+        ledc_set_freq(kSpeedMode, kTimer, hz),
         "sticky_buzzer", "set frequency");
-    ESP_RETURN_ON_ERROR(set_duty(kBeepDuty), "sticky_buzzer", "start beep");
+    ESP_RETURN_ON_ERROR(set_duty(duty), "sticky_buzzer", "start beep");
     const TickType_t ticks = pdMS_TO_TICKS(duration_ms);
     vTaskDelay(ticks > 0 ? ticks : 1);
     return set_duty(0);
