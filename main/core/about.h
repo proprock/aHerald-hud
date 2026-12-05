@@ -41,6 +41,12 @@ bool battery_run_update(std::optional<BatteryRun> &run, bool external, std::opti
 // minute on; empty without a run. Short enough for the larger font in portrait.
 std::string battery_run_line(const std::optional<BatteryRun> &run, int64_t now_utc,
                              std::optional<int> now_mah);
+// The About page's lines (HUD-048): about_lines(), then `links` (link_lines()). Standing wide, the
+// battery's lines become one, and the links one, their parts joined by " · " (kBullet) as on the
+// Weather page; standing tall each keeps its own line.
+std::vector<std::string> about_page_lines(const FirmwareInfo &info, const std::vector<std::string> &links,
+                                          bool wide);
+
 // For NVS: 24 bytes, little-endian; anything else decodes as no run.
 std::vector<uint8_t> encode_battery_run(const BatteryRun &run);
 std::optional<BatteryRun> decode_battery_run(const std::vector<uint8_t> &bytes);

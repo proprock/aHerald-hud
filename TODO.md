@@ -479,6 +479,15 @@ and polling; and on battery with no saved network in reach.
   current) up to 80 % and stops; (3) a restart and a USB port opening in between keep the rule;
   (4) unplugged, the device runs from the battery as before.
 
+- [ ] **HUD-048 — The links' lines from Settings to About.**
+  Asked by the owner on 2026-12-05, before HUD-047: the link, the data's age and the token's state
+  leave Settings for About, under the battery's lines (HUD-043). Standing tall each keeps its line;
+  standing wide the battery's lines become one and the links' one, parted by " · " (`kBullet`) as on
+  the Weather page. Settings keeps only its items. Fresh data of this second reads `DATA: JUST NOW`
+  instead of `now AGO`. Depends on HUD-043's About lines (its branch). Done on
+  `feature/HUD-048-about-info`: host tests, `.pgm` pages, `idf.py build`. Remains: the panel in
+  both orientations (legible, the wide link line at its smaller size).
+
 - [ ] **HUD-047 — The wait beep's volume; quieter clicks.**
   Decided by the owner on 2026-12-05. The buzzer is passive, driven by the LEDC at 2400 Hz and 25 %
   duty today (`sticky_buzzer.cpp`); a piezo is loudest at 50 % duty and at its resonance.

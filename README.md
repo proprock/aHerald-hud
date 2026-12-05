@@ -67,12 +67,10 @@ run a command. The wire format is aHerald's
   each tap or swipe, a longer one when OK held fires); the city for the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart
   from the Wi-Fi settings, so provisioning again keeps them.
-  Below them: the link, how old the data is, and whether aHerald's token is set. The Wi-Fi password
-  and the token are never shown. Laid out after pocketplay's settings screen (HUD-036): a framed row
-  each under the status bar, the name at the left and the value at the right, the selected item dark;
-  a tap acts on the row it hits, a tap beside the rows does nothing; what is wrong shows below. The
-  three lines about the links cannot be changed: they stand at the bottom of the screen without
-  frames, two rules between them, as on the stock firmware.
+  Laid out after pocketplay's settings screen (HUD-036): a framed row each under the status bar, the
+  name at the left and the value at the right, the selected item dark; a tap acts on the row it
+  hits, a tap beside the rows does nothing; what is wrong shows below. The link, the data's age and
+  the token are on About (HUD-048).
 - **Wi-Fi screen** (HUD-035): OK on WI-FI scans and lists the networks heard, strongest first, with
   signal bars and SAVED or OPEN; below them a gap, then BACK and SCAN AGAIN side by side at the
   bottom (UP and DOWN reach them after the networks, BACK first). A saved or open network joins at once; a
@@ -89,8 +87,11 @@ run a command. The wire format is aHerald's
   image's share of it and the free room ("APP 1.2M OF 1.5M", "277K FREE"), how full NVS is, the
   battery's average current from the fuel gauge ("BATTERY -38 MA", drawn negative, charging positive),
   the run on battery ("NOW 2H10M -54MAH -25MA" while unplugged, "LAST ..." once the cable is back: how
-  long, the charge used and the average current, kept across a restart), and at the bottom the
-  problem, if any. OK held goes Home.
+  long, the charge used and the average current, kept across a restart), then the link, how old the
+  data is ("DATA: 12s AGO", "JUST NOW") and whether aHerald's token is set (never the token itself
+  or the Wi-Fi password), and at the bottom the problem, if any. Standing wide, the battery's two
+  lines are one and the link's three are one, their parts parted by a dot in the middle as on the
+  Weather page; standing tall each has its line (HUD-048). OK held goes Home.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep (unless the
   wait sound is off) and this page over whatever was on, black on white like the others: the agent
   (unless its mascot stands for it) and `WAITS` at the left and how long at the right, the session

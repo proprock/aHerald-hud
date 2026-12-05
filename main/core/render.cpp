@@ -429,28 +429,22 @@ const char *problem_line(const HudState &state)
 }
 
 // Settings after pocketplay's settings screen (HUD-036), below the status bar and without a title:
-// a framed row each, the name at the left and the value at the right, the selected item dark; the
-// lines about the links, which cannot be changed, at the bottom without frames, two rules between
-// them as on the stock firmware; what is wrong below the items.
+// a framed row each, the name at the left and the value at the right, the selected item dark; what
+// is wrong below the items. The lines about the links moved to About (HUD-048).
 void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
                    const std::vector<std::string> &lines)
 {
     int bottom = area.y + kStatusBarHeight;
     for (size_t i = 0; i < lines.size(); ++i) {
         const Rect row = settings_row(area, static_cast<int>(i));
-        const bool item = i < static_cast<size_t>(kSettingItems);
-        const bool selected = item && lines[i].rfind("> ", 0) == 0;
-        const std::string line = item ? lines[i].substr(2) : lines[i];
+        const bool selected = lines[i].rfind("> ", 0) == 0;
+        const std::string line = lines[i].substr(2);
         const size_t colon = line.find(": ");
         const std::string name = line.substr(0, colon);
         const std::string value = colon == std::string::npos ? "" : line.substr(colon + 2);
         const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
-        if (item) {
-            fill(canvas, row, GrayLevel::Black);
-            if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
-        } else if (i + 1 < lines.size()) {
-            fill(canvas, Rect{row.x, row.y + row.h + 2, row.w, 2}, GrayLevel::Black);
-        }
+        fill(canvas, row, GrayLevel::Black);
+        if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
         const int name_scale = fit(name, 3, row.w * 2 / 3);
         text(canvas, row.x + 12, row.y + (row.h - kFontHeight * name_scale) / 2, name, name_scale, ink);
         const int room = row.w - 36 - text_width(name, name_scale);
@@ -458,7 +452,7 @@ void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
         const std::string shown = value.substr(0, static_cast<size_t>(chars_in(room, value_scale)));
         text(canvas, row.x + row.w - 12 - text_width(shown, value_scale),
              row.y + (row.h - kFontHeight * value_scale) / 2, shown, value_scale, ink);
-        if (item) bottom = row.y + row.h;
+        bottom = row.y + row.h;
     }
     const std::string problem = problem_line(state);
     if (!problem.empty()) {
@@ -516,13 +510,8 @@ Rect result_row(const Rect &area, int i) { return wifi_row(area, kWifiRows - kFa
 
 Rect settings_row(const Rect &area, int i)
 {
-    // The items from the top; the three lines about the links at the bottom of the screen.
+    // The items from the top; the lines about the links are on About (HUD-048).
     constexpr int kRow = kFontHeight * 3 + 26;
-    constexpr int kInfoRows = 3;
-    if (i >= kSettingItems) {
-        const int from_bottom = kInfoRows - (i - kSettingItems);
-        return Rect{area.x + kMargin, area.y + area.h - kMargin / 2 - from_bottom * kRow, area.w - 2 * kMargin, kRow - 6};
-    }
     return Rect{area.x + kMargin, area.y + kStatusBarHeight + 12 + i * kRow, area.w - 2 * kMargin, kRow - 6};
 }
 
@@ -759,7 +748,7 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
 // The About page (HUD-023), in the owner's layout: "aHerald HUD" large in the middle of the top
 // third, then the version a little larger than the lines under it, all centred in the room between
 // the title and the problem, which is boxed at the bottom when there is one.
-void about_page(Canvas &canvas, const Rect &body, const HudState &state, const FirmwareInfo &firmware)
+void about_page(Canvas &canvas, const Rect &body, const HudState &state, const std::vector<std::string> &lines)
 {
     const int width = body.w - 2 * kMargin;
     const std::string title = "aHerald HUD";
@@ -775,7 +764,6 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const F
     const int problem_top = body.y + body.h - kMargin - problem_lines * kLine - 24;
     const int bottom = problem.empty() ? body.y + body.h - kMargin : problem_top - kMargin;
 
-    const std::vector<std::string> lines = about_lines(firmware);
     const int small = std::max(2, std::min(3, body.h / 140));
     const int large = small + 1;
     constexpr int kGap = 14;
@@ -1167,8 +1155,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
         break;
     case Screen::Settings:
-        settings_page(canvas, area, state, settings_lines(state, transport, local_ms, device,
-                                                          view.setting));
+        settings_page(canvas, area, state, settings_lines(device, view.setting));
         break;
     case Screen::Agent:
         agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots,
@@ -1185,7 +1172,9 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota, stand_of(area)));
         break;
     case Screen::About:
-        about_page(canvas, body, state, device.firmware);
+        about_page(canvas, body, state,
+                   about_page_lines(device.firmware, link_lines(state, transport, local_ms, device),
+                                    body.w > body.h));
         break;
     }
 }
