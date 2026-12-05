@@ -469,6 +469,17 @@ and polling; and on battery with no saved network in reach.
   a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
   asleep the battery level is recorded and compared with an hour awake without a network.
 
+- [ ] **HUD-050 — Taps land where the finger is.**
+  Found on 2026-12-05 during HUD-049's hand check with a mark drawn where each tap landed: the
+  GT911's point came about 13 px below the finger on the page, in landscape and in portrait alike
+  (three taps aimed at MASCOTS' first letter, middle at y 80, landed at y 93), so taps at the bottom
+  of a target missed it. `hud::classify` now takes a tap `kTapLift` (13 px) higher on the page, never
+  above its top; swipes are unchanged.
+  - Depends on nothing.
+  Acceptance: host test for the lift; `idf.py build`. Hand check on the Sticky: taps aimed at the
+  middle of Settings' rows, SLEEP and POWER OFF and of Home's tiles hit them in landscape and in
+  portrait, and taps at a target's top edge still hit it (the lift does not overshoot).
+
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
   held full ages faster. The BQ25616 charger's EN_BAT_CHGn (GPIO 39, `PIN_BAT_CHG_EN`, active low) is
