@@ -482,7 +482,8 @@ and polling; and on battery with no saved network in reach.
   returns to About.
   Checked by hand on hardware (2026-12-05, combined build, on USB, aHerald 0.27.3): views 1 to 4
   showed SYSTEM, LINK & BATTERY, PROBLEMS and PROBLEMS again (one screen of problems, counted
-  round), each answer `about, view N`. Remains: OK on the device after a request.
+  round), each answer `about, view N`. The owner then pressed OK on the device: it steps round the
+  screens back to About as before; no problem seen. Done; to `DONE.md` when the pull request merges.
 
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
