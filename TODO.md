@@ -241,6 +241,8 @@ firmware c15d089).
   ">" for a screen below), or a mix; and the keyboard as now or exactly as pocketplay's (SHIFT, SYM,
   SPACE, DEL, JOIN in the bottom row, BACK beside the network's name). Photos of both firmwares were
   sent in the session of 2026-12-04; the decision is to be recorded here.
+  Decided by the owner on 2026-12-05, after using both on the panel: Settings and the keyboard both
+  stay as they are.
 
 - [ ] **HUD-033 — A wait dismissed in aHerald takes Needs you down.**
   Asked by the owner on 2026-12-04. aHerald's AH-355 marks a waiting session `"dismissed": true` once
