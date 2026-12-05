@@ -1,0 +1,9 @@
+{
+  "sessions": [
+    {"id": "c1000001", "harness": "claude", "name": "Добавить экран погоды и часы", "folder": "проект", "state": "needs_you", "since": -30},
+    {"id": "c1000002", "harness": "codex", "name": "Починить сборку на CI — срочно", "folder": "aHerald", "state": "working", "since": -400}
+  ],
+  "usage": {
+    "claude": {"five_hour": {"used": 60, "resets": 5000}, "seven_day": {"used": 70, "resets": 200000}}
+  }
+}

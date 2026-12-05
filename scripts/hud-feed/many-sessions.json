@@ -1,0 +1,17 @@
+{
+  "sessions": [
+    {"id": "b1000001", "harness": "claude", "name": "Review the PR", "folder": "aHerald", "state": "needs_you", "since": -20},
+    {"id": "b1000002", "harness": "codex", "name": "Answer the question", "folder": "aHerald-hud", "state": "needs_you", "since": -90},
+    {"id": "b1000003", "harness": "claude", "name": "Write the tests", "folder": "aHerald", "state": "working", "since": -60},
+    {"id": "b1000004", "harness": "opencode", "name": "Port the parser", "folder": "tools", "state": "working", "since": -300},
+    {"id": "b1000005", "harness": "pi", "name": "Draft the notes", "folder": "docs", "state": "working", "since": -900},
+    {"id": "b1000006", "harness": "crush", "name": "Clean the build", "folder": "ci", "state": "done", "since": -1200},
+    {"id": "b1000007", "harness": "goose", "name": "Fix the typo", "folder": "site", "state": "done", "since": -2400},
+    {"id": "b1000008", "harness": "other", "name": "Old experiment", "folder": "scratch", "state": "idle", "since": -7200}
+  ],
+  "more": 4,
+  "usage": {
+    "claude": {"five_hour": {"used": 23, "resets": 9000}, "seven_day": {"used": 41, "resets": 300000}},
+    "codex": {"five_hour": {"used": 7, "resets": 12000}}
+  }
+}
