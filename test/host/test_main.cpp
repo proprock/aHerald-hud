@@ -4436,6 +4436,9 @@ void the_settings_buttons_sit_in_one_row_at_the_bottom()
         CHECK(tap_target(view, area, sleep.x + 4, gap) == kSleepItem);
         CHECK(tap_target(view, area, off.x + off.w - 4, gap) == kPowerOffItem);
         CHECK(tap_target(view, area, sleep.x + 4, last.y + last.h + 2) == kSleepItem);
+        // And the margin under them down to the panel's edge, where a tap at the bottom lands.
+        CHECK(tap_target(view, area, sleep.x + 4, h - 1) == kSleepItem);
+        CHECK(tap_target(view, area, off.x + off.w - 4, h - 1) == kPowerOffItem);
         Image plain(w, h);
         Image selected(w, h);
         render(plain.canvas, state, View{Page::Settings, false, 0}, Transport::Usb, kNow);
