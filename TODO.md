@@ -410,6 +410,10 @@ and polling; and on battery with no saved network in reach.
   `pin_config.h`), so on battery the accelerometer is read once a second, every 100 ms on the cable
   or while a turn settles; on battery GPIO 9 going high is an interrupt and a wakeup that posts
   `AppEvent::Cable`. Hand check: all of (1) to (9) above, then a night's run.
+  Hand check (owner, 2026-12-05, firmware `0.20.2+7b5f228`, on battery, Wi-Fi to aHerald 0.27.3):
+  checks (1) to (9) passed, no problem seen; turns are perhaps a little slower (the 1 s reading),
+  accepted. With INT confirmed, the 1 s backstop read behind it is dropped. Remains: the night's
+  run against the baseline.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
@@ -462,6 +466,27 @@ and polling; and on battery with no saved network in reach.
   (4) unplugged, the device runs from the battery as before.
 
 ## Diagnostics
+
+- [ ] **HUD-046 — A debug page from About.**
+  Asked by the owner on 2026-12-05: a short OK (or a tap) on About opens a page of debug
+  information, something like a log; today About ignores UP, DOWN and OK (HUD-023).
+  - Candidates for its content, to settle with the owner before implementing: the reason of the
+    last restart and the uptime; the last few problems with their stage and time (Wi-Fi, HTTP,
+    gauge, panel refresh, a fallback such as touch polling); the link in use, the last good poll and
+    the Wi-Fi signal; free heap and PSRAM; the battery's voltage, current and charge; the run on
+    battery (HUD-043); what woke the display loop last (`cause`), counts of refreshes by kind.
+  - What a log keeps lives in a small ring in RAM (not NVS, which wears), filled by the device glue
+    through one function; the lines and the page's layout are decided in `main/core/` with host
+    tests. Never the Wi-Fi password, the HUD token, aHerald's URL or snapshot content (session
+    labels, folder names): AGENTS.md's secrets and privacy rules apply to the page as to logs.
+  - Open: how to page through more lines than fit (UP and DOWN), how to leave it (held OK as on
+    About, or OK again), whether it refreshes while open, whether the same lines go out with a USB
+    screenshot only (no new protocol record).
+  - Depends on nothing; useful for HUD-043 and HUD-044.
+  Acceptance: host tests for the ring and the lines (cut, order, nothing secret); `.pgm` pages in
+  both orientations; `idf.py build`. Hand check on the Sticky: OK on About opens it, it shows a
+  restart's reason after a reset, a Wi-Fi failure appears with its stage, and it closes back to
+  About.
 
 - [ ] **HUD-018 — A screenshot over USB.**
   Driven by aHerald's AH-347 (asked by the owner on 2026-12-03, who agreed that the device sends its
