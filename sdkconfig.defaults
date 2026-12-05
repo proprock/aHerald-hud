@@ -12,5 +12,11 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 CONFIG_IDF_EXPERIMENTAL_FEATURES=y
 # Playground registry builds must be reproducible
 CONFIG_APP_REPRODUCIBLE_BUILD=y
-# No automatic light sleep yet: on battery it cut an e-paper refresh short and left the panel grey
-# (found on hardware). Battery saving returns once it keeps the panel's pins and power held.
+# Power management and tickless idle (HUD-043): on battery the CPU scales between 160 and 80 MHz and
+# sleeps lightly whenever no task has work. Light sleep once cut an e-paper refresh short and left
+# the panel grey; the firmware now holds a no-light-sleep lock over every refresh and beep, and on
+# the cable for the UART (main.cpp's PowerPolicy). The baseline run without it: about 6.2 % of the
+# charge an hour (TODO.md, HUD-043). The ESP32-S3 erratum workaround that comes with tickless idle
+# releases every GPIO in light sleep; app::keep_outputs_in_sleep() exempts the board's outputs.
+CONFIG_PM_ENABLE=y
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y

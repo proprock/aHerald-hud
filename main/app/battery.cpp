@@ -11,6 +11,10 @@ namespace {
 
 // StateOfCharge(), a standard command: two bytes, little-endian, in percent (TI SLUUBD4).
 constexpr uint8_t kStateOfCharge = 0x2C;
+// AverageCurrent(), a standard command: two bytes, little-endian, signed, in mA (TI SLUUBD4).
+constexpr uint8_t kAverageCurrent = 0x0C;
+// RemainingCapacity(), a standard command: two bytes, little-endian, unsigned, in mAh (TI SLUUBD4).
+constexpr uint8_t kRemainingCapacity = 0x10;
 constexpr uint32_t kI2cClockHz = 400000;
 constexpr int kTimeoutMs = 50;
 
@@ -46,6 +50,35 @@ int battery_percent()
     }
     const int percent = bytes[0] | (bytes[1] << 8);
     return std::clamp(percent, 0, 100);
+}
+
+namespace {
+
+// A standard command's two bytes, little-endian; nothing without the gauge or on a failed read.
+std::optional<uint16_t> read_word(uint8_t command)
+{
+    if (s_gauge == nullptr) return std::nullopt;
+    uint8_t bytes[2] = {};
+    if (i2c_master_transmit_receive(s_gauge, &command, 1, bytes, sizeof bytes, kTimeoutMs) != ESP_OK) {
+        return std::nullopt;
+    }
+    return static_cast<uint16_t>(bytes[0] | (bytes[1] << 8));
+}
+
+}  // namespace
+
+std::optional<int> battery_current_ma()
+{
+    const auto word = read_word(kAverageCurrent);
+    if (!word) return std::nullopt;
+    return static_cast<int16_t>(*word);
+}
+
+std::optional<int> battery_remaining_mah()
+{
+    const auto word = read_word(kRemainingCapacity);
+    if (!word) return std::nullopt;
+    return static_cast<int>(*word);
 }
 
 }  // namespace app

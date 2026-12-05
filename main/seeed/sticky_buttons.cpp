@@ -56,7 +56,8 @@ esp_err_t create_button(int gpio,
     button_gpio_config_t gpio_config = {};
     gpio_config.gpio_num = gpio;
     gpio_config.active_level = 0;
-    gpio_config.enable_power_save = false;
+    // Wake on the pin's level instead of scanning every 5 ms while no button is down (HUD-043).
+    gpio_config.enable_power_save = true;
     gpio_config.disable_pull = false;
 
     esp_err_t result =

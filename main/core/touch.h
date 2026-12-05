@@ -3,6 +3,8 @@
 // Touch on the Sticky's GT911 (HUD-009): where a touch lands on the upright page, and what a stroke
 // from press to release means. Pure.
 
+#include <cstdint>
+
 #include "orientation.h"
 
 namespace hud {
@@ -36,5 +38,10 @@ constexpr int kSwipeDistance = 120;
 
 // What a stroke from `from` to `to` (upright page points) means.
 Gesture classify(Point from, Point to);
+
+// Reading the GT911 on its INT line instead of every 30 ms (HUD-043). Module_Switch1 (0x804D) bits
+// 0-1 choose INT's trigger: 0 a rising edge, 1 a falling edge, 2 low while a report waits, 3 high.
+// True when INT goes high for a report, so the device wakes on a high level.
+bool touch_int_active_high(uint8_t module_switch1);
 
 }  // namespace hud

@@ -2435,6 +2435,28 @@ void a_touch_maps_back_to_the_upright_page_in_every_orientation()
     }
 }
 
+// The accelerometer is read every 100 ms on the cable or while a turn settles, once a second on
+// battery otherwise (HUD-043).
+void the_accelerometer_is_read_less_often_on_battery()
+{
+    CHECK(turn_poll_ms(true, false) == 100);
+    CHECK(turn_poll_ms(true, true) == 100);
+    CHECK(turn_poll_ms(false, true) == 100);
+    CHECK(turn_poll_ms(false, false) == 1000);
+}
+
+// GT911's INT trigger (Module_Switch1, 0x804D, bits 0-1) says which level a report shows: high for
+// a rising edge or high level, low for a falling edge or low level; the other bits do not matter.
+void the_touch_int_level_follows_the_gt911_trigger()
+{
+    CHECK(touch_int_active_high(0x00));
+    CHECK(!touch_int_active_high(0x01));
+    CHECK(!touch_int_active_high(0x02));
+    CHECK(touch_int_active_high(0x03));
+    CHECK(touch_int_active_high(0x0C));   // rising, with other bits set
+    CHECK(!touch_int_active_high(0x3D));  // falling, with other bits set
+}
+
 // A short stroke is a tap where it ended; a long one from the bottom up goes Home; a long one to the
 // left is the next page (as DOWN), to the right the previous one (as UP); anything else does nothing.
 void strokes_are_taps_home_next_previous_or_nothing()
@@ -3005,6 +3027,89 @@ void about_lists_the_firmware_and_its_flash()
     CHECK(about_hint(FirmwareInfo{}).empty());
 }
 
+// The battery's average current from the fuel gauge (HUD-043), signed as the gauge gives it: drawn
+// is negative, charging positive; left out when there is no reading.
+void about_shows_the_battery_current()
+{
+    FirmwareInfo info;
+    info.version = "0.2.0";
+    info.current_ma = -38;
+    CHECK(about_lines(info).back() == "BATTERY -38 MA");
+    info.current_ma = 250;
+    CHECK(about_lines(info).back() == "BATTERY +250 MA");
+    info.current_ma = 0;
+    CHECK(about_lines(info).back() == "BATTERY 0 MA");
+    info.current_ma.reset();
+    CHECK(about_lines(info).back() == "NVS UNKNOWN");
+}
+
+// A run on battery (HUD-043) starts when the cable goes, with the RTC's time and the gauge's
+// remaining charge, and ends when it comes back; nothing changes without both readings, and a run
+// left open by a restart on battery goes on.
+void a_battery_run_starts_without_the_cable_and_ends_with_it()
+{
+    std::optional<BatteryRun> run;
+    CHECK(!battery_run_update(run, true, 1000, 1500));  // on the cable, nothing to record
+    CHECK(!run);
+    CHECK(!battery_run_update(run, false, std::nullopt, 1500));  // no time yet
+    CHECK(!battery_run_update(run, false, 1000, std::nullopt));  // no gauge
+    CHECK(!run);
+    CHECK(battery_run_update(run, false, 1000, 1500));
+    CHECK(run && run->start_utc == 1000 && run->start_mah == 1500 && !run->end_utc && !run->end_mah);
+    CHECK(!battery_run_update(run, false, 2000, 1490));  // still on battery: the same run
+    CHECK(run->start_utc == 1000 && !run->end_utc);
+    CHECK(!battery_run_update(run, true, 8800, std::nullopt));  // no reading: still open
+    CHECK(!run->end_utc);
+    CHECK(battery_run_update(run, true, 8800, 1446));
+    CHECK(run->end_utc == 8800 && run->end_mah == 1446);
+    CHECK(!battery_run_update(run, true, 9000, 1460));  // charging: the run stays as it ended
+    CHECK(run->end_utc == 8800 && run->end_mah == 1446);
+    CHECK(battery_run_update(run, false, 9100, 1470));  // the cable goes again: a new run
+    CHECK(run->start_utc == 9100 && run->start_mah == 1470 && !run->end_utc);
+}
+
+// About's line for the run: how long, the charge used and the average current, "NOW" while it goes
+// on and "LAST" once the cable is back; no average under a minute, no line without a run.
+void about_shows_the_battery_run()
+{
+    BatteryRun run;
+    run.start_utc = 1000;
+    run.start_mah = 1500;
+    CHECK(battery_run_line(std::nullopt, 9000, 1400).empty());
+    // 2h10m and 54 mAh: 24.9 mA on average.
+    CHECK(battery_run_line(run, 1000 + 7800, 1446) == "NOW 2H10M -54MAH -25MA");
+    CHECK(battery_run_line(run, 1000 + 45, 1500) == "NOW 45S 0MAH");
+    CHECK(battery_run_line(run, 1000 + 7800, std::nullopt) == "NOW 2H10M");
+    run.end_utc = 1000 + 7800;
+    run.end_mah = 1446;
+    CHECK(battery_run_line(run, 99999, 1600) == "LAST 2H10M -54MAH -25MA");
+    FirmwareInfo info;
+    info.version = "0.2.0";
+    info.current_ma = -38;
+    info.run = "LAST 2H10M -54MAH -25MA";
+    const auto lines = about_lines(info);
+    CHECK(lines.size() >= 2 && lines[lines.size() - 2] == "BATTERY -38 MA" &&
+          lines.back() == "LAST 2H10M -54MAH -25MA");
+}
+
+// The run is kept in NVS across the restart that opening the USB port causes; anything else read
+// back is no run.
+void a_battery_run_survives_its_encoding()
+{
+    BatteryRun run;
+    run.start_utc = 1764800000;
+    run.start_mah = 1500;
+    const auto open = decode_battery_run(encode_battery_run(run));
+    CHECK(open && open->start_utc == run.start_utc && open->start_mah == 1500 && !open->end_utc &&
+          !open->end_mah);
+    run.end_utc = 1764807800;
+    run.end_mah = 1446;
+    const auto closed = decode_battery_run(encode_battery_run(run));
+    CHECK(closed && closed->end_utc == 1764807800 && closed->end_mah == 1446);
+    CHECK(!decode_battery_run({}));
+    CHECK(!decode_battery_run(std::vector<uint8_t>(5, 0)));
+}
+
 // About opens from its tile, shows over any problem like Settings, and ignores UP, DOWN and OK; OK
 // held goes Home with its tile selected. It is not on the ring.
 void about_opens_from_its_tile_and_held_ok_goes_home()
@@ -3064,6 +3169,8 @@ void the_about_page_shows_its_lines_and_the_problem()
         device.firmware.app_partition = 1536000;
         device.firmware.nvs_used = 37;
         device.firmware.nvs_total = 630;
+        device.firmware.current_ma = -38;
+        device.firmware.run = "LAST 2H10M -54MAH -25MA";
         Image fine(w, h);
         Image problem(w, h);
         render(fine.canvas, with_data(), View{Page::About}, Transport::Usb, kNow, Power{}, device);
@@ -3071,9 +3178,9 @@ void the_about_page_shows_its_lines_and_the_problem()
         fine.save(std::string("about-") + std::to_string(w));
         problem.save(std::string("about-problem-") + std::to_string(w));
         CHECK(fine.only_black_and_white());
-        // The title and five lines.
+        // The title and seven lines, the battery's current and its last run the last (HUD-043).
         const auto bands = row_bands(fine, kStatusBarHeight + 1, h);
-        CHECK(bands.size() == 6);
+        CHECK(bands.size() == 8);
         // The problem boxed at the bottom, which is empty without one.
         CHECK(fine.black(0, h - 56, w, 56) == 0);
         CHECK(problem.black(0, h - 56, w, 56) > 300);
@@ -4317,6 +4424,12 @@ int main(int argc, char **argv)
         {"views_are_kept_per_orientation", views_are_kept_per_orientation},
         {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
         {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
+        {"about_shows_the_battery_current", about_shows_the_battery_current},
+        {"the_accelerometer_is_read_less_often_on_battery", the_accelerometer_is_read_less_often_on_battery},
+        {"the_touch_int_level_follows_the_gt911_trigger", the_touch_int_level_follows_the_gt911_trigger},
+        {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},
+        {"about_shows_the_battery_run", about_shows_the_battery_run},
+        {"a_battery_run_survives_its_encoding", a_battery_run_survives_its_encoding},
         {"about_opens_from_its_tile_and_held_ok_goes_home", about_opens_from_its_tile_and_held_ok_goes_home},
         {"the_about_tile_marks_a_problem", the_about_tile_marks_a_problem},
         {"the_about_page_shows_its_lines_and_the_problem", the_about_page_shows_its_lines_and_the_problem},

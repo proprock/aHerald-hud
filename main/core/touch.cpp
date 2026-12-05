@@ -32,4 +32,10 @@ Gesture classify(Point from, Point to)
     return {};
 }
 
+bool touch_int_active_high(uint8_t module_switch1)
+{
+    const uint8_t trigger = module_switch1 & 0x03;
+    return trigger == 0 || trigger == 3;
+}
+
 }  // namespace hud

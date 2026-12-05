@@ -264,4 +264,29 @@ esp_err_t city_erase()
     return result;
 }
 
+std::optional<hud::BatteryRun> battery_run_load()
+{
+    nvs_handle_t handle;
+    if (nvs_open(kPrefsNamespace, NVS_READONLY, &handle) != ESP_OK) return std::nullopt;
+    std::vector<uint8_t> bytes(24);
+    size_t size = bytes.size();
+    const bool found = nvs_get_blob(handle, "bat_run", bytes.data(), &size) == ESP_OK;
+    nvs_close(handle);
+    if (!found) return std::nullopt;
+    bytes.resize(size);
+    return hud::decode_battery_run(bytes);
+}
+
+esp_err_t battery_run_save(const hud::BatteryRun &run)
+{
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(kPrefsNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    const std::vector<uint8_t> bytes = hud::encode_battery_run(run);
+    result = nvs_set_blob(handle, "bat_run", bytes.data(), bytes.size());
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
 }  // namespace app

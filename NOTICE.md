@@ -13,16 +13,20 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
   to the sensor bus as `examples/esp-idf/dashboard/main/devices/sticky_rtc.cpp` does.
 - `main/app/touch_panel.cpp`: adapted from `examples/esp-idf/dashboard/main/devices/sticky_touch.cpp`
   (power-up, bus, 30 ms polling and the coordinate transform); finished strokes go to a queue for
-  the display loop instead of being classified there.
+  the display loop instead of being classified there, and between strokes it waits for the GT911's
+  INT line instead of polling (HUD-043).
 - `components/button` (Espressif's button component as shipped there; Apache-2.0, see its
-  `license.txt`): unchanged.
+  `license.txt`): with the local patches its `LOCAL_PATCHES.md` lists.
 - `main/seeed/`: `board`, `canvas`, `font`, `pin_config.h`, `sticky_buttons`, `sticky_buzzer`,
   `sticky_charger`, `sticky_display`, `sticky_imu` and `sticky_sht40` from
   `examples/esp-idf/dashboard/main`, unchanged except that `canvas.h` exposes the buffer's
   `capacity()`; `sticky_buttons` and `sticky_imu` post to this
   project's `main/app/app_event.h`; `sticky_buttons` takes its press timings from
   `main/core/buttons.h` (HUD-041); `sticky_buzzer` adds `sticky_buzzer_beep_ms()`, a beep of a
-  given length, which `sticky_buzzer_beep()` now calls with its 60 ms (HUD-042).
+  given length, which `sticky_buzzer_beep()` now calls with its 60 ms (HUD-042); `sticky_buttons`
+  turns on the button component's `enable_power_save`, so idle buttons wake the CPU by their level
+  instead of a 5 ms scan (HUD-043); `sticky_imu` adds `sticky_imu_set_interval_ms()`, so the app
+  reads the accelerometer once a second on battery (HUD-043).
 
 The MIT License text of that repository:
 

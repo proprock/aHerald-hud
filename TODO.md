@@ -382,6 +382,52 @@ and polling; and on battery with no saved network in reach.
   minute changes on time for ten minutes; (6) a new wait from aHerald over Wi-Fi shows and beeps
   within one poll interval; (7) clicks (HUD-042) and the wait beep sound whole; (8) plugging the cable
   in brings USB data within seconds; (9) the same checks pass on external power.
+  Measuring (owner, 2026-12-04 and 2026-12-05): no log in memory and no meter; About shows the fuel
+  gauge's AverageCurrent and the last run on battery (time, mAh used, average mA, from
+  RemainingCapacity read only when the cable goes or comes, kept in NVS). After a run, plug the cable
+  in and read it with `aherald --hud-show about --hud-screenshot PATH`. Done on
+  `feature/HUD-043-light-sleep`: the About lines (host tests, `idf.py build`); the panel not checked
+  yet. Next: the baseline run with today's firmware, then step 1.
+  Baseline (2026-12-05, about 00:09 to 07:24 local time, firmware `0.20.2+e0db215`, no sleep, Wi-Fi joined
+  and polling aHerald 0.27.3, About on screen, untouched): `LAST 7H15M -3461MAH -477MA`, the charge
+  from 100 % to 55 %, so about 6.2 % an hour, some 16 h from full. The gauge's mA and mAh look about
+  5 times too large (`+5728 MA` while charging, which the BQ25616 cannot give; 3461 mAh for 45 %
+  means a 7.7 Ah battery): its design capacity or sense resistor is likely not set for this battery.
+  Compare the steps by the charge's percent an hour until the gauge is calibrated.
+  Steps 1 and 2 (2026-12-05, on `feature/HUD-043-light-sleep`): `app::Awake` holds a
+  no-light-sleep lock over each panel refresh to its standby and over each beep; power management
+  and tickless idle are on, the CPU between 160 and 80 MHz (80 keeps the APB clock, and with it the
+  UART's baud rate and the buzzer's tone, fixed). Tickless idle brings IDF's ESP32-S3 GPIO-reset
+  workaround, which releases every pin in light sleep; `app::keep_outputs_in_sleep()` exempts the
+  board's outputs (power hold and lock, the panel's power, reset, select and DC, SD, touch, mic,
+  charger, buzzer), likely what cut refreshes short before. Hand check for these two steps: checks
+  (1), (2), (3), (7), (8) and (9) above, and the device stays on for an hour on battery; then a
+  night's run against the baseline.
+  Steps 3 to 6 (2026-12-05, same branch): the buttons' `enable_power_save` (level wakeup, no 5 ms
+  scan while idle); touch waits for GT911's INT (GPIO 21) on the level its Module_Switch1 trigger
+  gives, reads every 30 ms only during a stroke, with a read each second behind it that falls back
+  to 30 ms polling after two reports INT missed; no IMU interrupt reaches the ESP32 (none in
+  `pin_config.h`), so on battery the accelerometer is read once a second, every 100 ms on the cable
+  or while a turn settles; on battery GPIO 9 going high is an interrupt and a wakeup that posts
+  `AppEvent::Cable`. Hand check: all of (1) to (9) above, then a night's run.
+  Hand check (owner, 2026-12-05, firmware `0.20.2+7b5f228`, on battery, Wi-Fi to aHerald 0.27.3):
+  checks (1) to (9) passed, no problem seen; turns are perhaps a little slower (the 1 s reading),
+  accepted. With INT confirmed, the 1 s backstop read behind it is dropped. Remains: the night's
+  run against the baseline.
+  Next steps (agreed with the owner, 2026-12-05), each measured against the run before it, by the
+  charge's percent an hour:
+  7. Wi-Fi: `WIFI_PS_MAX_MODEM` with a listen interval of about 1 s instead of `WIFI_PS_MIN_MODEM`
+     (`wifi_link.cpp`), since the device only polls aHerald (every 60 s on battery) and receives
+     nothing unasked; likely the largest saving left. Check: a new wait still shows within one poll
+     interval, the Wi-Fi screen's scan and join work.
+  8. The GT911's own draw: measure it (About's current with touch powered and in its sleep mode)
+     before deciding; its sleep mode cannot be woken by a tap, so only its green or gesture mode
+     could stay.
+  9. Small ones, together perhaps 1-3 mA: the CPU down to 40 MHz on battery (APB with it; a beep
+     holds APB at its maximum, the UART only matters on the cable, where 80 MHz stays); no 30 s
+     timer redraw when nothing changed (the minute redraw stays); `SD_EN` low while no card is used
+     (a change to Seeed's `board.cpp`, recorded in `NOTICE.md`); the accelerometer's output rate
+     from 104 Hz to about 12.5 Hz.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
@@ -412,7 +458,70 @@ and polling; and on battery with no saved network in reach.
   a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
   asleep the battery level is recorded and compared with an hour awake without a network.
 
+- [ ] **HUD-045 — Keep the battery between 40 and 80 % on the cable.**
+  Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
+  held full ages faster. The BQ25616 charger's EN_BAT_CHGn (GPIO 39, `PIN_BAT_CHG_EN`, active low) is
+  set low once at boot by Seeed's `sticky_charger_init()`; its power path runs the device from the
+  cable while charging is off.
+  - On external power, charging stops at 80 % and starts again at 40 % (the fuel gauge's
+    StateOfCharge); between them it keeps its last state, so it does not toggle. On battery the pin
+    does not matter. The decision (hysteresis, a missing or failed gauge reading: charge) lives in
+    `main/core/` with host tests.
+  - Open questions to settle before implementing: whether the limit is a Settings option or always
+    on (and its default); what the pin does through a restart, light sleep (HUD-043) and deep sleep
+    (HUD-044), and whether it needs a hold; whether the status bar's bolt should tell "on the cable,
+    not charging" from "charging". The change to `main/seeed/sticky_charger.cpp`, if any, goes into
+    `NOTICE.md`.
+  - Depends on nothing; HUD-043's light sleep must keep the pin's level.
+  Acceptance: host tests for the hysteresis; `idf.py build`. Hand check on the Sticky (defined
+  before implementing): (1) on the cable above 80 % the gauge's current goes to about 0 mA (About)
+  and the level stays; (2) on battery down to below 40 %, then on the cable, it charges (positive
+  current) up to 80 % and stops; (3) a restart and a USB port opening in between keep the rule;
+  (4) unplugged, the device runs from the battery as before.
+
+- [ ] **HUD-047 — The wait beep's volume; quieter clicks.**
+  Decided by the owner on 2026-12-05. The buzzer is passive, driven by the LEDC at 2400 Hz and 25 %
+  duty today (`sticky_buzzer.cpp`); a piezo is loudest at 50 % duty and at its resonance.
+  - The wait beep (a session starts to wait) gets a volume in Settings, `LOW`, `MID`, `HIGH`, kept
+    in NVS with the other preferences; default `HIGH`; it sounds at the buzzer's resonant frequency.
+    The steps' duties are chosen by ear on the Sticky.
+  - Clicks (HUD-042) are only feedback that a press or tap was taken, like a phone's taptic: one
+    fixed quiet sound, low duty and off the resonance; not affected by the wait volume. The click
+    sound switch stays as it is.
+  - First, a hand sweep on the Sticky to find the resonance: a throwaway build beeps 2000 to
+    4500 Hz in steps of 250 Hz at one duty, the owner says which is loudest; then the same for a
+    few duties at that frequency to pick `LOW`, `MID`, `HIGH` and the click's sound. The build is not
+    committed; the chosen numbers are recorded here.
+  - `sticky_buzzer` gains a beep of a given frequency, duty and length (a local change, recorded in
+    `NOTICE.md`); the volume's steps and what each sound uses live in `main/core/` with host tests.
+  - Depends on nothing.
+  Acceptance: host tests for the setting (its default, NVS encoding, the Settings line) and for the
+  sounds each event uses; `idf.py build`. Hand check on the Sticky: each wait volume is audibly
+  different and `HIGH` is the loudest the buzzer gives; clicks are quiet but heard; a restart keeps
+  the volume; on battery the beeps sound whole (HUD-043's lock).
+
 ## Diagnostics
+
+- [ ] **HUD-046 — A debug page from About.**
+  Asked by the owner on 2026-12-05: a short OK (or a tap) on About opens a page of debug
+  information, something like a log; today About ignores UP, DOWN and OK (HUD-023).
+  - Candidates for its content, to settle with the owner before implementing: the reason of the
+    last restart and the uptime; the last few problems with their stage and time (Wi-Fi, HTTP,
+    gauge, panel refresh, a fallback such as touch polling); the link in use, the last good poll and
+    the Wi-Fi signal; free heap and PSRAM; the battery's voltage, current and charge; the run on
+    battery (HUD-043); what woke the display loop last (`cause`), counts of refreshes by kind.
+  - What a log keeps lives in a small ring in RAM (not NVS, which wears), filled by the device glue
+    through one function; the lines and the page's layout are decided in `main/core/` with host
+    tests. Never the Wi-Fi password, the HUD token, aHerald's URL or snapshot content (session
+    labels, folder names): AGENTS.md's secrets and privacy rules apply to the page as to logs.
+  - Open: how to page through more lines than fit (UP and DOWN), how to leave it (held OK as on
+    About, or OK again), whether it refreshes while open, whether the same lines go out with a USB
+    screenshot only (no new protocol record).
+  - Depends on nothing; useful for HUD-043 and HUD-044.
+  Acceptance: host tests for the ring and the lines (cut, order, nothing secret); `.pgm` pages in
+  both orientations; `idf.py build`. Hand check on the Sticky: OK on About opens it, it shows a
+  restart's reason after a reset, a Wi-Fi failure appears with its stage, and it closes back to
+  About.
 
 - [ ] **HUD-018 — A screenshot over USB.**
   Driven by aHerald's AH-347 (asked by the owner on 2026-12-03, who agreed that the device sends its

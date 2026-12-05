@@ -21,7 +21,9 @@
 #include "orientation.h"
 #include "render.h"
 #include "settings.h"
+#include "awake.h"
 #include "battery.h"
+#include "cable.h"
 #include "sticky_buttons.h"
 #include "sticky_buzzer.h"
 #include "sticky_charger.h"
@@ -44,7 +46,6 @@ constexpr char kTag[] = "ahud";
 // Durations and countdowns are drawn to the minute; redraw often enough to keep them current.
 constexpr TickType_t kRedraw = pdMS_TO_TICKS(30'000);
 // How often the accelerometer's latest reading is looked at for a turn.
-constexpr TickType_t kTurnPoll = pdMS_TO_TICKS(100);
 // How often the SHT40 is read for the Weather page.
 constexpr int64_t kRoomEveryMs = 60'000;
 
@@ -57,10 +58,14 @@ void optional(const char *name, esp_err_t result)
 void click(hud::Click kind)
 {
     const int ms = hud::click_ms(kind);
-    if (ms > 0) optional("Buzzer", sticky_buzzer_beep_ms(static_cast<uint32_t>(ms)));
+    if (ms <= 0) return;
+    const app::Awake awake;  // light sleep would stop the LEDC mid-beep (HUD-043)
+    optional("Buzzer", sticky_buzzer_beep_ms(static_cast<uint32_t>(ms)));
 }
 
-// Light sleep on battery only: with the cable in, the UART must keep receiving.
+// Light sleep on battery only: with the cable in, the UART must keep receiving. The CPU goes no
+// lower than 80 MHz so that the APB clock, which the UART's baud rate and the buzzer's LEDC count
+// from, stays at 80 MHz (HUD-043).
 class PowerPolicy {
 public:
     void init()
@@ -68,18 +73,26 @@ public:
 #if CONFIG_PM_ENABLE
         esp_pm_config_t config = {};
         config.max_freq_mhz = 160;
-        config.min_freq_mhz = 40;
+        config.min_freq_mhz = 80;
         config.light_sleep_enable = true;
         optional("Power management", esp_pm_configure(&config));
         optional("Power lock", esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb", &lock_));
 #endif
+        optional("Awake lock", app::awake_init());
+        optional("Cable watch", app::cable_watch_start());
     }
 
     void update()
     {
-#if CONFIG_PM_ENABLE
         bool external = true;
         sticky_charger_read(external);
+        // On battery the cable's coming wakes the device at once (HUD-043).
+        if (!armed_ || external != armed_external_) {
+            app::cable_watch_arm(external);
+            armed_ = true;
+            armed_external_ = external;
+        }
+#if CONFIG_PM_ENABLE
         if (lock_ == nullptr || external == held_) return;
         if (external) esp_pm_lock_acquire(lock_);
         else esp_pm_lock_release(lock_);
@@ -88,6 +101,8 @@ public:
     }
 
 private:
+    bool armed_ = false;
+    bool armed_external_ = false;
 #if CONFIG_PM_ENABLE
     esp_pm_lock_handle_t lock_ = nullptr;
     bool held_ = false;
@@ -108,6 +123,7 @@ std::optional<hud::Button> button_of(AppEvent event)
     case AppEvent::Touched:
     case AppEvent::WeatherReady:
     case AppEvent::WifiReady:
+    case AppEvent::Cable:
     case AppEvent::Show: break;
     }
     return std::nullopt;
@@ -126,6 +142,7 @@ const char *event_name(AppEvent event)
     case AppEvent::WeatherReady: return "weather";
     case AppEvent::Show: return "show";
     case AppEvent::WifiReady: return "wifi";
+    case AppEvent::Cable: return "cable";
     }
     return "?";
 }
@@ -238,6 +255,8 @@ extern "C" void app_main()
     optional("Buzzer", sticky_buzzer_init());
     optional("Power detection", sticky_charger_init());
     optional("Touch", app::touch_start());
+    // Every output is configured by now; light sleep must not let go of them (HUD-043).
+    optional("Outputs in sleep", app::keep_outputs_in_sleep());
     PowerPolicy power;
     power.init();
     power.update();
@@ -279,6 +298,22 @@ extern "C" void app_main()
         optional("Reading the RTC", read);
         if (read == ESP_OK) device.clock.set(utc, app::now_ms());
     }
+    // The last run on battery for About (HUD-043): the gauge's charge is read only when the cable
+    // goes or comes, so measuring wakes nothing; the first look, at boot, closes a run that the
+    // restart from opening the USB port interrupted.
+    std::optional<hud::BatteryRun> battery_run = app::battery_run_load();
+    std::optional<bool> run_external;
+    const auto track_battery_run = [&] {
+        bool external = false;
+        if (sticky_charger_read(external) != ESP_OK) return;
+        if (run_external == external) return;
+        run_external = external;
+        if (hud::battery_run_update(battery_run, external, device.clock.utc(app::now_ms()),
+                                    app::battery_remaining_mah())) {
+            optional("Saving the battery run", app::battery_run_save(*battery_run));
+        }
+    };
+    track_battery_run();
     // The minute the Clock page last showed, to redraw it when the next one begins.
     int64_t minute_shown = -1;
     // The weather (HUD-014): the chosen city, when to ask Open-Meteo, and the room's reading, taken
@@ -304,7 +339,16 @@ extern "C" void app_main()
     while (true) {
         if (draw) {
             // Settings saved since boot change NVS's use, which About shows (HUD-023).
-            if (nav.page() == hud::Page::About) app::firmware_nvs(device.firmware);
+            if (nav.page() == hud::Page::About) {
+                app::firmware_nvs(device.firmware);
+                // The gauge's average current and the last run, to measure HUD-043's sleep on
+                // battery.
+                device.firmware.current_ma = app::battery_current_ma();
+                const auto now_utc = device.clock.utc(app::now_ms());
+                device.firmware.run = hud::battery_run_line(
+                    battery_run, now_utc.value_or(battery_run ? battery_run->start_utc : 0),
+                    battery_run && !battery_run->end_utc ? app::battery_remaining_mah() : std::nullopt);
+            }
             device.wifi_joined = app::wifi_link_joined();
             device.wifi_problem = app::wifi_link_problem();
 #if AHUD_MEASURE
@@ -347,6 +391,9 @@ extern "C" void app_main()
                           : hud::plan_refresh(shown, canvas->data(), canvas->width(), canvas->height(),
                                               canvas->stride(), full);
             if (plan.kind != hud::Refresh::None) {
+                // No light sleep from the first byte to standby: on battery it cut refreshes short
+                // during the BUSY wait and left the panel grey (HUD-043).
+                const app::Awake awake;
                 esp_err_t result = ESP_OK;
                 if (plan.kind == hud::Refresh::Full) {
                     result = plan.grey ? sticky_display_refresh() : sticky_display_refresh_monochrome();
@@ -399,15 +446,24 @@ extern "C" void app_main()
             // sound is off.
             draw = true;
             cause = "wait";
-            if (nav.on_new_wait(device.prefs)) optional("Buzzer", sticky_buzzer_beep());
+            if (nav.on_new_wait(device.prefs)) {
+                const app::Awake awake;  // the whole beep (HUD-043)
+                optional("Buzzer", sticky_buzzer_beep());
+            }
         }
         power.update();
 
-        // With the accelerometer, its latest reading (Seeed's task samples it every 100 ms) is
-        // looked at as often, between events.
+        // With the accelerometer, its latest reading is looked at as often as Seeed's task takes
+        // one, between events.
         // Every page shows the time in the status bar (HUD-015): wake up for the next minute at
         // the latest.
-        TickType_t wait = imu ? kTurnPoll : kRedraw;
+        // The accelerometer every 100 ms on the cable or while a turn settles, else once a second
+        // so the CPU can sleep (HUD-043).
+        bool on_cable = true;
+        sticky_charger_read(on_cable);
+        const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending());
+        if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
+        TickType_t wait = imu ? pdMS_TO_TICKS(turn_poll) : kRedraw;
         const auto utc = device.clock.utc(app::now_ms());
         if (utc) {
             wait = std::min(wait, pdMS_TO_TICKS(hud::ms_to_next_minute(*utc) + 20));
@@ -547,6 +603,7 @@ extern "C" void app_main()
             draw = true;
             cause = "timer";
         }
+        track_battery_run();
         // The bolt follows the cable at once; the charge itself changes slowly and waits for kRedraw.
         bool external = power_shown.external;
         if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) {

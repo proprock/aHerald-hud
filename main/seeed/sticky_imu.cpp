@@ -28,6 +28,8 @@ constexpr float kAccelerationScaleG = 0.000061F;
 constexpr float kOrientationThresholdG = 0.70F;
 constexpr int kStableSampleCount = 5;
 constexpr TickType_t kPollInterval = pdMS_TO_TICKS(100);
+// The interval in use: kPollInterval unless the app slows it on battery (HUD-043).
+std::atomic<TickType_t> s_interval{kPollInterval};
 constexpr uint32_t kTaskStackSize = 3072;
 constexpr UBaseType_t kTaskPriority = 4;
 
@@ -147,7 +149,7 @@ void monitor_task(void *)
         }
         xSemaphoreGive(s_monitor_lock);
 
-        vTaskDelayUntil(&next_read, kPollInterval);
+        vTaskDelayUntil(&next_read, s_interval.load());
     }
 }
 
@@ -251,4 +253,10 @@ esp_err_t sticky_imu_get_state(StickyImuState &state)
     state = s_latest_state;
     taskEXIT_CRITICAL(&s_state_lock);
     return state.valid ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+
+void sticky_imu_set_interval_ms(uint32_t ms)
+{
+    const TickType_t ticks = pdMS_TO_TICKS(ms);
+    s_interval.store(ticks > 0 ? ticks : 1);
 }
