@@ -56,6 +56,8 @@ public:
     std::string take_cycle();
 
 private:
+    void finish_period();
+
     bool running_ = false;
     int64_t start_ms_ = 0;
     int64_t sampled_ms_ = 0;

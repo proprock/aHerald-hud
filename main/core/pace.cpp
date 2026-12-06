@@ -24,6 +24,7 @@ bool Pace::slow(bool external, int64_t ms) const
 bool TouchProbe::update(int64_t ms, bool external, std::optional<int> ma)
 {
     if (external) {
+        if (running_) finish_period();
         running_ = false;
         return false;
     }
@@ -31,18 +32,42 @@ bool TouchProbe::update(int64_t ms, bool external, std::optional<int> ma)
         running_ = true;
         start_ms_ = ms;
         sampled_ms_ = ms - kSampleMs;
+        period_ = 0;
     }
     const int64_t elapsed = ms - start_ms_;
-    const int state = static_cast<int>((elapsed / kPeriodMs) % 2);
+    const int64_t period = elapsed / kPeriodMs;
+    if (period != period_) {
+        finish_period();
+        period_ = period;
+    }
+    const int state = static_cast<int>(period % 2);
     if (ma && elapsed % kPeriodMs >= kSettleMs && ms - sampled_ms_ >= kSampleMs) {
         sampled_ms_ = ms;
         sum_[state] += *ma;
         ++count_[state];
+        cycle_sum_ += *ma;
+        ++cycle_count_;
     }
     return state == 1;
 }
 
-std::string TouchProbe::take_cycle() { return period_ + cycle_sum_ + cycle_count_ < 0 ? cycle_ : std::string(); }
+void TouchProbe::finish_period()
+{
+    if (cycle_count_ > 0) {
+        const long average = std::lround(static_cast<double>(cycle_sum_) / cycle_count_);
+        cycle_ = std::string("PROBE ") + (period_ % 2 == 0 ? "ON " : "OFF ") + std::to_string(average) + "MA " +
+                 std::to_string(cycle_count_);
+    }
+    cycle_sum_ = 0;
+    cycle_count_ = 0;
+}
+
+std::string TouchProbe::take_cycle()
+{
+    std::string cycle;
+    cycle.swap(cycle_);
+    return cycle;
+}
 
 std::string TouchProbe::line() const
 {

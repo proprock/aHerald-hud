@@ -547,6 +547,8 @@ extern "C" void app_main()
             touch_asleep = probe_sleep;
         }
         device.debug.probe = touch_probe.line();
+        // Each finished 3-minute period into the problem log, for screenshots of its screens.
+        if (const std::string cycle = touch_probe.take_cycle(); !cycle.empty()) app::debug_problem(cycle);
 #endif
         const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending());
         if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
