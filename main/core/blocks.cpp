@@ -330,11 +330,10 @@ void window_row(Canvas &canvas, const Rect &area, int index, int scale, const ch
 
 std::string spend_row_text(const Spend &spend, int scale, int width)
 {
-    (void)scale;
-    (void)width;
-    std::string line = spend_line(spend);
-    if (!spend.plan.empty()) line = spend.plan + ": " + line;
-    return ascii_fold(line, 80);
+    const std::string line = ascii_fold(spend_line(spend), 80);
+    if (spend.plan.empty()) return line;
+    const std::string planned = ascii_fold(spend.plan + ": " + spend_line(spend), 80);
+    return text_width(planned, scale) <= width ? planned : line;
 }
 
 std::string quota_heading(const Quota &quota)
@@ -415,9 +414,7 @@ void quota_bars(Canvas &canvas, const Rect &area, const Quota &quota, bool remai
 {
     if (quota.spend.present && !has_windows(quota)) {
         const Spend &spend = quota.spend;
-        std::string line = spend_line(spend);
-        if (!spend.plan.empty()) line = spend.plan + ": " + line;
-        line = ascii_fold(line, 80);
+        const std::string line = spend_row_text(spend, scale, area.w);
         const int fitted = fit(line, scale, area.w);
         text(canvas, area.x, area.y + 2, line.substr(0, static_cast<size_t>(chars_in(area.w, fitted))), fitted);
         if (spend.has_percent) {

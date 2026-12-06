@@ -45,7 +45,9 @@ run a command. The wire format is aHerald's
 - **Quota**: what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
   per window, `5H [bar] 23% 2h13m`, as the part left or the part used (`[codex.usage] display`,
   marked `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current
-  quota; and for an account billed without windows, its spend line and percentage. An aHerald before
+  quota; and for an account billed without windows, its spend line and percentage, with the plan
+  before the line where it fits at full size (`enterprise: SPEND 40.00 / 100.00 USD`) and without
+  it where not, on the Dashboard's block too. An aHerald before
   0.21 sends only the two windows, shown as used. OK steps through four views (HUD-054):
   - the bars;
   - the bars with the pace: under each bar a thin one of the window's time gone (of the time left
