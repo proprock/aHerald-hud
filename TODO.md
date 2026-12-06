@@ -507,6 +507,8 @@ and polling; and on battery with no saved network in reach.
   wakes back to Clock in portrait (after the resume word). On 2026-12-06 (owner, combined
   build with HUD-050's lift): a single SLEEP press reverts after 5 s and after DOWN (2), on the
   cable both read `UNPLUG FIRST` (4), taps on both act as OK (5). Open: the current in sleep.
+  SLEEP for about an hour (owner, 2026-12-06): `LAST 1H26M -17MAH -12MA` over the whole battery
+  run, the sleep and the time awake around it; at most 12 mA on average (see HUD-044).
 
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
