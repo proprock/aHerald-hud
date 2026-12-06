@@ -50,6 +50,10 @@ public:
     // `TOUCH ON -73MA 12, OFF -70MA 12`: each state's average and its sample count; empty before
     // the first sample.
     std::string line() const;
+    // Once, after the update that ended a period (or the cable cut it): that period's state, average
+    // and sample count, `PROBE ON -80MA 12`, for the problem log; empty otherwise or when the period
+    // had no sample.
+    std::string take_cycle();
 
 private:
     bool running_ = false;
@@ -57,6 +61,10 @@ private:
     int64_t sampled_ms_ = 0;
     int64_t sum_[2] = {0, 0};
     int count_[2] = {0, 0};
+    int64_t period_ = 0;      // the running period's index
+    int64_t cycle_sum_ = 0;   // its samples
+    int cycle_count_ = 0;
+    std::string cycle_;       // the last finished period's line, until taken
 };
 
 }  // namespace hud

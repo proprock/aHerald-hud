@@ -42,6 +42,8 @@ bool TouchProbe::update(int64_t ms, bool external, std::optional<int> ma)
     return state == 1;
 }
 
+std::string TouchProbe::take_cycle() { return period_ + cycle_sum_ + cycle_count_ < 0 ? cycle_ : std::string(); }
+
 std::string TouchProbe::line() const
 {
     std::string line;

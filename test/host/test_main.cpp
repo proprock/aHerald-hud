@@ -2610,6 +2610,27 @@ void the_touch_probe_averages_each_state_after_it_settles()
     CHECK(probe.line() == "TOUCH ON -80MA 12, OFF -70MA 12");
 }
 
+// Each finished period gives one line for the log, taken once; a period the cable cuts before any
+// sample gives none (HUD-043 step 8).
+void the_touch_probe_reports_each_finished_period_once()
+{
+    TouchProbe probe;
+    std::vector<std::pair<int64_t, std::string>> cycles;
+    for (int64_t ms = 0; ms <= 360000; ms += 1000) {
+        probe.update(ms, false, ms >= 180000 && ms < 360000 ? -70 : -80);
+        const std::string cycle = probe.take_cycle();
+        if (!cycle.empty()) cycles.emplace_back(ms, cycle);
+        CHECK(probe.take_cycle().empty());
+    }
+    CHECK(cycles.size() == 2);
+    if (cycles.size() == 2) {
+        CHECK(cycles[0].first == 180000 && cycles[0].second == "PROBE ON -80MA 12");
+        CHECK(cycles[1].first == 360000 && cycles[1].second == "PROBE OFF -70MA 12");
+    }
+    probe.update(370000, true, 0);  // the new period has no sample yet
+    CHECK(probe.take_cycle().empty());
+}
+
 // On the cable the panel stays awake and nothing is sampled; back on battery a new period starts,
 // awake, and an unknown current is not a sample.
 void the_touch_probe_pauses_on_the_cable()
@@ -4791,6 +4812,8 @@ int main(int argc, char **argv)
         {"the_touch_probe_averages_each_state_after_it_settles",
          the_touch_probe_averages_each_state_after_it_settles},
         {"the_touch_probe_pauses_on_the_cable", the_touch_probe_pauses_on_the_cable},
+        {"the_touch_probe_reports_each_finished_period_once",
+         the_touch_probe_reports_each_finished_period_once},
         {"the_accelerometer_is_read_less_often_on_battery", the_accelerometer_is_read_less_often_on_battery},
         {"the_touch_int_level_follows_the_gt911_trigger", the_touch_int_level_follows_the_gt911_trigger},
         {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},
