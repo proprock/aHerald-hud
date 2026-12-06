@@ -469,6 +469,18 @@ and polling; and on battery with no saved network in reach.
   a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
   asleep the battery level is recorded and compared with an hour awake without a network.
 
+- [ ] **HUD-052 — About's SYSTEM and LINK & BATTERY become one page; PROBLEMS becomes LOG.**
+  Asked by the owner on 2026-12-06: the two views were sparse. OK now steps About, SYSTEM, LOG.
+  SYSTEM keeps large headings for its parts: SYSTEM, BATTERY, LINK; standing tall they follow each
+  other, standing wide SYSTEM is on the left and BATTERY and LINK on the right, so the page takes one
+  screen in both orientations. The lines are drawn at 3 only when the whole page fits one screen
+  at 3, else at 2. UP and DOWN step round the screens of any debug page. Over USB, About's views
+  are 0 About, 1 SYSTEM, 2 LOG, 3 and up LOG's later screens: the numbering of HUD-051 changes, and
+  aHerald's protocol note (AH-361, PR #222) with it. Depends on HUD-051.
+  Acceptance: host tests (the lines of both pages, one screen for SYSTEM in both orientations, the
+  views over USB); `.pgm` pages looked at; `idf.py build`. Hand check: About, SYSTEM and LOG on the
+  panel in both orientations, and `aherald --hud-show about --view 1|2`.
+
 - [ ] **HUD-051 — A show request opens About's debug screens.**
   Asked by the owner on 2026-12-05, so the debug screens (HUD-046) can be shot over USB:
   `aherald --hud-show about --view N` opens the screen OK steps to, 0 About, 1 SYSTEM, 2 LINK,

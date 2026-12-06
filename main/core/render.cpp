@@ -758,15 +758,31 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
 }
 
 // A debug page (HUD-046): its title at 3 on every screen, then its lines from the left at one size,
-// 3 when every line fits the width at it, else 2 with a line that still does not fit wrapped.
+// 3 when every line fits the width at it, else 2 with a line that still does not fit wrapped; a
+// heading inside the page (HUD-052) as large as the title, with a gap above it.
 constexpr int kDebugGap = 10;
 constexpr int kDebugTitleScale = 3;
 
-int debug_body_scale(const std::vector<std::string> &lines, int width)
+bool is_heading(const std::string &line) { return !line.empty() && line[0] == kDebugHeading; }
+
+// A line's parts as drawn, and the scale they are drawn at.
+std::vector<std::string> debug_parts(const std::string &line, int width, int body_scale, int &scale)
 {
-    int scale = 3;
-    for (size_t i = 1; i < lines.size(); ++i) scale = std::min(scale, std::max(2, fit(lines[i], 3, width)));
-    return scale;
+    if (is_heading(line)) {
+        const std::string heading = line.substr(1);
+        scale = fit(heading, kDebugTitleScale, width);
+        return {heading};
+    }
+    scale = body_scale;
+    return lines_of(line, chars_in(width, scale));
+}
+
+// The height a line takes with the gap after it; a heading has another gap above it.
+int debug_room(const std::string &line, int width, int body_scale)
+{
+    int scale = body_scale;
+    const int parts = static_cast<int>(debug_parts(line, width, body_scale, scale).size());
+    return parts * (kFontHeight * scale + kDebugGap) + (is_heading(line) ? kDebugGap : 0);
 }
 
 // The top of a screen's first line under the title.
@@ -775,9 +791,52 @@ int debug_lines_top(const Rect &body)
     return body.y + kMargin + kFontHeight * kDebugTitleScale + 2 * kDebugGap;
 }
 
+// The size of a debug page's lines: 3 when every line fits the width at it and the whole page fits
+// one screen, else 2 (HUD-052: the system page stays on one screen standing wide).
+int debug_body_scale(const std::vector<std::string> &lines, const Rect &body)
+{
+    const int width = body.w - 2 * kMargin;
+    int y = debug_lines_top(body);
+    for (size_t i = 1; i < lines.size(); ++i) {
+        if (!is_heading(lines[i]) && fit(lines[i], 3, width) < 3) return 2;
+        y += debug_room(lines[i], width, 3) - (i == 1 && is_heading(lines[i]) ? kDebugGap : 0);
+    }
+    return y - kDebugGap <= body.y + body.h - kMargin ? 3 : 2;
+}
+
+// Draws lines[from, to) from (x, y) in `width`; a heading that does not start the run has a gap
+// above it.
+void debug_run(Canvas &canvas, int x, int y, int width, const std::vector<std::string> &lines, size_t from,
+               size_t to, int body_scale)
+{
+    for (size_t i = from; i < to; ++i) {
+        int scale = body_scale;
+        const std::vector<std::string> parts = debug_parts(lines[i], width, body_scale, scale);
+        if (is_heading(lines[i]) && i != from) y += kDebugGap;
+        for (const std::string &part : parts) {
+            text(canvas, x, y, part, scale);
+            y += kFontHeight * scale + kDebugGap;
+        }
+    }
+}
+
 void debug_page(Canvas &canvas, const Rect &body, const std::vector<std::string> &lines, int screen)
 {
     if (lines.empty()) return;
+    const size_t split = debug_column_split(lines, body);
+    if (split > 0) {
+        // Two columns standing wide: the title and its lines on the left, the headed sections at
+        // the right, the first heading level with the title.
+        const int half = body.w / 2;
+        const int width = half - 2 * kMargin;
+        text(canvas, body.x + kMargin, body.y + kMargin, lines[0], fit(lines[0], kDebugTitleScale, width));
+        debug_run(canvas, body.x + kMargin, debug_lines_top(body), width, lines, 1, split, 2);
+        // The first heading level with the title, its lines level with the title's.
+        const std::string heading = lines[split].substr(1);
+        text(canvas, body.x + half + kMargin, body.y + kMargin, heading, fit(heading, kDebugTitleScale, width));
+        debug_run(canvas, body.x + half + kMargin, debug_lines_top(body), width, lines, split + 1, lines.size(), 2);
+        return;
+    }
     const int width = body.w - 2 * kMargin;
     const std::vector<size_t> starts = debug_screen_starts(lines, body);
     const int count = static_cast<int>(starts.size());
@@ -785,16 +844,9 @@ void debug_page(Canvas &canvas, const Rect &body, const std::vector<std::string>
     std::string title = lines[0];
     if (count > 1) title += " " + std::to_string(shown + 1) + "/" + std::to_string(count);
     text(canvas, body.x + kMargin, body.y + kMargin, title, fit(title, kDebugTitleScale, width));
-    const int scale = debug_body_scale(lines, width);
-    const int height = kFontHeight * scale;
     const size_t end = shown + 1 < count ? starts[static_cast<size_t>(shown) + 1] : lines.size();
-    int y = debug_lines_top(body);
-    for (size_t i = starts[static_cast<size_t>(shown)]; i < end; ++i) {
-        for (const std::string &part : lines_of(lines[i], chars_in(width, scale))) {
-            text(canvas, body.x + kMargin, y, part, scale);
-            y += height + kDebugGap;
-        }
-    }
+    debug_run(canvas, body.x + kMargin, debug_lines_top(body), width, lines, starts[static_cast<size_t>(shown)], end,
+              debug_body_scale(lines, body));
 }
 
 // The About page (HUD-023), in the owner's layout: "aHerald HUD" large in the middle of the top
@@ -823,7 +875,7 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const s
     for (size_t i = 0; i < lines.size(); ++i) block += kFontHeight * (i == 0 ? large : small) + kGap;
     // The hint at what OK steps to, small under the lines (HUD-046).
     const std::string dot = std::string(" ") + kBullet + " ";
-    const std::string hint = "OK: SYSTEM" + dot + "LINK" + dot + "PROBLEMS";
+    const std::string hint = "OK: SYSTEM" + dot + "LOG";
     const int hint_scale = fit(hint, 2, width);
     block += kGap + kFontHeight * hint_scale;
     // Centred in the room under the title; in portrait, where that leaves a tall gap, half as far
@@ -1248,25 +1300,45 @@ void render(Canvas &canvas, const HudState &state, const View &view, Transport t
            local_ms, power, device);
 }
 
-std::vector<size_t> debug_screen_starts(const std::vector<std::string> &lines, const Rect &body)
+namespace {
+
+std::vector<size_t> single_column_starts(const std::vector<std::string> &lines, const Rect &body)
 {
     std::vector<size_t> starts{1};
     const int width = body.w - 2 * kMargin;
-    const int scale = debug_body_scale(lines, width);
-    const int height = kFontHeight * scale;
+    const int body_scale = debug_body_scale(lines, body);
     const int top = debug_lines_top(body);
     const int bottom = body.y + body.h - kMargin;
     int y = top;
     for (size_t i = 1; i < lines.size(); ++i) {
-        const int parts = static_cast<int>(lines_of(lines[i], chars_in(width, scale)).size());
-        const int room = parts * (height + kDebugGap) - kDebugGap;
-        if (y + room > bottom && i != starts.back()) {
+        // A heading starting a screen takes no gap above it.
+        const int room = debug_room(lines[i], width, body_scale) - (is_heading(lines[i]) && y == top ? kDebugGap : 0);
+        if (y + room - kDebugGap > bottom && i != starts.back()) {
             starts.push_back(i);
             y = top;
+            y += debug_room(lines[i], width, body_scale) - (is_heading(lines[i]) ? kDebugGap : 0);
+            continue;
         }
-        y += parts * (height + kDebugGap);
+        y += room;
     }
     return starts;
+}
+
+}  // namespace
+
+size_t debug_column_split(const std::vector<std::string> &lines, const Rect &body)
+{
+    if (body.w <= body.h) return 0;
+    for (size_t i = 2; i < lines.size(); ++i) {
+        if (is_heading(lines[i])) return single_column_starts(lines, body).size() > 1 ? i : 0;
+    }
+    return 0;
+}
+
+std::vector<size_t> debug_screen_starts(const std::vector<std::string> &lines, const Rect &body)
+{
+    if (debug_column_split(lines, body) > 0) return {1};
+    return single_column_starts(lines, body);
 }
 
 }  // namespace hud

@@ -58,20 +58,20 @@ std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std:
         lines.push_back("WOKE: " + upper(info.woke));
         lines.push_back("REFRESHES: " + std::to_string(info.full_refreshes) + " FULL, " +
                         std::to_string(info.partial_refreshes) + " PARTIAL");
-    } else if (page == 1) {
-        lines.push_back("LINK & BATTERY");
-        lines.insert(lines.end(), links.begin(), links.end());
-        lines.push_back(info.rssi ? "WI-FI: " + std::to_string(*info.rssi) + " DBM" : "WI-FI: NOT JOINED");
-        lines.push_back(data_age_ms ? "DATA: " + ago(*data_age_ms) : "DATA: NONE");
-        lines.push_back(info.poll_ms ? "POLL: " + ago(local_ms - *info.poll_ms) : "POLL: NONE");
+        lines.push_back(std::string(1, kDebugHeading) + "BATTERY");
         lines.push_back("BATTERY: " + (info.percent >= 0 ? std::to_string(info.percent) : std::string("--")) +
                         "%, " + known(info.mv) + " MV, " + known(info.ma) + " MA");
         lines.push_back(!info.external  ? "CHARGER: ON BATTERY"
                         : info.charging ? "CHARGER: CHARGING"
                                         : "CHARGER: HELD BY ECO CHARGE");
         if (!info.run.empty()) lines.push_back(info.run);
+        lines.push_back(std::string(1, kDebugHeading) + "LINK");
+        lines.insert(lines.end(), links.begin(), links.end());
+        lines.push_back(info.rssi ? "WI-FI: " + std::to_string(*info.rssi) + " DBM" : "WI-FI: NOT JOINED");
+        lines.push_back(data_age_ms ? "DATA: " + ago(*data_age_ms) : "DATA: NONE");
+        lines.push_back(info.poll_ms ? "POLL: " + ago(local_ms - *info.poll_ms) : "POLL: NONE");
     } else {
-        std::string head = "PROBLEMS";
+        std::string head = "LOG";
         if (info.problems_total > info.problems.size()) {
             head += ", LAST " + std::to_string(info.problems.size()) + " OF " +
                     std::to_string(info.problems_total);

@@ -89,15 +89,15 @@ run a command. The wire format is aHerald's
   partition's size, the image's share of it and the free room ("APP 1.2M OF 1.5M", "277K FREE"), how
   full NVS is, a small hint at what OK steps to, and at the bottom the problem, if any. OK held goes
   Home.
-  OK or a tap steps round About's views as on the other pages: About, then three debug pages
-  (HUD-046), then About again; the view is not kept as the page's default. SYSTEM: why the device
-  last started, uptime, free heap and its lowest, free PSRAM, what last woke the display, refreshes
-  since boot. LINK & BATTERY: the link, whether aHerald's token is set (never the token), the Wi-Fi
-  signal, the data's and the last poll's age, the
-  battery's charge, voltage and current, whether the charger charges or eco charge holds it, the run
-  on battery. PROBLEMS: the last hundred since boot, the newest first, each with its age, stage and
-  error, a screen at a time ("PROBLEMS 2/4"): DOWN steps to the next screen of older ones, UP back,
-  round as elsewhere. They are redrawn with the minute. They never show the Wi-Fi password, the token, aHerald's
+  OK or a tap steps round About's views as on the other pages: About, SYSTEM, LOG, then About again
+  (HUD-046, HUD-052); the view is not kept as the page's default. SYSTEM, in three parts under large
+  headings (side by side standing wide): SYSTEM, why the device last started, uptime, free heap and
+  its lowest, free PSRAM, what last woke the display, refreshes since boot; BATTERY, its charge,
+  voltage and current, whether the charger charges or eco charge holds it, the run on battery; LINK,
+  the link, whether aHerald's token is set (never the token), the Wi-Fi signal, the data's and the
+  last poll's age. LOG: the last hundred problems since boot, the newest first, each with its age,
+  stage and error, a screen at a time ("LOG 2/4"): DOWN steps to the next screen of older ones, UP
+  back, round as elsewhere. They are redrawn with the minute. They never show the Wi-Fi password, the token, aHerald's
   URL or snapshot content; the problems live in RAM only, so a restart clears them.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep (unless the
   wait sound is off) and this page over whatever was on, black on white like the others: the agent
@@ -192,8 +192,8 @@ stays in landscape.
   or a restart; the view lasts until a restart unless a button change saves it. Nothing is written to
   flash for the request itself. The device answers once the page is on the panel, so
   `--hud-screenshot` can follow in the same command. On About the views are the screens OK steps
-  through: 1 SYSTEM, 2 LINK, 3 PROBLEMS, 4 and up PROBLEMS' later screens (HUD-051, aHerald's
-  AH-361); like OK's, they are not kept.
+  through: 1 SYSTEM, 2 LOG, 3 and up LOG's later screens (HUD-051, HUD-052, aHerald's AH-361);
+  like OK's, they are not kept.
 
 ## Install
 
