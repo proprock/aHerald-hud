@@ -12,6 +12,26 @@ namespace {
 // A reset that moves by more than this is a new window; less is the host's rounding.
 constexpr int64_t kResetSlackS = 600;
 
+// Ends a track's samples where the data stopped: the last use, at the last snapshot or heartbeat.
+template <typename Track> void close_run(Track &track)
+{
+    if (!track.points.empty() && track.seen > track.points.back().t) {
+        track.points.push_back({track.seen, track.points.back().used});
+    }
+}
+
+// Full: every other sample goes; the first, the last and those on either side of a break stay.
+void thin(std::vector<BurnPoint> &points)
+{
+    std::vector<BurnPoint> kept;
+    const size_t n = points.size();
+    for (size_t i = 0; i < n; ++i) {
+        const bool edge = points[i].gap || (i + 1 < n && points[i + 1].gap);
+        if (i % 2 == 0 || i == n - 1 || edge) kept.push_back(points[i]);
+    }
+    points = std::move(kept);
+}
+
 // How far back a step is measured: a quarter of an hour on the five hours, six hours on the week.
 int64_t step_span(int64_t length_s) { return length_s <= kFiveHourS ? 900 : 6 * 3600; }
 
@@ -64,34 +84,50 @@ void BurnLog::feed_window(const std::string &agent, int window, const Window &w,
     auto track = std::find_if(tracks_.begin(), tracks_.end(),
                               [&](const Track &t) { return t.agent == agent && t.window == window; });
     if (track == tracks_.end()) {
-        tracks_.push_back(Track{agent, window, resets, {{now, w.used}}});
+        tracks_.push_back(Track{agent, window, resets, {{now, w.used}}, now});
         return;
     }
     const bool moved = resets != 0 && track->resets != 0 && std::llabs(resets - track->resets) > kResetSlackS;
     if (moved || w.used < track->points.back().used) {
         track->points.assign(1, BurnPoint{now, w.used});
         track->resets = resets;
+        track->seen = now;
         return;
     }
     if (resets != 0) track->resets = resets;
-    if (w.used == track->points.back().used || now <= track->points.back().t) return;
-    track->points.push_back({now, w.used});
-    if (track->points.size() <= kMaxPoints) return;
-    // Full: every other sample goes, the first and the last stay.
-    std::vector<BurnPoint> kept;
-    const size_t n = track->points.size();
-    for (size_t i = 0; i < n; ++i) {
-        if (i % 2 == 0 || i == n - 1) kept.push_back(track->points[i]);
-    }
-    track->points = std::move(kept);
+    if (now <= track->points.back().t) return;
+    const bool broke = now - track->seen >= kGapS;
+    if (broke) close_run(*track);
+    track->seen = std::max(track->seen, now);
+    if (!broke && w.used == track->points.back().used) return;
+    track->points.push_back({now, w.used, broke});
+    if (track->points.size() > kMaxPoints) thin(track->points);
 }
 
-void BurnLog::seen(int64_t now) { (void)now; }
+void BurnLog::seen(int64_t now)
+{
+    for (Track &track : tracks_) {
+        if (track.points.empty() || now <= track.points.back().t) continue;
+        if (now - track.seen >= kGapS) {
+            close_run(track);
+            track.points.push_back({now, track.points.back().used, true});
+            if (track.points.size() > kMaxPoints) thin(track.points);
+        }
+        track.seen = std::max(track.seen, now);
+    }
+}
 
 std::vector<std::pair<size_t, size_t>> burn_segments(const std::vector<BurnPoint> &points)
 {
-    if (points.empty()) return {};
-    return {{0, points.size()}};
+    std::vector<std::pair<size_t, size_t>> segments;
+    size_t first = 0;
+    for (size_t i = 1; i <= points.size(); ++i) {
+        if (i == points.size() || points[i].gap) {
+            segments.push_back({first, i});
+            first = i;
+        }
+    }
+    return segments;
 }
 
 const std::vector<BurnPoint> &BurnLog::points(std::string_view agent, int window) const
@@ -108,17 +144,21 @@ std::vector<size_t> burn_steps(const std::vector<BurnPoint> &points, int64_t sta
     std::vector<size_t> steps;
     const int64_t span = step_span(length_s);
     bool in_step = false;
+    size_t run = 0;  // where the run of samples since the last break starts
     for (size_t i = 1; i < points.size(); ++i) {
         const BurnPoint &p = points[i];
+        if (p.gap) run = i;
         const int64_t since = p.t - start;
-        // The use `span` ago: the last sample at or before then; none when the log starts later.
+        // The use `span` ago in this run: the last sample at or before then; none when the run
+        // starts later.
         const BurnPoint *before = nullptr;
-        for (size_t j = 0; j < i && points[j].t <= p.t - span; ++j) before = &points[j];
+        for (size_t j = run; j < i && points[j].t <= p.t - span; ++j) before = &points[j];
         bool step = false;
         if (before != nullptr && since > 0 && p.used > 0) {
             const int64_t rise = p.used - before->used;
-            // Rising at least three times the average rate: rise / span >= 3 * used / since.
-            step = rise >= 5 && rise * since >= 3 * static_cast<int64_t>(p.used) * span;
+            // Rising at least three times the average rate over the time between the two samples:
+            // rise / (p.t - before.t) >= 3 * used / since.
+            step = rise >= 5 && rise * since >= 3 * static_cast<int64_t>(p.used) * (p.t - before->t);
         }
         if (step && !in_step) steps.push_back(i);
         in_step = step;

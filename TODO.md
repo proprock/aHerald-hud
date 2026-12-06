@@ -351,7 +351,9 @@ firmware c15d089).
   quota follows the Quota view in both of its views, the pace and the graph as a mark on its bars
   with the pace in place of the reset. No protocol change: the pace comes from `used`, `resets` and
   the windows' fixed lengths; the samples live in RAM (`hud::BurnLog`, at most 160 a window), and a
-  restart loses them. A stored Quota view 1 (the figures until now) shows the pace view once.
+  restart loses them. Ten minutes and more without a snapshot or a heartbeat is a break: the
+  graph leaves it empty and steps are measured within a run, over the time between the samples
+  (owner, 2026-12-06). A stored Quota view 1 (the figures until now) shows the pace view once.
   `main/core/burn.*` (pace, log, steps, views) with host tests; drawing in `blocks.cpp`,
   `render.cpp` and `dashboard.cpp`.
   - Depends on nothing.

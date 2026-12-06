@@ -1635,16 +1635,18 @@ std::vector<size_t> short_capacities(int w, int h)
 }
 
 // A state whose quota burned evenly, then jumped (HUD-054): Claude's five hours rise 1 % every
-// ten minutes, then 10 % within ten minutes; its week rises slowly.
+// five minutes with a 25-minute break in the data, then 10 % within ten minutes; its week rises
+// slowly.
 HudState burned_state()
 {
     HudState state;
     Snapshot snapshot = fixture("sessions-and-quota.json");
     const int64_t end = snapshot.now;
-    for (int k = 0; k <= 15; ++k) {
-        snapshot.now = end - 9000 + 600 * k;
-        snapshot.usage[0].five_hour.used = k <= 12 ? k : k == 13 ? 22 : k == 14 ? 26 : 27;
-        snapshot.usage[0].seven_day.used = 30 + k / 2;
+    for (int k = 0; k <= 30; ++k) {
+        if (k >= 10 && k < 15) continue;  // the break
+        snapshot.now = end - 9000 + 300 * k;
+        snapshot.usage[0].five_hour.used = k <= 26 ? k : 26 + 4 * (k - 26);
+        snapshot.usage[0].seven_day.used = 30 + k / 4;
         state.on_snapshot(snapshot, kNow);
     }
     return state;

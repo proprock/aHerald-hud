@@ -502,19 +502,21 @@ void burn_graph(Canvas &canvas, const Rect &cell, const Quota &quota, int window
         const int y = bottom - (bottom - top) * k / 40;
         canvas.fill_rect(std::min(x, right_x - 1), std::max(y - 1, top), 2, 2, GrayLevel::Black);
     }
-    // The samples joined, then flat to now.
+    // The samples joined in each run, empty across a break in the data, then flat to now.
     int last_x = -1;
     int last_y = 0;
-    for (const BurnPoint &p : points) {
-        if (p.t > now) break;
-        const int x = x_of(p.t);
-        const int y = y_of(p.used);
-        if (last_x >= 0) {
-            canvas.draw_line(last_x, last_y, x, y);
-            canvas.draw_line(last_x, last_y - 1, x, y - 1);
+    for (const auto &[first, end] : burn_segments(points)) {
+        last_x = -1;
+        for (size_t i = first; i < end && points[i].t <= now; ++i) {
+            const int x = x_of(points[i].t);
+            const int y = y_of(points[i].used);
+            if (last_x >= 0) {
+                canvas.draw_line(last_x, last_y, x, y);
+                canvas.draw_line(last_x, last_y - 1, x, y - 1);
+            }
+            last_x = x;
+            last_y = y;
         }
-        last_x = x;
-        last_y = y;
     }
     const int now_x = x_of(now);
     const int now_y = y_of(w.used);

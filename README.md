@@ -55,8 +55,10 @@ run a command. The wire format is aHerald's
   - the burn graph, a cell per agent and window: from the window's start to its reset across, 0 to
     100 % used up, an even burn dotted, the samples since the device started joined, the rest at the
     average rate dashed (to where it runs out), and a triangle over each step, where the use rose by
-    at least 5 % at three times the window's average rate (over 15 minutes on the five hours, 6 hours
-    on the week). The samples live in memory only: a restart starts the graph again;
+    at least 5 % at three times the window's average rate (over at least 15 minutes on the five
+    hours, 6 hours on the week). Ten minutes and more without a snapshot or a heartbeat is a break
+    in the data: the graph leaves it empty and no step is measured across it. The samples live in
+    memory only: a restart starts the graph again;
   - the figures large, `5H 23% USED 2h13m`.
 - **Clock**: the time large in drawn digits (hours over minutes in portrait) with the date large
   under it, from the computer's clock and its offset from UTC (aHerald 0.21 and later send the
