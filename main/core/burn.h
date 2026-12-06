@@ -32,8 +32,9 @@ struct BurnPace {
 BurnPace pace_of(const Window &window, int64_t length_s, int64_t now);
 
 // "0" on pace, "-1h30m" when the quota runs out that long before its reset, "~60%" (the use at
-// the reset) below pace; empty when not known.
-std::string pace_text(const BurnPace &pace);
+// the reset, or what is left then when the quota shows the part left) below pace; empty when not
+// known.
+std::string pace_text(const BurnPace &pace, bool remaining = false);
 
 struct BurnPoint {
     int64_t t = 0;

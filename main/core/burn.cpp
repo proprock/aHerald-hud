@@ -42,8 +42,9 @@ BurnPace pace_of(const Window &window, int64_t length_s, int64_t now)
     return pace;
 }
 
-std::string pace_text(const BurnPace &pace)
+std::string pace_text(const BurnPace &pace, bool remaining)
 {
+    (void)remaining;
     if (!pace.known) return "";
     if (pace.on_pace) return "0";
     if (pace.margin_s < 0) return "-" + format_duration(-pace.margin_s);

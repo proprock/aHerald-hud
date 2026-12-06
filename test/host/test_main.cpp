@@ -1062,6 +1062,8 @@ void a_window_burns_at_a_pace()
     const BurnPace slow = at(10800, 50);
     CHECK(slow.known && !slow.on_pace && slow.projected == 83 && pace_text(slow) == "~83%");
     CHECK(pace_text(at(10800, 0)) == "~0%");
+    // Shown as the part left, the use at the reset reads as what is left then.
+    CHECK(pace_text(slow, true) == "~17%" && pace_text(fast, true) == "-2h51m" && pace_text(even, true) == "0");
     // Within the first 5 % the time bar holds but no figure.
     const BurnPace early = at(600, 4);
     CHECK(early.timed && !early.known && pace_text(early).empty());
