@@ -450,6 +450,15 @@ and polling; and on battery with no saved network in reach.
      the cable the view shows both averages and their counts, and touch works again after the run.
      The decision (keep touch on, or sleep it after a quiet time on battery with a button waking it)
      follows from the difference.
+     Probe run (owner, 2026-12-06, combined build `0.20.2+9c2f799` with steps 1 to 9, on battery,
+     Wi-Fi to aHerald, untouched): `LAST 3H48M -373MAH -98MA`; 38 periods of each state, 11 or 12
+     samples each, from the problem log. Every other awake period after a wake drew about 187 mA
+     (19 of 19), the rest 71 mA; asleep 70 mA on average, 59 mA after a normal awake period and
+     81 mA after a high one (the gauge's average lags). The very first awake period, before any
+     sleep, drew 78 mA. Reading: the GT911 itself draws about 10-12 mA (71 against 59); the 187 mA
+     periods follow every second wake by the INT pulse and point to a fault in that wake path (the
+     CPU likely kept awake by INT), not to the panel's own draw. Steps 1 to 9 together, awake
+     touch, about 71 mA against the night's 73: step 9 brought little.
   9. Small ones, together perhaps 1-3 mA: the CPU down to 40 MHz on battery (APB with it; a beep
      holds APB at its maximum, the UART only matters on the cable, where 80 MHz stays); no 30 s
      timer redraw when nothing changed (the minute redraw stays); `SD_EN` low while no card is used
