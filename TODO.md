@@ -501,7 +501,8 @@ and polling; and on battery with no saved network in reach.
   hand check.
   Hand results (owner, 2026-12-05, combined build, on the cable at 95 %): ECO CHARGE OFF started
   charging, ECO CHARGE ON stopped it at once; the charger's own LED showed both (5, and 1 in part:
-  the gauge's current not read). Remain: (1) the current near 0 mA and the plug, (2), (3), (4).
+  the gauge's current not read). On 2026-12-06, back on the cable at 93 % with ECO CHARGE on, About
+  showed `93%, 4041 MV, 0 MA` and `CHARGER: HELD BY ECO CHARGE` (1). Remain: (2), (3), (4).
 
 - [ ] **HUD-048 — The links' lines from Settings to About.**
   Asked by the owner on 2026-12-05, before HUD-047: the link, the data's age and the token's state
