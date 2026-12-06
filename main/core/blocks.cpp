@@ -313,7 +313,7 @@ void window_row(Canvas &canvas, const Rect &area, int index, int scale, const ch
     }
     const BurnPace pace = pace_of(window, window_seconds(index), now);
     std::string figures = percent_of(window.used, remaining);
-    if (style == QuotaStyle::Marker && pace.known) figures += " " + pace_text(pace);
+    if (style == QuotaStyle::Marker && pace.known) figures += " " + pace_text(pace, remaining);
     else if (window.has_resets) figures += " " + format_duration(window.resets - now);
     const int percent = remaining ? 100 - window.used : window.used;
     bar_row(canvas, area, index, scale, name, percent, figures, style);
@@ -323,7 +323,7 @@ void window_row(Canvas &canvas, const Rect &area, int index, int scale, const ch
     const Rect thin = pace_bar(area, index, scale);
     canvas.draw_rect(thin.x, thin.y, thin.w, thin.h);
     fill(canvas, Rect{thin.x + 2, thin.y + 2, time_fill(thin, pace, remaining), thin.h - 4}, GrayLevel::Black);
-    text(canvas, bar.x + bar.w + char_width(scale), pace_line_y(bar, scale), pace_text(pace), scale);
+    text(canvas, bar.x + bar.w + char_width(scale), pace_line_y(bar, scale), pace_text(pace, remaining), scale);
 }
 
 }  // namespace
