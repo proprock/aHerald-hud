@@ -646,6 +646,12 @@ void text_is_folded_to_ascii_and_durations_are_compact()
     CHECK(format_duration(720) == "12m");
     CHECK(format_duration(3 * 3600 + 5 * 60) == "3h05m");
     CHECK(format_duration(2 * 86400 + 4 * 3600) == "2d4h");
+    // A smaller unit of zero is left out (HUD-055).
+    CHECK(format_duration(2 * 3600) == "2h");
+    CHECK(format_duration(2 * 3600 + 59) == "2h");
+    CHECK(format_duration(3 * 86400) == "3d");
+    CHECK(format_duration(3 * 86400 + 3599) == "3d");
+    CHECK(format_duration(3 * 86400 + 3600) == "3d1h");
 }
 
 // Russian and Ukrainian letters read in Latin (HUD-027): soft and hard signs drop, a capital
