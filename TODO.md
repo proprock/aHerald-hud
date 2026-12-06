@@ -360,6 +360,12 @@ firmware c15d089).
   `idf.py build`. Hand check on the Sticky with aHerald: each Quota view and the Dashboard after it in
   both orientations; the pace's figure against the times by hand; after a few hours of use the
   graph shows the samples and a step where the use jumped.
+  On the Sticky (2026-12-06, combined build, on USB, aHerald `0.27.3+6f99eff`, quota shown as
+  `% LEFT`): views 0 to 3 and the Dashboard shot over USB in both orientations; Claude's 7D at 67 %
+  left with 5d16h to go read `-3d0h` (checked by hand: 33 % in 1d8h runs out after 4d); Codex's 5H
+  a minute into its window drew the time bar without a figure. Codex's 7D first read `~2%` beside
+  99 % left: fixed to read what is left at the reset (`~98%`). Remain: the graph after hours of use,
+  and the views on the panel by eye.
 
 ## Power on battery
 
