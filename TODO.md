@@ -541,6 +541,24 @@ and polling; and on battery with no saved network in reach.
   beep at its new volume, a click when the click sound comes on (`setting_tone()`). Remains: the
   hand check above with these numbers, and hearing each choice as it is made.
 
+## Turning
+
+- [ ] **HUD-053 — The page turns while the device leans.**
+  Found by the owner on 2026-12-06: turned upside down and leaning about 45 degrees in the other
+  plane, the device kept its old orientation. Seeed's rule wanted 0.7 g on one in-plane axis;
+  leaning 45 degrees leaves about 0.71 g in the plane and as much across it, so the reading counted
+  as lying or unknown and the page stayed. `hud::gravity_of` now takes the side down from gravity
+  in the panel's plane alone: at least 0.5 g there (leaning at most 60 degrees from upright) and
+  0.2 g more on one side's axis than on the other's; closer to flat it is face up or down as before.
+  - Depends on nothing.
+  Acceptance: host test (leaning cases on all four sides, flat, halfway between two sides);
+  `idf.py build`. Hand check on the Sticky: on each of the four sides, leaning back and forward
+  about 45 degrees, the page turns; laid within about 30 degrees of flat it keeps its orientation;
+  held near the diagonal between two sides it does not flicker.
+  Hand results (owner, 2026-12-06, combined build `0.20.2+0b90418`, on battery): leaning, the page
+  turns; laid near flat it keeps its orientation, and held near the diagonal it does not flicker.
+  All three passed: done; to `DONE.md` when the pull request merges.
+
 ## Diagnostics
 
 - [ ] **HUD-046 — A debug page from About.**
