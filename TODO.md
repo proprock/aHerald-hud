@@ -469,6 +469,21 @@ and polling; and on battery with no saved network in reach.
      picked up a few times to step through pages; then the problem log's screens: every BASE and
      TOUCH OFF period near the same current without the 187 mA ones, I small, the changes logged
      where the owner moved it, and touch working after each pick-up.
+     Second probe run (owner, 2026-12-06, build `0.20.2+ef1d62f`, on battery, Wi-Fi to aHerald at
+     -73 dBm, picked up three times): `LAST 2H45M -227MAH -82MA`, 42 periods from the problem log's
+     three screens. Means of the periods without handling: BASE 94 mA (8), TOUCH OFF 89 mA (10),
+     SD ON 89 mA (10), IMU 104HZ 103 mA (9); within one variant the periods spread from 58 to
+     147 mA, so the differences between variants (at most 14 mA) lie within the gauge's noise. No
+     187 mA periods: the hardware-reset wake holds. Periods with handling drew 147, 97 and 394 mA
+     with 83, 41 and 49 touch interrupts; untouched periods had I0, except SD ON with 6 to 8 every
+     time (raising `SD_EN` seems to disturb the touch panel's INT). Changes: every pick-up gave
+     `ACTIVE INPUT` or `ACTIVE MOTION` and `STILL AFTER` 4 to 94 s after; the panel woke from
+     TOUCH OFF at the plug-in (I3). Probe artefact: in 4 of 10 turns the switch from 104 Hz back to
+     12.5 Hz logged a false `ACTIVE MOTION` and `STILL AFTER 6S` (the two modes' readings differ),
+     marking that BASE period ACT; the product build does not switch rates. Reading: touch sleep,
+     the SD slot and the accelerometer's rate are each below what the gauge can tell (about 10 mA);
+     the draw of 80-95 mA comes from elsewhere (Wi-Fi, CPU and PSRAM awake). Which input woke the
+     device (button or touch) the log does not say.
   9. Small ones, together perhaps 1-3 mA: the CPU down to 40 MHz on battery (APB with it; a beep
      holds APB at its maximum, the UART only matters on the cable, where 80 MHz stays); no 30 s
      timer redraw when nothing changed (the minute redraw stays); `SD_EN` low while no card is used
