@@ -22,6 +22,7 @@ idf_component_register(
         "core/networks.cpp"
         "core/nav.cpp"
         "core/orientation.cpp"
+        "core/pace.cpp"
         "core/prefs.cpp"
         "core/refresh.cpp"
         "core/render.cpp"

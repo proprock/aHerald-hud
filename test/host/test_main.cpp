@@ -27,6 +27,7 @@
 #include "nav.h"
 #include "networks.h"
 #include "orientation.h"
+#include "pace.h"
 #include "prefs.h"
 #include "blocks.h"
 #include "buttons.h"
@@ -2567,6 +2568,64 @@ void the_accelerometer_is_read_less_often_on_battery()
     CHECK(turn_poll_ms(false, false) == 1000);
 }
 
+// On battery the CPU may run slow only after 5 s without movement; never on the cable, nor before
+// the accelerometer's first reading (HUD-043).
+void the_cpu_slows_after_five_still_seconds_on_battery()
+{
+    Pace pace;
+    CHECK(!pace.slow(false, 0));
+    for (int64_t ms = 0; ms <= 6000; ms += 1000) pace.feed({0.0F, 0.0F, 1.0F}, ms);
+    CHECK(!pace.slow(false, 4999));
+    CHECK(pace.slow(false, 5000));
+    CHECK(!pace.slow(true, 6000));
+}
+
+// A movement or an input makes it fast at once and restarts the 5 s; sensor noise does not.
+void movement_or_input_makes_the_cpu_fast_at_once()
+{
+    Pace pace;
+    pace.feed({0.0F, 0.0F, 1.0F}, 0);
+    pace.feed({0.02F, 0.0F, 1.0F}, 1000);  // noise
+    CHECK(pace.slow(false, 6000));
+    pace.feed({0.12F, 0.0F, 1.0F}, 6000);  // picked up
+    CHECK(!pace.slow(false, 6000));
+    CHECK(!pace.slow(false, 10999));
+    CHECK(pace.slow(false, 11000));
+    pace.input(12000);
+    CHECK(!pace.slow(false, 12000));
+    CHECK(pace.slow(false, 17000));
+}
+
+// The probe alternates 3 minutes awake and 3 asleep on battery and averages each state's current,
+// skipping each period's first minute (HUD-043 step 8).
+void the_touch_probe_averages_each_state_after_it_settles()
+{
+    TouchProbe probe;
+    CHECK(probe.line().empty());
+    for (int64_t ms = 0; ms < 360000; ms += 1000) {
+        const bool asleep_expected = ms >= 180000;
+        const bool asleep = probe.update(ms, false, asleep_expected ? -70 : -80);
+        CHECK(asleep == asleep_expected);
+    }
+    CHECK(probe.line() == "TOUCH ON -80MA 12, OFF -70MA 12");
+}
+
+// On the cable the panel stays awake and nothing is sampled; back on battery a new period starts,
+// awake, and an unknown current is not a sample.
+void the_touch_probe_pauses_on_the_cable()
+{
+    TouchProbe probe;
+    for (int64_t ms = 0; ms < 190000; ms += 1000) probe.update(ms, false, -80);
+    CHECK(!probe.update(190000, true, 0));
+    CHECK(!probe.update(250000, false, -90));
+    for (int64_t ms = 251000; ms < 310000; ms += 1000) CHECK(!probe.update(ms, false, -90));
+    CHECK(probe.line() == "TOUCH ON -80MA 12");
+    CHECK(!probe.update(310000, false, std::nullopt));
+    CHECK(probe.line() == "TOUCH ON -80MA 12");
+    CHECK(!probe.update(320000, false, -90));
+    CHECK(probe.line() == "TOUCH ON -81MA 13");
+}
+
 // GT911's INT trigger (Module_Switch1, 0x804D, bits 0-1) says which level a report shows: high for
 // a rising edge or high level, low for a falling edge or low level; the other bits do not matter.
 void the_touch_int_level_follows_the_gt911_trigger()
@@ -4726,6 +4785,12 @@ int main(int argc, char **argv)
         {"views_are_kept_per_orientation", views_are_kept_per_orientation},
         {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
         {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
+        {"the_cpu_slows_after_five_still_seconds_on_battery",
+         the_cpu_slows_after_five_still_seconds_on_battery},
+        {"movement_or_input_makes_the_cpu_fast_at_once", movement_or_input_makes_the_cpu_fast_at_once},
+        {"the_touch_probe_averages_each_state_after_it_settles",
+         the_touch_probe_averages_each_state_after_it_settles},
+        {"the_touch_probe_pauses_on_the_cable", the_touch_probe_pauses_on_the_cable},
         {"the_accelerometer_is_read_less_often_on_battery", the_accelerometer_is_read_less_often_on_battery},
         {"the_touch_int_level_follows_the_gt911_trigger", the_touch_int_level_follows_the_gt911_trigger},
         {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},
