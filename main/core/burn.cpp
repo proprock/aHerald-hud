@@ -19,9 +19,9 @@ int64_t step_span(int64_t length_s) { return length_s <= kFiveHourS ? 900 : 6 * 
 
 int64_t window_seconds(int window) { return window == 0 ? kFiveHourS : kSevenDayS; }
 
-Pace pace_of(const Window &window, int64_t length_s, int64_t now)
+BurnPace pace_of(const Window &window, int64_t length_s, int64_t now)
 {
-    Pace pace;
+    BurnPace pace;
     if (!window.present || !window.has_resets || length_s <= 0) return pace;
     const int64_t left = window.resets - now;
     if (left <= 0 || left > length_s) return pace;
@@ -42,7 +42,7 @@ Pace pace_of(const Window &window, int64_t length_s, int64_t now)
     return pace;
 }
 
-std::string pace_text(const Pace &pace)
+std::string pace_text(const BurnPace &pace)
 {
     if (!pace.known) return "";
     if (pace.on_pace) return "0";

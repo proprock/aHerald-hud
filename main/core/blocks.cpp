@@ -283,7 +283,7 @@ void bar_row(Canvas &canvas, const Rect &area, int index, int scale, const std::
 }
 
 // The time gone as a fill of `bar`'s inside: the time left when the quota shows what is left.
-int time_fill(const Rect &bar, const Pace &pace, bool remaining)
+int time_fill(const Rect &bar, const BurnPace &pace, bool remaining)
 {
     const double share = remaining ? 1.0 - pace.time_share : pace.time_share;
     return static_cast<int>((bar.w - 4) * std::clamp(share, 0.0, 1.0));
@@ -291,7 +291,7 @@ int time_fill(const Rect &bar, const Pace &pace, bool remaining)
 
 // The marker style's mark (HUD-054): ticks above and below the bar at the time gone, and a line
 // through the bar in the colour that shows against its fill.
-void time_mark(Canvas &canvas, const Rect &bar, const Pace &pace, bool remaining, int filled)
+void time_mark(Canvas &canvas, const Rect &bar, const BurnPace &pace, bool remaining, int filled)
 {
     const int x = bar.x + 2 + time_fill(bar, pace, remaining);
     for (int dx = -1; dx <= 0; ++dx) {
@@ -311,7 +311,7 @@ void window_row(Canvas &canvas, const Rect &area, int index, int scale, const ch
         text(canvas, bar.x + bar.w + char_width(scale), bar.y + 2, "-", scale);
         return;
     }
-    const Pace pace = pace_of(window, window_seconds(index), now);
+    const BurnPace pace = pace_of(window, window_seconds(index), now);
     std::string figures = percent_of(window.used, remaining);
     if (style == QuotaStyle::Marker && pace.known) figures += " " + pace_text(pace);
     else if (window.has_resets) figures += " " + format_duration(window.resets - now);
@@ -478,7 +478,7 @@ void burn_graph(Canvas &canvas, const Rect &cell, const Quota &quota, int window
         return;
     }
     const int64_t length = window_seconds(window);
-    const Pace pace = pace_of(w, length, now);
+    const BurnPace pace = pace_of(w, length, now);
     const std::string right = pace_text(pace);
     if (!right.empty()) text(canvas, cell.x + cell.w - text_width(right, scale), cell.y, right, scale);
     const Rect plot{cell.x, cell.y + kFontHeight * scale + 8, cell.w, cell.h - kFontHeight * scale - 8};

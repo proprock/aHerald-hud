@@ -1051,19 +1051,19 @@ void a_window_burns_at_a_pace()
         return pace_of(w, kFiveHourS, reset - kFiveHourS + gone_s);
     };
     // 1:30 gone, 70 % used: at that rate it runs out after 2:08, 2:51 before the reset.
-    const Pace fast = at(5400, 70);
+    const BurnPace fast = at(5400, 70);
     CHECK(fast.timed && fast.known && !fast.on_pace);
     CHECK(std::fabs(fast.time_share - 0.3) < 1e-9);
     CHECK(pace_text(fast) == "-2h51m");
     // 2:30 gone, 50 % used: on pace.
-    const Pace even = at(9000, 50);
+    const BurnPace even = at(9000, 50);
     CHECK(even.on_pace && pace_text(even) == "0");
     // 3:00 gone, 50 % used: 83 % at the reset.
-    const Pace slow = at(10800, 50);
+    const BurnPace slow = at(10800, 50);
     CHECK(slow.known && !slow.on_pace && slow.projected == 83 && pace_text(slow) == "~83%");
     CHECK(pace_text(at(10800, 0)) == "~0%");
     // Within the first 5 % the time bar holds but no figure.
-    const Pace early = at(600, 4);
+    const BurnPace early = at(600, 4);
     CHECK(early.timed && !early.known && pace_text(early).empty());
     // Without a reset time, or past it, nothing.
     Window untimed;

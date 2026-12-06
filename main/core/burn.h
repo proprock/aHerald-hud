@@ -19,7 +19,7 @@ constexpr int64_t kSevenDayS = 7 * 86400;
 // A window's length by its index in a Quota: 0 the five hours, 1 the seven days.
 int64_t window_seconds(int window);
 
-struct Pace {
+struct BurnPace {
     bool timed = false;     // the reset is known and ahead: time_share holds
     double time_share = 0;  // the part of the window gone, 0..1
     bool known = false;     // far enough into the window for the figures below
@@ -29,11 +29,11 @@ struct Pace {
 };
 
 // The pace of `window`, `length_s` long, at `now`: known once 5 % of the window has gone.
-Pace pace_of(const Window &window, int64_t length_s, int64_t now);
+BurnPace pace_of(const Window &window, int64_t length_s, int64_t now);
 
 // "0" on pace, "-1h30m" when the quota runs out that long before its reset, "~60%" (the use at
 // the reset) below pace; empty when not known.
-std::string pace_text(const Pace &pace);
+std::string pace_text(const BurnPace &pace);
 
 struct BurnPoint {
     int64_t t = 0;
