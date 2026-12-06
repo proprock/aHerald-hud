@@ -91,6 +91,9 @@ Rect quota_mascot(const Rect &band, std::string_view agent);
 // taller for the pace's rows (HUD-054).
 Rect quota_bars_area(const Rect &band, std::string_view agent, bool mascots,
                      QuotaStyle style = QuotaStyle::Bars);
+// The spend's line for a row `width` wide at `scale`: "enterprise: SPEND 40.00 / 100.00 USD", or
+// without the plan when that does not fit, rather than smaller (owner, 2026-12-06, HUD-054).
+std::string spend_row_text(const Spend &spend, int scale, int width);
 // The bar of row `index` of `area` at `scale`, between the window's name and its figures.
 Rect window_bar(const Rect &area, int index, int scale, QuotaStyle style = QuotaStyle::Bars);
 // The thin bar under window row `index`'s bar in the pace style: the part of the window gone.

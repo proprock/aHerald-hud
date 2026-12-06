@@ -328,6 +328,15 @@ void window_row(Canvas &canvas, const Rect &area, int index, int scale, const ch
 
 }  // namespace
 
+std::string spend_row_text(const Spend &spend, int scale, int width)
+{
+    (void)scale;
+    (void)width;
+    std::string line = spend_line(spend);
+    if (!spend.plan.empty()) line = spend.plan + ": " + line;
+    return ascii_fold(line, 80);
+}
+
 std::string quota_heading(const Quota &quota)
 {
     std::string heading = upper(ascii_fold(quota.agent, 12));

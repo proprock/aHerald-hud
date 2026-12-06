@@ -1764,6 +1764,10 @@ void a_budget_alone_draws_in_every_quota_view()
             }
         }
     }
+    // The plan goes before the line is made smaller: kept where it fits, left out where not.
+    const Spend spend = budget("40.00", "100.00", 40).usage[0].spend;
+    CHECK(spend_row_text(spend, kQuotaScale, 700) == "enterprise: SPEND 40.00 / 100.00 USD");
+    CHECK(spend_row_text(spend, kBlockScale, 376) == "SPEND 40.00 / 100.00 USD");
     // The bar shows the share spent: 40 % of it on Quota's bars and pace views.
     HudState state;
     state.on_snapshot(budget("40.00", "100.00", 40), kNow);
