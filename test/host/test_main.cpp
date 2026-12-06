@@ -1581,6 +1581,62 @@ std::vector<size_t> short_capacities(int w, int h)
             stride * static_cast<size_t>(h) - 1};
 }
 
+// A state whose quota burned evenly, then jumped (HUD-054): Claude's five hours rise 1 % every
+// ten minutes, then 10 % within ten minutes; its week rises slowly.
+HudState burned_state()
+{
+    HudState state;
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    const int64_t end = snapshot.now;
+    for (int k = 0; k <= 15; ++k) {
+        snapshot.now = end - 9000 + 600 * k;
+        snapshot.usage[0].five_hour.used = k <= 12 ? k : k == 13 ? 22 : k == 14 ? 26 : 27;
+        snapshot.usage[0].seven_day.used = 30 + k / 2;
+        state.on_snapshot(snapshot, kNow);
+    }
+    return state;
+}
+
+// Each of Quota's views, and the Dashboard's quota after each, draw inside the frame in black and
+// white in both orientations; the pace's rows stay in their band (HUD-054).
+void the_quota_views_draw_inside_their_frame()
+{
+    const HudState state = burned_state();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const std::string stand = w > h ? "landscape" : "portrait";
+        Device device;
+        device.prefs.mascots = false;
+        for (int view = 0; view < view_count(Page::Quota); ++view) {
+            for (Page page : {Page::Quota, Page::Dashboard}) {
+                for (int dash = 0; dash < (page == Page::Dashboard ? 2 : 1); ++dash) {
+                    Device shown = device;
+                    if (dash == 1) shown.prefs = change_both(shown.prefs, Page::Dashboard);
+                    Image image(w, h);
+                    render(image.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                    image.save((page == Page::Quota ? "quota-view" : dash ? "dashboard-lines-quota" : "dashboard-quota") +
+                               std::to_string(view) + "-" + stand);
+                    CHECK(image.only_black_and_white());
+                    for (size_t capacity : short_capacities(w, h)) {
+                        Short frame(w, h, capacity);
+                        render(frame.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                        CHECK(frame.beyond_untouched());
+                    }
+                }
+            }
+            device.prefs = change_both(device.prefs, Page::Quota);
+        }
+        const Rect body{0, kStatusBarHeight, w, h - kStatusBarHeight};
+        for (size_t i = 0; i < 2; ++i) {
+            const Rect band = quota_band(body, i, 2);
+            const Rect bars = quota_bars_area(band, i == 0 ? "claude" : "codex", false, QuotaStyle::Pace);
+            CHECK(inside(bars, band));
+            CHECK(inside(pace_bar(bars, 1, kQuotaScale), bars));
+        }
+    }
+}
+
 void drawing_never_writes_past_a_short_canvas()
 {
     Snapshot working = fixture("sessions-and-quota.json");
@@ -2352,13 +2408,15 @@ void a_dashboard_agent_without_a_session_says_so()
     CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 7 / 100);
 }
 
-// The second view writes each agent as lines: agent, name and state; the folder; the quota lines.
+// The second view writes each agent as lines: agent, name and state; the folder; the quota lines
+// while Quota shows its figures (HUD-054).
 void the_dashboard_second_view_writes_agents_as_lines()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Device device;
     device.prefs = change_both(device.prefs, Page::Dashboard);
+    for (int i = 0; i < 3; ++i) device.prefs = change_both(device.prefs, Page::Quota);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
@@ -4774,6 +4832,7 @@ int main(int argc, char **argv)
          a_heartbeat_counts_only_on_the_link_the_data_came_from},
         {"a_wifi_poll_after_usb_went_stale_shows_wifi", a_wifi_poll_after_usb_went_stale_shows_wifi},
         {"wifi_takes_over_before_the_data_goes_stale", wifi_takes_over_before_the_data_goes_stale},
+        {"the_quota_views_draw_inside_their_frame", the_quota_views_draw_inside_their_frame},
         {"drawing_never_writes_past_a_short_canvas", drawing_never_writes_past_a_short_canvas},
         {"turning_a_frame_never_reads_or_writes_past_a_short_buffer", turning_a_frame_never_reads_or_writes_past_a_short_buffer},
         {"a_wifi_poll_after_usb_asks_for_a_full_snapshot", a_wifi_poll_after_usb_asks_for_a_full_snapshot},

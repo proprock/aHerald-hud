@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "burn.h"
 #include "canvas.h"
 #include "clock.h"
 #include "message.h"
@@ -86,18 +87,29 @@ std::vector<std::string> quota_lines(const Quota &quota, bool remaining, int64_t
 Rect quota_band(const Rect &body, size_t index, size_t count);
 // Where a band draws `agent`'s mascot: at its left, as tall as fits; empty without one.
 Rect quota_mascot(const Rect &band, std::string_view agent);
-// Where a band draws its bar rows: right of the mascot, or under the agent's name without one.
-Rect quota_bars_area(const Rect &band, std::string_view agent, bool mascots);
+// Where a band draws its bar rows: right of the mascot, or under the agent's name without one;
+// taller for the pace's rows (HUD-054).
+Rect quota_bars_area(const Rect &band, std::string_view agent, bool mascots,
+                     QuotaStyle style = QuotaStyle::Bars);
 // The bar of row `index` of `area` at `scale`, between the window's name and its figures.
-Rect window_bar(const Rect &area, int index, int scale);
+Rect window_bar(const Rect &area, int index, int scale, QuotaStyle style = QuotaStyle::Bars);
+// The thin bar under window row `index`'s bar in the pace style: the part of the window gone.
+Rect pace_bar(const Rect &area, int index, int scale);
 // The rows of `quota` in `area`: "5H [bar] 23% 2h13m" per window, the spend line and its bar, or the
-// status while it is not current.
+// status while it is not current. The pace style adds a thin bar of the time gone under each bar
+// and the pace after it; the marker style marks the time gone on the bar and writes the pace in
+// place of the reset once it is known (HUD-054).
 void quota_bars(Canvas &canvas, const Rect &area, const Quota &quota, bool remaining, int64_t now,
-                int scale);
+                int scale, QuotaStyle style = QuotaStyle::Bars);
 // One band of the Quota page: the mascot (or the agent's name), what the figures mean or the
 // quota's status at the top right, and the bar rows.
 void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool remaining, int64_t now,
-                 bool mascots);
+                 bool mascots, QuotaStyle style = QuotaStyle::Bars);
+// One cell of the burn graph (HUD-054): "CLAUDE 5H 23%" and the pace at the top; under it the
+// window from its start to its reset across, 0 to 100 % up, an even burn dotted, the samples
+// joined, the rest at the average rate dashed and each step marked.
+void burn_graph(Canvas &canvas, const Rect &cell, const Quota &quota, int window,
+                const std::vector<BurnPoint> &points, int64_t now);
 
 // --- the clock and the weather, on their pages and in the Dashboard
 

@@ -239,6 +239,17 @@ int char_width(int scale) { return (kFontWidth + kFontSpacing) * scale; }
 // From the top of one bar row to the next.
 int row_pitch(int scale) { return (kFontHeight + 5) * scale; }
 
+// What the pace style adds under a row: the thin bar, with the pace beside it.
+int pace_pitch(int scale) { return (kFontHeight + 1) * scale; }
+
+// The top of the pace's line under a row's `bar`.
+int pace_line_y(const Rect &bar, int scale) { return bar.y + bar.h + 2 * scale; }
+
+int quota_pitch(int scale, QuotaStyle style)
+{
+    return row_pitch(scale) + (style == QuotaStyle::Pace ? pace_pitch(scale) : 0);
+}
+
 // The left side of a bar row: its name ("5H") and room for a space.
 constexpr int kNameChars = 3;
 // The right side: " 100% 23h59m".
@@ -260,9 +271,9 @@ bool has_windows(const Quota &q) { return q.five_hour.present || q.seven_day.pre
 
 // A row: its name, the bar filled to `percent`, the figures after it.
 void bar_row(Canvas &canvas, const Rect &area, int index, int scale, const std::string &name,
-             double percent, const std::string &figures)
+             double percent, const std::string &figures, QuotaStyle style = QuotaStyle::Bars)
 {
-    const Rect bar = window_bar(area, index, scale);
+    const Rect bar = window_bar(area, index, scale, style);
     text(canvas, area.x, bar.y + 2, name, scale);
     canvas.draw_rect(bar.x, bar.y, bar.w, bar.h);
     const double clamped = std::min(100.0, std::max(0.0, percent));
@@ -271,18 +282,48 @@ void bar_row(Canvas &canvas, const Rect &area, int index, int scale, const std::
     text(canvas, bar.x + bar.w + char_width(scale), bar.y + 2, figures, scale);
 }
 
-void window_row(Canvas &canvas, const Rect &area, int index, int scale, const char *name,
-                const Window &window, bool remaining, int64_t now)
+// The time gone as a fill of `bar`'s inside: the time left when the quota shows what is left.
+int time_fill(const Rect &bar, const Pace &pace, bool remaining)
 {
+    const double share = remaining ? 1.0 - pace.time_share : pace.time_share;
+    return static_cast<int>((bar.w - 4) * std::clamp(share, 0.0, 1.0));
+}
+
+// The marker style's mark (HUD-054): ticks above and below the bar at the time gone, and a line
+// through the bar in the colour that shows against its fill.
+void time_mark(Canvas &canvas, const Rect &bar, const Pace &pace, bool remaining, int filled)
+{
+    const int x = bar.x + 2 + time_fill(bar, pace, remaining);
+    for (int dx = -1; dx <= 0; ++dx) {
+        canvas.draw_line(x + dx, bar.y - 3, x + dx, bar.y - 1);
+        canvas.draw_line(x + dx, bar.y + bar.h, x + dx, bar.y + bar.h + 2);
+        const GrayLevel ink = x + dx < bar.x + 2 + filled ? GrayLevel::White : GrayLevel::Black;
+        canvas.draw_line(x + dx, bar.y + 2, x + dx, bar.y + bar.h - 3, ink);
+    }
+}
+
+void window_row(Canvas &canvas, const Rect &area, int index, int scale, const char *name,
+                const Window &window, bool remaining, int64_t now, QuotaStyle style)
+{
+    const Rect bar = window_bar(area, index, scale, style);
     if (!window.present) {
-        const Rect bar = window_bar(area, index, scale);
         text(canvas, area.x, bar.y + 2, name, scale);
         text(canvas, bar.x + bar.w + char_width(scale), bar.y + 2, "-", scale);
         return;
     }
+    const Pace pace = pace_of(window, window_seconds(index), now);
     std::string figures = percent_of(window.used, remaining);
-    if (window.has_resets) figures += " " + format_duration(window.resets - now);
-    bar_row(canvas, area, index, scale, name, remaining ? 100 - window.used : window.used, figures);
+    if (style == QuotaStyle::Marker && pace.known) figures += " " + pace_text(pace);
+    else if (window.has_resets) figures += " " + format_duration(window.resets - now);
+    const int percent = remaining ? 100 - window.used : window.used;
+    bar_row(canvas, area, index, scale, name, percent, figures, style);
+    const int filled = static_cast<int>((bar.w - 4) * std::clamp(percent, 0, 100) / 100);
+    if (style == QuotaStyle::Marker && pace.timed) time_mark(canvas, bar, pace, remaining, filled);
+    if (style != QuotaStyle::Pace || !pace.timed) return;
+    const Rect thin = pace_bar(area, index, scale);
+    canvas.draw_rect(thin.x, thin.y, thin.w, thin.h);
+    fill(canvas, Rect{thin.x + 2, thin.y + 2, time_fill(thin, pace, remaining), thin.h - 4}, GrayLevel::Black);
+    text(canvas, bar.x + bar.w + char_width(scale), pace_line_y(bar, scale), pace_text(pace), scale);
 }
 
 }  // namespace
@@ -332,9 +373,9 @@ Rect quota_mascot(const Rect &band, std::string_view agent)
     return Rect{band.x + kMargin, y, mascot.size, mascot.size};
 }
 
-Rect quota_bars_area(const Rect &band, std::string_view agent, bool mascots)
+Rect quota_bars_area(const Rect &band, std::string_view agent, bool mascots, QuotaStyle style)
 {
-    const int rows = 2 * row_pitch(kQuotaScale);
+    const int rows = 2 * quota_pitch(kQuotaScale, style);
     const Rect spot = mascots ? quota_mascot(band, agent) : Rect{};
     if (spot.w > 0 && band.w >= 600) {
         const int x = spot.x + spot.w + 2 * kMargin;
@@ -345,15 +386,23 @@ Rect quota_bars_area(const Rect &band, std::string_view agent, bool mascots)
     return Rect{band.x + kMargin, top, band.w - 2 * kMargin, rows};
 }
 
-Rect window_bar(const Rect &area, int index, int scale)
+Rect window_bar(const Rect &area, int index, int scale, QuotaStyle style)
 {
     const int x = area.x + kNameChars * char_width(scale);
     const int w = std::max(0, area.x + area.w - kFigureChars * char_width(scale) - x);
-    return Rect{x, area.y + index * row_pitch(scale), w, kFontHeight * scale + 4};
+    return Rect{x, area.y + index * quota_pitch(scale, style), w, kFontHeight * scale + 4};
+}
+
+Rect pace_bar(const Rect &area, int index, int scale)
+{
+    const Rect bar = window_bar(area, index, scale, QuotaStyle::Pace);
+    // Level with the pace written beside it, a line under the bar's figures.
+    const int h = std::max(8, bar.h * 2 / 5);
+    return Rect{bar.x, pace_line_y(bar, scale) + (kFontHeight * scale - h) / 2, bar.w, h};
 }
 
 void quota_bars(Canvas &canvas, const Rect &area, const Quota &quota, bool remaining, int64_t now,
-                int scale)
+                int scale, QuotaStyle style)
 {
     if (quota.spend.present && !has_windows(quota)) {
         const Spend &spend = quota.spend;
@@ -372,12 +421,12 @@ void quota_bars(Canvas &canvas, const Rect &area, const Quota &quota, bool remai
         text(canvas, area.x, area.y + 2, status, fit(status, scale, area.w));
         return;
     }
-    window_row(canvas, area, 0, scale, "5H", quota.five_hour, remaining, now);
-    window_row(canvas, area, 1, scale, "7D", quota.seven_day, remaining, now);
+    window_row(canvas, area, 0, scale, "5H", quota.five_hour, remaining, now, style);
+    window_row(canvas, area, 1, scale, "7D", quota.seven_day, remaining, now, style);
 }
 
 void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool remaining, int64_t now,
-                 bool mascots)
+                 bool mascots, QuotaStyle style)
 {
     const Rect spot = mascots ? quota_mascot(band, quota.agent) : Rect{};
     if (spot.w > 0) {
@@ -392,7 +441,106 @@ void quota_agent(Canvas &canvas, const Rect &band, const Quota &quota, bool rema
     if (!right.empty() && has_windows(quota)) {
         text(canvas, band.x + band.w - kMargin - text_width(right, 2), band.y + kMargin, right, 2);
     }
-    quota_bars(canvas, quota_bars_area(band, quota.agent, mascots), quota, remaining, now, kQuotaScale);
+    quota_bars(canvas, quota_bars_area(band, quota.agent, mascots, style), quota, remaining, now, kQuotaScale,
+               style);
+}
+
+namespace {
+
+// A line of dashes `on` long with `off` between, two pixels thick.
+void dashed(Canvas &canvas, int x0, int y0, int x1, int y1, int on, int off)
+{
+    const double length = std::hypot(x1 - x0, y1 - y0);
+    if (length < 1) return;
+    for (double d = 0; d < length; d += on + off) {
+        const double e = std::min(length, d + on);
+        const int ax = x0 + static_cast<int>((x1 - x0) * d / length);
+        const int ay = y0 + static_cast<int>((y1 - y0) * d / length);
+        const int bx = x0 + static_cast<int>((x1 - x0) * e / length);
+        const int by = y0 + static_cast<int>((y1 - y0) * e / length);
+        canvas.draw_line(ax, ay, bx, by);
+        canvas.draw_line(ax, ay - 1, bx, by - 1);
+    }
+}
+
+}  // namespace
+
+void burn_graph(Canvas &canvas, const Rect &cell, const Quota &quota, int window,
+                const std::vector<BurnPoint> &points, int64_t now)
+{
+    const Window &w = window == 0 ? quota.five_hour : quota.seven_day;
+    const int scale = 2;
+    std::string head = upper(ascii_fold(quota.agent, 12)) + (window == 0 ? " 5H" : " 7D");
+    if (w.present) head += " " + std::to_string(w.used) + "% USED";
+    text(canvas, cell.x, cell.y, head, fit(head, scale, cell.w));
+    if (!w.present || !w.has_resets) {
+        text(canvas, cell.x, cell.y + kFontHeight * scale + 12, "-", scale);
+        return;
+    }
+    const int64_t length = window_seconds(window);
+    const Pace pace = pace_of(w, length, now);
+    const std::string right = pace_text(pace);
+    if (!right.empty()) text(canvas, cell.x + cell.w - text_width(right, scale), cell.y, right, scale);
+    const Rect plot{cell.x, cell.y + kFontHeight * scale + 8, cell.w, cell.h - kFontHeight * scale - 8};
+    if (plot.w < 40 || plot.h < 30) return;
+    canvas.draw_rect(plot.x, plot.y, plot.w, plot.h);
+    const int64_t start = w.resets - length;
+    const int left = plot.x + 1;
+    const int right_x = plot.x + plot.w - 2;
+    const int bottom = plot.y + plot.h - 2;
+    const int top = plot.y + 1;
+    const auto x_of = [&](int64_t t) {
+        const int64_t clamped = std::clamp<int64_t>(t, start, w.resets);
+        return left + static_cast<int>((right_x - left) * (clamped - start) / length);
+    };
+    const auto y_of = [&](double used) {
+        return bottom - static_cast<int>((bottom - top) * std::clamp(used, 0.0, 100.0) / 100.0);
+    };
+    // An even burn: dots from the start at 0 to the reset at 100 %.
+    for (int k = 0; k <= 40; ++k) {
+        const int x = left + (right_x - left) * k / 40;
+        const int y = bottom - (bottom - top) * k / 40;
+        canvas.fill_rect(std::min(x, right_x - 1), std::max(y - 1, top), 2, 2, GrayLevel::Black);
+    }
+    // The samples joined, then flat to now.
+    int last_x = -1;
+    int last_y = 0;
+    for (const BurnPoint &p : points) {
+        if (p.t > now) break;
+        const int x = x_of(p.t);
+        const int y = y_of(p.used);
+        if (last_x >= 0) {
+            canvas.draw_line(last_x, last_y, x, y);
+            canvas.draw_line(last_x, last_y - 1, x, y - 1);
+        }
+        last_x = x;
+        last_y = y;
+    }
+    const int now_x = x_of(now);
+    const int now_y = y_of(w.used);
+    if (last_x >= 0) {
+        canvas.draw_line(last_x, last_y, now_x, last_y);
+        canvas.draw_line(last_x, last_y - 1, now_x, last_y - 1);
+        canvas.draw_line(now_x, last_y, now_x, now_y);
+    }
+    // At the average rate to the reset, or to 100 % with a mark where it runs out.
+    if (pace.known && w.used > 0) {
+        const int64_t elapsed = now - start;
+        const double at_reset = static_cast<double>(w.used) * static_cast<double>(length) / static_cast<double>(elapsed);
+        if (at_reset <= 100.0) {
+            dashed(canvas, now_x, now_y, right_x, y_of(at_reset), 6, 4);
+        } else {
+            const int out_x = x_of(start + elapsed * 100 / w.used);
+            dashed(canvas, now_x, now_y, out_x, top, 6, 4);
+            canvas.fill_rect(std::max(left, out_x - 1), top, 3, std::min(12, bottom - top), GrayLevel::Black);
+        }
+    }
+    // Each step: a triangle pointing down at the sample.
+    for (size_t i : burn_steps(points, start, length)) {
+        const int x = std::clamp(x_of(points[i].t), left + 5, right_x - 5);
+        const int y = std::max(top + 9, y_of(points[i].used) - 4);
+        for (int r = 0; r < 6; ++r) canvas.draw_line(x - 5 + r, y - 6 + r, x + 5 - r, y - 6 + r);
+    }
 }
 
 // The tallest the Clock's time is drawn, in pixels.
