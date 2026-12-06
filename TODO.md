@@ -482,6 +482,8 @@ and polling; and on battery with no saved network in reach.
   Acceptance: host test for the lift; `idf.py build`. Hand check on the Sticky: taps aimed at the
   middle of Settings' rows, SLEEP and POWER OFF and of Home's tiles hit them in landscape and in
   portrait, and taps at a target's top edge still hit it (the lift does not overshoot).
+  Checked by hand on hardware (owner, 2026-12-06, combined build `0.20.2+2666403`): passed. Done;
+  to `DONE.md` when the pull request merges.
 
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
