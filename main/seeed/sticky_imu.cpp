@@ -27,6 +27,7 @@ constexpr uint8_t kAccelerometerOutputRegister = 0x28;
 constexpr uint8_t kAccelerometer12Hz2g = 0x10;
 constexpr uint8_t kControlRegister6 = 0x15;
 constexpr uint8_t kAccelerometerLowPower = 0x10;  // XL_HM_MODE: high-performance off
+constexpr uint8_t kAccelerometer104Hz2g = 0x40;  // Seeed's rate, for the probe build
 constexpr uint8_t kRegisterAutoIncrement = 0x44;  // BDU + IF_INC; keep +/-2g scale.
 constexpr float kAccelerationScaleG = 0.000061F;
 constexpr float kOrientationThresholdG = 0.70F;
@@ -266,4 +267,17 @@ void sticky_imu_set_interval_ms(uint32_t ms)
 {
     const TickType_t ticks = pdMS_TO_TICKS(ms);
     s_interval.store(ticks > 0 ? ticks : 1);
+}
+
+esp_err_t sticky_imu_set_high_rate(bool high)
+{
+    if (s_device == nullptr || s_monitor_lock == nullptr) return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(s_monitor_lock, portMAX_DELAY);
+    esp_err_t result = write_register(kAccelerometerControlRegister,
+                                      high ? kAccelerometer104Hz2g : kAccelerometer12Hz2g);
+    if (result == ESP_OK) {
+        result = write_register(kControlRegister6, high ? 0 : kAccelerometerLowPower);
+    }
+    xSemaphoreGive(s_monitor_lock);
+    return result;
 }

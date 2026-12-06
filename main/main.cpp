@@ -10,6 +10,7 @@
 #include "buttons.h"
 #include "charge.h"
 #include "debug_log.h"
+#include "driver/gpio.h"
 #include "esp_system.h"
 #include "build_info.h"
 #include "canvas.h"
@@ -23,6 +24,7 @@
 #include "nav.h"
 #include "orientation.h"
 #include "pace.h"
+#include "pin_config.h"
 #include "render.h"
 #include "settings.h"
 #include "awake.h"
@@ -380,9 +382,10 @@ extern "C" void app_main()
     hud::Orientation orientation = hud::Orientation::Landscape;
     hud::Settler settler(orientation);
     hud::Pace pace;  // the CPU's clock by motion (HUD-043)
-#if AHUD_TOUCH_PROBE
-    hud::TouchProbe touch_probe;  // the touch panel's draw (HUD-043 step 8)
+#if AHUD_POWER_PROBE
+    hud::PowerProbe probe;  // the draw of touch, SD and accelerometer (HUD-043 steps 8 and 9)
     bool touch_asleep = false;
+    hud::ProbeVariant applied = hud::ProbeVariant::Base;
 #endif
     // What the accelerometer settled on, and the orientation a request over USB holds instead until
     // it asks for auto (HUD-019); never stored, so a restart follows the accelerometer again.
@@ -539,16 +542,31 @@ extern "C" void app_main()
         sticky_charger_read(on_cable);
         // 40 MHz only while the device lies still on battery (HUD-043).
         app::pace_fast(!pace.slow(on_cable, app::now_ms()));
-#if AHUD_TOUCH_PROBE
-        // The probe build sleeps the touch panel every other 3 minutes on battery (HUD-043 step 8).
-        const bool probe_sleep = touch_probe.update(app::now_ms(), on_cable, app::battery_current_ma());
-        if (probe_sleep != touch_asleep) {
-            optional("Touch probe", app::touch_sleep(probe_sleep));
-            touch_asleep = probe_sleep;
+#if AHUD_POWER_PROBE
+        {
+            // The probe build turns through its variants on battery, 4 minutes each; the touch
+            // panel sleeps in its period only while the device lies still (HUD-043 steps 8, 9).
+            const int64_t now = app::now_ms();
+            const bool active = !pace.slow(on_cable, now);
+            if (const std::string change = pace.take_change(on_cable, now); !change.empty())
+                app::debug_problem(change);
+            const hud::ProbeVariant variant =
+                probe.update(now, on_cable, app::battery_current_ma(), app::touch_interrupts(), active);
+            const bool sleep_touch = variant == hud::ProbeVariant::TouchOff && !active;
+            if (sleep_touch != touch_asleep) {
+                optional("Probe touch", app::touch_sleep(sleep_touch));
+                touch_asleep = sleep_touch;
+            }
+            if (variant != applied) {
+                optional("Probe SD", gpio_set_level(static_cast<gpio_num_t>(PIN_SD_EN),
+                                                    variant == hud::ProbeVariant::SdOn ? 1 : 0));
+                if (imu) optional("Probe IMU", sticky_imu_set_high_rate(variant == hud::ProbeVariant::Imu104));
+                applied = variant;
+            }
+            device.debug.probe = probe.line();
+            // Each finished period into the problem log, for screenshots of its screens.
+            if (const std::string cycle = probe.take_cycle(); !cycle.empty()) app::debug_problem(cycle);
         }
-        device.debug.probe = touch_probe.line();
-        // Each finished 3-minute period into the problem log, for screenshots of its screens.
-        if (const std::string cycle = touch_probe.take_cycle(); !cycle.empty()) app::debug_problem(cycle);
 #endif
         const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending());
         if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));

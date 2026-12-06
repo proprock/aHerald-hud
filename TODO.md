@@ -459,6 +459,16 @@ and polling; and on battery with no saved network in reach.
      periods follow every second wake by the INT pulse and point to a fault in that wake path (the
      CPU likely kept awake by INT), not to the panel's own draw. Steps 1 to 9 together, awake
      touch, about 71 mA against the night's 73: step 9 brought little.
+     Second probe (owner, 2026-12-06): `-DAHUD_POWER_PROBE=ON` replaces the touch probe. On battery
+     it turns through four variants, 4 minutes each, sampling after 90 s: BASE, TOUCH OFF (only
+     while the device lies still; moving or using it wakes the panel), SD ON (`SD_EN` high) and
+     IMU 104HZ (Seeed's high-performance rate). Each period goes to the problem log as
+     `PROBE <variant> <mA>MA <samples> I<touch interrupts>[ ACT]`, and each change between active
+     and still as `ACTIVE MOTION|INPUT|CABLE` or `STILL AFTER <n>S`. The touch panel now wakes by
+     a hardware reset and its set-up, not by an INT pulse. Hand check: a couple of hours on battery,
+     picked up a few times to step through pages; then the problem log's screens: every BASE and
+     TOUCH OFF period near the same current without the 187 mA ones, I small, the changes logged
+     where the owner moved it, and touch working after each pick-up.
   9. Small ones, together perhaps 1-3 mA: the CPU down to 40 MHz on battery (APB with it; a beep
      holds APB at its maximum, the UART only matters on the cable, where 80 MHz stays); no 30 s
      timer redraw when nothing changed (the minute redraw stays); `SD_EN` low while no card is used

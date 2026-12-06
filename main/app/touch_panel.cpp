@@ -44,6 +44,7 @@ QueueHandle_t s_strokes = nullptr;
 SemaphoreHandle_t s_report = nullptr;
 // touch_sleep()'s state, and what use_int() set up, to restore on waking.
 std::atomic<bool> s_asleep{false};
+std::atomic<uint32_t> s_interrupts{0};
 bool s_interrupt = false;
 bool s_active_high = false;
 
@@ -70,6 +71,7 @@ hud::Point to_canvas(uint16_t touch_x, uint16_t touch_y)
 void IRAM_ATTR on_int(void *)
 {
     BaseType_t woken = pdFALSE;
+    s_interrupts.fetch_add(1, std::memory_order_relaxed);
     gpio_intr_disable(kInt);
     xSemaphoreGiveFromISR(s_report, &woken);
     portYIELD_FROM_ISR(woken);
@@ -204,18 +206,23 @@ esp_err_t touch_sleep(bool sleep)
         if (!s_controller.enterSleepMode()) return ESP_FAIL;
         return gpio_sleep_sel_dis(kInt);
     }
-    // The GT911 wakes on INT driven high for 2 to 5 ms; then INT is its output again.
+    // Woken by a hardware reset and set up again as at boot: waking by an INT pulse left every second
+    // wake drawing about 110 mA more (the probe run of 2026-12-06).
     gpio_sleep_sel_en(kInt);
-    gpio_set_direction(kInt, GPIO_MODE_OUTPUT);
-    gpio_set_level(kInt, 1);
-    vTaskDelay(pdMS_TO_TICKS(5));
-    gpio_set_direction(kInt, GPIO_MODE_INPUT);
-    vTaskDelay(pdMS_TO_TICKS(50));
+    s_controller.deinit();
+    if (!s_controller.begin(PIN_TOUCH_INT, PIN_TOUCH_RST, kDisplayWidth, kDisplayHeight, s_bus)) {
+        debug_problem("touch wake", ESP_ERR_NOT_FOUND);
+    }
     esp_err_t result = ESP_OK;
+    uint8_t module_switch1 = 0;
+    if (s_controller.readRegisters(kModuleSwitch1, &module_switch1, 1))
+        s_active_high = hud::touch_int_active_high(module_switch1);
     if (s_interrupt) result = gpio_wakeup_enable(kInt, s_active_high ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL);
     s_asleep.store(false);
     xSemaphoreGive(s_report);  // the task re-arms INT
     return result;
 }
+
+uint32_t touch_interrupts() { return s_interrupts.load(std::memory_order_relaxed); }
 
 }  // namespace app

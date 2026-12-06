@@ -28,7 +28,8 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
   turns on the button component's `enable_power_save`, so idle buttons wake the CPU by their level
   instead of a 5 ms scan (HUD-043); `sticky_imu` adds `sticky_imu_set_interval_ms()`, so the app
   reads the accelerometer once a second on battery (HUD-043), and runs it at 12.5 Hz in low-power
-  mode instead of 104 Hz (HUD-043); `board` leaves the SD slot unpowered (`SD_EN` low), since no
+  mode instead of 104 Hz, with `sticky_imu_set_high_rate()` to switch back for the probe build
+  (HUD-043); `board` leaves the SD slot unpowered (`SD_EN` low), since no
   card is used (HUD-043); `sticky_charger` adds
   `sticky_charger_enable()`, which sets EN_BAT_CHGn for eco charge (HUD-045).
 
