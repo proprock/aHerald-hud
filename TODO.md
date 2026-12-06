@@ -480,6 +480,10 @@ and polling; and on battery with no saved network in reach.
   Acceptance: host tests (the lines of both pages, one screen for SYSTEM in both orientations, the
   views over USB); `.pgm` pages looked at; `idf.py build`. Hand check: About, SYSTEM and LOG on the
   panel in both orientations, and `aherald --hud-show about --view 1|2`.
+  Checked by hand on hardware (2026-12-06, combined build `0.20.2+2666403`, on USB): views 1 and 2
+  shot over USB in both orientations showed SYSTEM and BATTERY left and LINK right standing wide,
+  all three stacked standing tall, and LOG; the owner looked at About, SYSTEM and LOG on the panel
+  and stepped the OK ring: passed. Done; to `DONE.md` when the pull request merges.
 
 - [ ] **HUD-051 — A show request opens About's debug screens.**
   Asked by the owner on 2026-12-05, so the debug screens (HUD-046) can be shot over USB:
