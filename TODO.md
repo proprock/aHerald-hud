@@ -443,6 +443,13 @@ and polling; and on battery with no saved network in reach.
   8. The GT911's own draw: measure it (About's current with touch powered and in its sleep mode)
      before deciding; its sleep mode cannot be woken by a tap, so only its green or gesture mode
      could stay.
+     Agreed (owner, 2026-12-06): a probe build (`-DAHUD_TOUCH_PROBE=ON`) puts the GT911 into its
+     sleep mode and back every 3 minutes on battery and shows on About's LINK & BATTERY view the
+     gauge's average current in each state, from samples every 10 s that skip the first minute after
+     each switch. Hand check: the probe build on battery, untouched, for at least an hour; then on
+     the cable the view shows both averages and their counts, and touch works again after the run.
+     The decision (keep touch on, or sleep it after a quiet time on battery with a button waking it)
+     follows from the difference.
   9. Small ones, together perhaps 1-3 mA: the CPU down to 40 MHz on battery (APB with it; a beep
      holds APB at its maximum, the UART only matters on the cable, where 80 MHz stays); no 30 s
      timer redraw when nothing changed (the minute redraw stays); `SD_EN` low while no card is used
@@ -453,6 +460,15 @@ and polling; and on battery with no saved network in reach.
      the charge and eco charge (HUD-045) current. Hand check: with the clock known, About's and the
      status bar's minute labels still change each minute; after a boot without aHerald, `STALE`'s
      age still counts up.
+     The CPU's clock follows motion (owner, 2026-12-06): on battery the CPU may drop to 40 MHz once
+     the accelerometer has seen no movement for 5 s and no button or touch came; any movement, input
+     or the cable brings 80 MHz back at once. A beep holds the APB clock at 80 MHz (the LEDC counts
+     from it); SPI, I2C and Wi-Fi take their own locks; the UART runs from the crystal. The decision
+     is `hud::Pace` in `main/core/` with host tests. `SD_EN` goes low at boot (no card is used); the
+     accelerometer runs at 12.5 Hz in low-power mode instead of 104 Hz high-performance.
+     Hand check: on battery, still, then picked up: turns still show within about 1.5 s; beeps keep
+     their pitch whether the device was still or moving; panel refreshes, buttons, touch and Wi-Fi
+     polling work as before; then a night's run against `-73MA`.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
