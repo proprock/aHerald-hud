@@ -143,8 +143,10 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     // time instead (HUD-044), smaller when it does not fit between the ends. Centred on the bar
     // when it fits there, else in the room between them.
     const auto time = wall_time(state, device.clock, device.utc_offset, local_ms);
-    if (!time && !device.asleep) return;
-    const std::string label = device.asleep ? sleeping_label(time) : clock_lines(time).front();
+    if (!time && !device.asleep && !device.off) return;
+    const std::string label = device.off      ? off_label(time)
+                              : device.asleep ? sleeping_label(time)
+                                              : clock_lines(time).front();
     const int room_left = x;
     const int room_right = right - 12;
     const int scale = fit(label, kScale, room_right - room_left);
@@ -462,13 +464,24 @@ void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
 {
     int bottom = area.y + kStatusBarHeight;
     for (size_t i = 0; i < lines.size(); ++i) {
-        const Rect row = settings_row(area, static_cast<int>(i));
         const bool selected = lines[i].rfind("> ", 0) == 0;
+        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+        if (static_cast<int>(i) >= kSettingRows) {
+            // SLEEP and POWER OFF (HUD-049): a framed button each, the label centred.
+            const Rect button = settings_button(area, static_cast<int>(i) - kSettingRows);
+            const std::string label = lines[i].substr(2);
+            fill(canvas, button, GrayLevel::Black);
+            if (!selected) fill(canvas, Rect{button.x + 2, button.y + 2, button.w - 4, button.h - 4}, GrayLevel::White);
+            const int scale = fit(label, 3, button.w - 24);
+            text(canvas, button.x + (button.w - text_width(label, scale)) / 2,
+                 button.y + (button.h - kFontHeight * scale) / 2, label, scale, ink);
+            continue;
+        }
+        const Rect row = settings_row(area, static_cast<int>(i));
         const std::string line = lines[i].substr(2);
         const size_t colon = line.find(": ");
         const std::string name = line.substr(0, colon);
         const std::string value = colon == std::string::npos ? "" : line.substr(colon + 2);
-        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
         fill(canvas, row, GrayLevel::Black);
         if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
         const int name_scale = fit(name, 3, row.w * 2 / 3);
@@ -539,6 +552,14 @@ Rect settings_row(const Rect &area, int i)
     // The items from the top; the lines about the links are on About (HUD-048).
     constexpr int kRow = kFontHeight * 3 + 26;
     return Rect{area.x + kMargin, area.y + kStatusBarHeight + 12 + i * kRow, area.w - 2 * kMargin, kRow - 6};
+}
+
+Rect settings_button(const Rect &area, int i)
+{
+    // As tall as a row, side by side at the bottom of the page.
+    const int h = settings_row(area, 0).h;
+    const int w = (area.w - 3 * kMargin) / 2;
+    return Rect{area.x + kMargin + i * (w + kMargin), area.y + area.h - kMargin - h, w, h};
 }
 
 Rect wifi_row(const Rect &area, int i)
@@ -624,8 +645,16 @@ int tap_target(const View &view, const Rect &area, int x, int y)
 {
     if (view.page == Page::Home && !view.takeover) return home_tile_at(area, x, y);
     if (view.page == Page::Settings && view.wifi == WifiStep::Off && !view.city && !view.takeover) {
-        for (int i = 0; i < kSettingItems; ++i) {
+        for (int i = 0; i < kSettingRows; ++i) {
             if (contains(settings_row(area, i), x, y)) return i;
+        }
+        // A button takes the room above it up to the rows and under it down to the panel's edge too
+        // (HUD-049).
+        const Rect last = settings_row(area, kSettingRows - 1);
+        for (int i = 0; i < 2; ++i) {
+            const Rect button = settings_button(area, i);
+            const int top = last.y + last.h + 1;
+            if (contains(Rect{button.x, top, button.w, area.y + area.h - top}, x, y)) return kSleepItem + i;
         }
         return -1;
     }
@@ -1226,7 +1255,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
         break;
     case Screen::Settings:
-        settings_page(canvas, area, state, settings_lines(device, view.setting));
+        settings_page(canvas, area, state, settings_lines(device, view.setting, view.armed, view.unplug));
         break;
     case Screen::Agent:
         agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots,

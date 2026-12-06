@@ -2420,7 +2420,8 @@ void settings_lists_the_items_and_the_link()
     // The items only; the lines about the links are on About (HUD-048).
     const std::vector<std::string> items = settings_lines(device, 1);
     const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
-                                               "  ECO CHARGE: ON", "  CITY: NONE", "  WI-FI: NOT JOINED"};
+                                               "  ECO CHARGE: ON", "  CITY: NONE", "  WI-FI: NOT JOINED",
+                                               "  SLEEP",          "  POWER OFF"};
     CHECK(items == expected);
     CHECK((link_lines(state, Transport::Usb, kNow + 12'000, device) ==
            std::vector<std::string>{"LINK: USB", "TOKEN: SET"}));
@@ -4290,6 +4291,205 @@ void the_status_bar_says_sleeping_between_its_ends()
     }
 }
 
+// --- SLEEP and POWER OFF on Settings (HUD-049) -------------------------------------------------
+
+// Settings with item `item` selected, the local time at `now_ms`.
+Nav settings_at(const HudState &state, int item, int64_t now_ms = 1'000)
+{
+    Nav nav;
+    nav.tick(now_ms);
+    open_from_home(nav, state, Page::Settings);
+    for (int i = 0; i < item; ++i) nav.press(Button::Down, state, kSettingItems);
+    return nav;
+}
+
+// UP and DOWN reach the buttons after Wi-Fi; a first OK arms one, a second acts.
+void sleep_and_power_off_act_on_a_second_press()
+{
+    const HudState state = with_data();
+    Nav nav = settings_at(state, kSleepItem);
+    CHECK(nav.view(state).setting == kSleepItem && nav.view(state).armed == -1);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).armed == kSleepItem);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::Sleep);
+    CHECK(nav.view(state).armed == -1);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).setting == kPowerOffItem);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).armed == kPowerOffItem);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::PowerOff);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).setting == 0);  // round to the first item
+}
+
+// Moving away, leaving Settings or kArmMs without the second press cancels the first.
+void a_first_press_is_cancelled_by_moving_leaving_or_time()
+{
+    const HudState state = with_data();
+    {
+        Nav nav = settings_at(state, kPowerOffItem);
+        nav.press(Button::Ok, state, kSettingItems);
+        nav.press(Button::Up, state, kSettingItems);
+        CHECK(nav.view(state).armed == -1 && nav.view(state).setting == kSleepItem);
+        CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);  // arms SLEEP only
+    }
+    {
+        Nav nav = settings_at(state, kSleepItem);
+        nav.press(Button::Ok, state, kSettingItems);
+        nav.press(Button::LongOk, state, kSettingItems);
+        CHECK(nav.page() == Page::Home);
+        open_from_home(nav, state, Page::Settings);
+        for (int i = 0; i < kSleepItem; ++i) nav.press(Button::Down, state, kSettingItems);
+        CHECK(nav.view(state).armed == -1);
+        CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    }
+    {
+        Nav nav = settings_at(state, kSleepItem, 1'000);
+        nav.press(Button::Ok, state, kSettingItems);
+        CHECK(!nav.tick(1'000 + kArmMs - 1) && nav.view(state).armed == kSleepItem);
+        CHECK(nav.tick(1'000 + kArmMs) && nav.view(state).armed == -1);
+        CHECK(!nav.tick(1'000 + 2 * kArmMs));
+        CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    }
+}
+
+// On external power both do nothing, and the cable's coming cancels a first press.
+void sleep_and_power_off_do_nothing_on_the_cable()
+{
+    const HudState state = with_data();
+    Nav nav = settings_at(state, kSleepItem);
+    nav.on_power(true);
+    CHECK(nav.view(state).unplug);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).armed == -1);
+    nav.on_power(false);
+    CHECK(!nav.view(state).unplug);
+    nav.press(Button::Ok, state, kSettingItems);
+    nav.on_power(true);
+    CHECK(nav.view(state).armed == -1);
+}
+
+// A tap on a button presses it as OK does; a tap on another item cancels a first press.
+void taps_press_sleep_and_power_off()
+{
+    const HudState state = with_data();
+    Nav nav = settings_at(state, 0);
+    CHECK(nav.tap(kPowerOffItem, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).armed == kPowerOffItem);
+    CHECK(nav.tap(kPowerOffItem, state, kSettingItems) == Action::PowerOff);
+    nav.tap(kSleepItem, state, kSettingItems);
+    nav.tap(kPowerOffItem, state, kSettingItems);
+    CHECK(nav.view(state).armed == kPowerOffItem);  // moved from SLEEP to POWER OFF
+    nav.tap(0, state, kSettingItems);
+    CHECK(nav.view(state).armed == -1);
+}
+
+// Line `i` of `lines`, empty past the end.
+std::string line_at(const std::vector<std::string> &lines, int i)
+{
+    return i >= 0 && i < int(lines.size()) ? lines[static_cast<size_t>(i)] : std::string();
+}
+
+void settings_lines_name_the_buttons()
+{
+    const Device device;
+    const std::vector<std::string> lines = settings_lines(device, kSleepItem);
+    CHECK(int(lines.size()) == kSettingItems);
+    CHECK(lines.size() == 8 && lines[kSleepItem] == "> SLEEP" && lines[kPowerOffItem] == "  POWER OFF");
+    CHECK(settings_lines(device, kSleepItem, kSleepItem).back() == "  POWER OFF");
+    CHECK(line_at(settings_lines(device, kSleepItem, kSleepItem), kSleepItem) == "> SLEEP? OK");
+    CHECK(line_at(settings_lines(device, kPowerOffItem, kPowerOffItem), kPowerOffItem) == "> OFF? OK");
+    const std::vector<std::string> unplug = settings_lines(device, 0, -1, true);
+    CHECK(unplug.size() == 8 && unplug[kSleepItem] == "  UNPLUG FIRST" && unplug[kPowerOffItem] == "  UNPLUG FIRST");
+}
+
+void the_off_label_names_the_time_it_switched_off()
+{
+    CHECK(off_label(WallTime{12 * 3600 + 34 * 60, 0}) == "OFF SINCE 12:34");
+    CHECK(off_label(std::nullopt) == "OFF");
+}
+
+// The buttons share one row at the bottom, under the items, SLEEP at the left; a tap on each hits
+// it; the one selected is dark; in both orientations.
+void the_settings_buttons_sit_in_one_row_at_the_bottom()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect area{0, 0, w, h};
+        const Rect sleep = settings_button(area, 0);
+        const Rect off = settings_button(area, 1);
+        const Rect last = settings_row(area, kSettingRows - 1);
+        CHECK(sleep.w > 0 && sleep.h > 0 && inside(sleep, area) && inside(off, area));
+        CHECK(sleep.y == off.y && sleep.x + sleep.w < off.x);
+        CHECK(sleep.y > last.y + last.h);
+        const View view{Page::Settings};
+        CHECK(tap_target(view, area, sleep.x + sleep.w / 2, sleep.y + sleep.h / 2) == kSleepItem);
+        CHECK(tap_target(view, area, off.x + off.w / 2, off.y + off.h / 2) == kPowerOffItem);
+        CHECK(tap_target(view, area, last.x + 4, last.y + last.h / 2) == kSettingRows - 1);
+        // The room between the rows and the buttons counts for the button under it, so a tap
+        // a little high still presses it.
+        const int gap = (last.y + last.h + sleep.y) / 2;
+        CHECK(tap_target(view, area, sleep.x + 4, gap) == kSleepItem);
+        CHECK(tap_target(view, area, off.x + off.w - 4, gap) == kPowerOffItem);
+        CHECK(tap_target(view, area, sleep.x + 4, last.y + last.h + 2) == kSleepItem);
+        // And the margin under them down to the panel's edge, where a tap at the bottom lands.
+        CHECK(tap_target(view, area, sleep.x + 4, h - 1) == kSleepItem);
+        CHECK(tap_target(view, area, off.x + off.w - 4, h - 1) == kPowerOffItem);
+        Image plain(w, h);
+        Image selected(w, h);
+        render(plain.canvas, state, View{Page::Settings, false, 0}, Transport::Usb, kNow);
+        render(selected.canvas, state, View{Page::Settings, false, kPowerOffItem}, Transport::Usb, kNow);
+        selected.save(orientation == Orientation::Landscape ? "settings-buttons-landscape"
+                                                            : "settings-buttons-portrait");
+        CHECK(plain.black(off.x, off.y, off.w, off.h) > 0);
+        CHECK(selected.black(off.x, off.y, off.w, off.h) > off.w * off.h / 2);
+        CHECK(plain.black(sleep.x, sleep.y, sleep.w, sleep.h) == selected.black(sleep.x, sleep.y, sleep.w, sleep.h));
+    }
+}
+
+// Switching off, the status bar says OFF SINCE where SLEEPING SINCE would be.
+void the_status_bar_says_off_when_switching_off()
+{
+    HudState state;
+    state.on_snapshot(fixture("empty.json"), kNow);
+    Device asleep;
+    asleep.asleep = true;
+    Device off;
+    off.off = true;
+    Image a;
+    Image b;
+    Image awake;
+    render(a.canvas, state, View{Page::Home}, Transport::WiFi, kNow, Power{80, false}, asleep);
+    render(b.canvas, state, View{Page::Home}, Transport::WiFi, kNow, Power{80, false}, off);
+    render(awake.canvas, state, View{Page::Home}, Transport::WiFi, kNow, Power{80, false}, Device{});
+    CHECK(!same(a, b, kWidth / 2 - 120, 0, 240, kStatusBarHeight - 4));
+    CHECK(!same(awake, b, kWidth / 2 - 120, 0, 240, kStatusBarHeight - 4));
+    CHECK(same(a, b, 0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight));
+}
+
+// A wake from deep sleep resumes the page and the orientation it fell asleep on (HUD-049).
+void a_wake_resumes_the_page_and_the_orientation()
+{
+    const Page pages[] = {Page::Home,  Page::Agent,   Page::Dashboard, Page::Sessions, Page::Quota,
+                          Page::Clock, Page::Weather, Page::Settings,  Page::About};
+    const Orientation orientations[] = {Orientation::Landscape, Orientation::Portrait,
+                                        Orientation::LandscapeFlipped, Orientation::PortraitFlipped};
+    for (Page page : pages) {
+        for (Orientation orientation : orientations) {
+            const auto back = decode_resume(encode_resume(Resume{page, orientation}));
+            CHECK(back && back->page == page && back->orientation == orientation);
+        }
+    }
+    // RTC memory after a power cycle holds anything.
+    CHECK(!decode_resume(0));
+    CHECK(!decode_resume(0xFFFFFFFFu));
+    CHECK(!decode_resume(encode_resume(Resume{Page::About, Orientation::PortraitFlipped}) + 0x10));
+}
+
 // --- joining a network from the device (HUD-035) ---------------------------------------------
 
 // The index of the key that types `c`, or of the first key of `kind`; -1 when none.
@@ -4499,15 +4699,13 @@ void a_tap_on_settings_acts_on_the_item_it_hits()
         Nav nav;
         open_from_home(nav, state, Page::Settings);
         const View view = nav.view(state);
-        for (int i = 0; i < kSettingItems; ++i) {
+        for (int i = 0; i < kSettingRows; ++i) {
             const Rect r = settings_row(area, i);
             CHECK(r.h > 30 && inside(r, area) && r.y >= kStatusBarHeight);
             CHECK(tap_target(view, area, r.x + r.w / 2, r.y + r.h / 2) == i);
             for (int j = 0; j < i; ++j) CHECK(!overlaps(r, settings_row(area, j)));
-            // The link lines at the bottom stay clear of every item (HUD-042: five items).
-            for (int j = kSettingItems; j < kSettingItems + 3; ++j) {
-                CHECK(!overlaps(r, settings_row(area, j)) && r.y < settings_row(area, j).y);
-            }
+            // The SLEEP and POWER OFF buttons below stay clear of every row (HUD-049).
+            for (int j = 0; j < 2; ++j) CHECK(!overlaps(r, settings_button(area, j)));
         }
         const Rect mascots = settings_row(area, 1);
         CHECK(nav.tap(tap_target(view, area, mascots.x + 4, mascots.y + 4), state, kSettingItems) ==
@@ -4880,6 +5078,15 @@ int main(int argc, char **argv)
          the_device_does_not_sleep_while_the_wifi_screen_waits},
         {"the_sleeping_label_names_the_time_it_fell_asleep", the_sleeping_label_names_the_time_it_fell_asleep},
         {"the_status_bar_says_sleeping_between_its_ends", the_status_bar_says_sleeping_between_its_ends},
+        {"sleep_and_power_off_act_on_a_second_press", sleep_and_power_off_act_on_a_second_press},
+        {"a_first_press_is_cancelled_by_moving_leaving_or_time", a_first_press_is_cancelled_by_moving_leaving_or_time},
+        {"sleep_and_power_off_do_nothing_on_the_cable", sleep_and_power_off_do_nothing_on_the_cable},
+        {"taps_press_sleep_and_power_off", taps_press_sleep_and_power_off},
+        {"settings_lines_name_the_buttons", settings_lines_name_the_buttons},
+        {"the_off_label_names_the_time_it_switched_off", the_off_label_names_the_time_it_switched_off},
+        {"the_settings_buttons_sit_in_one_row_at_the_bottom", the_settings_buttons_sit_in_one_row_at_the_bottom},
+        {"the_status_bar_says_off_when_switching_off", the_status_bar_says_off_when_switching_off},
+        {"a_wake_resumes_the_page_and_the_orientation", a_wake_resumes_the_page_and_the_orientation},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

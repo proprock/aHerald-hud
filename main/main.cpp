@@ -378,7 +378,12 @@ extern "C" void app_main()
     hud::WeatherPoll weather_poll;
     int64_t room_read_ms = -kRoomEveryMs;
     bool forecast_asked = false;
-    hud::Orientation orientation = hud::Orientation::Landscape;
+    // A wake from deep sleep comes back on the page and in the orientation it fell asleep on
+    // (HUD-049); any other start on Home in landscape until the accelerometer settles.
+    const std::optional<uint32_t> resume_word = app::deep_sleep_resume();
+    const std::optional<hud::Resume> resume = resume_word ? hud::decode_resume(*resume_word) : std::nullopt;
+    if (resume) nav.show(resume->page);
+    hud::Orientation orientation = resume ? resume->orientation : hud::Orientation::Landscape;
     hud::Settler settler(orientation);
     // What the accelerometer settled on, and the orientation a request over USB holds instead until
     // it asks for auto (HUD-019); never stored, so a restart follows the accelerometer again.
@@ -424,6 +429,7 @@ extern "C" void app_main()
             power_shown.percent = app::battery_percent();
             bool external = false;
             if (sticky_charger_read(external) == ESP_OK) power_shown.external = external;
+            nav.on_power(power_shown.external);  // UNPLUG FIRST drawn as it is (HUD-049)
             // Eco charge (HUD-045): decided with each draw, at least once a minute.
             const bool may_charge = charge_gate.update(
                 device.prefs.eco,
@@ -518,9 +524,17 @@ extern "C" void app_main()
                     !held.has_value())));
                 answer_show = 0;
             }
+            if (device.off) {
+                // OFF SINCE is on the panel: the board lets its power go (HUD-049).
+                const esp_err_t off = app::power_off();
+                app::debug_problem("power off", off);
+                device.off = false;
+                draw = true;
+                cause = "awake";
+            }
             if (device.asleep) {
                 // SLEEPING SINCE is on the panel: sleep until a button or the cable, which restarts.
-                const esp_err_t slept = app::deep_sleep_start();
+                const esp_err_t slept = app::deep_sleep_start(hud::encode_resume({nav.page(), orientation}));
                 // Here only when it could not: stay awake, try again after the quiet minutes.
                 app::debug_problem("deep sleep", slept);
                 device.asleep = false;
@@ -565,6 +579,7 @@ extern "C" void app_main()
             hud::Action action = hud::Action::None;
             hud::View after;  // the view the press or stroke left, for the action's details
             if (button_of(event) || event == AppEvent::Touched) sleep_rule.input(app::now_ms());
+            nav.tick(app::now_ms());  // a first press on SLEEP or POWER OFF is timed (HUD-049)
             if (const auto button = button_of(event)) {
                 click(hud::click_for(device.prefs, *button));
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
@@ -604,6 +619,15 @@ extern "C" void app_main()
                 device.prefs = hud::change_setting(device.prefs, after.setting);
                 beep(hud::setting_tone(device.prefs, after.setting));  // the choice, heard (HUD-047)
                 optional("Saving the settings", app::prefs_save(device.prefs));
+            }
+            // SLEEP or POWER OFF confirmed on Settings: the status bar says so, then it acts (HUD-049).
+            if (action == hud::Action::Sleep) {
+                device.asleep = true;
+                cause = "sleep";
+            }
+            if (action == hud::Action::PowerOff) {
+                device.off = true;
+                cause = "off";
             }
             if (action == hud::Action::ChangeView) {
                 // The page's other view, drawn with a full refresh, which also clears any trace of
@@ -697,6 +721,12 @@ extern "C" void app_main()
         if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) {
             draw = true;
             cause = "power";
+        }
+        // SLEEP and POWER OFF are off on the cable; a first press runs out after 5 s (HUD-049).
+        nav.on_power(external);
+        if (nav.tick(app::now_ms())) {
+            draw = true;
+            cause = "disarm";
         }
         // On battery with no network in reach and nobody at it: say so on the panel, then sleep.
         bool sleep_due = false;
