@@ -20,6 +20,7 @@ bool HudState::on_snapshot(Snapshot snapshot, int64_t local_ms)
                         [&](const Session &old) { return old.id == session.id && covers(old); });
         rose = rose || !before;
     }
+    burn_.feed(snapshot);
     host_now_ = snapshot.now;
     host_now_at_ms_ = local_ms;
     confirmed_ms_ = local_ms;
