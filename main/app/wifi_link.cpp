@@ -108,6 +108,22 @@ esp_err_t failed(Started &started, const char *stage, esp_err_t result)
     return result;
 }
 
+// How the radio sleeps between beacons: every one on the cable, by the listen interval on battery
+// (HUD-043); set only when it changes.
+void set_sleep(bool external)
+{
+    static std::optional<hud::WifiSleep> s_set;
+    const hud::WifiSleep sleep = hud::wifi_sleep(external);
+    if (s_set == sleep) return;
+    const esp_err_t result =
+        esp_wifi_set_ps(sleep == hud::WifiSleep::EveryBeacon ? WIFI_PS_MIN_MODEM : WIFI_PS_MAX_MODEM);
+    if (result != ESP_OK) {
+        debug_problem("wifi power save", result);
+        return;
+    }
+    s_set = sleep;
+}
+
 // One poll; the body is bounded by the snapshot cap.
 void poll_once()
 {
@@ -182,6 +198,8 @@ bool join(const hud::Network &network)
     std::strncpy(reinterpret_cast<char *>(config.sta.password), network.psk.c_str(),
                  sizeof config.sta.password);
     config.sta.threshold.authmode = network.psk.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+    // Used only while the radio sleeps by the listen interval, on battery (HUD-043).
+    config.sta.listen_interval = hud::kListenBeacons;
     if (esp_wifi_set_config(WIFI_IF_STA, &config) != ESP_OK) return false;
     xEventGroupClearBits(s_events, kConnected | kDropped);
     if (esp_wifi_connect() != ESP_OK) return false;
@@ -291,6 +309,7 @@ void task(void *)
         }
         bool external = true;
         sticky_charger_read(external);
+        set_sleep(external);
         // While USB is fresh, wake when it stops being so: after the cable is pulled, the first poll
         // then confirms the data before it goes stale (AH-342). A dropped link wakes it at once.
         const int64_t wait =
@@ -337,7 +356,8 @@ esp_err_t start_radio()
     result = esp_wifi_start();
     if (result != ESP_OK) return failed(started, "esp_wifi_start", result);
     started.running = true;
-    // The radio sleeps between beacons; the poll interval sets how often it wakes for real.
+    // The radio sleeps between beacons; the poll interval sets how often it wakes for real. The
+    // task sets how long it sleeps, by the power (HUD-043).
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
     if (xTaskCreate(task, "wifi_link", 8192, nullptr, 4, nullptr) != pdPASS) {
         return failed(started, "poll task", ESP_ERR_NO_MEM);

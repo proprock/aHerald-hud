@@ -426,6 +426,20 @@ and polling; and on battery with no saved network in reach.
      (`wifi_link.cpp`), since the device only polls aHerald (every 60 s on battery) and receives
      nothing unasked; likely the largest saving left. Check: a new wait still shows within one poll
      interval, the Wi-Fi screen's scan and join work.
+     Done (owner agreed, 2026-12-05, `feature/HUD-043-max-modem`): `hud::wifi_sleep()` picks
+     `MAX_MODEM` on battery with `listen_interval` 10 beacons (about 1 s), `MIN_MODEM` on the cable;
+     the Wi-Fi task sets it on each round (a change of power applies within one poll interval); a
+     failure goes to the problem log. Hand check: on battery a new wait shows within a minute, the
+     Wi-Fi screen scans and joins, no `poll open` problems pile up; then a night's run against the
+     baseline.
+     Hand results (owner, 2026-12-05, on battery, combined build with HUD-044, HUD-049 and HUD-050,
+     Wi-Fi to aHerald): a new wait showed in about 10 s; the Wi-Fi screen scans and joins.
+     Night's run (owner, 2026-12-05 to 06, combined build `0.20.2+50b6a92` with steps 1 to 7,
+     HUD-044 and HUD-045, from 100 % with ECO CHARGE off, Wi-Fi joined and polling aHerald, no deep
+     sleep, untouched): `LAST 7H31M -550MAH -73MA`, 100 to 93 %, so about 0.9 % an hour, some
+     100 h (4 days) from full, against the baseline's 6.2 % an hour (`-477MA`): about 6.5 times
+     less. The gauge's ratio held (550 mAh for 7 %, the baseline 77 for 1 %). PROBLEMS: none
+     since boot over 8.5 h. Step 7 is done; steps 8 and 9 are measured against this run.
   8. The GT911's own draw: measure it (About's current with touch powered and in its sleep mode)
      before deciding; its sleep mode cannot be woken by a tap, so only its green or gesture mode
      could stay.
