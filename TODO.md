@@ -499,6 +499,10 @@ and polling; and on battery with no saved network in reach.
   Done on `feature/HUD-045-eco-charge`: `ChargeGate` in `main/core/charge.*`, the prefs' bit 0,
   `sticky_charger_enable()`, the plug icon; host tests, `.pgm` pages, `idf.py build`. Remains: the
   hand check.
+  Hand results (owner, 2026-12-05, combined build, on the cable at 95 %): ECO CHARGE OFF started
+  charging, ECO CHARGE ON stopped it at once; the charger's own LED showed both (5, and 1 in part:
+  the gauge's current not read). On 2026-12-06, back on the cable at 93 % with ECO CHARGE on, About
+  showed `93%, 4041 MV, 0 MA` and `CHARGER: HELD BY ECO CHARGE` (1). Remain: (2), (3), (4).
 
 - [ ] **HUD-048 — The links' lines from Settings to About.**
   Asked by the owner on 2026-12-05, before HUD-047: the link, the data's age and the token's state
