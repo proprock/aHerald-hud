@@ -86,6 +86,14 @@ void BurnLog::feed_window(const std::string &agent, int window, const Window &w,
     track->points = std::move(kept);
 }
 
+void BurnLog::seen(int64_t now) { (void)now; }
+
+std::vector<std::pair<size_t, size_t>> burn_segments(const std::vector<BurnPoint> &points)
+{
+    if (points.empty()) return {};
+    return {{0, points.size()}};
+}
+
 const std::vector<BurnPoint> &BurnLog::points(std::string_view agent, int window) const
 {
     static const std::vector<BurnPoint> none;

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "message.h"
@@ -39,16 +40,22 @@ std::string pace_text(const BurnPace &pace, bool remaining = false);
 struct BurnPoint {
     int64_t t = 0;
     int used = 0;
+    bool gap = false;  // the first sample after a break in the data
 };
 
 // The samples of each agent's windows since the device started: one when the window is first seen
 // and one each time its use changes. A window that resets (its reset moves on by more than ten
-// minutes, or its use falls) starts again.
+// minutes, or its use falls) starts again. A break in the data, kGapS and more without a snapshot
+// or a heartbeat, ends the samples before it with one where the data stopped and marks the first
+// after it.
 class BurnLog {
 public:
     static constexpr size_t kMaxPoints = 160;
+    static constexpr int64_t kGapS = 600;
 
     void feed(const Snapshot &snapshot);
+    // A heartbeat or a confirmed poll at host time `now`: the data goes on unchanged.
+    void seen(int64_t now);
     // The samples of `agent`'s window (0 five hours, 1 seven days); empty when none.
     const std::vector<BurnPoint> &points(std::string_view agent, int window) const;
 
@@ -58,6 +65,7 @@ private:
         int window = 0;
         int64_t resets = 0;
         std::vector<BurnPoint> points;
+        int64_t seen = 0;  // the last snapshot or heartbeat
     };
     void feed_window(const std::string &agent, int window, const Window &w, int64_t now);
 
@@ -68,6 +76,9 @@ private:
 // days) by at least 5 % and at least three times the window's average rate since `start`. The
 // first sample of each run of such samples only.
 std::vector<size_t> burn_steps(const std::vector<BurnPoint> &points, int64_t start, int64_t length_s);
+
+// The runs of samples between breaks, as [first, last + 1) index pairs.
+std::vector<std::pair<size_t, size_t>> burn_segments(const std::vector<BurnPoint> &points);
 
 // How quota is drawn: the bars, the bars with a time bar under each, the bars with a time mark on
 // them, the burn-up graph, or lines of text.

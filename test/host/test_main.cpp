@@ -1127,6 +1127,10 @@ void the_state_logs_the_burn()
     CHECK(state.burn().points("claude", 1).size() == 1);
     CHECK(state.burn().points("codex", 0).size() == 1);
     CHECK(state.burn().points("codex", 1).empty());
+    // Heartbeats count as data: one after a break resumes the log.
+    const int64_t later = fixture("sessions-and-quota.json").now + BurnLog::kGapS + 60;
+    state.on_heartbeat(later, kNow + 1000);
+    CHECK(state.burn().points("claude", 0).size() == 2 && state.burn().points("claude", 0).back().gap);
 }
 
 // A sharp rise is a step: 20 % within 10 minutes after an even burn; an even burn has none.
@@ -1137,10 +1141,57 @@ void a_sharp_rise_is_a_step()
     for (int i = 0; i <= 40; ++i) even.push_back({i * 180, i});  // 1 % every 3 minutes
     CHECK(burn_steps(even, start, kFiveHourS).empty());
     std::vector<BurnPoint> stepped = even;
-    for (int i = 1; i <= 4; ++i) stepped.push_back({40 * 180 + i * 150, 40 + 5 * i});
+    for (int i = 1; i <= 4; ++i) stepped.push_back({40 * 180 + i * 150, 40 + 8 * i});
     const std::vector<size_t> steps = burn_steps(stepped, start, kFiveHourS);
     CHECK(steps.size() == 1);
     CHECK(steps.size() == 1 && stepped[steps[0]].t > 40 * 180);
+    // An hour without data, 20 % more after it: as fast as before, so no step; the rate counts
+    // the time between the samples, not the quarter of an hour, and a break ends a run.
+    for (bool marked : {true, false}) {
+        std::vector<BurnPoint> resumed = even;
+        resumed.push_back({40 * 180 + 3600, 60, marked});
+        resumed.push_back({40 * 180 + 3700, 61});
+        CHECK(burn_steps(resumed, start, kFiveHourS).empty());
+    }
+}
+
+// A break in the data (HUD-054): ten minutes and more without a snapshot or a heartbeat. The log
+// ends the samples before it where the data stopped and marks the first after it; the graph leaves
+// the break empty.
+void a_break_in_the_data_leaves_a_gap()
+{
+    BurnLog log;
+    log.feed(burning(1000, 10, 18'000));
+    log.seen(1200);  // a heartbeat
+    log.feed(burning(1200 + BurnLog::kGapS + 1, 20, 18'000));
+    const auto &points = log.points("claude", 0);
+    CHECK(points.size() == 3);
+    if (points.size() == 3) {
+        CHECK(points[1].t == 1200 && points[1].used == 10 && !points[1].gap);
+        CHECK(points[2].used == 20 && points[2].gap);
+    }
+    // A heartbeat after a break resumes at the same use.
+    BurnLog quiet;
+    quiet.feed(burning(1000, 10, 18'000));
+    quiet.seen(1000 + BurnLog::kGapS + 5);
+    const auto &resumed = quiet.points("claude", 0);
+    CHECK(resumed.size() == 2 && resumed.back().gap && resumed.back().used == 10);
+    // Shorter silences are no break; a heartbeat within it keeps the log as it was.
+    BurnLog steady;
+    steady.feed(burning(1000, 10, 18'000));
+    steady.seen(1000 + BurnLog::kGapS - 5);
+    steady.feed(burning(1000 + 2 * BurnLog::kGapS - 10, 11, 18'000));
+    CHECK(steady.points("claude", 0).size() == 2 && !steady.points("claude", 0).back().gap);
+    // The graph's runs: from each break to the next.
+    const std::vector<BurnPoint> runs = {{0, 1}, {100, 2}, {2000, 5, true}, {2100, 6}, {5000, 9, true}};
+    const auto segments = burn_segments(runs);
+    CHECK(segments.size() == 3);
+    if (segments.size() == 3) {
+        CHECK(segments[0].first == 0 && segments[0].second == 2);
+        CHECK(segments[1].first == 2 && segments[1].second == 4);
+        CHECK(segments[2].first == 4 && segments[2].second == 5);
+    }
+    CHECK(burn_segments({}).empty());
 }
 
 // Quota's views: bars, pace, graph, text; the Dashboard shows the pace and the graph as a mark on
@@ -4806,6 +4857,7 @@ int main(int argc, char **argv)
         {"the_burn_log_keeps_each_change_of_a_window", the_burn_log_keeps_each_change_of_a_window},
         {"the_state_logs_the_burn", the_state_logs_the_burn},
         {"a_sharp_rise_is_a_step", a_sharp_rise_is_a_step},
+        {"a_break_in_the_data_leaves_a_gap", a_break_in_the_data_leaves_a_gap},
         {"the_quota_view_sets_the_dashboards_quota", the_quota_view_sets_the_dashboards_quota},
         {"the_side_down_follows_the_axis_that_carries_gravity",
          the_side_down_follows_the_axis_that_carries_gravity},
