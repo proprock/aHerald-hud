@@ -480,6 +480,11 @@ and polling; and on battery with no saved network in reach.
   SYSTEM view showed `RESET: DEEP SLEEP`, the USB mark and 95 % on the cable (3, in part); a touch
   did not wake it (4). Remain: the current in sleep (1), sleeping again after a button wake (2),
   (5), (6), (7), (8).
+  Sleep from Settings (owner, 2026-12-06, combined build `0.20.2+0b90418`, about an hour asleep,
+  then woken by UP and put on the cable): `RESET: DEEP SLEEP`, `LAST 1H26M -17MAH -12MA`, 85 % to
+  84 %. The run spans the time awake on battery before and after the sleep too, so the sleep itself
+  drew at most 12 mA on average against 80-95 mA awake (HUD-043); the exact sleep current needs a
+  run that is asleep throughout. (1) and (8) in part.
 
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
