@@ -3377,7 +3377,7 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     bare.problems = {{now - 90'000, "http: open ESP_FAIL"}, {now - 3 * 3600 * 1000, "INT unused"}};
     bare.problems_total = 2;
     CHECK(debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now) ==
-          (std::vector<std::string>{"PROBLEMS", "1M AGO http: open ESP_FAIL", "3H00M AGO INT unused"}));
+          (std::vector<std::string>{"PROBLEMS", "1M AGO http: open ESP_FAIL", "3H AGO INT unused"}));
     bare.problems_total = 30;
     CHECK(debug_lines(bare, 1, {"LINK: USB"}, 0, now)[3] == "DATA: NOW");
     const auto many = debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now);
