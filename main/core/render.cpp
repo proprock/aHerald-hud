@@ -13,6 +13,7 @@
 #include "draw.h"
 #include "font.h"
 #include "mascot.h"
+#include "sleep.h"
 #include "text.h"
 #include "weather.h"
 
@@ -109,7 +110,9 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     const int icon_y = middle - kIconHeight / 2;
     const bool stale = state.freshness(local_ms) == Freshness::Stale;
     if (stale) {
-        text(canvas, x, text_y, "STALE " + format_duration(state.silent_ms(local_ms) / 1000), kScale);
+        const std::string age = "STALE " + format_duration(state.silent_ms(local_ms) / 1000);
+        text(canvas, x, text_y, age, kScale);
+        x += text_width(age, kScale) + 12;
     } else if (transport == Transport::WiFi) {
         wifi_icon(canvas, x, icon_y);
         x += kIconWidth + 12;
@@ -122,12 +125,6 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
         x += text_width(none, kScale) + 12;
     }
 
-    // Middle: the time, HH:MM, when it is known (HUD-015).
-    if (const auto time = wall_time(state, device.clock, device.utc_offset, local_ms)) {
-        const std::string hhmm = clock_lines(time).front();
-        text(canvas, area.x + (area.w - text_width(hhmm, kScale)) / 2, text_y, hhmm, kScale);
-    }
-
     // Right: the charge, the battery before it, and on external power a bolt while it may charge,
     // a plug while eco charge holds it off (HUD-045).
     const std::string charge =
@@ -136,8 +133,25 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     text(canvas, right, text_y, charge, kScale);
     right -= 8 + 38;
     battery_icon(canvas, right, middle - 10, power.percent);
-    if (power.external && power.charging) bolt_icon(canvas, right - 6 - 12, middle - 11);
-    if (power.external && !power.charging) plug_icon(canvas, right - 6 - 12, middle - 11);
+    if (power.external) {
+        right -= 6 + 12;
+        if (power.charging) bolt_icon(canvas, right, middle - 11);
+        if (!power.charging) plug_icon(canvas, right, middle - 11);
+    }
+
+    // Middle: the time, HH:MM, when it is known (HUD-015); falling asleep, SLEEPING SINCE and the
+    // time instead (HUD-044), smaller when it does not fit between the ends. Centred on the bar
+    // when it fits there, else in the room between them.
+    const auto time = wall_time(state, device.clock, device.utc_offset, local_ms);
+    if (!time && !device.asleep) return;
+    const std::string label = device.asleep ? sleeping_label(time) : clock_lines(time).front();
+    const int room_left = x;
+    const int room_right = right - 12;
+    const int scale = fit(label, kScale, room_right - room_left);
+    const int width = text_width(label, scale);
+    int label_x = area.x + (area.w - width) / 2;
+    if (label_x < room_left || label_x + width > room_right) label_x = room_left + (room_right - room_left - width) / 2;
+    text(canvas, label_x, middle - kFontHeight * scale / 2, label, scale);
 }
 
 void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLevel ink)

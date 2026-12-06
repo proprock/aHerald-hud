@@ -112,7 +112,7 @@ run a command. The wire format is aHerald's
   when nothing changed), or `NO LINK`. Once nothing arrived for `stale_after` seconds no link is live:
   **STALE** and how long take the icon's place, the Settings tile says `NO LINK` and the Settings
   page names the last link. In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
-  every page. At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
+  every page; falling asleep, `SLEEPING SINCE HH:MM` instead (just `SLEEPING` without a clock). At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
   be read), with a bolt while external power is in and the battery may charge, a plug while eco
   charge holds it off. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
@@ -170,6 +170,12 @@ stays in landscape.
   aHerald numbers its snapshots on its own, so a `204` only confirms data that came over Wi-Fi. A
   refused token (`401`) stops polling until the device is provisioned again; one that arrives while
   USB data is fresh is ignored.
+- **Deep sleep on battery** (HUD-044): with no saved network in reach (the device waited the longest
+  reconnect delay, 60 s, and the round after it failed too) and no button or touch for three minutes,
+  the status bar says `SLEEPING SINCE HH:MM` and the device sleeps, the page staying on the panel.
+  UP, DOWN or OK (the press only wakes it) or plugging the cable in wakes it; touch does not. Waking is
+  a restart: it searches for its networks again and, still out of reach, sleeps again by the same
+  rule. Never on external power, nor while the Wi-Fi screen waits for a scan or a join.
 - `aherald --hud-networks` lists the saved networks (name, address, open; never a password) and
   `aherald --hud-forget-wifi NAME` removes one; a network the device is on is left at once (HUD-034,
   aHerald's AH-356). Firmware before HUD-034 kept one network; the first boot moves it into the list.
