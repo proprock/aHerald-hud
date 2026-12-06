@@ -244,13 +244,57 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
 
 // A band per agent with its mascot and its bar rows, or (second view) each agent's heading and
 // lines written large (HUD-016).
-void quota(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool mascots, int view)
+// The burn graph (HUD-054): a cell per agent and window, the agents in rows and their windows side
+// by side standing wide, all four in a column standing tall; an agent without windows writes its
+// lines across its row.
+void burn_graphs(Canvas &canvas, const Rect &body, const Snapshot &snapshot, const BurnLog &burn, int64_t now)
+{
+    const int agents = static_cast<int>(std::min<size_t>(snapshot.usage.size(), 2));
+    const bool wide = body.w >= body.h;
+    const int rows = wide ? agents : 2 * agents;
+    const int row_h = body.h / std::max(1, rows);
+    for (int a = 0; a < agents; ++a) {
+        const Quota &q = snapshot.usage[static_cast<size_t>(a)];
+        for (int window = 0; window < 2; ++window) {
+            const int row = wide ? a : 2 * a + window;
+            const int col_w = wide ? body.w / 2 : body.w;
+            const Rect cell{body.x + (wide ? window * col_w : 0) + 2 * kMargin, body.y + row * row_h + kMargin,
+                            col_w - 4 * kMargin, row_h - 2 * kMargin};
+            const bool windows = q.five_hour.present || q.seven_day.present;
+            if (!windows) {
+                if (window == 1) continue;
+                int y = cell.y;
+                std::vector<std::string> lines = quota_lines(q, snapshot.show_remaining, now);
+                lines.insert(lines.begin(), quota_heading(q));
+                for (const std::string &line : lines) {
+                    if (y + kFontHeight * 3 > cell.y + cell.h) break;
+                    text(canvas, cell.x, y, line, fit(line, 3, body.w - 4 * kMargin));
+                    y += kFontHeight * 3 + 12;
+                }
+                continue;
+            }
+            burn_graph(canvas, cell, q, window, burn.points(q.agent, window), now);
+        }
+        if (a + 1 < agents) {
+            const int y = body.y + (wide ? a + 1 : 2 * (a + 1)) * row_h;
+            canvas.draw_line(body.x + kMargin, y, body.x + body.w - kMargin, y);
+        }
+    }
+}
+
+void quota(Canvas &canvas, const Rect &body, const Snapshot &snapshot, const BurnLog &burn, int64_t now,
+           bool mascots, int view)
 {
     if (snapshot.usage.empty()) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO QUOTA YET", 5);
         return;
     }
-    if (view == 1) {
+    const QuotaStyle style = quota_style(view);
+    if (style == QuotaStyle::Graph) {
+        burn_graphs(canvas, body, snapshot, burn, now);
+        return;
+    }
+    if (style == QuotaStyle::Lines) {
         int y = body.y + 2 * kMargin;
         for (const Quota &q : snapshot.usage) {
             if (y + kFontHeight * 5 > body.y + body.h) break;
@@ -269,7 +313,7 @@ void quota(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t n
     const size_t count = std::min<size_t>(snapshot.usage.size(), 2);
     for (size_t i = 0; i < count; ++i) {
         const Rect band = quota_band(body, i, count);
-        quota_agent(canvas, band, snapshot.usage[i], snapshot.show_remaining, now, mascots);
+        quota_agent(canvas, band, snapshot.usage[i], snapshot.show_remaining, now, mascots, style);
         if (i + 1 < count) {
             canvas.draw_line(band.x + kMargin, band.y + band.h - 1, band.x + band.w - kMargin,
                              band.y + band.h - 1);
@@ -1226,7 +1270,8 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
                  device.prefs.mascots && device.prefs.view(Page::Sessions, stand_of(area)) == 1);
         break;
     case Screen::Quota:
-        quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota, stand_of(area)));
+        quota(canvas, body, *state.snapshot(), state.burn(), now, device.prefs.mascots,
+              device.prefs.view(Page::Quota, stand_of(area)));
         break;
     case Screen::Debug: {
         const std::vector<std::string> links = link_lines(state, transport, local_ms, device);

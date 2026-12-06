@@ -343,6 +343,32 @@ firmware c15d089).
   unplug and restart: the city is kept and the forecast comes back; CLEAR stops the requests (none in
   half an hour); with the access point off the page says why and retries later.
 
+- [ ] **HUD-054 — Quota's pace and burn graph; the Dashboard follows the Quota view.**
+  Asked by the owner on 2026-12-06, the choices made the same day: Quota gets four views, bars, bars
+  with the pace (a thin bar of the window's time gone under each bar, and `0`, `-1h30m` or `~60%`
+  after it), the burn graph (a cell per agent and window: the samples since start against an even
+  burn, the average rate projected to the reset, steps marked), and the figures; the Dashboard's
+  quota follows the Quota view in both of its views, the pace and the graph as a mark on its bars
+  with the pace in place of the reset. No protocol change: the pace comes from `used`, `resets` and
+  the windows' fixed lengths; the samples live in RAM (`hud::BurnLog`, at most 160 a window), and a
+  restart loses them. Ten minutes and more without a snapshot or a heartbeat is a break: the
+  graph leaves it empty and steps are measured within a run, over the time between the samples
+  (owner, 2026-12-06). A stored Quota view 1 (the figures until now) shows the pace view once.
+  `main/core/burn.*` (pace, log, steps, views) with host tests; drawing in `blocks.cpp`,
+  `render.cpp` and `dashboard.cpp`.
+  - Depends on nothing.
+  Acceptance: host tests for the pace, its text, the log, the steps and the views; rendering
+  invariants and `.pgm` pages of each view on Quota and the Dashboard in both orientations;
+  `idf.py build`. Hand check on the Sticky with aHerald: each Quota view and the Dashboard after it in
+  both orientations; the pace's figure against the times by hand; after a few hours of use the
+  graph shows the samples and a step where the use jumped.
+  On the Sticky (2026-12-06, combined build, on USB, aHerald `0.27.3+6f99eff`, quota shown as
+  `% LEFT`): views 0 to 3 and the Dashboard shot over USB in both orientations; Claude's 7D at 67 %
+  left with 5d16h to go read `-3d0h` (checked by hand: 33 % in 1d8h runs out after 4d); Codex's 5H
+  a minute into its window drew the time bar without a figure. Codex's 7D first read `~2%` beside
+  99 % left: fixed to read what is left at the reset (`~98%`). Remain: the graph after hours of use,
+  and the views on the panel by eye.
+
 ## Power on battery
 
 Asked by the owner on 2026-12-04: the device should spend less on battery, both in daily use and on

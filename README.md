@@ -31,8 +31,10 @@ run a command. The wire format is aHerald's
   a row per agent over Clock beside Weather). An agent's block has its mascot at the right, the
   state and how long, the session name and the folder left of it, and its quota bars at the bottom,
   or `NO SESSION`. The second view writes each agent as lines: the agent, name and state; the folder;
-  a line per quota window. The Clock and Weather blocks are those of their pages, smaller; the
-  Weather block leaves out the city.
+  then the quota. In both views the quota follows the Quota page's view: its bars; with the pace or
+  the graph chosen there, the bars marked where the window's time has got to and the pace in place
+  of the reset (`27% -1h30m`); with the figures chosen, a line per window. The Clock and Weather
+  blocks are those of their pages, smaller; the Weather block leaves out the city.
 - **Text** from aHerald is drawn in ASCII: Latin letters lose their marks, Russian and Ukrainian
   ones are spelled in Latin ("Добавить" reads "Dobavit"), and any other character is a `?`.
 - **Sessions**: two lines per session: the harness (or, in the second view, its mascot) and the
@@ -44,8 +46,20 @@ run a command. The wire format is aHerald's
   per window, `5H [bar] 23% 2h13m`, as the part left or the part used (`[codex.usage] display`,
   marked `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current
   quota; and for an account billed without windows, its spend line and percentage. An aHerald before
-  0.21 sends only the two windows, shown as used. The second view writes the figures large,
-  `5H 23% USED 2h13m`.
+  0.21 sends only the two windows, shown as used. OK steps through four views (HUD-054):
+  - the bars;
+  - the bars with the pace: under each bar a thin one of the window's time gone (of the time left
+    when the quota shows what is left), so a bar ahead of its thin one burns too fast; after it `0`
+    on pace, `-1h30m` when at the average rate the quota runs out that long before its reset, or
+    `~60%`, the use at the reset; nothing in the first 5 % of the window;
+  - the burn graph, a cell per agent and window: from the window's start to its reset across, 0 to
+    100 % used up, an even burn dotted, the samples since the device started joined, the rest at the
+    average rate dashed (to where it runs out), and a triangle over each step, where the use rose by
+    at least 5 % at three times the window's average rate (over at least 15 minutes on the five
+    hours, 6 hours on the week). Ten minutes and more without a snapshot or a heartbeat is a break
+    in the data: the graph leaves it empty and no step is measured across it. The samples live in
+    memory only: a restart starts the graph again;
+  - the figures large, `5H 23% USED 2h13m`.
 - **Clock**: the time large in drawn digits (hours over minutes in portrait) with the date large
   under it, from the computer's clock and its offset from UTC (aHerald 0.21 and later send the
   offset; before that the clock shows UTC). Between snapshots and without data it runs on the board's
