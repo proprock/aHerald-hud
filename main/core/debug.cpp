@@ -70,6 +70,7 @@ std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std:
                         : info.charging ? "CHARGER: CHARGING"
                                         : "CHARGER: HELD BY ECO CHARGE");
         if (!info.run.empty()) lines.push_back(info.run);
+        if (!info.probe.empty()) lines.push_back(info.probe);
     } else {
         std::string head = "PROBLEMS";
         if (info.problems_total > info.problems.size()) {

@@ -34,3 +34,6 @@ esp_err_t sticky_imu_stop_monitoring();
 esp_err_t sticky_imu_get_state(StickyImuState &state);
 // How often the monitoring task reads the accelerometer; 100 ms until set (HUD-043).
 void sticky_imu_set_interval_ms(uint32_t ms);
+// The accelerometer at 104 Hz in high-performance mode (true) or 12.5 Hz in low-power mode, for the
+// probe build's measurement (HUD-043).
+esp_err_t sticky_imu_set_high_rate(bool high);

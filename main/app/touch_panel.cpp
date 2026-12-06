@@ -6,6 +6,7 @@
 #include "touch_panel.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 
 #include "app_event.h"
@@ -41,6 +42,11 @@ i2c_master_bus_handle_t s_bus = nullptr;
 GT911 s_controller;
 QueueHandle_t s_strokes = nullptr;
 SemaphoreHandle_t s_report = nullptr;
+// touch_sleep()'s state, and what use_int() set up, to restore on waking.
+std::atomic<bool> s_asleep{false};
+std::atomic<uint32_t> s_interrupts{0};
+bool s_interrupt = false;
+bool s_active_high = false;
 
 uint16_t scale_coordinate(uint16_t value, uint16_t source_max, uint16_t target_max)
 {
@@ -65,6 +71,7 @@ hud::Point to_canvas(uint16_t touch_x, uint16_t touch_y)
 void IRAM_ATTR on_int(void *)
 {
     BaseType_t woken = pdFALSE;
+    s_interrupts.fetch_add(1, std::memory_order_relaxed);
     gpio_intr_disable(kInt);
     xSemaphoreGiveFromISR(s_report, &woken);
     portYIELD_FROM_ISR(woken);
@@ -76,6 +83,7 @@ bool use_int()
     uint8_t module_switch1 = 0;
     if (!s_controller.readRegisters(kModuleSwitch1, &module_switch1, 1)) return false;
     const bool active_high = hud::touch_int_active_high(module_switch1);
+    s_active_high = active_high;
     esp_err_t result = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
     if (result == ESP_ERR_INVALID_STATE) result = ESP_OK;  // the buttons installed it
     if (result == ESP_OK) result = gpio_isr_handler_add(kInt, on_int, nullptr);
@@ -125,7 +133,13 @@ void task(void *)
     Reader reader;
     // Polling only when INT could not be set up; it was checked on the Sticky on 2026-12-05.
     const bool interrupt = use_int();
+    s_interrupt = interrupt;
     while (true) {
+        if (s_asleep.load()) {
+            // Asleep (touch_sleep()): nothing to read until it wakes the panel and this task.
+            xSemaphoreTake(s_report, portMAX_DELAY);
+            continue;
+        }
         if (!interrupt || reader.touching()) {
             // Polling: without INT, or following a stroke to its release.
             reader.read();
@@ -178,5 +192,37 @@ bool touch_take(Stroke &stroke)
 {
     return s_strokes != nullptr && xQueueReceive(s_strokes, &stroke, 0) == pdTRUE;
 }
+
+esp_err_t touch_sleep(bool sleep)
+{
+    if (!s_controller.isReady() || s_report == nullptr) return ESP_ERR_INVALID_STATE;
+    if (sleep == s_asleep.load()) return ESP_OK;
+    if (sleep) {
+        s_asleep.store(true);
+        gpio_intr_disable(kInt);
+        gpio_wakeup_disable(kInt);
+        // The driver holds INT low after the command; keep it so through light sleep, where IDF's
+        // GPIO workaround would let it float and a high level would wake the GT911.
+        if (!s_controller.enterSleepMode()) return ESP_FAIL;
+        return gpio_sleep_sel_dis(kInt);
+    }
+    // Woken by a hardware reset and set up again as at boot: waking by an INT pulse left every second
+    // wake drawing about 110 mA more (the probe run of 2026-12-06).
+    gpio_sleep_sel_en(kInt);
+    s_controller.deinit();
+    if (!s_controller.begin(PIN_TOUCH_INT, PIN_TOUCH_RST, kDisplayWidth, kDisplayHeight, s_bus)) {
+        debug_problem("touch wake", ESP_ERR_NOT_FOUND);
+    }
+    esp_err_t result = ESP_OK;
+    uint8_t module_switch1 = 0;
+    if (s_controller.readRegisters(kModuleSwitch1, &module_switch1, 1))
+        s_active_high = hud::touch_int_active_high(module_switch1);
+    if (s_interrupt) result = gpio_wakeup_enable(kInt, s_active_high ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL);
+    s_asleep.store(false);
+    xSemaphoreGive(s_report);  // the task re-arms INT
+    return result;
+}
+
+uint32_t touch_interrupts() { return s_interrupts.load(std::memory_order_relaxed); }
 
 }  // namespace app

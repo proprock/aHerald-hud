@@ -27,6 +27,7 @@
 #include "nav.h"
 #include "networks.h"
 #include "orientation.h"
+#include "pace.h"
 #include "prefs.h"
 #include "blocks.h"
 #include "buttons.h"
@@ -2557,14 +2558,114 @@ void a_touch_maps_back_to_the_upright_page_in_every_orientation()
     }
 }
 
-// The accelerometer is read every 100 ms on the cable or while a turn settles, once a second on
-// battery otherwise (HUD-043).
+// The accelerometer is read every 100 ms on the cable or while a turn settles; on battery every
+// 500 ms while the device is in use and every 2 s while it lies still (HUD-043).
 void the_accelerometer_is_read_less_often_on_battery()
 {
-    CHECK(turn_poll_ms(true, false) == 100);
-    CHECK(turn_poll_ms(true, true) == 100);
-    CHECK(turn_poll_ms(false, true) == 100);
-    CHECK(turn_poll_ms(false, false) == 1000);
+    CHECK(turn_poll_ms(true, false, false) == 100);
+    CHECK(turn_poll_ms(true, true, true) == 100);
+    CHECK(turn_poll_ms(false, true, true) == 100);
+    CHECK(turn_poll_ms(false, false, false) == 500);
+    CHECK(turn_poll_ms(false, false, true) == 2000);
+}
+
+// On battery the CPU may run slow only after 5 s without movement; never on the cable, nor before
+// the accelerometer's first reading (HUD-043).
+void the_cpu_slows_after_five_still_seconds_on_battery()
+{
+    Pace pace;
+    CHECK(!pace.slow(false, 0));
+    for (int64_t ms = 0; ms <= 6000; ms += 1000) pace.feed({0.0F, 0.0F, 1.0F}, ms);
+    CHECK(!pace.slow(false, 4999));
+    CHECK(pace.slow(false, 5000));
+    CHECK(!pace.slow(true, 6000));
+}
+
+// A movement or an input makes it fast at once and restarts the 5 s; sensor noise does not.
+void movement_or_input_makes_the_cpu_fast_at_once()
+{
+    Pace pace;
+    pace.feed({0.0F, 0.0F, 1.0F}, 0);
+    pace.feed({0.02F, 0.0F, 1.0F}, 1000);  // noise
+    CHECK(pace.slow(false, 6000));
+    pace.feed({0.12F, 0.0F, 1.0F}, 6000);  // picked up
+    CHECK(!pace.slow(false, 6000));
+    CHECK(!pace.slow(false, 10999));
+    CHECK(pace.slow(false, 11000));
+    pace.input(12000);
+    CHECK(!pace.slow(false, 12000));
+    CHECK(pace.slow(false, 17000));
+}
+
+// Active and still alternate in the log: still once 5 s pass without movement or input, active
+// again with the cause, and how long it was active (HUD-043).
+void the_pace_reports_each_change_between_active_and_still()
+{
+    Pace pace;
+    for (int64_t ms = 0; ms <= 6000; ms += 1000) pace.feed({0.0F, 0.0F, 1.0F}, ms);
+    CHECK(pace.take_change(false, 4000).empty());
+    CHECK(pace.take_change(false, 5000) == "STILL AFTER 5S");
+    CHECK(pace.take_change(false, 6000).empty());
+    pace.feed({0.3F, 0.0F, 1.0F}, 7000);
+    CHECK(pace.take_change(false, 7000) == "ACTIVE MOTION");
+    pace.feed({0.3F, 0.0F, 1.0F}, 8000);
+    CHECK(pace.take_change(false, 12000) == "STILL AFTER 5S");
+    pace.input(13000);
+    CHECK(pace.take_change(false, 13000) == "ACTIVE INPUT");
+    pace.input(20000);
+    CHECK(pace.take_change(false, 25000) == "STILL AFTER 12S");
+    CHECK(pace.take_change(true, 26000) == "ACTIVE CABLE");
+    CHECK(pace.take_change(true, 40000).empty());
+}
+
+// The probe's variants take turns of 4 minutes on battery; each is averaged after 90 s and logged
+// once when its period ends (HUD-043).
+void the_probe_turns_through_its_variants_and_logs_each_period()
+{
+    PowerProbe probe;
+    CHECK(probe.line().empty());
+    const int drawn[] = {-71, -59, -70, -72};
+    std::vector<std::pair<int64_t, std::string>> cycles;
+    for (int64_t ms = 0; ms <= 960000; ms += 1000) {
+        const int expected = static_cast<int>((ms / 240000) % 4);
+        const ProbeVariant variant = probe.update(ms, false, drawn[expected], 0, false);
+        CHECK(static_cast<int>(variant) == expected);
+        const std::string cycle = probe.take_cycle();
+        if (!cycle.empty()) cycles.emplace_back(ms, cycle);
+        CHECK(probe.take_cycle().empty());
+    }
+    CHECK(cycles.size() == 4);
+    if (cycles.size() == 4) {
+        CHECK(cycles[0].first == 240000 && cycles[0].second == "PROBE BASE -71MA 15 I0");
+        CHECK(cycles[1].second == "PROBE TOUCH OFF -59MA 15 I0");
+        CHECK(cycles[2].second == "PROBE SD ON -70MA 15 I0");
+        CHECK(cycles[3].first == 960000 && cycles[3].second == "PROBE IMU 104HZ -72MA 15 I0");
+    }
+    CHECK(probe.line() == "PROBE B-71 T-59 S-70 I-72");
+}
+
+// A period's line counts the touch panel's interrupts in it and marks activity.
+void the_probe_counts_interrupts_and_marks_activity()
+{
+    PowerProbe probe;
+    for (int64_t ms = 0; ms < 240000; ms += 1000) probe.update(ms, false, -71, ms < 100000 ? 5 : 12, ms == 50000);
+    probe.update(240000, false, -59, 12, false);
+    CHECK(probe.take_cycle() == "PROBE BASE -71MA 15 I7 ACT");
+    for (int64_t ms = 241000; ms <= 480000; ms += 1000) probe.update(ms, false, -59, 12, false);
+    CHECK(probe.take_cycle() == "PROBE TOUCH OFF -59MA 15 I0");
+}
+
+// On the cable it is Base and nothing is sampled; back on battery the turns start again.
+void the_probe_pauses_on_the_cable()
+{
+    PowerProbe probe;
+    for (int64_t ms = 0; ms < 250000; ms += 1000) probe.update(ms, false, -71, 0, false);
+    CHECK(probe.take_cycle() == "PROBE BASE -71MA 15 I0");
+    CHECK(probe.update(250000, true, 0, 0, false) == ProbeVariant::Base);
+    CHECK(probe.take_cycle().empty());  // the cut period had no sample
+    CHECK(probe.update(260000, false, -80, 0, false) == ProbeVariant::Base);
+    CHECK(probe.update(499000, false, -80, 0, false) == ProbeVariant::Base);
+    CHECK(probe.update(500000, false, -80, 0, false) == ProbeVariant::TouchOff);
 }
 
 // GT911's INT trigger (Module_Switch1, 0x804D, bits 0-1) says which level a report shows: high for
@@ -4726,6 +4827,15 @@ int main(int argc, char **argv)
         {"views_are_kept_per_orientation", views_are_kept_per_orientation},
         {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
         {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
+        {"the_cpu_slows_after_five_still_seconds_on_battery",
+         the_cpu_slows_after_five_still_seconds_on_battery},
+        {"movement_or_input_makes_the_cpu_fast_at_once", movement_or_input_makes_the_cpu_fast_at_once},
+        {"the_pace_reports_each_change_between_active_and_still",
+         the_pace_reports_each_change_between_active_and_still},
+        {"the_probe_turns_through_its_variants_and_logs_each_period",
+         the_probe_turns_through_its_variants_and_logs_each_period},
+        {"the_probe_counts_interrupts_and_marks_activity", the_probe_counts_interrupts_and_marks_activity},
+        {"the_probe_pauses_on_the_cable", the_probe_pauses_on_the_cable},
         {"the_accelerometer_is_read_less_often_on_battery", the_accelerometer_is_read_less_often_on_battery},
         {"the_touch_int_level_follows_the_gt911_trigger", the_touch_int_level_follows_the_gt911_trigger},
         {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},

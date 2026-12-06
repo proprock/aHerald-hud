@@ -27,4 +27,18 @@ public:
     Awake &operator=(const Awake &) = delete;
 };
 
+// Holds the APB clock at 80 MHz while it lives, for a beep: the LEDC counts from APB, which follows
+// the CPU down to 40 MHz when nothing holds it (HUD-043). Holds nest.
+class FastClock {
+public:
+    FastClock();
+    ~FastClock();
+    FastClock(const FastClock &) = delete;
+    FastClock &operator=(const FastClock &) = delete;
+};
+
+// Holds 80 MHz (true) or lets the CPU drop to 40 MHz (false) as hud::Pace decides; repeated calls
+// with the same value do nothing.
+void pace_fast(bool fast);
+
 }  // namespace app
