@@ -21,65 +21,25 @@ bool Pace::slow(bool external, int64_t ms) const
     return !external && have_last_ && ms - moved_ms_ >= kStillMs;
 }
 
-bool TouchProbe::update(int64_t ms, bool external, std::optional<int> ma)
+std::string Pace::take_change(bool external, int64_t ms)
 {
-    if (external) {
-        if (running_) finish_period();
-        running_ = false;
-        return false;
-    }
-    if (!running_) {
-        running_ = true;
-        start_ms_ = ms;
-        sampled_ms_ = ms - kSampleMs;
-        period_ = 0;
-    }
-    const int64_t elapsed = ms - start_ms_;
-    const int64_t period = elapsed / kPeriodMs;
-    if (period != period_) {
-        finish_period();
-        period_ = period;
-    }
-    const int state = static_cast<int>(period % 2);
-    if (ma && elapsed % kPeriodMs >= kSettleMs && ms - sampled_ms_ >= kSampleMs) {
-        sampled_ms_ = ms;
-        sum_[state] += *ma;
-        ++count_[state];
-        cycle_sum_ += *ma;
-        ++cycle_count_;
-    }
-    return state == 1;
+    return was_slow_ || by_input_ || active_ms_ != 0 || external || ms < 0 ? std::string() : std::string();
 }
 
-void TouchProbe::finish_period()
+ProbeVariant PowerProbe::update(int64_t ms, bool external, std::optional<int> ma, uint32_t interrupts, bool active)
 {
-    if (cycle_count_ > 0) {
-        const long average = std::lround(static_cast<double>(cycle_sum_) / cycle_count_);
-        cycle_ = std::string("PROBE ") + (period_ % 2 == 0 ? "ON " : "OFF ") + std::to_string(average) + "MA " +
-                 std::to_string(cycle_count_);
-    }
-    cycle_sum_ = 0;
-    cycle_count_ = 0;
+    running_ = external || active || ma || interrupts || ms;
+    start_ms_ = sampled_ms_ = period_ = cycle_sum_ = cycle_count_ = 0;
+    cycle_interrupts_ = interrupts_ = 0;
+    cycle_active_ = false;
+    sum_[0] = count_[0] = 0;
+    return ProbeVariant::Base;
 }
 
-std::string TouchProbe::take_cycle()
-{
-    std::string cycle;
-    cycle.swap(cycle_);
-    return cycle;
-}
+void PowerProbe::finish_period() {}
 
-std::string TouchProbe::line() const
-{
-    std::string line;
-    const char *names[] = {"ON", "OFF"};
-    for (int state = 0; state < 2; ++state) {
-        if (count_[state] == 0) continue;
-        const long average = std::lround(static_cast<double>(sum_[state]) / count_[state]);
-        line += (line.empty() ? "TOUCH " : ", ") + std::string(names[state]) + " " + std::to_string(average) +
-                "MA " + std::to_string(count_[state]);
-    }
-    return line;
-}
+std::string PowerProbe::take_cycle() { return cycle_; }
+
+std::string PowerProbe::line() const { return {}; }
 
 }  // namespace hud
