@@ -555,6 +555,8 @@ and polling; and on battery with no saved network in reach.
   `idf.py build`. Hand check on the Sticky: on each of the four sides, leaning back and forward
   about 45 degrees, the page turns; laid within about 30 degrees of flat it keeps its orientation;
   held near the diagonal between two sides it does not flicker.
+  Hand results (owner, 2026-12-06, combined build `0.20.2+0b90418`, on battery): leaning, the page
+  turns. Laid near flat and held near the diagonal: not reported.
 
 ## Diagnostics
 
