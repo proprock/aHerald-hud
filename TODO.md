@@ -482,8 +482,8 @@ and polling; and on battery with no saved network in reach.
      12.5 Hz logged a false `ACTIVE MOTION` and `STILL AFTER 6S` (the two modes' readings differ),
      marking that BASE period ACT; the product build does not switch rates. Reading: touch sleep,
      the SD slot and the accelerometer's rate are each below what the gauge can tell (about 10 mA);
-     the draw of 80-95 mA comes from elsewhere (Wi-Fi, CPU and PSRAM awake). Which input woke the
-     device (button or touch) the log does not say.
+     the draw of 80-95 mA comes from elsewhere (Wi-Fi, CPU and PSRAM awake). Touch after the panel's
+     sleep (owner, by hand): every tap after a pick-up worked, with the beep and the page's answer.
   9. Small ones, together perhaps 1-3 mA: the CPU down to 40 MHz on battery (APB with it; a beep
      holds APB at its maximum, the UART only matters on the cable, where 80 MHz stays); no 30 s
      timer redraw when nothing changed (the minute redraw stays); `SD_EN` low while no card is used
