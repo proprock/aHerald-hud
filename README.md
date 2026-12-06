@@ -91,7 +91,7 @@ run a command. The wire format is aHerald's
   Home.
   OK or a tap steps round About's views as on the other pages: About, SYSTEM, LOG, then About again
   (HUD-046, HUD-052); the view is not kept as the page's default. SYSTEM, in three parts under large
-  headings (side by side standing wide): SYSTEM, why the device last started, uptime, free heap and
+  headings (standing wide SYSTEM and BATTERY on the left, LINK on the right): SYSTEM, why the device last started, uptime, free heap and
   its lowest, free PSRAM, what last woke the display, refreshes since boot; BATTERY, its charge,
   voltage and current, whether the charger charges or eco charge holds it, the run on battery; LINK,
   the link, whether aHerald's token is set (never the token), the Wi-Fi signal, the data's and the

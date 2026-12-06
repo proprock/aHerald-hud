@@ -61,7 +61,7 @@ struct Rect {
 // when all fit. UP and DOWN step round them.
 std::vector<size_t> debug_screen_starts(const std::vector<std::string> &lines, const Rect &body);
 // Standing wide, a page with headings that would take more than one screen goes in two columns
-// (HUD-052): the index of its first heading, which starts the right column; 0 for one column.
+// (HUD-052): the index of its last heading, which starts the right column; 0 for one column.
 size_t debug_column_split(const std::vector<std::string> &lines, const Rect &body);
 
 

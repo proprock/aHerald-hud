@@ -825,13 +825,14 @@ void debug_page(Canvas &canvas, const Rect &body, const std::vector<std::string>
     if (lines.empty()) return;
     const size_t split = debug_column_split(lines, body);
     if (split > 0) {
-        // Two columns standing wide: the title and its lines on the left, the headed sections at
-        // the right, the first heading level with the title.
+        // Two columns standing wide: the title's part and the parts after it on the left, the last
+        // part, the least important, at the right, its heading level with the title (the owner,
+        // 2026-12-06).
         const int half = body.w / 2;
         const int width = half - 2 * kMargin;
         text(canvas, body.x + kMargin, body.y + kMargin, lines[0], fit(lines[0], kDebugTitleScale, width));
         debug_run(canvas, body.x + kMargin, debug_lines_top(body), width, lines, 1, split, 2);
-        // The first heading level with the title, its lines level with the title's.
+        // The last heading level with the title, its lines level with the title's.
         const std::string heading = lines[split].substr(1);
         text(canvas, body.x + half + kMargin, body.y + kMargin, heading, fit(heading, kDebugTitleScale, width));
         debug_run(canvas, body.x + half + kMargin, debug_lines_top(body), width, lines, split + 1, lines.size(), 2);
@@ -1329,7 +1330,7 @@ std::vector<size_t> single_column_starts(const std::vector<std::string> &lines, 
 size_t debug_column_split(const std::vector<std::string> &lines, const Rect &body)
 {
     if (body.w <= body.h) return 0;
-    for (size_t i = 2; i < lines.size(); ++i) {
+    for (size_t i = lines.size(); i-- > 2;) {
         if (is_heading(lines[i])) return single_column_starts(lines, body).size() > 1 ? i : 0;
     }
     return 0;

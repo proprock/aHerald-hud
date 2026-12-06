@@ -472,8 +472,8 @@ and polling; and on battery with no saved network in reach.
 - [ ] **HUD-052 — About's SYSTEM and LINK & BATTERY become one page; PROBLEMS becomes LOG.**
   Asked by the owner on 2026-12-06: the two views were sparse. OK now steps About, SYSTEM, LOG.
   SYSTEM keeps large headings for its parts: SYSTEM, BATTERY, LINK; standing tall they follow each
-  other, standing wide SYSTEM is on the left and BATTERY and LINK on the right, so the page takes one
-  screen in both orientations. The lines are drawn at 3 only when the whole page fits one screen
+  other, standing wide SYSTEM and BATTERY are on the left and LINK, the least important, on the
+  right (owner, 2026-12-06), so the page takes one screen in both orientations. The lines are drawn at 3 only when the whole page fits one screen
   at 3, else at 2. UP and DOWN step round the screens of any debug page. Over USB, About's views
   are 0 About, 1 SYSTEM, 2 LOG, 3 and up LOG's later screens: the numbering of HUD-051 changes, and
   aHerald's protocol note (AH-361, PR #222) with it. Depends on HUD-051.
