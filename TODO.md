@@ -503,6 +503,9 @@ and polling; and on battery with no saved network in reach.
      Hand check: on battery, still, then picked up: turns still show within about 1.5 s; beeps keep
      their pitch whether the device was still or moving; panel refreshes, buttons, touch and Wi-Fi
      polling work as before; then a night's run against `-73MA`.
+     Owner, 2026-12-06, combined build `0.20.2+2666403`: on battery a turn shows after about 2 s,
+     not 1.5 s (up to 1 s to the next reading on battery, the settling and the refresh). Open:
+     whether that is acceptable, and the night's run.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
