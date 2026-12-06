@@ -57,6 +57,7 @@ struct DebugInfo {
     bool external = false;
     bool charging = true;   // on the cable, whether eco charge lets it charge (HUD-045)
     std::string run;        // the run on battery (HUD-043)
+    std::string probe;      // the probe build's touch panel averages (HUD-043 step 8)
     // Problems
     std::vector<LoggedProblem> problems;  // the newest first
     size_t problems_total = 0;

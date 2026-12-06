@@ -99,6 +99,14 @@ if(AHUD_MEASURE)
 else()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_MEASURE=0)
 endif()
+# `idf.py -DAHUD_TOUCH_PROBE=ON build` sleeps the touch panel every other 3 minutes on battery and
+# shows each state's average current on About's LINK & BATTERY view (HUD-043 step 8).
+option(AHUD_TOUCH_PROBE "Measure the touch panel's draw" OFF)
+if(AHUD_TOUCH_PROBE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_TOUCH_PROBE=1)
+else()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_TOUCH_PROBE=0)
+endif()
 
 # The mascot images (HUD-004): made at build time from their high-resolution sources.
 set(AHUD_MASCOT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/mascots_data.h")

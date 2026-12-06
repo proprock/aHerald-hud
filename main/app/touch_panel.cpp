@@ -6,6 +6,7 @@
 #include "touch_panel.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 
 #include "app_event.h"
@@ -41,6 +42,10 @@ i2c_master_bus_handle_t s_bus = nullptr;
 GT911 s_controller;
 QueueHandle_t s_strokes = nullptr;
 SemaphoreHandle_t s_report = nullptr;
+// touch_sleep()'s state, and what use_int() set up, to restore on waking.
+std::atomic<bool> s_asleep{false};
+bool s_interrupt = false;
+bool s_active_high = false;
 
 uint16_t scale_coordinate(uint16_t value, uint16_t source_max, uint16_t target_max)
 {
@@ -76,6 +81,7 @@ bool use_int()
     uint8_t module_switch1 = 0;
     if (!s_controller.readRegisters(kModuleSwitch1, &module_switch1, 1)) return false;
     const bool active_high = hud::touch_int_active_high(module_switch1);
+    s_active_high = active_high;
     esp_err_t result = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
     if (result == ESP_ERR_INVALID_STATE) result = ESP_OK;  // the buttons installed it
     if (result == ESP_OK) result = gpio_isr_handler_add(kInt, on_int, nullptr);
@@ -125,7 +131,13 @@ void task(void *)
     Reader reader;
     // Polling only when INT could not be set up; it was checked on the Sticky on 2026-12-05.
     const bool interrupt = use_int();
+    s_interrupt = interrupt;
     while (true) {
+        if (s_asleep.load()) {
+            // Asleep (touch_sleep()): nothing to read until it wakes the panel and this task.
+            xSemaphoreTake(s_report, portMAX_DELAY);
+            continue;
+        }
         if (!interrupt || reader.touching()) {
             // Polling: without INT, or following a stroke to its release.
             reader.read();
@@ -177,6 +189,33 @@ esp_err_t touch_start()
 bool touch_take(Stroke &stroke)
 {
     return s_strokes != nullptr && xQueueReceive(s_strokes, &stroke, 0) == pdTRUE;
+}
+
+esp_err_t touch_sleep(bool sleep)
+{
+    if (!s_controller.isReady() || s_report == nullptr) return ESP_ERR_INVALID_STATE;
+    if (sleep == s_asleep.load()) return ESP_OK;
+    if (sleep) {
+        s_asleep.store(true);
+        gpio_intr_disable(kInt);
+        gpio_wakeup_disable(kInt);
+        // The driver holds INT low after the command; keep it so through light sleep, where IDF's
+        // GPIO workaround would let it float and a high level would wake the GT911.
+        if (!s_controller.enterSleepMode()) return ESP_FAIL;
+        return gpio_sleep_sel_dis(kInt);
+    }
+    // The GT911 wakes on INT driven high for 2 to 5 ms; then INT is its output again.
+    gpio_sleep_sel_en(kInt);
+    gpio_set_direction(kInt, GPIO_MODE_OUTPUT);
+    gpio_set_level(kInt, 1);
+    vTaskDelay(pdMS_TO_TICKS(5));
+    gpio_set_direction(kInt, GPIO_MODE_INPUT);
+    vTaskDelay(pdMS_TO_TICKS(50));
+    esp_err_t result = ESP_OK;
+    if (s_interrupt) result = gpio_wakeup_enable(kInt, s_active_high ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL);
+    s_asleep.store(false);
+    xSemaphoreGive(s_report);  // the task re-arms INT
+    return result;
 }
 
 }  // namespace app

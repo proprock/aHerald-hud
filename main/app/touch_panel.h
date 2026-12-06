@@ -18,4 +18,8 @@ esp_err_t touch_start();
 // The next finished stroke; false when there is none. Each is announced by AppEvent::Touched.
 bool touch_take(Stroke &stroke);
 
+// Puts the GT911 into its sleep mode (true) or wakes it (false), for the probe build's measurement
+// (HUD-043 step 8). Asleep, a touch does nothing and wakes nothing.
+esp_err_t touch_sleep(bool sleep);
+
 }  // namespace app

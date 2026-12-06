@@ -22,6 +22,7 @@
 #include "model.h"
 #include "nav.h"
 #include "orientation.h"
+#include "pace.h"
 #include "render.h"
 #include "settings.h"
 #include "awake.h"
@@ -105,6 +106,7 @@ void beep(const hud::Tone &tone)
 {
     if (tone.ms <= 0) return;
     const app::Awake awake;  // light sleep would stop the LEDC mid-beep (HUD-043)
+    const app::FastClock fast;  // and a slower APB would lower its pitch
     optional("Buzzer", sticky_buzzer_tone(static_cast<uint32_t>(tone.hz), static_cast<uint32_t>(tone.duty),
                                           static_cast<uint32_t>(tone.ms)));
 }
@@ -112,9 +114,10 @@ void beep(const hud::Tone &tone)
 // The click sound (HUD-042), before the press or gesture redraws anything.
 void click(hud::Click kind) { beep(hud::click_tone(kind)); }
 
-// Light sleep on battery only: with the cable in, the UART must keep receiving. The CPU goes no
-// lower than 80 MHz so that the APB clock, which the UART's baud rate and the buzzer's LEDC count
-// from, stays at 80 MHz (HUD-043).
+// Light sleep on battery only: with the cable in, the UART must keep receiving. The CPU may go
+// down to 40 MHz, with APB, only while hud::Pace lets it (still on battery, app::pace_fast()); a
+// beep holds APB at 80 MHz for the LEDC, SPI and I2C take their own locks, and the UART counts from
+// the crystal (HUD-043).
 class PowerPolicy {
 public:
     void init()
@@ -122,7 +125,7 @@ public:
 #if CONFIG_PM_ENABLE
         esp_pm_config_t config = {};
         config.max_freq_mhz = 160;
-        config.min_freq_mhz = 80;
+        config.min_freq_mhz = 40;
         config.light_sleep_enable = true;
         optional("Power management", esp_pm_configure(&config));
         optional("Power lock", esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb", &lock_));
@@ -376,6 +379,11 @@ extern "C" void app_main()
     bool forecast_asked = false;
     hud::Orientation orientation = hud::Orientation::Landscape;
     hud::Settler settler(orientation);
+    hud::Pace pace;  // the CPU's clock by motion (HUD-043)
+#if AHUD_TOUCH_PROBE
+    hud::TouchProbe touch_probe;  // the touch panel's draw (HUD-043 step 8)
+    bool touch_asleep = false;
+#endif
     // What the accelerometer settled on, and the orientation a request over USB holds instead until
     // it asks for auto (HUD-019); never stored, so a restart follows the accelerometer again.
     hud::Orientation sensed = orientation;
@@ -529,6 +537,17 @@ extern "C" void app_main()
         // so the CPU can sleep (HUD-043).
         bool on_cable = true;
         sticky_charger_read(on_cable);
+        // 40 MHz only while the device lies still on battery (HUD-043).
+        app::pace_fast(!pace.slow(on_cable, app::now_ms()));
+#if AHUD_TOUCH_PROBE
+        // The probe build sleeps the touch panel every other 3 minutes on battery (HUD-043 step 8).
+        const bool probe_sleep = touch_probe.update(app::now_ms(), on_cable, app::battery_current_ma());
+        if (probe_sleep != touch_asleep) {
+            optional("Touch probe", app::touch_sleep(probe_sleep));
+            touch_asleep = probe_sleep;
+        }
+        device.debug.probe = touch_probe.line();
+#endif
         const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending());
         if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
         TickType_t wait = imu ? pdMS_TO_TICKS(turn_poll) : kRedraw;
@@ -547,6 +566,7 @@ extern "C" void app_main()
             // What a press or a stroke asks besides redrawing; `selected` is the Settings item.
             hud::Action action = hud::Action::None;
             hud::View after;  // the view the press or stroke left, for the action's details
+            if (button_of(event) || event == AppEvent::Touched) pace.input(app::now_ms());
             if (const auto button = button_of(event)) {
                 click(hud::click_for(device.prefs, *button));
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
@@ -629,9 +649,9 @@ extern "C" void app_main()
         }
         StickyImuState reading;
         if (imu && sticky_imu_get_state(reading) == ESP_OK && reading.valid) {
-            sensed = settler.feed(
-                {reading.acceleration_x_g, reading.acceleration_y_g, reading.acceleration_z_g},
-                app::now_ms());
+            const hud::Reading g{reading.acceleration_x_g, reading.acceleration_y_g, reading.acceleration_z_g};
+            sensed = settler.feed(g, app::now_ms());
+            pace.feed(g, app::now_ms());
             const hud::Orientation turned = hud::shown_orientation(held, sensed);
             if (turned != orientation) {
                 orientation = turned;

@@ -22,7 +22,11 @@ constexpr uint8_t kExpectedWhoAmI = 0x6A;
 constexpr uint8_t kAccelerometerControlRegister = 0x10;
 constexpr uint8_t kControlRegister3 = 0x12;
 constexpr uint8_t kAccelerometerOutputRegister = 0x28;
-constexpr uint8_t kAccelerometer104Hz2g = 0x40;
+// 12.5 Hz, +/-2 g; with XL_HM_MODE set in CTRL6_C, low-power mode (HUD-043: the app reads it at most
+// every 100 ms).
+constexpr uint8_t kAccelerometer12Hz2g = 0x10;
+constexpr uint8_t kControlRegister6 = 0x15;
+constexpr uint8_t kAccelerometerLowPower = 0x10;  // XL_HM_MODE: high-performance off
 constexpr uint8_t kRegisterAutoIncrement = 0x44;  // BDU + IF_INC; keep +/-2g scale.
 constexpr float kAccelerationScaleG = 0.000061F;
 constexpr float kOrientationThresholdG = 0.70F;
@@ -184,9 +188,12 @@ esp_err_t sticky_imu_init(i2c_master_bus_handle_t bus)
     }
 
     result = write_register(
-        kAccelerometerControlRegister, kAccelerometer104Hz2g);
+        kAccelerometerControlRegister, kAccelerometer12Hz2g);
     if (result == ESP_OK) {
         result = write_register(kControlRegister3, kRegisterAutoIncrement);
+    }
+    if (result == ESP_OK) {
+        result = write_register(kControlRegister6, kAccelerometerLowPower);
     }
     if (result != ESP_OK) {
         i2c_master_bus_rm_device(s_device);
@@ -195,7 +202,7 @@ esp_err_t sticky_imu_init(i2c_master_bus_handle_t bus)
     }
 
     vTaskDelay(pdMS_TO_TICKS(100));
-    ESP_LOGI(kTag, "Initialized: address=0x%02X, accelerometer=104Hz +/-2g",
+    ESP_LOGI(kTag, "Initialized: address=0x%02X, accelerometer=12.5Hz low-power +/-2g",
              LSM6DS3_I2C_ADDR);
     return ESP_OK;
 }
@@ -208,7 +215,7 @@ esp_err_t sticky_imu_start_monitoring()
     if (s_monitor_task != nullptr) {
         xSemaphoreTake(s_monitor_lock, portMAX_DELAY);
         const esp_err_t result = write_register(kAccelerometerControlRegister,
-                                                kAccelerometer104Hz2g);
+                                                kAccelerometer12Hz2g);
         s_monitor_enabled.store(result == ESP_OK);
         xSemaphoreGive(s_monitor_lock);
         return result;
@@ -218,7 +225,7 @@ esp_err_t sticky_imu_start_monitoring()
         if (s_monitor_lock == nullptr) return ESP_ERR_NO_MEM;
     }
     const esp_err_t result = write_register(kAccelerometerControlRegister,
-                                            kAccelerometer104Hz2g);
+                                            kAccelerometer12Hz2g);
     if (result != ESP_OK) return result;
     s_monitor_enabled.store(true);
     const BaseType_t created = xTaskCreate(monitor_task,
