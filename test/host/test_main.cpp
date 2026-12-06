@@ -1692,6 +1692,96 @@ void the_quota_views_draw_inside_their_frame()
     }
 }
 
+// An account billed by budget alone (an enterprise plan): Claude's spend, `used` of `limit`.
+Snapshot budget(const std::string &used, const std::string &limit, double percent)
+{
+    Snapshot snapshot = fixture("spend-and-status.json");
+    Spend &spend = snapshot.usage[0].spend;
+    spend.used = used;
+    spend.limit = limit;
+    spend.percent = percent;
+    return snapshot;
+}
+
+// A budget alone, short or long, draws in every Quota view, both of the Dashboard's and Home inside
+// the frame in black and white, in both orientations (HUD-054); its line keeps inside its block.
+void a_budget_alone_draws_in_every_quota_view()
+{
+    const auto tile_of = [](Page page) {
+        size_t i = 0;
+        while (i < static_cast<size_t>(kTileCount) && kTiles[i] != page) ++i;
+        return i;
+    };
+    for (const Snapshot &snapshot : {budget("40.00", "100.00", 40), budget("12345.67", "100000.00", 12.35)}) {
+        HudState state;
+        state.on_snapshot(snapshot, kNow);
+        const bool shortish = snapshot.usage[0].spend.used == "40.00";
+        CHECK(home_hints(state, Transport::Usb, Device{}, kNow)[tile_of(Page::Quota)] ==
+              (shortish ? "CLAUDE 40%" : "CLAUDE 12.35%"));
+        // Nothing to log: the burn graph has no samples for it.
+        CHECK(state.burn().points("claude", 0).empty() && state.burn().points("claude", 1).empty());
+        for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+            const int w = frame_width(orientation);
+            const int h = frame_height(orientation);
+            const std::string stand = w > h ? "landscape" : "portrait";
+            Device device;
+            device.prefs.mascots = false;
+            for (int view = 0; view < view_count(Page::Quota); ++view) {
+                for (Page page : {Page::Quota, Page::Dashboard, Page::Home}) {
+                    for (int dash = 0; dash < (page == Page::Dashboard ? 2 : 1); ++dash) {
+                        Device shown = device;
+                        if (dash == 1) shown.prefs = change_both(shown.prefs, Page::Dashboard);
+                        Image image(w, h);
+                        render(image.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                        if (shortish) {
+                            image.save(std::string(page == Page::Quota ? "budget-quota-view"
+                                                   : page == Page::Home ? "budget-home-view"
+                                                   : dash ? "budget-dashboard-lines-quota" : "budget-dashboard-quota") +
+                                       std::to_string(view) + "-" + stand);
+                        }
+                        CHECK(image.only_black_and_white());
+                        for (size_t capacity : short_capacities(w, h)) {
+                            Short frame(w, h, capacity);
+                            render(frame.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                            CHECK(frame.beyond_untouched());
+                        }
+                        if (page != Page::Dashboard) continue;
+                        // Claude's block keeps its quota: nothing between it and the divider.
+                        const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h});
+                        const Rect bars = block_bars(l.claude);
+                        const int right = l.claude.x + l.claude.w;
+                        if (l.codex.x > right) {
+                            const int divider = right + (l.codex.x - right) / 2;
+                            CHECK(image.black(right, bars.y, divider - right, bars.h) == 0);
+                        }
+                        // At the block's foot, except as lines under the session's on the lines view.
+                        if (!(dash == 1 && quota_style(view) == QuotaStyle::Lines)) {
+                            CHECK(image.black(l.claude.x, bars.y, l.claude.w, bars.h) > 50);
+                        }
+                    }
+                }
+                device.prefs = change_both(device.prefs, Page::Quota);
+            }
+        }
+    }
+    // The bar shows the share spent: 40 % of it on Quota's bars and pace views.
+    HudState state;
+    state.on_snapshot(budget("40.00", "100.00", 40), kNow);
+    const Rect body{0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight};
+    for (int view : {0, 1}) {
+        Device device;
+        device.prefs.mascots = false;
+        for (int i = 0; i < view; ++i) device.prefs = change_both(device.prefs, Page::Quota);
+        Image image;
+        render(image.canvas, state, View{Page::Quota}, Transport::Usb, kNow, Power{}, device);
+        const QuotaStyle style = quota_style(view);
+        // The spend's rows keep their place whatever the view: a line, then its bar.
+        const Rect bar = window_bar(quota_bars_area(quota_band(body, 0, 2), "claude", false, style), 1,
+                                    kQuotaScale);
+        CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 40 / 100);
+    }
+}
+
 void drawing_never_writes_past_a_short_canvas()
 {
     Snapshot working = fixture("sessions-and-quota.json");
@@ -4889,6 +4979,7 @@ int main(int argc, char **argv)
         {"a_wifi_poll_after_usb_went_stale_shows_wifi", a_wifi_poll_after_usb_went_stale_shows_wifi},
         {"wifi_takes_over_before_the_data_goes_stale", wifi_takes_over_before_the_data_goes_stale},
         {"the_quota_views_draw_inside_their_frame", the_quota_views_draw_inside_their_frame},
+        {"a_budget_alone_draws_in_every_quota_view", a_budget_alone_draws_in_every_quota_view},
         {"drawing_never_writes_past_a_short_canvas", drawing_never_writes_past_a_short_canvas},
         {"turning_a_frame_never_reads_or_writes_past_a_short_buffer", turning_a_frame_never_reads_or_writes_past_a_short_buffer},
         {"a_wifi_poll_after_usb_asks_for_a_full_snapshot", a_wifi_poll_after_usb_asks_for_a_full_snapshot},
