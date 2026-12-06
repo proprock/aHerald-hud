@@ -11,6 +11,7 @@ idf_component_register(
         "core/dashboard.cpp"
         "core/digits.cpp"
         "core/blocks.cpp"
+        "core/burn.cpp"
         "core/buttons.cpp"
         "core/draw.cpp"
         "core/frame.cpp"

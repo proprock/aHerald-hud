@@ -30,6 +30,7 @@
 #include "prefs.h"
 #include "blocks.h"
 #include "buttons.h"
+#include "burn.h"
 #include "draw.h"
 #include "font.h"
 #include "refresh.h"
@@ -1036,6 +1037,125 @@ Orientation hold(Settler &settler, Gravity gravity, int64_t from, int64_t to, fl
     return shown;
 }
 
+// The pace of a five-hour window against an even burn (HUD-054): the time gone, and the figure
+// after it: 0 on pace, how long before its reset the quota runs out, or the use at the reset.
+void a_window_burns_at_a_pace()
+{
+    const int64_t reset = 100'000;
+    const auto at = [&](int64_t gone_s, int used) {
+        Window w;
+        w.present = true;
+        w.used = used;
+        w.has_resets = true;
+        w.resets = reset;
+        return pace_of(w, kFiveHourS, reset - kFiveHourS + gone_s);
+    };
+    // 1:30 gone, 70 % used: at that rate it runs out after 2:08, 2:51 before the reset.
+    const Pace fast = at(5400, 70);
+    CHECK(fast.timed && fast.known && !fast.on_pace);
+    CHECK(std::fabs(fast.time_share - 0.3) < 1e-9);
+    CHECK(pace_text(fast) == "-2h51m");
+    // 2:30 gone, 50 % used: on pace.
+    const Pace even = at(9000, 50);
+    CHECK(even.on_pace && pace_text(even) == "0");
+    // 3:00 gone, 50 % used: 83 % at the reset.
+    const Pace slow = at(10800, 50);
+    CHECK(slow.known && !slow.on_pace && slow.projected == 83 && pace_text(slow) == "~83%");
+    CHECK(pace_text(at(10800, 0)) == "~0%");
+    // Within the first 5 % the time bar holds but no figure.
+    const Pace early = at(600, 4);
+    CHECK(early.timed && !early.known && pace_text(early).empty());
+    // Without a reset time, or past it, nothing.
+    Window untimed;
+    untimed.present = true;
+    untimed.used = 50;
+    CHECK(!pace_of(untimed, kFiveHourS, 0).timed);
+    CHECK(!at(kFiveHourS + 10, 50).timed);
+    CHECK(window_seconds(0) == kFiveHourS && window_seconds(1) == kSevenDayS);
+}
+
+Snapshot burning(int64_t now, int used_5h, int64_t resets_5h)
+{
+    Snapshot s;
+    s.now = now;
+    Quota q;
+    q.agent = "claude";
+    q.five_hour.present = true;
+    q.five_hour.used = used_5h;
+    q.five_hour.has_resets = true;
+    q.five_hour.resets = resets_5h;
+    s.usage.push_back(q);
+    return s;
+}
+
+// The log keeps a sample when a window is first seen and when its use changes; a reset starts it
+// again; it stays bounded (HUD-054).
+void the_burn_log_keeps_each_change_of_a_window()
+{
+    BurnLog log;
+    log.feed(burning(1000, 10, 18'000));
+    log.feed(burning(1100, 10, 18'000));
+    log.feed(burning(1200, 12, 18'030));  // the reset moved a little: the same window
+    const auto &points = log.points("claude", 0);
+    CHECK(points.size() == 2);
+    CHECK(points.size() == 2 && points[1].t == 1200 && points[1].used == 12);
+    CHECK(log.points("claude", 1).empty() && log.points("codex", 0).empty());
+    // The window reset: a new one.
+    log.feed(burning(20'000, 1, 38'000));
+    CHECK(log.points("claude", 0).size() == 1 && log.points("claude", 0)[0].used == 1);
+    // Its use fell without the reset moving: a new one too.
+    log.feed(burning(20'100, 3, 38'000));
+    log.feed(burning(20'200, 0, 38'000));
+    CHECK(log.points("claude", 0).size() == 1 && log.points("claude", 0)[0].used == 0);
+    // Bounded, the first and the last kept.
+    BurnLog rising;
+    for (int i = 0; i <= 300; ++i) rising.feed(burning(i * 10, i, 50'000));
+    const auto &kept = rising.points("claude", 0);
+    CHECK(kept.size() <= BurnLog::kMaxPoints && kept.size() > BurnLog::kMaxPoints / 2);
+    CHECK(!kept.empty() && kept.front().used == 0 && kept.back().used == 300);
+    for (size_t i = 1; i < kept.size(); ++i) CHECK(kept[i].t > kept[i - 1].t);
+}
+
+// The state feeds the log with each snapshot.
+void the_state_logs_the_burn()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    CHECK(state.burn().points("claude", 0).size() == 1);
+    CHECK(state.burn().points("claude", 1).size() == 1);
+    CHECK(state.burn().points("codex", 0).size() == 1);
+    CHECK(state.burn().points("codex", 1).empty());
+}
+
+// A sharp rise is a step: 20 % within 10 minutes after an even burn; an even burn has none.
+void a_sharp_rise_is_a_step()
+{
+    const int64_t start = 0;
+    std::vector<BurnPoint> even;
+    for (int i = 0; i <= 40; ++i) even.push_back({i * 180, i});  // 1 % every 3 minutes
+    CHECK(burn_steps(even, start, kFiveHourS).empty());
+    std::vector<BurnPoint> stepped = even;
+    for (int i = 1; i <= 4; ++i) stepped.push_back({40 * 180 + i * 150, 40 + 5 * i});
+    const std::vector<size_t> steps = burn_steps(stepped, start, kFiveHourS);
+    CHECK(steps.size() == 1);
+    CHECK(steps.size() == 1 && stepped[steps[0]].t > 40 * 180);
+}
+
+// Quota's views: bars, pace, graph, text; the Dashboard shows the pace and the graph as a mark on
+// its bars and the text as lines (HUD-054).
+void the_quota_view_sets_the_dashboards_quota()
+{
+    CHECK(view_count(Page::Quota) == 4);
+    CHECK(quota_style(0) == QuotaStyle::Bars);
+    CHECK(quota_style(1) == QuotaStyle::Pace);
+    CHECK(quota_style(2) == QuotaStyle::Graph);
+    CHECK(quota_style(3) == QuotaStyle::Lines);
+    CHECK(dashboard_quota_style(0) == QuotaStyle::Bars);
+    CHECK(dashboard_quota_style(1) == QuotaStyle::Marker);
+    CHECK(dashboard_quota_style(2) == QuotaStyle::Marker);
+    CHECK(dashboard_quota_style(3) == QuotaStyle::Lines);
+}
+
 void the_side_down_follows_the_axis_that_carries_gravity()
 {
     CHECK(gravity_of(-0.98F, 0.1F, 0.1F) == Gravity::ArrowDown);
@@ -1744,7 +1864,7 @@ void ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept()
     CHECK(prefs.view(Page::Sessions, wide) == 0);
     prefs = change_view(prefs, Page::Sessions, wide);
     CHECK(prefs.view(Page::Sessions, wide) == 1 && prefs.view(Page::Agent, wide) == 0);
-    for (Page page : {Page::Agent, Page::Dashboard, Page::Quota}) {
+    for (Page page : {Page::Agent, Page::Dashboard}) {
         CHECK(view_count(page) == 2);
         CHECK(change_view(change_view(prefs, page, wide), page, wide).view(page, wide) == prefs.view(page, wide));
     }
@@ -4622,6 +4742,11 @@ int main(int argc, char **argv)
          standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it},
         {"a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points",
          a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points},
+        {"a_window_burns_at_a_pace", a_window_burns_at_a_pace},
+        {"the_burn_log_keeps_each_change_of_a_window", the_burn_log_keeps_each_change_of_a_window},
+        {"the_state_logs_the_burn", the_state_logs_the_burn},
+        {"a_sharp_rise_is_a_step", a_sharp_rise_is_a_step},
+        {"the_quota_view_sets_the_dashboards_quota", the_quota_view_sets_the_dashboards_quota},
         {"the_side_down_follows_the_axis_that_carries_gravity",
          the_side_down_follows_the_axis_that_carries_gravity},
         {"a_new_orientation_shows_once_the_device_stood_still_in_it",
