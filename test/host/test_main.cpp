@@ -2558,14 +2558,15 @@ void a_touch_maps_back_to_the_upright_page_in_every_orientation()
     }
 }
 
-// The accelerometer is read every 100 ms on the cable or while a turn settles, once a second on
-// battery otherwise (HUD-043).
+// The accelerometer is read every 100 ms on the cable or while a turn settles; on battery every
+// 500 ms while the device is in use and every 2 s while it lies still (HUD-043).
 void the_accelerometer_is_read_less_often_on_battery()
 {
-    CHECK(turn_poll_ms(true, false) == 100);
-    CHECK(turn_poll_ms(true, true) == 100);
-    CHECK(turn_poll_ms(false, true) == 100);
-    CHECK(turn_poll_ms(false, false) == 1000);
+    CHECK(turn_poll_ms(true, false, false) == 100);
+    CHECK(turn_poll_ms(true, true, true) == 100);
+    CHECK(turn_poll_ms(false, true, true) == 100);
+    CHECK(turn_poll_ms(false, false, false) == 500);
+    CHECK(turn_poll_ms(false, false, true) == 2000);
 }
 
 // On battery the CPU may run slow only after 5 s without movement; never on the cable, nor before

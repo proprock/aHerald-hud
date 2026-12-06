@@ -568,7 +568,7 @@ extern "C" void app_main()
             if (const std::string cycle = probe.take_cycle(); !cycle.empty()) app::debug_problem(cycle);
         }
 #endif
-        const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending());
+        const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending(), pace.slow(on_cable, app::now_ms()));
         if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
         TickType_t wait = imu ? pdMS_TO_TICKS(turn_poll) : kRedraw;
         const auto utc = device.clock.utc(app::now_ms());
