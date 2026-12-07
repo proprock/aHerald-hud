@@ -518,7 +518,8 @@ extern "C" void app_main()
             if (answer_show != 0) {
                 const hud::Page page = nav.page();
                 app::usb_link_send(hud::make_frame(hud::shown_record(
-                    answer_show, page, device.prefs.view(page, hud::stand_of(orientation)), orientation,
+                    answer_show, page,
+                    nav.own_view().value_or(device.prefs.view(page, hud::stand_of(orientation))), orientation,
                     !held.has_value())));
                 answer_show = 0;
             }
@@ -669,7 +670,8 @@ extern "C" void app_main()
                 held = hud::held_after(held, show.layout);
                 orientation = hud::shown_orientation(held, sensed);
                 // In the orientation the page is shown in (HUD-024).
-                if (show.view)
+                // About's views are its debug screens, held by Nav (HUD-051).
+                if (show.view && !nav.show_view(*show.view))
                     device.prefs = hud::with_view(device.prefs, nav.page(), *show.view, hud::stand_of(orientation));
                 // A full refresh, as for OK's view change, so the screenshot after it is clean.
                 full = true;

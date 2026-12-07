@@ -15,6 +15,7 @@
 // Settings are not on it. Going Home selects the tile of the page left. A new wait takes the screen
 // over once; any button acknowledges it and shows the page that was on before.
 
+#include <optional>
 #include <string>
 
 #include <vector>
@@ -110,6 +111,12 @@ public:
     // Shows `page` on a request over USB (HUD-019), as if chosen with the buttons; it also
     // acknowledges a wait that covers the screen.
     void show(Page page);
+    // On About, opens its view `view` on a request over USB (HUD-051, aHerald's AH-361): 0 About,
+    // 1 to kDebugPages the debug pages, then the problems' later screens, counted round as DOWN
+    // does. Returns false on any other page, whose views live in Prefs.
+    bool show_view(int view);
+    // About's view as show_view numbers it, for the answer; nullopt on any other page.
+    std::optional<int> own_view() const;
     View view(const HudState &state) const;
     Page page() const { return page_; }
 

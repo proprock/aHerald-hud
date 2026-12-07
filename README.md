@@ -196,7 +196,9 @@ stays in landscape.
   shown in. An orientation is held until `--orientation auto`
   or a restart; the view lasts until a restart unless a button change saves it. Nothing is written to
   flash for the request itself. The device answers once the page is on the panel, so
-  `--hud-screenshot` can follow in the same command.
+  `--hud-screenshot` can follow in the same command. On About the views are the screens OK steps
+  through: 1 SYSTEM, 2 LINK, 3 PROBLEMS, 4 and up PROBLEMS' later screens (HUD-051, aHerald's
+  AH-361); like OK's, they are not kept.
 
 ## Install
 
