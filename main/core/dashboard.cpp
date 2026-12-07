@@ -30,10 +30,13 @@ std::string doing(const Session &session, int64_t now)
     return std::string(state_word(session.state)) + " " + format_duration(now - session.since);
 }
 
-// `line` at up to `scale`, smaller to fit `width`, cut if it still does not.
+// The smallest text the blocks draw: below it a line is cut, not shrunk (HUD-058).
+constexpr int kMinScale = 2;
+
+// `line` at up to `scale`, smaller to fit `width` but not below kMinScale, cut if it still does not.
 int write(Canvas &canvas, int x, int y, const std::string &line, int scale, int width)
 {
-    scale = fit(line, scale, width);
+    scale = std::max(std::min(scale, kMinScale), fit(line, scale, width));
     text(canvas, x, y, line.substr(0, static_cast<size_t>(chars_in(width, scale))), scale);
     return kFontHeight * scale;
 }
@@ -102,13 +105,14 @@ void agent_lines(Canvas &canvas, const Rect &block, std::string_view harness, co
     const int x = block.x + kInset;
     const int width = block.w - 2 * kInset;
     int y = block.y + kInset;
-    std::string first = upper(ascii_fold(std::string(harness), 12));
-    if (session == nullptr) first += " NO SESSION";
-    else {
-        if (!session->name.empty()) first += " " + ascii_fold(session->name, 40);
-        first += " " + doing(*session, now);
-    }
-    y += write(canvas, x, y, first, 3, width) + 14;
+    // The agent and its state whole, the session name cut between them when the line is too long
+    // at the small size (HUD-058).
+    const std::string agent = upper(ascii_fold(std::string(harness), 12));
+    const std::string name = session != nullptr ? ascii_fold(session->name, 40) : "";
+    const std::string state = session != nullptr ? doing(*session, now) : "NO SESSION";
+    const int scale = std::max(kMinScale, fit(join_cut(agent, name, state, 200), 3, width));
+    const std::string first = join_cut(agent, name, state, static_cast<size_t>(chars_in(width, scale)));
+    y += write(canvas, x, y, first, scale, width) + 14;
     if (session != nullptr && !session->folder.empty()) {
         y += write(canvas, x, y, ascii_fold(session->folder, 60), 3, width) + 14;
     }

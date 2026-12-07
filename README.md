@@ -30,8 +30,8 @@ run a command. The wire format is aHerald's
 - **Dashboard**: four blocks, Claude, Codex, Clock and Weather (two by two in landscape; in portrait
   a row per agent over Clock beside Weather). An agent's block has its mascot at the right, the
   state and how long, the session name and the folder left of it, and its quota bars at the bottom,
-  or `NO SESSION`. The second view writes each agent as lines: the agent, name and state; the folder;
-  then the quota. In both views the quota follows the Quota page's view: its bars; with the pace or
+  or `NO SESSION`. The second view writes each agent as lines: the agent, name and state (a long name
+  is cut between them, never written smaller than the small text); the folder; then the quota. In both views the quota follows the Quota page's view: its bars; with the pace or
   the graph chosen there, the bars marked where the window's time has got to and the pace in place
   of the reset (`27% -1h30m`); with the figures chosen, a line per window. The Clock and Weather
   blocks are those of their pages, smaller; the Weather block leaves out the city.

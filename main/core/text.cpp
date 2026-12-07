@@ -124,9 +124,15 @@ std::string format_duration(int64_t seconds)
     return text;
 }
 
-std::string join_cut(const std::string &head, const std::string &middle, const std::string &tail, size_t)
+std::string join_cut(const std::string &head, const std::string &middle, const std::string &tail, size_t max_chars)
 {
-    return head + " " + middle + " " + tail;
+    const std::string ends = head + " " + tail;
+    if (!middle.empty() && ends.size() + 1 < max_chars) {
+        std::string cut = middle.substr(0, max_chars - ends.size() - 1);
+        while (!cut.empty() && cut.back() == ' ') cut.pop_back();
+        if (!cut.empty()) return head + " " + cut + " " + tail;
+    }
+    return ends.substr(0, max_chars);
 }
 
 std::string upper(std::string value)
