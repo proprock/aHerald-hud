@@ -31,6 +31,21 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-07 — branch `fix/HUD-058-session-line-cut`
+
+- [x] **HUD-058 — The Dashboard's agent line is cut, not shrunk below the small text size.**
+  Found by the owner on 2026-12-07: in the Dashboard's second view a long session name shrank the
+  line `CLAUDE <name> WORKS 2m` to scale 1, too small to read. Agreed the same day: text in the
+  Dashboard's blocks is not drawn below scale 2, what does not fit is cut; the agent's line cuts the
+  session name between the agent and its state (`join_cut`), so both stay whole. Commits: red
+  `d0a668b`, green `fb18b68`.
+  - `make -C test/host test`: 240 tests, 0 failed (ran locally); `idf.py build` (ran locally).
+  - 2026-12-07 **checked by hand on hardware** by Claude, looked at by the owner (Sticky, firmware
+    `fb18b68` with HUD-057 app-flashed, Linux, USB, external power, `scripts/hud-feed.py` with
+    `long-labels.json`, read by USB screenshots): the second view in both orientations writes
+    `CLAUDE aherald-hud se WAITS 56s` standing wide and `CLAUDE aherald-hud session s WAITS 56s`
+    standing tall at the small size, and a long folder cut at the same size.
+
 ## 2026-12-07 — branch `feature/HUD-057-weather-block-size`
 
 - [x] **HUD-057 — A larger weather symbol on the Dashboard.**

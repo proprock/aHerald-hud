@@ -812,16 +812,6 @@ and polling; and on battery with no saved network in reach.
   Acceptance: host test; `idf.py build`. Hand check on the Sticky: a reset or an age on a whole hour
   or day reads without the zero.
 
-- [ ] **HUD-058 — The Dashboard's agent line is cut, not shrunk below the small text size.**
-  Found by the owner on 2026-12-07: in the Dashboard's second view a long session name shrank the
-  line `CLAUDE <name> WORKS 2m` to scale 1, too small to read. Agreed the same day: text in the
-  Dashboard's blocks is not drawn below scale 2; what does not fit is cut. The agent's line cuts the
-  session name between the agent and its state, so both stay whole.
-  - Depends on nothing.
-  Acceptance: host tests (the cut, the line's height with a long name); `.pgm` pages in both
-  orientations; `idf.py build`. Hand check on the Sticky: the second view with a long session name
-  reads at the small size with the state whole.
-
 ## Turning
 
 - [ ] **HUD-053 — The page turns while the device leans.**
