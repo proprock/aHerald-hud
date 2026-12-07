@@ -124,6 +124,11 @@ std::string format_duration(int64_t seconds)
     return text;
 }
 
+std::string join_cut(const std::string &head, const std::string &middle, const std::string &tail, size_t)
+{
+    return head + " " + middle + " " + tail;
+}
+
 std::string upper(std::string value)
 {
     for (char &c : value) {

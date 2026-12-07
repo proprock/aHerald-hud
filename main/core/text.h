@@ -24,6 +24,10 @@ std::string ascii_fold(std::string_view utf8, size_t max_chars);
 // A compact elapsed time or countdown: "now", "45s", "12m", "3h05m", "2d4h". Negative is "now".
 std::string format_duration(int64_t seconds);
 
+// `head`, `middle` and `tail` joined by spaces in at most `max_chars`: `middle` is cut first, so the
+// agent and its state stay whole (HUD-058); the end only when they alone do not fit.
+std::string join_cut(const std::string &head, const std::string &middle, const std::string &tail, size_t max_chars);
+
 // ASCII letters in upper case.
 std::string upper(std::string value);
 
