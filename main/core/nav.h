@@ -125,7 +125,7 @@ public:
     // acknowledges a wait that covers the screen.
     void show(Page page);
     // On About, opens its view `view` on a request over USB (HUD-051, aHerald's AH-361): 0 About,
-    // 1 to kDebugPages the debug pages, then the problems' later screens, counted round as DOWN
+    // 1 the system page, 2 the log (HUD-052), then the log's later screens, counted round as DOWN
     // does. Returns false on any other page, whose views live in Prefs.
     bool show_view(int view);
     // About's view as show_view numbers it, for the answer; nullopt on any other page.

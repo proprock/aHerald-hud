@@ -98,9 +98,10 @@ Action Nav::press(Button button, const HudState &state, int settings)
         } else if (button == Button::Ok) {
             debug_ = debug_ + 1 < kDebugPages ? debug_ + 1 : -1;
             log_ = 0;
-        } else if (debug_ == kDebugPages - 1) {
-            // On the problems' page UP and DOWN step round its screens, DOWN to older problems; the
-            // page takes the step modulo its screens.
+        } else if (debug_ >= 0) {
+            // On a debug page UP and DOWN step round its screens, on the log DOWN to older
+            // problems; the page takes the step modulo its screens (HUD-052: the system page may
+            // take two standing wide).
             log_ = std::clamp(log_ + step, -1000, 1000);
         }
         return Action::None;
