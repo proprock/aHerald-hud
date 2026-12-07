@@ -33,12 +33,16 @@ struct Gesture {
     Point at;  // where a tap landed
 };
 
+// The GT911 reports a tap this far below the finger on the page, in either orientation (measured on
+// the Sticky on 2026-12-05, HUD-050): a tap is taken this much higher.
+constexpr int kTapLift = 13;
 // A stroke moving at most this far is a tap.
 constexpr int kTapRadius = 24;
 // A swipe goes at least this far, mostly along one axis (more than twice the other).
 constexpr int kSwipeDistance = 120;
 
-// What a stroke from `from` to `to` (upright page points) means.
+// What a stroke from `from` to `to` (upright page points) means; a tap lands kTapLift above `to`, not
+// above the page's top.
 Gesture classify(Point from, Point to);
 
 // Reading the GT911 on its INT line instead of every 30 ms (HUD-043). Module_Switch1 (0x804D) bits

@@ -694,6 +694,22 @@ and polling; and on battery with no saved network in reach.
   SLEEP for about an hour (owner, 2026-12-06): `LAST 1H26M -17MAH -12MA` over the whole battery
   run, the sleep and the time awake around it; at most 12 mA on average (see HUD-044).
 
+- [ ] **HUD-050 — Taps land where the finger is.**
+  Found on 2026-12-05 during HUD-049's hand check with a mark drawn where each tap landed: the
+  GT911's point came about 13 px below the finger on the page, in landscape and in portrait alike
+  (three taps aimed at MASCOTS' first letter, middle at y 80, landed at y 93), so taps at the bottom
+  of a target missed it. `hud::classify` now takes a tap `kTapLift` (13 px) higher on the page, never
+  above its top; swipes are unchanged.
+  - First look with the lift (2026-12-05, owner, on the cable, debug marks): no misses; near the top
+    a tap lands slightly high and near the bottom slightly low, which hints at a small vertical
+    scale error rather than an offset. Kept as is by the owner's decision.
+  - Depends on nothing.
+  Acceptance: host test for the lift; `idf.py build`. Hand check on the Sticky: taps aimed at the
+  middle of Settings' rows, SLEEP and POWER OFF and of Home's tiles hit them in landscape and in
+  portrait, and taps at a target's top edge still hit it (the lift does not overshoot).
+  Checked by hand on hardware (owner, 2026-12-06, combined build `0.20.2+2666403`): passed. Done;
+  to `DONE.md` when the pull request merges.
+
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
   held full ages faster. The BQ25616 charger's EN_BAT_CHGn (GPIO 39, `PIN_BAT_CHG_EN`, active low) is
