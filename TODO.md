@@ -509,6 +509,13 @@ and polling; and on battery with no saved network in reach.
      is in use (`hud::Pace`) and every 2 s while it lies still, 100 ms on the cable or while a turn
      settles as before (`hud::turn_poll_ms`). Hand check: picked up and turned, a turn shows within
      about 1.5 s; turned from lying still, within about 3 s. Open: that check and the night's run.
+     Night's run (owner, 2026-12-06 to 07, combined build `0.20.2+6b5594a` with steps 1 to 9,
+     HUD-044, HUD-049 to HUD-055, from 100 % with ECO CHARGE on, untouched): `LAST 8H35M -1071MAH
+     -125MA`, 100 to 86 %. Not comparable with `-73MA`: the host restarted at 22:44 and aHerald did
+     not run again until morning, so the Wi-Fi was joined (-86 dBm) but every poll failed with
+     `poll open: ESP_ERR_HTTP_CONNECT`, once a minute all night (488 problems in the log). A failing
+     poll costs about 50 mA more on average than a good one. The night's run against `-73MA` is
+     still open, with aHerald running and the host awake.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
