@@ -1,5 +1,6 @@
 #include "wifi_link.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -124,8 +125,9 @@ void set_sleep(bool external)
     s_set = sleep;
 }
 
-// One poll; the body is bounded by the snapshot cap.
-void poll_once()
+// One poll; the body is bounded by the snapshot cap. True when aHerald answered with data or a
+// confirmation.
+bool poll_once()
 {
     std::string url = s_url;
     while (!url.empty() && url.back() == '/') url.pop_back();
@@ -136,7 +138,8 @@ void poll_once()
     config.timeout_ms = kTimeoutMs;
     config.disable_auto_redirect = true;
     esp_http_client_handle_t client = esp_http_client_init(&config);
-    if (client == nullptr) return;
+    if (client == nullptr) return false;
+    bool answered = false;
     const std::string authorization = "Bearer " + s_token;
     esp_http_client_set_header(client, "Authorization", authorization.c_str());
     const esp_err_t opened = esp_http_client_open(client, 0);
@@ -155,9 +158,11 @@ void poll_once()
             body.resize(static_cast<size_t>(total));
             model_apply(hud::parse_message(body), Source::WiFi);
             s_poll_ms = now_ms();
+            answered = true;
         } else if (status == 204) {
             model_confirm(Source::WiFi, rev);
             s_poll_ms = now_ms();
+            answered = true;
         } else if (status == 401) {
             model_refused(Source::WiFi);
             debug_problem("poll: HTTP 401");
@@ -167,6 +172,7 @@ void poll_once()
         }
     }
     esp_http_client_cleanup(client);
+    return answered;
 }
 
 // What a scan heard; nothing when it failed.
@@ -285,6 +291,8 @@ void task(void *)
 {
     // Rounds of scanning that found nothing to join, in a row: asked less and less often (HUD-002).
     int failures = 0;
+    // Polls in a row that aHerald did not answer: on battery they come less often (HUD-043).
+    int failed_polls = 0;
     while (true) {
         serve_request();
         if ((xEventGroupGetBits(s_events) & kConnected) == 0) {
@@ -305,7 +313,7 @@ void task(void *)
         if (model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty() &&
             !s_token.empty()) {
             // A network joined from the device before aHerald was provisioned over USB: no poll.
-            poll_once();
+            failed_polls = poll_once() ? 0 : std::min(failed_polls + 1, 1000);
         }
         bool external = true;
         sticky_charger_read(external);
@@ -313,7 +321,7 @@ void task(void *)
         // While USB is fresh, wake when it stops being so: after the cable is pulled, the first poll
         // then confirms the data before it goes stale (AH-342). A dropped link wakes it at once.
         const int64_t wait =
-            hud::next_poll_in_ms(model_usb_fresh_left_ms(), external ? 15'000 : 60'000);
+            hud::next_poll_in_ms(model_usb_fresh_left_ms(), hud::poll_interval_ms(external, failed_polls));
         xEventGroupWaitBits(s_events, kDropped | kRequest, pdFALSE, pdFALSE, pdMS_TO_TICKS(wait));
         xEventGroupClearBits(s_events, kDropped);
     }

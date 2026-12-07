@@ -511,11 +511,17 @@ and polling; and on battery with no saved network in reach.
      about 1.5 s; turned from lying still, within about 3 s. Open: that check and the night's run.
      Night's run (owner, 2026-12-06 to 07, combined build `0.20.2+6b5594a` with steps 1 to 9,
      HUD-044, HUD-049 to HUD-055, from 100 % with ECO CHARGE on, untouched): `LAST 8H35M -1071MAH
-     -125MA`, 100 to 86 %. Not comparable with `-73MA`: the host restarted at 22:44 and aHerald did
-     not run again until morning, so the Wi-Fi was joined (-86 dBm) but every poll failed with
-     `poll open: ESP_ERR_HTTP_CONNECT`, once a minute all night (488 problems in the log). A failing
-     poll costs about 50 mA more on average than a good one. The night's run against `-73MA` is
-     still open, with aHerald running and the host awake.
+     -125MA`, 100 to 86 %. Not comparable with `-73MA`: the host slept through the night and
+     aHerald was not running in the morning, so the Wi-Fi was joined (-86 dBm) but every poll
+     failed with `poll open: ESP_ERR_HTTP_CONNECT`, once a minute all night (488 problems in the
+     log). A poll that fails costs about 50 mA more on average than one that is answered; step 10
+     below answers it. The night's run against `-73MA` with aHerald answering is still open.
+  10. Polls back off while aHerald does not answer (owner, 2026-12-07): on battery, after two
+     polls in a row that got no data or confirmation, the wait doubles from 60 s up to 5 minutes
+     (`hud::poll_interval_ms`); the first answered poll brings 60 s back; the cable keeps 15 s.
+     Hand check: on battery with aHerald quit, About's LOG shows `poll open` problems 1, 1, 2, 4
+     and then 5 minutes apart; started again, the data comes within 5 minutes and the polls go
+     back to once a minute; then a night with the host asleep against the night above.
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no

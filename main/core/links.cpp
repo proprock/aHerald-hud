@@ -50,8 +50,13 @@ bool Links::take(Transport link, Delivery delivery, int64_t local_ms)
 
 int64_t poll_interval_ms(bool external, int failed)
 {
-    (void)failed;
-    return external ? 15'000 : 60'000;
+    constexpr int64_t kCableMs = 15'000;
+    constexpr int64_t kBatteryMs = 60'000;
+    constexpr int64_t kLongestMs = 300'000;
+    constexpr int kForgiven = 2;  // a missed poll or two is the network's, not the host's
+    if (external) return kCableMs;
+    const int doublings = std::clamp(failed - kForgiven, 0, 3);
+    return std::min(kLongestMs, kBatteryMs << doublings);
 }
 
 int64_t reconnect_delay_ms(int failures)

@@ -161,7 +161,9 @@ stays in landscape.
   `aherald --hud-provision`. The device adds the network with the address aHerald answers on there to
   its saved networks (up to eight; provisioning a saved name again replaces it, and a full list drops
   the one used longest ago), stores the HUD token, restarts, scans and joins the strongest saved
-  network it hears, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery. There is
+  network it hears, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery; on battery, after two
+  polls in a row that aHerald does not answer (it is not running, the computer sleeps), the wait
+  doubles up to 5 minutes until one is answered. There is
   no light sleep yet: on battery it cut e-paper refreshes short, so it is off until it holds the
   panel's power and pins. aHerald needs `[hud]` and `[remote]` enabled with `bind` on an address
   the device can reach. While USB data arrives, Wi-Fi polling pauses; once USB was silent for half
