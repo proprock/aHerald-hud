@@ -4457,13 +4457,15 @@ void the_dashboard_weather_block_shows_the_day()
             else bands.emplace_back(y, y);
         }
         // No city (the Weather page has it): the symbol and temperature, at least 40 px tall, then
-        // the word, the range on one line, the wind, and the room set a little apart.
-        CHECK(bands.size() == 5);
-        if (bands.size() != 5) continue;
+        // the word, the range and the wind (on one line where they fit, HUD-057), and the room set
+        // a little apart.
+        CHECK(bands.size() == 4 || bands.size() == 5);
+        if (bands.size() < 4) continue;
         CHECK(bands[0].second - bands[0].first + 1 >= 40);
         for (size_t i = 1; i < bands.size(); ++i) CHECK(bands[i].second - bands[i].first + 1 >= kFontHeight * 2 - 1);
-        const int line_gap = bands[3].first - bands[2].second;
-        CHECK(bands[4].first - bands[3].second >= line_gap + kFontHeight * 2 / 2);
+        const size_t room = bands.size() - 1;
+        const int line_gap = bands[2].first - bands[1].second;
+        CHECK(bands[room].first - bands[room - 1].second >= line_gap + kFontHeight * 2 / 2);
         CHECK(bands.back().second < block.y + block.h - 4);
     }
 }

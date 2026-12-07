@@ -31,6 +31,22 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-07 — branch `feature/HUD-057-weather-block-size`
+
+- [x] **HUD-057 — A larger weather symbol on the Dashboard.**
+  Asked by the owner on 2026-12-07: the weather word stays (it carries intensity, freezing rain and
+  hail that the symbol does not); the forecast's age (`UPDATED 3h26m AGO`) is written at the
+  smallest text size on a short line, and the wind follows the day's range when both fit on one
+  line, so in landscape the symbol and temperature reach their portrait size. The weather block test
+  no longer pins five lines; it checks the invariants for four or five. Commit `11befbc` (an agreed
+  design change, no red/green pair).
+  - `make -C test/host test`: 238 tests, 0 failed (ran locally); `idf.py build` (ran locally).
+  - 2026-12-07 **checked by hand on hardware** by the owner and Claude (Sticky, firmware from
+    `11befbc` app-flashed, Linux, aHerald 0.28.5, USB, external power, read by USB screenshots):
+    in landscape `☀ 0° • ☾ -2°  WIND 10 KM/H` on one line and the symbol and `-1°C` as large as
+    standing tall; in portrait the two lines stay apart. The age line was seen only on the host's
+    `.pgm` pages (it shows after 3 hours), small in both orientations.
+
 ## 2026-12-05 — pull request #37 (`feature/HUD-046-debug-page`)
 
 - [x] **HUD-046 — Debug pages from About.**
