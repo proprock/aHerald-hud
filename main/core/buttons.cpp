@@ -1,5 +1,7 @@
 #include "buttons.h"
 
+#include <cstdlib>
+
 namespace hud {
 
 namespace {
@@ -17,16 +19,13 @@ Click click_for(const Prefs &prefs, Button button)
 
 bool held(Point from, Point now, int64_t held_ms)
 {
-    (void)from;
-    (void)now;
-    (void)held_ms;
-    return false;
+    return held_ms >= kLongPressMs && std::abs(now.x - from.x) <= kTapRadius && std::abs(now.y - from.y) <= kTapRadius;
 }
 
 Click click_for(const Prefs &prefs, GestureKind gesture)
 {
     if (!prefs.click || gesture == GestureKind::None) return Click::None;
-    return Click::Short;
+    return gesture == GestureKind::Hold ? Click::Long : Click::Short;
 }
 
 int click_ms(Click click)

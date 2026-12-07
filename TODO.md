@@ -523,6 +523,25 @@ and polling; and on battery with no saved network in reach.
      and then 5 minutes apart; started again, the data comes within 5 minutes and the polls go
      back to once a minute; then a night with the host asleep against the night above.
 
+- [ ] **HUD-056 — A long tap, and a swipe down for fresh data.**
+  Asked by the owner on 2026-12-07: with the poll wait growing to 5 minutes while aHerald does not
+  answer (HUD-043 step 10), fresh data must be asked for on demand; and touch gets what OK held does.
+  - A finger held still (within a tap's reach) for 0.8 s, as long as OK held, acts as OK held while
+    it still rests, with the long click; its release is not a tap as well (`hud::held`).
+  - A swipe from the top down on any page (every page but the Clock and Settings shows aHerald's
+    data, the Weather page Open-Meteo's): the Wi-Fi task polls aHerald at once, or joins a saved
+    network at once when none is joined, and counts failed polls and joins from zero
+    (`hud::PollBackoff`); the forecast is asked for at once unless one came within the last minute
+    (`WeatherPoll::on_refresh`). While a wait covers the screen it only acknowledges it. While USB is
+    fresh nothing is polled: its data is current. With Wi-Fi off it does nothing but the click.
+  - Depends on HUD-043 step 10 (branch `feature/HUD-043-pace-touch-probe`).
+  Hand check: (1) a finger held still on a page goes Home after about 0.8 s, before it lifts, with
+  the long click; on the city picker and the Wi-Fi screen it goes back; a short tap still steps the
+  view. (2) On battery with aHerald quit until the polls are 5 minutes apart (About's LOG), start
+  aHerald and swipe down: the data comes within a few seconds. (3) When the Weather page says how old its
+  forecast is, a swipe down brings a fresh one and the age goes away. (4) A
+  swipe down while Needs you covers the screen only acknowledges it.
+
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
   cable, so nothing new can come; it sleeps until a hardware button or the cable wakes it.

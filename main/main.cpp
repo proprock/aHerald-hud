@@ -599,8 +599,9 @@ extern "C" void app_main()
                    app::touch_take(stroke)) {
                 // What the stroke means on the page as it stands now.
                 const hud::Gesture gesture =
-                    hud::classify(hud::upright_point(stroke.from, orientation),
-                                  hud::upright_point(stroke.to, orientation));
+                    stroke.hold ? hud::Gesture{hud::GestureKind::Hold, {}}
+                                : hud::classify(hud::upright_point(stroke.from, orientation),
+                                                hud::upright_point(stroke.to, orientation));
                 const hud::Rect page{0, 0, hud::frame_width(orientation),
                                      hud::frame_height(orientation)};
                 click(hud::click_for(device.prefs, gesture.kind));
@@ -611,6 +612,10 @@ extern "C" void app_main()
                                          state, hud::kSettingItems);
                         break;
                     case hud::GestureKind::Home: nav.go_home(state); break;
+                    case hud::GestureKind::Hold:
+                        action = nav.press(hud::Button::LongOk, state, hud::kSettingItems);
+                        break;
+                    case hud::GestureKind::Refresh: action = nav.refresh(state); break;
                     case hud::GestureKind::Next:
                         action = nav.press(hud::Button::Down, state, hud::kSettingItems);
                         break;
@@ -635,6 +640,11 @@ extern "C" void app_main()
                 full = true;
             }
             apply_city_action(action, after, device, weather_poll);
+            // A swipe down (HUD-056): aHerald is polled and the forecast asked for now.
+            if (action == hud::Action::Refresh) {
+                app::wifi_link_refresh();
+                weather_poll.on_refresh(app::now_ms());
+            }
             // The Wi-Fi screen (HUD-035): a radio that cannot start answers at once.
             if (action == hud::Action::ScanWifi && !app::wifi_link_scan()) nav.on_wifi_scan({});
             if (action == hud::Action::JoinWifi &&

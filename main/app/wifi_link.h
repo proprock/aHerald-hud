@@ -33,6 +33,9 @@ struct WifiReply {
     std::vector<hud::Heard> heard;  // what the scan heard
     bool joined = false;            // whether the join took
 };
+// A swipe down (HUD-056): joins or polls now, and polls as if none had failed; nothing while the
+// radio is off.
+void wifi_link_refresh();
 // The latest answer, once; false when none waits.
 bool wifi_link_take(WifiReply &reply);
 // The network joined; empty when none.

@@ -140,7 +140,9 @@ The touch panel works on the page as it stands, in every orientation:
 | Tap a tile on Home | opens it |
 | Tap anywhere on another page | a short OK (next view, or change the Settings item) |
 | Tap a key or a city in the city picker | presses it, chooses it |
+| Hold a finger still (0.8 s) | as OK held: Home, or back from the city picker and the Wi-Fi screen |
 | Swipe from the bottom up | Home |
+| Swipe from the top down | fresh data now: polls aHerald over Wi-Fi (or joins a saved network) and asks for the forecast, unless one came within the last minute |
 | Swipe left / right | as DOWN / UP: next / previous page, tile or Settings item |
 
 While Needs you covers the screen, any gesture only acknowledges it, like a button.
@@ -163,7 +165,7 @@ stays in landscape.
   the one used longest ago), stores the HUD token, restarts, scans and joins the strongest saved
   network it hears, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery; on battery, after two
   polls in a row that aHerald does not answer (it is not running, the computer sleeps), the wait
-  doubles up to 5 minutes until one is answered. There is
+  doubles up to 5 minutes until one is answered; a swipe down polls at once and starts counting again. There is
   no light sleep yet: on battery it cut e-paper refreshes short, so it is off until it holds the
   panel's power and pins. aHerald needs `[hud]` and `[remote]` enabled with `bind` on an address
   the device can reach. While USB data arrives, Wi-Fi polling pauses; once USB was silent for half

@@ -14,6 +14,7 @@ namespace app {
 struct Stroke {
     hud::Point from;
     hud::Point to;
+    bool hold = false;  // a finger held still (HUD-056), sent while it rests; its release sends nothing
 };
 
 esp_err_t touch_start();

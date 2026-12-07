@@ -10,12 +10,14 @@
 #include <cstdint>
 
 #include "app_event.h"
+#include "buttons.h"
 #include "debug_log.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
@@ -106,17 +108,27 @@ public:
     {
         GTPoint point = {};
         const int8_t count = s_controller.read_points(&point, 1);
+        const int64_t now = esp_timer_get_time() / 1000;
         if (count == GT911::kNoUpdate) {
             // No fresh report is not a release.
         } else if (count > 0) {
             stroke_.to = to_canvas(point.x, point.y);
-            if (!touching_) stroke_.from = stroke_.to;
+            if (!touching_) {
+                stroke_.from = stroke_.to;
+                stroke_.hold = false;
+                down_ms_ = now;
+            }
             touching_ = true;
         } else if (count == 0 && touching_) {
             touching_ = false;
-            if (xQueueSend(s_strokes, &stroke_, 0) == pdTRUE) app_event_post(AppEvent::Touched);
+            // A long tap was taken while the finger rested; its release is not a tap as well.
+            if (!stroke_.hold) send();
         } else if (count < 0) {
             touching_ = false;
+        }
+        if (touching_ && !stroke_.hold && hud::held(stroke_.from, stroke_.to, now - down_ms_)) {
+            stroke_.hold = true;
+            send();
         }
         return count;
     }
@@ -124,7 +136,13 @@ public:
     bool touching() const { return touching_; }
 
 private:
+    void send()
+    {
+        if (xQueueSend(s_strokes, &stroke_, 0) == pdTRUE) app_event_post(AppEvent::Touched);
+    }
+
     bool touching_ = false;
+    int64_t down_ms_ = 0;
     Stroke stroke_;
 };
 

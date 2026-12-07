@@ -60,7 +60,7 @@ int64_t poll_interval_ms(bool external, int failed);
 class PollBackoff {
 public:
     void on_poll(bool answered) { failed_ = answered ? 0 : std::min(failed_ + 1, 1000); }
-    void on_refresh() {}
+    void on_refresh() { failed_ = 0; }
     int64_t interval_ms(bool external) const { return poll_interval_ms(external, failed_); }
 
 private:

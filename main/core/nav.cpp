@@ -157,8 +157,8 @@ void Nav::go_home(const HudState &state)
 
 Action Nav::refresh(const HudState &state)
 {
-    (void)state;
-    return Action::None;
+    if (acknowledged(state)) return Action::None;
+    return Action::Refresh;
 }
 
 void Nav::show(Page page)

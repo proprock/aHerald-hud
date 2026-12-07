@@ -77,6 +77,7 @@ public:
 
 private:
     std::optional<int64_t> next_;
+    std::optional<int64_t> fetched_;  // the last success
     int64_t retry_ = kFirstRetry;
 };
 

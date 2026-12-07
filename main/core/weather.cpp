@@ -255,6 +255,7 @@ void WeatherPoll::on_success(int64_t local_ms)
 {
     next_ = local_ms + kInterval;
     retry_ = kFirstRetry;
+    fetched_ = local_ms;
 }
 
 void WeatherPoll::on_failure(int64_t local_ms)
@@ -263,7 +264,12 @@ void WeatherPoll::on_failure(int64_t local_ms)
     retry_ = std::min(retry_ * 2, kLastRetry);
 }
 
-void WeatherPoll::on_refresh(int64_t local_ms) { (void)local_ms; }
+void WeatherPoll::on_refresh(int64_t local_ms)
+{
+    if (fetched_ && local_ms - *fetched_ < kFirstRetry) return;
+    next_ = local_ms;
+    retry_ = kFirstRetry;
+}
 
 std::string format_temperature(double celsius) { return degrees(celsius) + kDegree + "C"; }
 
