@@ -211,6 +211,21 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   saved by hand before every flash (`RELEASE.md`). Acceptance: the new table builds and boots; the
   documented move keeps the networks, the token and the city on the Sticky; README, `RELEASE.md`
   and the release workflow follow; the size of the app partition does not shrink.
+  Implemented on `feature/HUD-039-full-image` (2026-12-05): `partitions.csv` puts the app at
+  0x10000 (8128K, up from 1.5 MB), NVS at 0x800000 (24K, as before) and phy_init after it;
+  `sdkconfig.defaults` selects it; the release workflow merges one `.bin` from `flash_args`
+  (locally 0x159940 bytes, far short of NVS); README's Install (update, move from 0x9000, another
+  firmware) and Build, `RELEASE.md` and `CHANGELOG.md` follow. `idf.py build` ran locally with a
+  fresh sdkconfig. Remains, on the Sticky: save NVS at 0x9000, write the merged image at 0x0 with
+  the dump at 0x800000 in one `write_flash`, and find the networks, the token, the city and the
+  page settings kept; then a second `write_flash 0x0` of the image keeps them too.
+  Checked by hand on hardware (2026-12-05, Sticky on USB, external power, combined build
+  `0.20.2+7e3aaab` with HUD-028, HUD-043 step 7, HUD-044, HUD-049, HUD-050): NVS read at 0x9000
+  (24K), then one `write_flash 0x0 <merged .bin, 0x15b1a0 bytes> 0x800000 <dump>`, both hashes
+  verified. After boot: About `APP 1.3M OF 7.9M`, `NVS 12% USED`; Settings kept (sounds, eco
+  charge, the city, the Wi-Fi network); the forecast arrived over Wi-Fi; About's LINK reads
+  `TOKEN: SET`; unplugged, the device polled aHerald over Wi-Fi with it and new sessions showed
+  with little delay (owner). Remains: a second `write_flash 0x0` of an image keeps them.
 
 - [ ] **HUD-037 — The city picker on the Wi-Fi keyboard.**
   Asked by the owner on 2026-12-04: the city picker's alphabetical keys give way to the Wi-Fi
