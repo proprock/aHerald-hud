@@ -6,11 +6,34 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+## [0.35.8] - 2026-12-07
+
+Needs aHerald 0.21.0 or newer; aHerald 0.27.3 or newer for the screenshot, the show request,
+dismissed waits and the networks' list and forget. The settings moved (HUD-039): a Sticky on 0.20.2
+or older moves them by hand once before flashing (README, Install).
+
 ### Added
 
 - CLICK SOUND in Settings, off by default: a short click for each button press, tap and swipe, a
   longer one when OK held fires (HUD-042). Settings items are now MASCOTS, WAIT SOUND, CLICK SOUND,
   CITY, WI-FI.
+- The wait sound's volume, OFF, LOW, MID or HIGH, and quieter clicks; a sound setting plays what was
+  chosen (HUD-047).
+- Power on battery (HUD-043): light sleep held over refreshes and beeps, the CPU at 40 MHz while
+  the device lies still, the joined radio listening about once a second, buttons and touch waking it
+  by their lines, turns read once a second, polls backing off while they fail; About measures the
+  last run on battery and the battery's current.
+- Deep sleep on battery when no saved network is in reach; a button or the cable wakes it, back on
+  the page it slept on (HUD-044).
+- Eco charge: on the cable the battery is held between 60 and 80 % (HUD-045).
+- Debug pages from About: OK steps About, SYSTEM (the system, the battery and the link) and LOG (the
+  last problems since boot), UP and DOWN step round their screens (HUD-046, HUD-048, HUD-052); a
+  show request over USB opens them (HUD-051).
+- SLEEP and POWER OFF at the bottom of Settings, each pressed twice to act (HUD-049).
+- Quota's pace and burn graph: four views (bars, bars with the pace, the burn graph, figures), and
+  the Dashboard's blocks follow the view chosen on Quota (HUD-054).
+- A finger held 0.8 s acts as OK held, and a swipe down asks aHerald and the forecast for fresh
+  data now (HUD-056).
 
 ### Changed
 
@@ -18,6 +41,18 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 - The release image is one `aherald-hud-vX.Y.Z.bin` written at 0x0 again, and the settings moved
   after the app (NVS at 0x800000, the app's room from 1.5 to 8 MB), so the image never covers them
   (HUD-039). A Sticky on 0.20.2 or older moves its settings by hand once: README, Install.
+- A session's state is a thin ring with a sign inside (HUD-040).
+- The Dashboard's weather symbol and temperature are larger standing wide: the wind follows the
+  day's range on one line and the forecast's age is small (HUD-057).
+
+### Fixed
+
+- A long session name and folder wrap onto two lines instead of shrinking (HUD-028).
+- A tap lands where the finger is: the GT911 reports it 13 px low (HUD-050).
+- The page turns while the device leans out of the upright plane (HUD-053).
+- Durations leave out a smaller unit of zero: `3d`, not `3d0h` (HUD-055).
+- The Dashboard's agent line is cut, not shrunk below the small text size, keeping the agent and
+  its state whole (HUD-058).
 
 ## [0.20.2] - 2026-12-04
 
@@ -147,7 +182,8 @@ status, the spend line and the left-or-used display, which older versions do not
   black and white (HUD-010, HUD-011).
 - Wi-Fi has not been checked on hardware yet (HUD-001, HUD-002 in `TODO.md`).
 
-[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.20.2...HEAD
+[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.35.8...HEAD
+[0.35.8]: https://github.com/proprock/aHerald-hud/compare/v0.20.2...v0.35.8
 [0.20.2]: https://github.com/proprock/aHerald-hud/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/proprock/aHerald-hud/compare/v0.2.0...v0.20.1
 [0.2.0]: https://github.com/proprock/aHerald-hud/compare/v0.1.0...v0.2.0
