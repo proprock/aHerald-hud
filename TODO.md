@@ -241,6 +241,8 @@ firmware c15d089).
   ">" for a screen below), or a mix; and the keyboard as now or exactly as pocketplay's (SHIFT, SYM,
   SPACE, DEL, JOIN in the bottom row, BACK beside the network's name). Photos of both firmwares were
   sent in the session of 2026-12-04; the decision is to be recorded here.
+  Decided by the owner on 2026-12-05, after using both on the panel: Settings and the keyboard both
+  stay as they are.
 
 - [ ] **HUD-033 — A wait dismissed in aHerald takes Needs you down.**
   Asked by the owner on 2026-12-04. aHerald's AH-355 marks a waiting session `"dismissed": true` once
@@ -298,6 +300,16 @@ firmware c15d089).
   orientations that assert the whole folder or an ellipsis is drawn within the row; `.pgm` pages
   inspected; `idf.py build` passes; on the Sticky the same session reads whole in both
   orientations. Related: aHerald's AH-354 (the same session listed twice).
+  Simplified by the owner on 2026-12-05: at most two lines at the same size, the rest cut with
+  `..`; no smaller font. Implemented on `fix/HUD-028-wrap-labels` (`name_and_folder` in
+  `main/core/blocks.*`, used by `session_row`): host tests, `.pgm` pages
+  (`sessions-long-label-*`), `idf.py build`. Needs you lays its name and folder out on its own
+  lines since HUD-032 and is unchanged. Remains, on the Sticky: a long session name with its folder
+  on Sessions in both orientations.
+  Checked by hand on hardware (2026-12-05, combined build `0.20.2+7e3aaab`, on USB, synthetic
+  snapshot `long-labels.json` from `scripts/hud-feed.py`): in portrait long names wrap onto the
+  second line with the folder at its end, a long folder is cut with `..`, a name without spaces
+  breaks after a `-`, a folder alone wraps at `/`; in landscape the same rows fit as designed.
 
 - [ ] **HUD-027 — Cyrillic in Latin.**
   Seen by the owner on 2026-12-04: a session named in Russian showed as "???????? About ?" on the

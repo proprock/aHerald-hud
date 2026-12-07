@@ -1193,6 +1193,55 @@ void sessions_rows_show_the_name_and_folder()
     }
 }
 
+// A name and folder too long for one line go onto two: the name wraps, the folder at the right of
+// the second line beside the name's rest; what still does not fit is cut and marked; one label alone
+// wraps onto two lines (HUD-028).
+void a_long_name_and_folder_take_two_lines()
+{
+    using Lines = std::vector<std::pair<std::string, std::string>>;
+    CHECK((name_and_folder("Fix the build", "aHerald", 30) == Lines{{"Fix the build", "aHerald"}}));
+    CHECK((name_and_folder("aherald-hud session smoke test", "aHerald-hud", 30) ==
+           Lines{{"aherald-hud session smoke test", ""}, {"", "aHerald-hud"}}));
+    CHECK((name_and_folder(std::string(40, 'x'), std::string(40, 'y'), 30) ==
+           Lines{{std::string(30, 'x'), ""}, {std::string(10, 'x'), std::string(17, 'y') + ".."}}));
+    CHECK((name_and_folder("aherald-hud session smoke test with a long name too", "aHerald-hud", 32) ==
+           Lines{{"aherald-hud session smoke test", ""}, {"with a long name too", "aHerald-hud"}}));
+    CHECK((name_and_folder("hud-snapshot-session-name", "", 18) == Lines{{"hud-snapshot-", ""}, {"session-name", ""}}));
+    CHECK((name_and_folder("Fix the long build now please", "", 10) == Lines{{"Fix the", ""}, {"long bui..", ""}}));
+    CHECK((name_and_folder("", "repos/aHerald_hud", 10) == Lines{{"", "repos/"}, {"", "aHerald_.."}}));
+    CHECK(name_and_folder("", "", 30).empty());
+}
+
+// On Sessions a name and folder too long for one line draw the folder on a second line inside the
+// row, in either orientation (HUD-028, seen in portrait with the folder lost).
+void a_long_session_label_draws_the_folder_on_a_second_line()
+{
+    Snapshot full = fixture("sessions-and-quota.json");
+    full.sessions[0].name = "aherald-hud session smoke test with a long name too";
+    full.sessions[0].folder = "aHerald-hud";
+    Snapshot no_folder = full;
+    no_folder.sessions[0].folder.clear();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const auto drawn = [&](const Snapshot &snapshot) {
+            HudState state;
+            state.on_snapshot(snapshot, kNow);
+            Image image(w, h);
+            render(image.canvas, state, View{Page::Sessions}, Transport::Usb, kNow, Power{}, Device{});
+            return image;
+        };
+        const Image all = drawn(full);
+        all.save("sessions-long-label-" + std::to_string(w));
+        const Image folderless = drawn(no_folder);
+        const int top = kStatusBarHeight;
+        // The second line, under the first line of the name: the folder is drawn there.
+        CHECK(!same(all, folderless, w / 2, top + 66, w / 2, 12));
+        // Nothing reaches the row's rule.
+        CHECK(all.black(0, top + kSessionRowHeight - 6, w, 4) == 0);
+    }
+}
+
 // The second view of Sessions draws the mascot instead of the agent's name where there is one.
 void the_second_sessions_view_draws_mascots()
 {
@@ -4832,6 +4881,8 @@ int main(int argc, char **argv)
         {"sessions_rows_show_the_name_and_folder", sessions_rows_show_the_name_and_folder},
         {"a_session_status_reads_agent_state_and_time", a_session_status_reads_agent_state_and_time},
         {"two_labels_share_a_line", two_labels_share_a_line},
+        {"a_long_name_and_folder_take_two_lines", a_long_name_and_folder_take_two_lines},
+        {"a_long_session_label_draws_the_folder_on_a_second_line", a_long_session_label_draws_the_folder_on_a_second_line},
         {"the_agent_card_keeps_its_parts_inside_and_apart", the_agent_card_keeps_its_parts_inside_and_apart},
         {"the_second_sessions_view_draws_mascots", the_second_sessions_view_draws_mascots},
         {"long_names_wrap_at_their_separators", long_names_wrap_at_their_separators},
