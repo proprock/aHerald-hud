@@ -32,8 +32,9 @@ int frame_height(Orientation orientation);
 // less than a whole frame.
 void rotate_into(const Canvas &frame, Canvas &panel, Orientation orientation);
 
-// Which side points down for an acceleration in g, by Seeed's thresholds: an axis carrying at
-// least 0.7 g and more than the others.
+// Which side points down for an acceleration in g (HUD-053): in the panel's plane at least 0.5 g
+// (leaning at most 60 degrees from upright), on one side's axis 0.2 g more than on the other's;
+// closer to flat, face up or down with 0.7 g across the panel.
 Gravity gravity_of(float x, float y, float z);
 
 // One accelerometer reading, in g.

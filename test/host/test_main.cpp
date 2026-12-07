@@ -1049,6 +1049,20 @@ void the_side_down_follows_the_axis_that_carries_gravity()
     CHECK(gravity_of(-0.6F, -0.6F, 0) == Gravity::Unknown);
 }
 
+// Leaning up to 60 degrees from upright, the side down still counts (HUD-053): upside down and
+// leaning 45 degrees back, gravity splits evenly between the panel's plane and its face.
+void the_side_down_counts_while_the_device_leans()
+{
+    CHECK(gravity_of(0.71F, 0, 0.71F) == Gravity::ArrowUp);
+    CHECK(gravity_of(-0.6F, 0.05F, -0.8F) == Gravity::ArrowDown);
+    CHECK(gravity_of(0.05F, -0.55F, 0.83F) == Gravity::ArrowRight);
+    CHECK(gravity_of(0, 0.5F, -0.86F) == Gravity::ArrowLeft);
+    // Within 30 degrees of lying flat it lies.
+    CHECK(gravity_of(0.45F, 0, 0.89F) == Gravity::FaceUp);
+    // Leaning, and halfway between two sides: neither.
+    CHECK(gravity_of(0.45F, 0.45F, 0.77F) == Gravity::Unknown);
+}
+
 void a_new_orientation_shows_once_the_device_stood_still_in_it()
 {
     Settler settler;
@@ -4898,6 +4912,7 @@ int main(int argc, char **argv)
          a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points},
         {"the_side_down_follows_the_axis_that_carries_gravity",
          the_side_down_follows_the_axis_that_carries_gravity},
+        {"the_side_down_counts_while_the_device_leans", the_side_down_counts_while_the_device_leans},
         {"a_new_orientation_shows_once_the_device_stood_still_in_it",
          a_new_orientation_shows_once_the_device_stood_still_in_it},
         {"turning_the_device_over_does_not_stop_at_the_sideways_layout",
