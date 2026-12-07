@@ -282,6 +282,19 @@ empty settings: save the old range first and write it at 0x800000 after, as Inst
 `idf.py app-flash` writes only the app and keeps them. An `sdkconfig` generated before HUD-039 keeps
 the old table: run `idf.py set-target esp32s3` once to generate it again from `sdkconfig.defaults`.
 
+Hand checks with synthetic data: `scripts/hud-feed.py` stands in for aHerald on the cable and
+sends a snapshot from a file (`scripts/hud-feed/*.json`: long labels, Cyrillic, many sessions,
+quota at its limits, spend, empty; or aHerald's fixtures in `test/fixtures/`), its times moved to
+the present, then shows a page and takes the screenshot. Quit aHerald first, since one program holds
+the port, and start it again after:
+
+```sh
+aherald --quit
+. ~/esp/esp-idf/export.sh   # pyserial
+python scripts/hud-feed.py scripts/hud-feed/long-labels.json --show sessions --orientation portrait --shot shot.png
+aherald --resident &
+```
+
 Every build names its commit in the version, `0.2.0+2ade1f3` (`version.txt`, then the first seven
 digits of the commit), with `.dirty` after it when tracked files differ from that commit; the hello
 and the About page show it, so a flashed image can be traced to its source. Without git the version
