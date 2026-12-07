@@ -144,6 +144,11 @@ make -C test/host test            # ASan + UBSan, -Werror; needs IDF_PATH for cJ
 
 ## Commits and branches
 
+- Before starting work and before creating a branch, make sure the checkout is fresh
+  (`git fetch origin`; local `master` equals `origin/master`) and that no branch is left unmerged
+  (`git branch -a --no-merged origin/master`, open pull requests in `gh pr list`). If any is, ask the
+  owner what to do with it first; do not branch past it. A branch cut from a `master` that lacks the
+  open work, flashed onto the Sticky, drops features and can lose the settings (HUD-039 moved NVS).
 - Work on a task-scoped branch (`feature/HUD-NNN-…`, `fix/HUD-NNN-…`, `docs/…`, `chore/…`, or the
   `AH-NNN` of the aHerald ticket that drives it), never directly on `master`. Preserve unrelated local
   work.
