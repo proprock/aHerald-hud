@@ -31,6 +31,7 @@
 #include "prefs.h"
 #include "blocks.h"
 #include "buttons.h"
+#include "burn.h"
 #include "draw.h"
 #include "font.h"
 #include "refresh.h"
@@ -1037,6 +1038,178 @@ Orientation hold(Settler &settler, Gravity gravity, int64_t from, int64_t to, fl
     return shown;
 }
 
+// The pace of a five-hour window against an even burn (HUD-054): the time gone, and the figure
+// after it: 0 on pace, how long before its reset the quota runs out, or the use at the reset.
+void a_window_burns_at_a_pace()
+{
+    const int64_t reset = 100'000;
+    const auto at = [&](int64_t gone_s, int used) {
+        Window w;
+        w.present = true;
+        w.used = used;
+        w.has_resets = true;
+        w.resets = reset;
+        return pace_of(w, kFiveHourS, reset - kFiveHourS + gone_s);
+    };
+    // 1:30 gone, 70 % used: at that rate it runs out after 2:08, 2:51 before the reset.
+    const BurnPace fast = at(5400, 70);
+    CHECK(fast.timed && fast.known && !fast.on_pace);
+    CHECK(std::fabs(fast.time_share - 0.3) < 1e-9);
+    CHECK(pace_text(fast) == "-2h51m");
+    // 2:30 gone, 50 % used: on pace.
+    const BurnPace even = at(9000, 50);
+    CHECK(even.on_pace && pace_text(even) == "0");
+    // 3:00 gone, 50 % used: 83 % at the reset.
+    const BurnPace slow = at(10800, 50);
+    CHECK(slow.known && !slow.on_pace && slow.projected == 83 && pace_text(slow) == "~83%");
+    CHECK(pace_text(at(10800, 0)) == "~0%");
+    // Shown as the part left, the use at the reset reads as what is left then.
+    CHECK(pace_text(slow, true) == "~17%" && pace_text(fast, true) == "-2h51m" && pace_text(even, true) == "0");
+    // Within the first 5 % the time bar holds but no figure.
+    const BurnPace early = at(600, 4);
+    CHECK(early.timed && !early.known && pace_text(early).empty());
+    // Without a reset time, or past it, nothing.
+    Window untimed;
+    untimed.present = true;
+    untimed.used = 50;
+    CHECK(!pace_of(untimed, kFiveHourS, 0).timed);
+    CHECK(!at(kFiveHourS + 10, 50).timed);
+    CHECK(window_seconds(0) == kFiveHourS && window_seconds(1) == kSevenDayS);
+}
+
+Snapshot burning(int64_t now, int used_5h, int64_t resets_5h)
+{
+    Snapshot s;
+    s.now = now;
+    Quota q;
+    q.agent = "claude";
+    q.five_hour.present = true;
+    q.five_hour.used = used_5h;
+    q.five_hour.has_resets = true;
+    q.five_hour.resets = resets_5h;
+    s.usage.push_back(q);
+    return s;
+}
+
+// The log keeps a sample when a window is first seen and when its use changes; a reset starts it
+// again; it stays bounded (HUD-054).
+void the_burn_log_keeps_each_change_of_a_window()
+{
+    BurnLog log;
+    log.feed(burning(1000, 10, 18'000));
+    log.feed(burning(1100, 10, 18'000));
+    log.feed(burning(1200, 12, 18'030));  // the reset moved a little: the same window
+    const auto &points = log.points("claude", 0);
+    CHECK(points.size() == 2);
+    CHECK(points.size() == 2 && points[1].t == 1200 && points[1].used == 12);
+    CHECK(log.points("claude", 1).empty() && log.points("codex", 0).empty());
+    // The window reset: a new one.
+    log.feed(burning(20'000, 1, 38'000));
+    CHECK(log.points("claude", 0).size() == 1 && log.points("claude", 0)[0].used == 1);
+    // Its use fell without the reset moving: a new one too.
+    log.feed(burning(20'100, 3, 38'000));
+    log.feed(burning(20'200, 0, 38'000));
+    CHECK(log.points("claude", 0).size() == 1 && log.points("claude", 0)[0].used == 0);
+    // Bounded, the first and the last kept.
+    BurnLog rising;
+    for (int i = 0; i <= 300; ++i) rising.feed(burning(i * 10, i, 50'000));
+    const auto &kept = rising.points("claude", 0);
+    CHECK(kept.size() <= BurnLog::kMaxPoints && kept.size() > BurnLog::kMaxPoints / 2);
+    CHECK(!kept.empty() && kept.front().used == 0 && kept.back().used == 300);
+    for (size_t i = 1; i < kept.size(); ++i) CHECK(kept[i].t > kept[i - 1].t);
+}
+
+// The state feeds the log with each snapshot.
+void the_state_logs_the_burn()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    CHECK(state.burn().points("claude", 0).size() == 1);
+    CHECK(state.burn().points("claude", 1).size() == 1);
+    CHECK(state.burn().points("codex", 0).size() == 1);
+    CHECK(state.burn().points("codex", 1).empty());
+    // Heartbeats count as data: one after a break resumes the log.
+    const int64_t later = fixture("sessions-and-quota.json").now + BurnLog::kGapS + 60;
+    state.on_heartbeat(later, kNow + 1000);
+    CHECK(state.burn().points("claude", 0).size() == 2 && state.burn().points("claude", 0).back().gap);
+}
+
+// A sharp rise is a step: 20 % within 10 minutes after an even burn; an even burn has none.
+void a_sharp_rise_is_a_step()
+{
+    const int64_t start = 0;
+    std::vector<BurnPoint> even;
+    for (int i = 0; i <= 40; ++i) even.push_back({i * 180, i});  // 1 % every 3 minutes
+    CHECK(burn_steps(even, start, kFiveHourS).empty());
+    std::vector<BurnPoint> stepped = even;
+    for (int i = 1; i <= 4; ++i) stepped.push_back({40 * 180 + i * 150, 40 + 8 * i});
+    const std::vector<size_t> steps = burn_steps(stepped, start, kFiveHourS);
+    CHECK(steps.size() == 1);
+    CHECK(steps.size() == 1 && stepped[steps[0]].t > 40 * 180);
+    // An hour without data, 20 % more after it: as fast as before, so no step; the rate counts
+    // the time between the samples, not the quarter of an hour, and a break ends a run.
+    for (bool marked : {true, false}) {
+        std::vector<BurnPoint> resumed = even;
+        resumed.push_back({40 * 180 + 3600, 60, marked});
+        resumed.push_back({40 * 180 + 3700, 61});
+        CHECK(burn_steps(resumed, start, kFiveHourS).empty());
+    }
+}
+
+// A break in the data (HUD-054): ten minutes and more without a snapshot or a heartbeat. The log
+// ends the samples before it where the data stopped and marks the first after it; the graph leaves
+// the break empty.
+void a_break_in_the_data_leaves_a_gap()
+{
+    BurnLog log;
+    log.feed(burning(1000, 10, 18'000));
+    log.seen(1200);  // a heartbeat
+    log.feed(burning(1200 + BurnLog::kGapS + 1, 20, 18'000));
+    const auto &points = log.points("claude", 0);
+    CHECK(points.size() == 3);
+    if (points.size() == 3) {
+        CHECK(points[1].t == 1200 && points[1].used == 10 && !points[1].gap);
+        CHECK(points[2].used == 20 && points[2].gap);
+    }
+    // A heartbeat after a break resumes at the same use.
+    BurnLog quiet;
+    quiet.feed(burning(1000, 10, 18'000));
+    quiet.seen(1000 + BurnLog::kGapS + 5);
+    const auto &resumed = quiet.points("claude", 0);
+    CHECK(resumed.size() == 2 && resumed.back().gap && resumed.back().used == 10);
+    // Shorter silences are no break; a heartbeat within it keeps the log as it was.
+    BurnLog steady;
+    steady.feed(burning(1000, 10, 18'000));
+    steady.seen(1000 + BurnLog::kGapS - 5);
+    steady.feed(burning(1000 + 2 * BurnLog::kGapS - 10, 11, 18'000));
+    CHECK(steady.points("claude", 0).size() == 2 && !steady.points("claude", 0).back().gap);
+    // The graph's runs: from each break to the next.
+    const std::vector<BurnPoint> runs = {{0, 1}, {100, 2}, {2000, 5, true}, {2100, 6}, {5000, 9, true}};
+    const auto segments = burn_segments(runs);
+    CHECK(segments.size() == 3);
+    if (segments.size() == 3) {
+        CHECK(segments[0].first == 0 && segments[0].second == 2);
+        CHECK(segments[1].first == 2 && segments[1].second == 4);
+        CHECK(segments[2].first == 4 && segments[2].second == 5);
+    }
+    CHECK(burn_segments({}).empty());
+}
+
+// Quota's views: bars, pace, graph, text; the Dashboard shows the pace and the graph as a mark on
+// its bars and the text as lines (HUD-054).
+void the_quota_view_sets_the_dashboards_quota()
+{
+    CHECK(view_count(Page::Quota) == 4);
+    CHECK(quota_style(0) == QuotaStyle::Bars);
+    CHECK(quota_style(1) == QuotaStyle::Pace);
+    CHECK(quota_style(2) == QuotaStyle::Graph);
+    CHECK(quota_style(3) == QuotaStyle::Lines);
+    CHECK(dashboard_quota_style(0) == QuotaStyle::Bars);
+    CHECK(dashboard_quota_style(1) == QuotaStyle::Marker);
+    CHECK(dashboard_quota_style(2) == QuotaStyle::Marker);
+    CHECK(dashboard_quota_style(3) == QuotaStyle::Lines);
+}
+
 void the_side_down_follows_the_axis_that_carries_gravity()
 {
     CHECK(gravity_of(-0.98F, 0.1F, 0.1F) == Gravity::ArrowDown);
@@ -1525,6 +1698,158 @@ std::vector<size_t> short_capacities(int w, int h)
             stride * static_cast<size_t>(h) - 1};
 }
 
+// A state whose quota burned evenly, then jumped (HUD-054): Claude's five hours rise 1 % every
+// five minutes with a 25-minute break in the data, then 10 % within ten minutes; its week rises
+// slowly.
+HudState burned_state()
+{
+    HudState state;
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    const int64_t end = snapshot.now;
+    for (int k = 0; k <= 30; ++k) {
+        if (k >= 10 && k < 15) continue;  // the break
+        snapshot.now = end - 9000 + 300 * k;
+        snapshot.usage[0].five_hour.used = k <= 26 ? k : 26 + 4 * (k - 26);
+        snapshot.usage[0].seven_day.used = 30 + k / 4;
+        state.on_snapshot(snapshot, kNow);
+    }
+    return state;
+}
+
+// Each of Quota's views, and the Dashboard's quota after each, draw inside the frame in black and
+// white in both orientations; the pace's rows stay in their band (HUD-054).
+void the_quota_views_draw_inside_their_frame()
+{
+    const HudState state = burned_state();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const std::string stand = w > h ? "landscape" : "portrait";
+        Device device;
+        device.prefs.mascots = false;
+        for (int view = 0; view < view_count(Page::Quota); ++view) {
+            for (Page page : {Page::Quota, Page::Dashboard}) {
+                for (int dash = 0; dash < (page == Page::Dashboard ? 2 : 1); ++dash) {
+                    Device shown = device;
+                    if (dash == 1) shown.prefs = change_both(shown.prefs, Page::Dashboard);
+                    Image image(w, h);
+                    render(image.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                    image.save((page == Page::Quota ? "quota-view" : dash ? "dashboard-lines-quota" : "dashboard-quota") +
+                               std::to_string(view) + "-" + stand);
+                    CHECK(image.only_black_and_white());
+                    for (size_t capacity : short_capacities(w, h)) {
+                        Short frame(w, h, capacity);
+                        render(frame.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                        CHECK(frame.beyond_untouched());
+                    }
+                }
+            }
+            device.prefs = change_both(device.prefs, Page::Quota);
+        }
+        const Rect body{0, kStatusBarHeight, w, h - kStatusBarHeight};
+        for (size_t i = 0; i < 2; ++i) {
+            const Rect band = quota_band(body, i, 2);
+            const Rect bars = quota_bars_area(band, i == 0 ? "claude" : "codex", false, QuotaStyle::Pace);
+            CHECK(inside(bars, band));
+            CHECK(inside(pace_bar(bars, 1, kQuotaScale), bars));
+        }
+    }
+}
+
+// An account billed by budget alone (an enterprise plan): Claude's spend, `used` of `limit`.
+Snapshot budget(const std::string &used, const std::string &limit, double percent)
+{
+    Snapshot snapshot = fixture("spend-and-status.json");
+    Spend &spend = snapshot.usage[0].spend;
+    spend.used = used;
+    spend.limit = limit;
+    spend.percent = percent;
+    return snapshot;
+}
+
+// A budget alone, short or long, draws in every Quota view, both of the Dashboard's and Home inside
+// the frame in black and white, in both orientations (HUD-054); its line keeps inside its block.
+void a_budget_alone_draws_in_every_quota_view()
+{
+    const auto tile_of = [](Page page) {
+        size_t i = 0;
+        while (i < static_cast<size_t>(kTileCount) && kTiles[i] != page) ++i;
+        return i;
+    };
+    for (const Snapshot &snapshot : {budget("40.00", "100.00", 40), budget("12345.67", "100000.00", 12.35)}) {
+        HudState state;
+        state.on_snapshot(snapshot, kNow);
+        const bool shortish = snapshot.usage[0].spend.used == "40.00";
+        CHECK(home_hints(state, Transport::Usb, Device{}, kNow)[tile_of(Page::Quota)] ==
+              (shortish ? "CLAUDE 40%" : "CLAUDE 12.35%"));
+        // Nothing to log: the burn graph has no samples for it.
+        CHECK(state.burn().points("claude", 0).empty() && state.burn().points("claude", 1).empty());
+        for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+            const int w = frame_width(orientation);
+            const int h = frame_height(orientation);
+            const std::string stand = w > h ? "landscape" : "portrait";
+            Device device;
+            device.prefs.mascots = false;
+            for (int view = 0; view < view_count(Page::Quota); ++view) {
+                for (Page page : {Page::Quota, Page::Dashboard, Page::Home}) {
+                    for (int dash = 0; dash < (page == Page::Dashboard ? 2 : 1); ++dash) {
+                        Device shown = device;
+                        if (dash == 1) shown.prefs = change_both(shown.prefs, Page::Dashboard);
+                        Image image(w, h);
+                        render(image.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                        if (shortish) {
+                            image.save(std::string(page == Page::Quota ? "budget-quota-view"
+                                                   : page == Page::Home ? "budget-home-view"
+                                                   : dash ? "budget-dashboard-lines-quota" : "budget-dashboard-quota") +
+                                       std::to_string(view) + "-" + stand);
+                        }
+                        CHECK(image.only_black_and_white());
+                        for (size_t capacity : short_capacities(w, h)) {
+                            Short frame(w, h, capacity);
+                            render(frame.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                            CHECK(frame.beyond_untouched());
+                        }
+                        if (page != Page::Dashboard) continue;
+                        // Claude's block keeps its quota: nothing between it and the divider.
+                        const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h});
+                        const Rect bars = block_bars(l.claude);
+                        const int right = l.claude.x + l.claude.w;
+                        if (l.codex.x > right) {
+                            const int divider = right + (l.codex.x - right) / 2;
+                            CHECK(image.black(right, bars.y, divider - right, bars.h) == 0);
+                        }
+                        // At the block's foot, except as lines under the session's on the lines view.
+                        if (!(dash == 1 && quota_style(view) == QuotaStyle::Lines)) {
+                            CHECK(image.black(l.claude.x, bars.y, l.claude.w, bars.h) > 50);
+                        }
+                    }
+                }
+                device.prefs = change_both(device.prefs, Page::Quota);
+            }
+        }
+    }
+    // The plan goes before the line is made smaller: kept where it fits, left out where not.
+    const Spend spend = budget("40.00", "100.00", 40).usage[0].spend;
+    CHECK(spend_row_text(spend, kQuotaScale, 700) == "enterprise: SPEND 40.00 / 100.00 USD");
+    CHECK(spend_row_text(spend, kBlockScale, 376) == "SPEND 40.00 / 100.00 USD");
+    // The bar shows the share spent: 40 % of it on Quota's bars and pace views.
+    HudState state;
+    state.on_snapshot(budget("40.00", "100.00", 40), kNow);
+    const Rect body{0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight};
+    for (int view : {0, 1}) {
+        Device device;
+        device.prefs.mascots = false;
+        for (int i = 0; i < view; ++i) device.prefs = change_both(device.prefs, Page::Quota);
+        Image image;
+        render(image.canvas, state, View{Page::Quota}, Transport::Usb, kNow, Power{}, device);
+        const QuotaStyle style = quota_style(view);
+        // The spend's rows keep their place whatever the view: a line, then its bar.
+        const Rect bar = window_bar(quota_bars_area(quota_band(body, 0, 2), "claude", false, style), 1,
+                                    kQuotaScale);
+        CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 40 / 100);
+    }
+}
+
 void drawing_never_writes_past_a_short_canvas()
 {
     Snapshot working = fixture("sessions-and-quota.json");
@@ -1854,7 +2179,7 @@ void ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept()
     CHECK(prefs.view(Page::Sessions, wide) == 0);
     prefs = change_view(prefs, Page::Sessions, wide);
     CHECK(prefs.view(Page::Sessions, wide) == 1 && prefs.view(Page::Agent, wide) == 0);
-    for (Page page : {Page::Agent, Page::Dashboard, Page::Quota}) {
+    for (Page page : {Page::Agent, Page::Dashboard}) {
         CHECK(view_count(page) == 2);
         CHECK(change_view(change_view(prefs, page, wide), page, wide).view(page, wide) == prefs.view(page, wide));
     }
@@ -2342,13 +2667,15 @@ void a_dashboard_agent_without_a_session_says_so()
     CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 7 / 100);
 }
 
-// The second view writes each agent as lines: agent, name and state; the folder; the quota lines.
+// The second view writes each agent as lines: agent, name and state; the folder; the quota lines
+// while Quota shows its figures (HUD-054).
 void the_dashboard_second_view_writes_agents_as_lines()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Device device;
     device.prefs = change_both(device.prefs, Page::Dashboard);
+    for (int i = 0; i < 3; ++i) device.prefs = change_both(device.prefs, Page::Quota);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
@@ -4910,6 +5237,12 @@ int main(int argc, char **argv)
          standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it},
         {"a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points",
          a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points},
+        {"a_window_burns_at_a_pace", a_window_burns_at_a_pace},
+        {"the_burn_log_keeps_each_change_of_a_window", the_burn_log_keeps_each_change_of_a_window},
+        {"the_state_logs_the_burn", the_state_logs_the_burn},
+        {"a_sharp_rise_is_a_step", a_sharp_rise_is_a_step},
+        {"a_break_in_the_data_leaves_a_gap", a_break_in_the_data_leaves_a_gap},
+        {"the_quota_view_sets_the_dashboards_quota", the_quota_view_sets_the_dashboards_quota},
         {"the_side_down_follows_the_axis_that_carries_gravity",
          the_side_down_follows_the_axis_that_carries_gravity},
         {"the_side_down_counts_while_the_device_leans", the_side_down_counts_while_the_device_leans},
@@ -4940,6 +5273,8 @@ int main(int argc, char **argv)
          a_heartbeat_counts_only_on_the_link_the_data_came_from},
         {"a_wifi_poll_after_usb_went_stale_shows_wifi", a_wifi_poll_after_usb_went_stale_shows_wifi},
         {"wifi_takes_over_before_the_data_goes_stale", wifi_takes_over_before_the_data_goes_stale},
+        {"the_quota_views_draw_inside_their_frame", the_quota_views_draw_inside_their_frame},
+        {"a_budget_alone_draws_in_every_quota_view", a_budget_alone_draws_in_every_quota_view},
         {"drawing_never_writes_past_a_short_canvas", drawing_never_writes_past_a_short_canvas},
         {"turning_a_frame_never_reads_or_writes_past_a_short_buffer", turning_a_frame_never_reads_or_writes_past_a_short_buffer},
         {"a_wifi_poll_after_usb_asks_for_a_full_snapshot", a_wifi_poll_after_usb_asks_for_a_full_snapshot},

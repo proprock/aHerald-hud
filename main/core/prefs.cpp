@@ -64,9 +64,10 @@ int view_count(Page page)
     case Page::Agent:      // a large or a small mascot
     case Page::Dashboard:  // with or without the session rows
     case Page::Sessions:   // with or without labels
-    case Page::Quota:      // bars or figures
     case Page::Weather:    // now, or the next days
         return 2;
+    case Page::Quota:  // bars, bars with the pace, the burn graph, or figures (HUD-054)
+        return 4;
     case Page::Clock:  // the time in digits or on a dial (HUD-022)
         return 2;
     default:
