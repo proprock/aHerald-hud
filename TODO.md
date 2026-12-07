@@ -200,49 +200,6 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   18 px, the `?` drawn twice a pixel apart to be as heavy as the filled signs; the row's words move
   right of the icon. Remains: the panel in both orientations; ERROR once aHerald sends it.
 
-- [ ] **HUD-039 — One full image at 0x0 and a partition table with NVS after the app.**
-  Asked by the owner on 2026-12-04, after pocketplay's install (`pocketplay-full.bin` written at 0x0,
-  saves kept): publish one `.bin` for `write_flash 0x0`, as the Sticky's other firmware does, with a
-  partition table that puts NVS after the app so that the image never covers it. The move of the
-  settings from the old NVS at 0x9000 is done by hand, not by the firmware (owner: no code for a
-  one-time step): read the old range to a file with esptool, flash, write the file at the new NVS
-  offset. Also document the way from another firmware: save what is needed, `erase_flash`, flash,
-  write the saved settings back. Until then releases ship the `.hex` (HUD-038) and the settings are
-  saved by hand before every flash (`RELEASE.md`). Acceptance: the new table builds and boots; the
-  documented move keeps the networks, the token and the city on the Sticky; README, `RELEASE.md`
-  and the release workflow follow; the size of the app partition does not shrink.
-  Implemented on `feature/HUD-039-full-image` (2026-12-05): `partitions.csv` puts the app at
-  0x10000 (8128K, up from 1.5 MB), NVS at 0x800000 (24K, as before) and phy_init after it;
-  `sdkconfig.defaults` selects it; the release workflow merges one `.bin` from `flash_args`
-  (locally 0x159940 bytes, far short of NVS); README's Install (update, move from 0x9000, another
-  firmware) and Build, `RELEASE.md` and `CHANGELOG.md` follow. `idf.py build` ran locally with a
-  fresh sdkconfig. Remains, on the Sticky: save NVS at 0x9000, write the merged image at 0x0 with
-  the dump at 0x800000 in one `write_flash`, and find the networks, the token, the city and the
-  page settings kept; then a second `write_flash 0x0` of the image keeps them too.
-  Checked by hand on hardware (2026-12-05, Sticky on USB, external power, combined build
-  `0.20.2+7e3aaab` with HUD-028, HUD-043 step 7, HUD-044, HUD-049, HUD-050): NVS read at 0x9000
-  (24K), then one `write_flash 0x0 <merged .bin, 0x15b1a0 bytes> 0x800000 <dump>`, both hashes
-  verified. After boot: About `APP 1.3M OF 7.9M`, `NVS 12% USED`; Settings kept (sounds, eco
-  charge, the city, the Wi-Fi network); the forecast arrived over Wi-Fi; About's LINK reads
-  `TOKEN: SET`; unplugged, the device polled aHerald over Wi-Fi with it and new sessions showed
-  with little delay (owner). Remains: a second `write_flash 0x0` of an image keeps them.
-
-- [ ] **HUD-037 — The city picker on the Wi-Fi keyboard.**
-  Asked by the owner on 2026-12-04: the city picker's alphabetical keys give way to the Wi-Fi
-  password's keyboard (one layout, SEARCH for JOIN, 2 to 24 characters); CLEAR is a button of the
-  screen at the right of the field on both screens, reached after the last key: on the picker it
-  turns the weather off, on the password it empties the field. Then (owner, same day): BACK leaves
-  the keyboard's bottom row for the screen, at the left of the field, CLEAR at its right, both as
-  wide as their word; DEL
-  becomes a backspace icon and SHIFT an arrow icon; the bottom row is SYM, SPACE, JOIN or SEARCH.
-  Depends on HUD-035.
-  Then BACK moved to the left of the field, CLEAR staying at its right (owner, same day: back is
-  looked for at the left, and the two are harder to mix up).
-  Implemented on `feature/HUD-034-known-networks` with host tests. Checked by the owner on the
-  panel on 2026-12-04 (firmware ea086d8): the keyboard screens, icons and buttons are fine apart
-  from BACK's place; BACK at the left of the field then checked on both screens (owner, 2026-12-04,
-firmware c15d089).
-
 - [ ] **HUD-036 — Settings redesigned after pocketplay's settings screen.**
   Asked by the owner on 2026-12-04 after photos of the stock firmware and pocketplay: pocketplay's
   framed rows (name left, value right), without its title band, below our status bar; the three lines
@@ -303,28 +260,6 @@ firmware c15d089).
   version number alone. Implemented with host tests on `fix/HUD-029-stale-link`. Remains, on the
   Sticky: pull the cable and see all three once STALE shows; plug it back and see the USB icon return
   with the next snapshot; the About hint on one line in both orientations.
-
-- [ ] **HUD-028 — Long session labels wrap instead of being cut.**
-  Seen by the owner on 2026-12-04 (Sessions page, portrait, screenshot kept by the owner): a row's
-  second line, the name and the folder, was cut at the right edge ("aherald-hud session smoke test
-  /"), with the folder lost. `fit_lines` in `main/core/draw.cpp` already shrinks and wraps text to a
-  width (the Dashboard and the Agent page use it); the Sessions and Needs-you rows (`session_row`)
-  do not. A row is to use the width it gets in either orientation, wrap a long label onto a further
-  line or shrink it, and end a still too long one visibly (an ellipsis) rather than mid-word, with the
-  rows' height following. Acceptance: host tests rendering a long name and folder in both
-  orientations that assert the whole folder or an ellipsis is drawn within the row; `.pgm` pages
-  inspected; `idf.py build` passes; on the Sticky the same session reads whole in both
-  orientations. Related: aHerald's AH-354 (the same session listed twice).
-  Simplified by the owner on 2026-12-05: at most two lines at the same size, the rest cut with
-  `..`; no smaller font. Implemented on `fix/HUD-028-wrap-labels` (`name_and_folder` in
-  `main/core/blocks.*`, used by `session_row`): host tests, `.pgm` pages
-  (`sessions-long-label-*`), `idf.py build`. Needs you lays its name and folder out on its own
-  lines since HUD-032 and is unchanged. Remains, on the Sticky: a long session name with its folder
-  on Sessions in both orientations.
-  Checked by hand on hardware (2026-12-05, combined build `0.20.2+7e3aaab`, on USB, synthetic
-  snapshot `long-labels.json` from `scripts/hud-feed.py`): in portrait long names wrap onto the
-  second line with the folder at its end, a long folder is cut with `..`, a name without spaces
-  breaks after a `-`, a folder alone wraps at `/`; in landscape the same rows fit as designed.
 
 - [ ] **HUD-027 — Cyrillic in Latin.**
   Seen by the owner on 2026-12-04: a session named in Russian showed as "???????? About ?" on the
@@ -643,38 +578,6 @@ and polling; and on battery with no saved network in reach.
   drew at most 12 mA on average against 80-95 mA awake (HUD-043); the exact sleep current needs a
   run that is asleep throughout. (1) and (8) in part.
 
-- [ ] **HUD-052 — About's SYSTEM and LINK & BATTERY become one page; PROBLEMS becomes LOG.**
-  Asked by the owner on 2026-12-06: the two views were sparse. OK now steps About, SYSTEM, LOG.
-  SYSTEM keeps large headings for its parts: SYSTEM, BATTERY, LINK; standing tall they follow each
-  other, standing wide SYSTEM and BATTERY are on the left and LINK, the least important, on the
-  right (owner, 2026-12-06), so the page takes one screen in both orientations. The lines are drawn at 3 only when the whole page fits one screen
-  at 3, else at 2. UP and DOWN step round the screens of any debug page. Over USB, About's views
-  are 0 About, 1 SYSTEM, 2 LOG, 3 and up LOG's later screens: the numbering of HUD-051 changes, and
-  aHerald's protocol note (AH-361, PR #222) with it. Depends on HUD-051.
-  Acceptance: host tests (the lines of both pages, one screen for SYSTEM in both orientations, the
-  views over USB); `.pgm` pages looked at; `idf.py build`. Hand check: About, SYSTEM and LOG on the
-  panel in both orientations, and `aherald --hud-show about --view 1|2`.
-  Checked by hand on hardware (2026-12-06, combined build `0.20.2+2666403`, on USB): views 1 and 2
-  shot over USB in both orientations showed SYSTEM and BATTERY left and LINK right standing wide,
-  all three stacked standing tall, and LOG; the owner looked at About, SYSTEM and LOG on the panel
-  and stepped the OK ring: passed. Done; to `DONE.md` when the pull request merges.
-
-- [ ] **HUD-051 — A show request opens About's debug screens.**
-  Asked by the owner on 2026-12-05, so the debug screens (HUD-046) can be shot over USB:
-  `aherald --hud-show about --view N` opens the screen OK steps to, 0 About, 1 SYSTEM, 2 LINK,
-  3 PROBLEMS, 4 and up PROBLEMS' later screens counted round as DOWN does; the `shown` answer numbers
-  them alike. The protocol's line is aHerald's AH-361. `Nav::show_view` and `Nav::own_view` in
-  `main/core/nav.*`; other pages keep their views in Prefs as before.
-  - Depends on HUD-046 (the debug pages) and HUD-019 (the show request).
-  Acceptance: host test (views, answer, buttons after it, other pages untouched); `idf.py build`.
-  Hand check on the Sticky: `--hud-show about --view 1`, `2`, `3`, `4` with `--hud-screenshot` show
-  SYSTEM, LINK, PROBLEMS and its second screen, each answer saying that view; then OK on the device
-  returns to About.
-  Checked by hand on hardware (2026-12-05, combined build, on USB, aHerald 0.27.3): views 1 to 4
-  showed SYSTEM, LINK & BATTERY, PROBLEMS and PROBLEMS again (one screen of problems, counted
-  round), each answer `about, view N`. The owner then pressed OK on the device: it steps round the
-  screens back to About as before; no problem seen. Done; to `DONE.md` when the pull request merges.
-
 - [ ] **HUD-049 — SLEEP and POWER OFF buttons at the bottom of Settings.**
   Asked by the owner on 2026-12-05: put the device to deep sleep or switch it off by hand.
   - Two buttons in one row under Settings' items, SLEEP at the left and POWER OFF at the right;
@@ -709,22 +612,6 @@ and polling; and on battery with no saved network in reach.
   cable both read `UNPLUG FIRST` (4), taps on both act as OK (5). Open: the current in sleep.
   SLEEP for about an hour (owner, 2026-12-06): `LAST 1H26M -17MAH -12MA` over the whole battery
   run, the sleep and the time awake around it; at most 12 mA on average (see HUD-044).
-
-- [ ] **HUD-050 — Taps land where the finger is.**
-  Found on 2026-12-05 during HUD-049's hand check with a mark drawn where each tap landed: the
-  GT911's point came about 13 px below the finger on the page, in landscape and in portrait alike
-  (three taps aimed at MASCOTS' first letter, middle at y 80, landed at y 93), so taps at the bottom
-  of a target missed it. `hud::classify` now takes a tap `kTapLift` (13 px) higher on the page, never
-  above its top; swipes are unchanged.
-  - First look with the lift (2026-12-05, owner, on the cable, debug marks): no misses; near the top
-    a tap lands slightly high and near the bottom slightly low, which hints at a small vertical
-    scale error rather than an offset. Kept as is by the owner's decision.
-  - Depends on nothing.
-  Acceptance: host test for the lift; `idf.py build`. Hand check on the Sticky: taps aimed at the
-  middle of Settings' rows, SLEEP and POWER OFF and of Home's tiles hit them in landscape and in
-  portrait, and taps at a target's top edge still hit it (the lift does not overshoot).
-  Checked by hand on hardware (owner, 2026-12-06, combined build `0.20.2+2666403`): passed. Done;
-  to `DONE.md` when the pull request merges.
 
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
@@ -812,24 +699,6 @@ and polling; and on battery with no saved network in reach.
   Acceptance: host test; `idf.py build`. Hand check on the Sticky: a reset or an age on a whole hour
   or day reads without the zero.
 
-## Turning
-
-- [ ] **HUD-053 — The page turns while the device leans.**
-  Found by the owner on 2026-12-06: turned upside down and leaning about 45 degrees in the other
-  plane, the device kept its old orientation. Seeed's rule wanted 0.7 g on one in-plane axis;
-  leaning 45 degrees leaves about 0.71 g in the plane and as much across it, so the reading counted
-  as lying or unknown and the page stayed. `hud::gravity_of` now takes the side down from gravity
-  in the panel's plane alone: at least 0.5 g there (leaning at most 60 degrees from upright) and
-  0.2 g more on one side's axis than on the other's; closer to flat it is face up or down as before.
-  - Depends on nothing.
-  Acceptance: host test (leaning cases on all four sides, flat, halfway between two sides);
-  `idf.py build`. Hand check on the Sticky: on each of the four sides, leaning back and forward
-  about 45 degrees, the page turns; laid within about 30 degrees of flat it keeps its orientation;
-  held near the diagonal between two sides it does not flicker.
-  Hand results (owner, 2026-12-06, combined build `0.20.2+0b90418`, on battery): leaning, the page
-  turns; laid near flat it keeps its orientation, and held near the diagonal it does not flicker.
-  All three passed: done; to `DONE.md` when the pull request merges.
-
 ## Diagnostics
 
 - [ ] **HUD-018 — A screenshot over USB.**
@@ -851,24 +720,3 @@ and polling; and on battery with no saved network in reach.
   events during the transfer still reach the panel. Record the firmware commit, aHerald version, OS
   and times in `DONE.md` (and AH-347 in aHerald's `DONE.md`).
 
-- [ ] **HUD-019 — Show a page and orientation on request over USB.**
-  Driven by aHerald's AH-348 (asked by the owner on 2026-12-04: "expand api a bit to be able to
-  switch pages + orientation, it makes life easier"), so that with HUD-018 any page can be looked at
-  in either orientation without touching the device. Protocol: aHerald's `docs/hud-protocol.md`, "Show
-  a page (USB only)"; fixtures in `test/fixtures/show/`.
-  - The hello names `"show"` in `caps`. `{"show":{"id","page","view","orientation"}}` over USB goes
-    through the event queue like a button: the page as if chosen with the buttons (a wait that covers
-    the screen is acknowledged), the view kept within the page's views, `landscape` / `portrait` held
-    until `auto` or a restart. Once the panel shows it the device answers `{"shown":{…}}`.
-  - Nothing is written to NVS: a restart shows what the buttons last chose. Never over Wi-Fi.
-
-  Acceptance: host tests read the request fixture, take only known values, keep the view within the
-  page, hold the orientation until `auto`, move the page and acknowledge a wait, and write the answer
-  fixture byte for byte; `idf.py build` passes.
-
-  Hand check (still open): device on USB, aHerald from `feature/AH-348-hud-show`.
-  `aherald --hud-show weather --view 1 --orientation portrait --hud-screenshot w.png` with the device
-  standing in landscape: the panel turns to the Weather page's second view in portrait and the PNG
-  matches it; turning the device changes nothing until `aherald --hud-show current --orientation
-  auto`; after a restart the device follows the accelerometer and shows the view its buttons chose.
-  Record the firmware commit, aHerald version, OS and times in `DONE.md`.
