@@ -781,18 +781,31 @@ void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_
             if (bullet != std::string::npos && text_width(lines[i], 2) > width + kFontSpacing * 2) {
                 rest.push_back(lines[i].substr(0, bullet - 1));
                 rest.push_back(lines[i].substr(bullet + 2));
+            } else if (lines[i].rfind("WIND ", 0) == 0 && !rest.empty() &&
+                       rest.back().find(kBullet) != std::string::npos &&
+                       text_width(rest.back() + "  " + lines[i], 2) <= width + kFontSpacing * 2) {
+                // The wind after the range when both fit on one line, so the symbol and
+                // temperature get its height (the owner, 2026-12-07, HUD-057).
+                rest.back() += "  " + lines[i];
             } else {
                 rest.push_back(lines[i]);
             }
         }
-        constexpr int kLine = kFontHeight * 2 + 6;
+        // The age is a note: the smallest text on a short line, so the symbol and temperature keep the
+        // height (the owner, 2026-12-07, HUD-057).
+        const auto small = [](const std::string &line) { return line.rfind("UPDATED ", 0) == 0; };
+        const auto line_height = [&](const std::string &line) { return kFontHeight * (small(line) ? 1 : 2) + 6; };
+        const auto height_of = [&](const std::vector<std::string> &all) {
+            int total = 0;
+            for (const std::string &line : all) total += line_height(line);
+            return total;
+        };
         // No city: the Weather page has it, and the block needs the height (the owner, 2026-12-04).
         const int apart = kFontHeight * 2 / 2;  // half the text height before the room
         const int free = area.y + area.h - kMargin - y - apart;
         // Drop lines from the end before the symbol and temperature get smaller than scale 3.
-        while (rest.size() > 1 && weather_now_height(3) + kMargin + static_cast<int>(rest.size()) * kLine > free)
-            rest.pop_back();
-        const int below = static_cast<int>(rest.size()) * kLine;
+        while (rest.size() > 1 && weather_now_height(3) + kMargin + height_of(rest) > free) rest.pop_back();
+        const int below = height_of(rest);
         int scale = 8;
         while (scale > 2 && (weather_now_width(lines[1], scale) > width ||
                              weather_now_height(scale) + kMargin + below > free))
@@ -801,8 +814,8 @@ void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_
         y += weather_now(canvas, area, y, state.weather->code, lines[1], scale) + kMargin;
         for (const std::string &line : rest) {
             if (line.rfind("ROOM ", 0) == 0) y += apart;
-            centered(canvas, area, y, line, 2);
-            y += kLine;
+            centered(canvas, area, y, line, small(line) ? 1 : 2);
+            y += line_height(line);
         }
         return;
     }

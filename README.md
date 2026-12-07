@@ -34,7 +34,8 @@ run a command. The wire format is aHerald's
   is cut between them, never written smaller than the small text); the folder; then the quota. In both views the quota follows the Quota page's view: its bars; with the pace or
   the graph chosen there, the bars marked where the window's time has got to and the pace in place
   of the reset (`27% -1h30m`); with the figures chosen, a line per window. The Clock and Weather
-  blocks are those of their pages, smaller; the Weather block leaves out the city.
+  blocks are those of their pages, smaller; the Weather block leaves out the city, writes the wind
+  after the day's range when both fit on one line, and the forecast's age, when it is old, small.
 - **Text** from aHerald is drawn in ASCII: Latin letters lose their marks, Russian and Ukrainian
   ones are spelled in Latin ("Добавить" reads "Dobavit"), and any other character is a `?`.
 - **Sessions**: two lines per session: the harness (or, in the second view, its mascot) and the
