@@ -48,6 +48,12 @@ bool Links::take(Transport link, Delivery delivery, int64_t local_ms)
     return true;
 }
 
+int64_t poll_interval_ms(bool external, int failed)
+{
+    (void)failed;
+    return external ? 15'000 : 60'000;
+}
+
 int64_t reconnect_delay_ms(int failures)
 {
     constexpr int64_t kFirstMs = 1'000;

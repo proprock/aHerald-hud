@@ -50,6 +50,10 @@ private:
 // as USB stops being fresh.
 int64_t next_poll_in_ms(int64_t usb_fresh_left_ms, int64_t interval_ms);
 
+// How long to wait between polls: 15 s on the cable; on battery a minute, doubling after two
+// `failed` polls in a row up to 5 minutes, so a host that is asleep or gone costs little (HUD-043).
+int64_t poll_interval_ms(bool external, int failed);
+
 // How long to wait before joining the network again after `failures` attempts in a row failed (0
 // after the connection dropped): growing, so a missing access point is not asked over and over.
 int64_t reconnect_delay_ms(int failures);

@@ -1591,6 +1591,22 @@ void the_radio_sleeps_longer_on_battery()
     CHECK(kListenBeacons * 1024 / 10 >= 900 && kListenBeacons * 1024 / 10 <= 1100);  // about a second
 }
 
+// Polls go out every 15 s on the cable and every minute on battery. On battery, after two failed
+// polls in a row (aHerald not running, the host asleep) the wait doubles up to 5 minutes; a poll
+// that is answered brings the minute back (HUD-043).
+void polls_back_off_while_they_fail_on_battery()
+{
+    CHECK(poll_interval_ms(true, 0) == 15'000);
+    CHECK(poll_interval_ms(true, 50) == 15'000);
+    CHECK(poll_interval_ms(false, 0) == 60'000);
+    CHECK(poll_interval_ms(false, 2) == 60'000);
+    CHECK(poll_interval_ms(false, 3) == 120'000);
+    CHECK(poll_interval_ms(false, 4) == 240'000);
+    CHECK(poll_interval_ms(false, 5) == 300'000);
+    CHECK(poll_interval_ms(false, 1'000'000) == 300'000);
+    CHECK(poll_interval_ms(false, -1) == 60'000);
+}
+
 // --- Wi-Fi reconnection (HUD-002) -------------------------------------------------------------
 
 // After the connection drops the device tries again soon, then less and less often while the access
@@ -4768,6 +4784,7 @@ int main(int argc, char **argv)
         {"a_current_401_stops_polling_until_provisioned_again", a_current_401_stops_polling_until_provisioned_again},
         {"reconnecting_backs_off_to_once_a_minute", reconnecting_backs_off_to_once_a_minute},
         {"the_radio_sleeps_longer_on_battery", the_radio_sleeps_longer_on_battery},
+        {"polls_back_off_while_they_fail_on_battery", polls_back_off_while_they_fail_on_battery},
         {"on_settings_the_buttons_pick_and_change_items", on_settings_the_buttons_pick_and_change_items},
         {"a_new_wait_takes_over_once_and_any_button_returns", a_new_wait_takes_over_once_and_any_button_returns},
         {"a_takeover_whose_wait_ended_does_not_swallow_a_press", a_takeover_whose_wait_ended_does_not_swallow_a_press},
