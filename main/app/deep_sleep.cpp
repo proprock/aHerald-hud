@@ -2,6 +2,8 @@
 
 #include "driver/gpio.h"
 #include "driver/rtc_io.h"
+#include "esp_attr.h"
+#include "esp_rom_sys.h"
 #include "esp_sleep.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -28,6 +30,9 @@ constexpr gpio_num_t kHeld[] = {
     static_cast<gpio_num_t>(PIN_SD_EN),      static_cast<gpio_num_t>(PIN_BUZZER),
 };
 
+// What the wake resumes; RTC memory keeps it through deep sleep.
+RTC_DATA_ATTR uint32_t s_resume = 0;
+
 bool any_button_down()
 {
     for (gpio_num_t pin : kButtons) {
@@ -38,7 +43,7 @@ bool any_button_down()
 
 }  // namespace
 
-esp_err_t deep_sleep_start()
+esp_err_t deep_sleep_start(uint32_t resume)
 {
     // Either would wake it at once: let the display loop see them instead.
     if (gpio_get_level(kCable) != 0 || any_button_down()) return ESP_ERR_INVALID_STATE;
@@ -65,7 +70,37 @@ esp_err_t deep_sleep_start()
     gpio_set_level(static_cast<gpio_num_t>(PIN_BUZZER), 0);
     for (gpio_num_t pin : kHeld) gpio_hold_en(pin);
     gpio_deep_sleep_hold_en();
+    s_resume = resume;
     esp_deep_sleep_start();
+}
+
+esp_err_t power_off()
+{
+    const auto hold = static_cast<gpio_num_t>(PIN_POWER_HOLD);
+    const auto lock = static_cast<gpio_num_t>(PIN_POWER_LOCK);
+    gpio_set_level(static_cast<gpio_num_t>(PIN_BUZZER), 0);
+    gpio_hold_dis(hold);
+    gpio_hold_dis(lock);
+    gpio_set_level(hold, 0);
+    gpio_set_level(lock, 0);
+    esp_rom_delay_us(10);
+    gpio_set_level(lock, 1);
+    esp_rom_delay_us(10);
+    gpio_set_level(lock, 0);
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    // Still here: something else powers the board. Hold it again, as board_init() does.
+    gpio_set_level(hold, 1);
+    gpio_set_level(lock, 1);
+    return ESP_ERR_INVALID_STATE;
+}
+
+std::optional<uint32_t> deep_sleep_resume()
+{
+    const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+    const uint32_t word = s_resume;
+    s_resume = 0;
+    if (cause != ESP_SLEEP_WAKEUP_EXT0 && cause != ESP_SLEEP_WAKEUP_EXT1) return std::nullopt;
+    return word;
 }
 
 void deep_sleep_wait_released()

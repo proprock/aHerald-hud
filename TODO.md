@@ -659,6 +659,41 @@ and polling; and on battery with no saved network in reach.
   round), each answer `about, view N`. The owner then pressed OK on the device: it steps round the
   screens back to About as before; no problem seen. Done; to `DONE.md` when the pull request merges.
 
+- [ ] **HUD-049 — SLEEP and POWER OFF buttons at the bottom of Settings.**
+  Asked by the owner on 2026-12-05: put the device to deep sleep or switch it off by hand.
+  - Two buttons in one row under Settings' items, SLEEP at the left and POWER OFF at the right;
+    UP and DOWN reach them as the items after WI-FI, OK or a tap presses them.
+  - Decided by the owner on 2026-12-05: a second press confirms. The first turns the button into
+    `SLEEP? OK` or `OFF? OK`; the second within 5 s acts; moving away, leaving Settings or 5 s
+    without it cancels.
+  - Decided by the owner on 2026-12-05: on external power both are off and read `UNPLUG FIRST`
+    (the board cannot switch itself off while USB powers it, and the cable would wake it at once).
+  - SLEEP: as HUD-044's sleep, the status bar `SLEEPING SINCE HH:MM`; UP, DOWN, OK or the cable wake
+    it. POWER OFF: the status bar `OFF SINCE HH:MM` (`OFF` without a clock), then POWER_HOLD and
+    POWER_LOCK go low and the board loses power; it comes back as the board's power button brings it.
+    If it is still running 2 s later (the cable came), it holds its power again and logs a problem.
+  - Depends on HUD-044 (deep sleep).
+  Implemented on `feature/HUD-049-sleep-power-off` (2026-12-05): the confirmation in `hud::Nav`
+  (`on_power`, `tick`, `View::armed`, `View::unplug`), the buttons in `settings_lines` and
+  `settings_button`, `off_label`; `app::power_off()` in `main/app/deep_sleep.*`. Host tests and
+  `idf.py build` ran locally; the hand checks below are open.
+  Acceptance: host tests for the confirmation (arm, act, cancel by moving, leaving or time, nothing
+  on the cable), the labels and the buttons' place and taps in both orientations; `idf.py build`.
+  Hand check on the Sticky (defined before implementing): (1) on battery, SLEEP then OK again shows
+  `SLEEPING SINCE` and the current drops; UP wakes it; (2) a single SLEEP press reverts after 5 s
+  and after DOWN; (3) POWER OFF twice shows `OFF SINCE`, the board is off (no USB enumeration after
+  plugging into a charger-only port, no response to UP/DOWN); note what brings it back (OK held,
+  the cable); (4) on the cable both read `UNPLUG FIRST` and do nothing; (5) taps on both buttons do
+  the same as OK.
+  Hand results so far (owner, 2026-12-05, on battery, combined build with HUD-043 step 7, HUD-044
+  and HUD-050): POWER OFF twice switches the board off (after the fix that pulses POWER_LOCK as
+  Seeed's `demo_power.cpp` does); OK held for about 2 s brings it back. SLEEP in portrait on Clock
+  wakes back to Clock in portrait (after the resume word). On 2026-12-06 (owner, combined
+  build with HUD-050's lift): a single SLEEP press reverts after 5 s and after DOWN (2), on the
+  cable both read `UNPLUG FIRST` (4), taps on both act as OK (5). Open: the current in sleep.
+  SLEEP for about an hour (owner, 2026-12-06): `LAST 1H26M -17MAH -12MA` over the whole battery
+  run, the sleep and the time awake around it; at most 12 mA on average (see HUD-044).
+
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
   held full ages faster. The BQ25616 charger's EN_BAT_CHGn (GPIO 39, `PIN_BAT_CHG_EN`, active low) is

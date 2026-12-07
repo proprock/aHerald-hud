@@ -15,6 +15,8 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
   (power-up, bus, 30 ms polling and the coordinate transform); finished strokes go to a queue for
   the display loop instead of being classified there, and between strokes it waits for the GT911's
   INT line instead of polling (HUD-043).
+- `main/app/deep_sleep.cpp`: the power-off sequence (POWER_HOLD low, then a 10 us pulse on
+  POWER_LOCK) follows `examples/esp-idf/peripherals/main/demo_power.cpp` (HUD-049).
 - `components/button` (Espressif's button component as shipped there; Apache-2.0, see its
   `license.txt`): with the local patches its `LOCAL_PATCHES.md` lists.
 - `main/seeed/`: `board`, `canvas`, `font`, `pin_config.h`, `sticky_buttons`, `sticky_buzzer`,

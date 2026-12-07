@@ -78,7 +78,7 @@ run a command. The wire format is aHerald's
   [docs/privacy.md](docs/privacy.md). Weather data by Open-Meteo.com, place names by GeoNames, both
   CC BY 4.0.
 - **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
-  refused or aHerald needs newer firmware, and says which of those it is. Six items: the mascots on
+  refused or aHerald needs newer firmware, and says which of those it is. Six items and two buttons: the mascots on
   the pages, on by default; the wait sound, which OK steps round OFF, LOW, MID, HIGH, HIGH by
   default (OFF keeps the Needs-you page, only without the beep), each step playing its beep; the click
   sound, off by default (on: a soft, short tick for each press of UP, DOWN or OK and each tap or
@@ -86,7 +86,12 @@ run a command. The wire format is aHerald's
   80 % and again only from 60 %, so it does not stand at 100 %; OFF charges to full); the city for
   the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart
-  from the Wi-Fi settings, so provisioning again keeps them.
+  from the Wi-Fi settings, so provisioning again keeps them. Below the items, in one row, the SLEEP
+  and POWER OFF buttons (HUD-049), reached with UP and DOWN after WI-FI or tapped: a first press
+  turns one into `SLEEP? OK` or `OFF? OK`, a second within 5 s acts, anything else lets it go.
+  SLEEP sleeps as on battery out of reach (UP, DOWN, OK or the cable wake it); POWER OFF shows
+  `OFF SINCE HH:MM` and lets the board's power go. On external power both read `UNPLUG FIRST` and do
+  nothing.
   Laid out after pocketplay's settings screen (HUD-036): a framed row each under the status bar, the
   name at the left and the value at the right, the selected item dark; a tap acts on the row it
   hits, a tap beside the rows does nothing; what is wrong shows below. The link and the token are on

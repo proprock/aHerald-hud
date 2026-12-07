@@ -9,6 +9,8 @@
 
 #include "clock.h"
 #include "nav.h"
+#include "orientation.h"
+#include "pages.h"
 
 namespace hud {
 
@@ -37,5 +39,18 @@ private:
 // The status bar's middle while the device sleeps: "SLEEPING SINCE HH:MM" (the time it fell asleep),
 // "SLEEPING" when the time is unknown.
 std::string sleeping_label(const std::optional<WallTime> &time);
+
+// What a wake from deep sleep resumes (HUD-049): the page and the orientation it showed, kept in
+// one word of RTC memory, which deep sleep keeps and a power cycle does not.
+struct Resume {
+    Page page = Page::Home;
+    Orientation orientation = Orientation::Landscape;
+};
+uint32_t encode_resume(const Resume &resume);
+// Empty for a word that encode_resume() did not make (RTC memory after a power cycle).
+std::optional<Resume> decode_resume(uint32_t word);
+
+// The same when switching off (HUD-049): "OFF SINCE HH:MM", "OFF" when the time is unknown.
+std::string off_label(const std::optional<WallTime> &time);
 
 }  // namespace hud
