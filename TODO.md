@@ -541,6 +541,8 @@ and polling; and on battery with no saved network in reach.
   aHerald and swipe down: the data comes within a few seconds. (3) When the Weather page says how old its
   forecast is, a swipe down brings a fresh one and the age goes away. (4) A
   swipe down while Needs you covers the screen only acknowledges it.
+  Hand results (owner, 2026-12-07, combined build `0.20.2+58f14a1`): (1) and (2) work. Open: (3)
+  and (4).
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
