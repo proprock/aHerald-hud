@@ -116,14 +116,21 @@ void rotate_into(const Canvas &frame, Canvas &panel, Orientation orientation)
 
 Gravity gravity_of(float x, float y, float z)
 {
-    // Seeed's classify_orientation in sticky_imu.cpp, on the raw reading.
-    constexpr float kThresholdG = 0.70F;
+    // The side down follows gravity in the panel's plane alone (HUD-053), so a device that leans up
+    // to 60 degrees from upright still turns; Seeed's classify_orientation in sticky_imu.cpp wanted
+    // 0.7 g on one axis, which a device upside down and leaning 45 degrees back never gives.
+    constexpr float kEdgeG = 0.5F;   // in the plane: leaning at most 60 degrees from upright
+    constexpr float kMarginG = 0.2F; // one side's axis carries this much more than the other's
+    constexpr float kFaceG = 0.7F;
     const float ax = std::fabs(x);
     const float ay = std::fabs(y);
-    const float az = std::fabs(z);
-    if (az >= kThresholdG && az > ax && az > ay) return z >= 0 ? Gravity::FaceUp : Gravity::FaceDown;
-    if (ax >= kThresholdG && ax > ay) return x < 0 ? Gravity::ArrowDown : Gravity::ArrowUp;
-    if (ay >= kThresholdG && ay > ax) return y < 0 ? Gravity::ArrowRight : Gravity::ArrowLeft;
+    if (std::hypot(x, y) < kEdgeG) {
+        if (std::fabs(z) >= kFaceG) return z >= 0 ? Gravity::FaceUp : Gravity::FaceDown;
+        return Gravity::Unknown;
+    }
+    if (ax >= kEdgeG && ax >= ay + kMarginG) return x < 0 ? Gravity::ArrowDown : Gravity::ArrowUp;
+    if (ay >= kEdgeG && ay >= ax + kMarginG) return y < 0 ? Gravity::ArrowRight : Gravity::ArrowLeft;
+    // Halfway between two sides.
     return Gravity::Unknown;
 }
 
@@ -153,9 +160,10 @@ Orientation Settler::feed(const Reading &reading, int64_t ms)
     return shown_;
 }
 
-int turn_poll_ms(bool external, bool settling)
+int turn_poll_ms(bool external, bool settling, bool still)
 {
-    return external || settling ? 100 : 1000;
+    if (external || settling) return 100;
+    return still ? 2000 : 500;
 }
 
 }  // namespace hud

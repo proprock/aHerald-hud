@@ -1,0 +1,10 @@
+{
+  "sessions": [
+    {"id": "d1000001", "harness": "claude", "name": "Near the limit", "folder": "aHerald", "state": "working", "since": -120}
+  ],
+  "usage": {
+    "claude": {"five_hour": {"used": 98, "resets": 600}, "seven_day": {"used": 100, "resets": 90000}},
+    "codex": {"five_hour": {"used": 0, "resets": 18000}, "seven_day": {"used": 55}}
+  },
+  "usage_display": "used"
+}

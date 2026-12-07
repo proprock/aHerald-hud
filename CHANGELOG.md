@@ -15,6 +15,9 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 ### Changed
 
 - OK held acts after 0.8 s instead of 2 s (HUD-041).
+- The release image is one `aherald-hud-vX.Y.Z.bin` written at 0x0 again, and the settings moved
+  after the app (NVS at 0x800000, the app's room from 1.5 to 8 MB), so the image never covers them
+  (HUD-039). A Sticky on 0.20.2 or older moves its settings by hand once: README, Install.
 
 ## [0.20.2] - 2026-12-04
 

@@ -1,5 +1,6 @@
 #include "wifi_link.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -23,6 +24,7 @@
 #include "model.h"
 #include "networks.h"
 #include "settings.h"
+#include "sleep.h"
 #include "sticky_charger.h"
 
 namespace app {
@@ -33,6 +35,7 @@ constexpr char kTag[] = "wifi_link";
 constexpr EventBits_t kConnected = BIT0;
 constexpr EventBits_t kDropped = BIT1;  // the link went down, or a join failed
 constexpr EventBits_t kRequest = BIT2;  // the Wi-Fi screen asked for a scan or a join (HUD-035)
+constexpr EventBits_t kRefresh = BIT3;  // a swipe down asked for fresh data now (HUD-056)
 constexpr int kTimeoutMs = 5000;
 constexpr int kJoinMs = 15'000;
 constexpr uint16_t kMaxHeard = 32;
@@ -43,7 +46,8 @@ std::string s_joined;
 std::string s_url;
 std::string s_token;
 char s_problem[64] = "";
-std::atomic<int64_t> s_poll_ms{-1};  // local time of the last poll aHerald answered (HUD-046)
+std::atomic<int64_t> s_poll_ms{-1};
+std::atomic<int> s_failed_rounds{0};  // the task's count, for the sleep rule (HUD-044)  // local time of the last poll aHerald answered (HUD-046)
 bool s_started = false;
 
 // The Wi-Fi screen's request and its answer, guarded by s_lock (HUD-035).
@@ -108,8 +112,25 @@ esp_err_t failed(Started &started, const char *stage, esp_err_t result)
     return result;
 }
 
-// One poll; the body is bounded by the snapshot cap.
-void poll_once()
+// How the radio sleeps between beacons: every one on the cable, by the listen interval on battery
+// (HUD-043); set only when it changes.
+void set_sleep(bool external)
+{
+    static std::optional<hud::WifiSleep> s_set;
+    const hud::WifiSleep sleep = hud::wifi_sleep(external);
+    if (s_set == sleep) return;
+    const esp_err_t result =
+        esp_wifi_set_ps(sleep == hud::WifiSleep::EveryBeacon ? WIFI_PS_MIN_MODEM : WIFI_PS_MAX_MODEM);
+    if (result != ESP_OK) {
+        debug_problem("wifi power save", result);
+        return;
+    }
+    s_set = sleep;
+}
+
+// One poll; the body is bounded by the snapshot cap. True when aHerald answered with data or a
+// confirmation.
+bool poll_once()
 {
     std::string url = s_url;
     while (!url.empty() && url.back() == '/') url.pop_back();
@@ -120,7 +141,8 @@ void poll_once()
     config.timeout_ms = kTimeoutMs;
     config.disable_auto_redirect = true;
     esp_http_client_handle_t client = esp_http_client_init(&config);
-    if (client == nullptr) return;
+    if (client == nullptr) return false;
+    bool answered = false;
     const std::string authorization = "Bearer " + s_token;
     esp_http_client_set_header(client, "Authorization", authorization.c_str());
     const esp_err_t opened = esp_http_client_open(client, 0);
@@ -139,9 +161,11 @@ void poll_once()
             body.resize(static_cast<size_t>(total));
             model_apply(hud::parse_message(body), Source::WiFi);
             s_poll_ms = now_ms();
+            answered = true;
         } else if (status == 204) {
             model_confirm(Source::WiFi, rev);
             s_poll_ms = now_ms();
+            answered = true;
         } else if (status == 401) {
             model_refused(Source::WiFi);
             debug_problem("poll: HTTP 401");
@@ -151,6 +175,7 @@ void poll_once()
         }
     }
     esp_http_client_cleanup(client);
+    return answered;
 }
 
 // What a scan heard; nothing when it failed.
@@ -182,6 +207,8 @@ bool join(const hud::Network &network)
     std::strncpy(reinterpret_cast<char *>(config.sta.password), network.psk.c_str(),
                  sizeof config.sta.password);
     config.sta.threshold.authmode = network.psk.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+    // Used only while the radio sleeps by the listen interval, on battery (HUD-043).
+    config.sta.listen_interval = hud::kListenBeacons;
     if (esp_wifi_set_config(WIFI_IF_STA, &config) != ESP_OK) return false;
     xEventGroupClearBits(s_events, kConnected | kDropped);
     if (esp_wifi_connect() != ESP_OK) return false;
@@ -267,8 +294,15 @@ void task(void *)
 {
     // Rounds of scanning that found nothing to join, in a row: asked less and less often (HUD-002).
     int failures = 0;
+    // Polls in a row that aHerald did not answer: on battery they come less often (HUD-043).
+    hud::PollBackoff polls;
     while (true) {
         serve_request();
+        if ((xEventGroupClearBits(s_events, kRefresh) & kRefresh) != 0) {
+            // A swipe down: join or poll now, and from then on as if nothing had failed.
+            polls.on_refresh();
+            failures = 0;
+        }
         if ((xEventGroupGetBits(s_events) & kConnected) == 0) {
             set_joined("");
             if (networks_copy().list.empty()) {
@@ -279,23 +313,27 @@ void task(void *)
             if (!join_one()) {
                 const int64_t delay = hud::reconnect_delay_ms(failures);
                 failures = failures < 1000 ? failures + 1 : failures;
-                xEventGroupWaitBits(s_events, kRequest, pdFALSE, pdFALSE, pdMS_TO_TICKS(delay));
+                s_failed_rounds.store(failures);
+                xEventGroupWaitBits(s_events, kRequest | kRefresh, pdFALSE, pdFALSE, pdMS_TO_TICKS(delay));
                 continue;
             }
-            failures = 0;
         }
+        // Joined, here or from the Wi-Fi screen: the next loss starts counting again.
+        failures = 0;
+        s_failed_rounds.store(0);
         if (model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty() &&
             !s_token.empty()) {
             // A network joined from the device before aHerald was provisioned over USB: no poll.
-            poll_once();
+            polls.on_poll(poll_once());
         }
         bool external = true;
         sticky_charger_read(external);
+        set_sleep(external);
         // While USB is fresh, wake when it stops being so: after the cable is pulled, the first poll
         // then confirms the data before it goes stale (AH-342). A dropped link wakes it at once.
         const int64_t wait =
-            hud::next_poll_in_ms(model_usb_fresh_left_ms(), external ? 15'000 : 60'000);
-        xEventGroupWaitBits(s_events, kDropped | kRequest, pdFALSE, pdFALSE, pdMS_TO_TICKS(wait));
+            hud::next_poll_in_ms(model_usb_fresh_left_ms(), polls.interval_ms(external));
+        xEventGroupWaitBits(s_events, kDropped | kRequest | kRefresh, pdFALSE, pdFALSE, pdMS_TO_TICKS(wait));
         xEventGroupClearBits(s_events, kDropped);
     }
 }
@@ -337,7 +375,8 @@ esp_err_t start_radio()
     result = esp_wifi_start();
     if (result != ESP_OK) return failed(started, "esp_wifi_start", result);
     started.running = true;
-    // The radio sleeps between beacons; the poll interval sets how often it wakes for real.
+    // The radio sleeps between beacons; the poll interval sets how often it wakes for real. The
+    // task sets how long it sleeps, by the power (HUD-043).
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
     if (xTaskCreate(task, "wifi_link", 8192, nullptr, 4, nullptr) != pdPASS) {
         return failed(started, "poll task", ESP_ERR_NO_MEM);
@@ -361,6 +400,11 @@ bool ask(Ask what, const std::string &ssid, std::optional<std::string> psk)
 }
 
 }  // namespace
+
+void wifi_link_refresh()
+{
+    if (s_started) xEventGroupSetBits(s_events, kRefresh);
+}
 
 esp_err_t wifi_link_start()
 {
@@ -413,6 +457,11 @@ const char *wifi_link_problem() { return s_problem; }
 bool wifi_link_connected()
 {
     return s_events != nullptr && (xEventGroupGetBits(s_events) & kConnected) != 0;
+}
+
+bool wifi_link_out_of_reach()
+{
+    return s_events != nullptr && !wifi_link_connected() && hud::out_of_reach(s_failed_rounds.load());
 }
 
 std::optional<int> wifi_link_rssi()

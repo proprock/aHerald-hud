@@ -1,0 +1,14 @@
+{
+  "sessions": [
+    {"id": "a1000001", "harness": "claude", "name": "aherald-hud session smoke test with long", "folder": "aHerald-hud", "state": "needs_you", "since": -50},
+    {"id": "a1000002", "harness": "codex", "name": "Refactor the wifi link, its retry rules", "folder": "very-long-folder-name-for-the-hud-check", "state": "working", "since": -200},
+    {"id": "a1000003", "harness": "claude", "name": "Short", "folder": "aHerald", "state": "working", "since": -700},
+    {"id": "a1000004", "harness": "goose", "name": "hud-snapshot-session-name-without-spaces", "state": "done", "since": -1500},
+    {"id": "a1000005", "harness": "other", "folder": "repos/aHerald_hud/main/core/blocks", "state": "idle", "since": -4000}
+  ],
+  "usage": {
+    "claude": {"five_hour": {"used": 23, "resets": 9000}, "seven_day": {"used": 41, "resets": 300000}},
+    "codex": {"five_hour": {"used": 7, "resets": 12000}, "seven_day": {"used": 12, "resets": 400000}}
+  },
+  "usage_display": "remain"
+}

@@ -57,17 +57,21 @@ struct DebugInfo {
     bool external = false;
     bool charging = true;   // on the cable, whether eco charge lets it charge (HUD-045)
     std::string run;        // the run on battery (HUD-043)
+    std::string probe;      // the probe build's touch panel averages (HUD-043 step 8)
     // Problems
     std::vector<LoggedProblem> problems;  // the newest first
     size_t problems_total = 0;
 };
 
-constexpr int kDebugPages = 3;
+constexpr int kDebugPages = 2;
+// Marks a line of a debug page as a heading inside it, drawn as large as the page's title.
+constexpr char kDebugHeading = '\x01';
 
-// The lines of debug page `page` (0 the system, 1 the link and the battery, 2 the problems), its
-// title first; OK steps through them after About's own view (HUD-046). `links` are link_lines()
-// (the link and the token's state, HUD-048), `data_age_ms` is how old the data is (none without),
-// `local_ms` the time now.
+// The lines of debug page `page`, its title first: 0 the system, with the battery and the link under
+// their own headings (lines starting with kDebugHeading), 1 the log of problems; OK steps through
+// them after About's own view (HUD-046, HUD-052). `links` are link_lines() (the link and the
+// token's state, HUD-048), `data_age_ms` is how old the data is (none without), `local_ms` the time
+// now.
 std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std::vector<std::string> &links,
                                      std::optional<int64_t> data_age_ms, int64_t local_ms);
 

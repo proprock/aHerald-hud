@@ -13,6 +13,7 @@
 #include "draw.h"
 #include "font.h"
 #include "mascot.h"
+#include "sleep.h"
 #include "text.h"
 #include "weather.h"
 
@@ -109,7 +110,9 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     const int icon_y = middle - kIconHeight / 2;
     const bool stale = state.freshness(local_ms) == Freshness::Stale;
     if (stale) {
-        text(canvas, x, text_y, "STALE " + format_duration(state.silent_ms(local_ms) / 1000), kScale);
+        const std::string age = "STALE " + format_duration(state.silent_ms(local_ms) / 1000);
+        text(canvas, x, text_y, age, kScale);
+        x += text_width(age, kScale) + 12;
     } else if (transport == Transport::WiFi) {
         wifi_icon(canvas, x, icon_y);
         x += kIconWidth + 12;
@@ -122,12 +125,6 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
         x += text_width(none, kScale) + 12;
     }
 
-    // Middle: the time, HH:MM, when it is known (HUD-015).
-    if (const auto time = wall_time(state, device.clock, device.utc_offset, local_ms)) {
-        const std::string hhmm = clock_lines(time).front();
-        text(canvas, area.x + (area.w - text_width(hhmm, kScale)) / 2, text_y, hhmm, kScale);
-    }
-
     // Right: the charge, the battery before it, and on external power a bolt while it may charge,
     // a plug while eco charge holds it off (HUD-045).
     const std::string charge =
@@ -136,8 +133,27 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
     text(canvas, right, text_y, charge, kScale);
     right -= 8 + 38;
     battery_icon(canvas, right, middle - 10, power.percent);
-    if (power.external && power.charging) bolt_icon(canvas, right - 6 - 12, middle - 11);
-    if (power.external && !power.charging) plug_icon(canvas, right - 6 - 12, middle - 11);
+    if (power.external) {
+        right -= 6 + 12;
+        if (power.charging) bolt_icon(canvas, right, middle - 11);
+        if (!power.charging) plug_icon(canvas, right, middle - 11);
+    }
+
+    // Middle: the time, HH:MM, when it is known (HUD-015); falling asleep, SLEEPING SINCE and the
+    // time instead (HUD-044), smaller when it does not fit between the ends. Centred on the bar
+    // when it fits there, else in the room between them.
+    const auto time = wall_time(state, device.clock, device.utc_offset, local_ms);
+    if (!time && !device.asleep && !device.off) return;
+    const std::string label = device.off      ? off_label(time)
+                              : device.asleep ? sleeping_label(time)
+                                              : clock_lines(time).front();
+    const int room_left = x;
+    const int room_right = right - 12;
+    const int scale = fit(label, kScale, room_right - room_left);
+    const int width = text_width(label, scale);
+    int label_x = area.x + (area.w - width) / 2;
+    if (label_x < room_left || label_x + width > room_right) label_x = room_left + (room_right - room_left - width) / 2;
+    text(canvas, label_x, middle - kFontHeight * scale / 2, label, scale);
 }
 
 void footer_more(Canvas &canvas, const Rect &area, int y, size_t hidden, GrayLevel ink)
@@ -244,13 +260,57 @@ void needs_you(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64
 
 // A band per agent with its mascot and its bar rows, or (second view) each agent's heading and
 // lines written large (HUD-016).
-void quota(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t now, bool mascots, int view)
+// The burn graph (HUD-054): a cell per agent and window, the agents in rows and their windows side
+// by side standing wide, all four in a column standing tall; an agent without windows writes its
+// lines across its row.
+void burn_graphs(Canvas &canvas, const Rect &body, const Snapshot &snapshot, const BurnLog &burn, int64_t now)
+{
+    const int agents = static_cast<int>(std::min<size_t>(snapshot.usage.size(), 2));
+    const bool wide = body.w >= body.h;
+    const int rows = wide ? agents : 2 * agents;
+    const int row_h = body.h / std::max(1, rows);
+    for (int a = 0; a < agents; ++a) {
+        const Quota &q = snapshot.usage[static_cast<size_t>(a)];
+        for (int window = 0; window < 2; ++window) {
+            const int row = wide ? a : 2 * a + window;
+            const int col_w = wide ? body.w / 2 : body.w;
+            const Rect cell{body.x + (wide ? window * col_w : 0) + 2 * kMargin, body.y + row * row_h + kMargin,
+                            col_w - 4 * kMargin, row_h - 2 * kMargin};
+            const bool windows = q.five_hour.present || q.seven_day.present;
+            if (!windows) {
+                if (window == 1) continue;
+                int y = cell.y;
+                std::vector<std::string> lines = quota_lines(q, snapshot.show_remaining, now);
+                lines.insert(lines.begin(), quota_heading(q));
+                for (const std::string &line : lines) {
+                    if (y + kFontHeight * 3 > cell.y + cell.h) break;
+                    text(canvas, cell.x, y, line, fit(line, 3, body.w - 4 * kMargin));
+                    y += kFontHeight * 3 + 12;
+                }
+                continue;
+            }
+            burn_graph(canvas, cell, q, window, burn.points(q.agent, window), now);
+        }
+        if (a + 1 < agents) {
+            const int y = body.y + (wide ? a + 1 : 2 * (a + 1)) * row_h;
+            canvas.draw_line(body.x + kMargin, y, body.x + body.w - kMargin, y);
+        }
+    }
+}
+
+void quota(Canvas &canvas, const Rect &body, const Snapshot &snapshot, const BurnLog &burn, int64_t now,
+           bool mascots, int view)
 {
     if (snapshot.usage.empty()) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO QUOTA YET", 5);
         return;
     }
-    if (view == 1) {
+    const QuotaStyle style = quota_style(view);
+    if (style == QuotaStyle::Graph) {
+        burn_graphs(canvas, body, snapshot, burn, now);
+        return;
+    }
+    if (style == QuotaStyle::Lines) {
         int y = body.y + 2 * kMargin;
         for (const Quota &q : snapshot.usage) {
             if (y + kFontHeight * 5 > body.y + body.h) break;
@@ -269,7 +329,7 @@ void quota(Canvas &canvas, const Rect &body, const Snapshot &snapshot, int64_t n
     const size_t count = std::min<size_t>(snapshot.usage.size(), 2);
     for (size_t i = 0; i < count; ++i) {
         const Rect band = quota_band(body, i, count);
-        quota_agent(canvas, band, snapshot.usage[i], snapshot.show_remaining, now, mascots);
+        quota_agent(canvas, band, snapshot.usage[i], snapshot.show_remaining, now, mascots, style);
         if (i + 1 < count) {
             canvas.draw_line(band.x + kMargin, band.y + band.h - 1, band.x + band.w - kMargin,
                              band.y + band.h - 1);
@@ -448,13 +508,24 @@ void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
 {
     int bottom = area.y + kStatusBarHeight;
     for (size_t i = 0; i < lines.size(); ++i) {
-        const Rect row = settings_row(area, static_cast<int>(i));
         const bool selected = lines[i].rfind("> ", 0) == 0;
+        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+        if (static_cast<int>(i) >= kSettingRows) {
+            // SLEEP and POWER OFF (HUD-049): a framed button each, the label centred.
+            const Rect button = settings_button(area, static_cast<int>(i) - kSettingRows);
+            const std::string label = lines[i].substr(2);
+            fill(canvas, button, GrayLevel::Black);
+            if (!selected) fill(canvas, Rect{button.x + 2, button.y + 2, button.w - 4, button.h - 4}, GrayLevel::White);
+            const int scale = fit(label, 3, button.w - 24);
+            text(canvas, button.x + (button.w - text_width(label, scale)) / 2,
+                 button.y + (button.h - kFontHeight * scale) / 2, label, scale, ink);
+            continue;
+        }
+        const Rect row = settings_row(area, static_cast<int>(i));
         const std::string line = lines[i].substr(2);
         const size_t colon = line.find(": ");
         const std::string name = line.substr(0, colon);
         const std::string value = colon == std::string::npos ? "" : line.substr(colon + 2);
-        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
         fill(canvas, row, GrayLevel::Black);
         if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
         const int name_scale = fit(name, 3, row.w * 2 / 3);
@@ -525,6 +596,14 @@ Rect settings_row(const Rect &area, int i)
     // The items from the top; the lines about the links are on About (HUD-048).
     constexpr int kRow = kFontHeight * 3 + 26;
     return Rect{area.x + kMargin, area.y + kStatusBarHeight + 12 + i * kRow, area.w - 2 * kMargin, kRow - 6};
+}
+
+Rect settings_button(const Rect &area, int i)
+{
+    // As tall as a row, side by side at the bottom of the page.
+    const int h = settings_row(area, 0).h;
+    const int w = (area.w - 3 * kMargin) / 2;
+    return Rect{area.x + kMargin + i * (w + kMargin), area.y + area.h - kMargin - h, w, h};
 }
 
 Rect wifi_row(const Rect &area, int i)
@@ -610,8 +689,16 @@ int tap_target(const View &view, const Rect &area, int x, int y)
 {
     if (view.page == Page::Home && !view.takeover) return home_tile_at(area, x, y);
     if (view.page == Page::Settings && view.wifi == WifiStep::Off && !view.city && !view.takeover) {
-        for (int i = 0; i < kSettingItems; ++i) {
+        for (int i = 0; i < kSettingRows; ++i) {
             if (contains(settings_row(area, i), x, y)) return i;
+        }
+        // A button takes the room above it up to the rows and under it down to the panel's edge too
+        // (HUD-049).
+        const Rect last = settings_row(area, kSettingRows - 1);
+        for (int i = 0; i < 2; ++i) {
+            const Rect button = settings_button(area, i);
+            const int top = last.y + last.h + 1;
+            if (contains(Rect{button.x, top, button.w, area.y + area.h - top}, x, y)) return kSleepItem + i;
         }
         return -1;
     }
@@ -758,15 +845,31 @@ void home(Canvas &canvas, const Rect &area, const HudState &state, Transport tra
 }
 
 // A debug page (HUD-046): its title at 3 on every screen, then its lines from the left at one size,
-// 3 when every line fits the width at it, else 2 with a line that still does not fit wrapped.
+// 3 when every line fits the width at it, else 2 with a line that still does not fit wrapped; a
+// heading inside the page (HUD-052) as large as the title, with a gap above it.
 constexpr int kDebugGap = 10;
 constexpr int kDebugTitleScale = 3;
 
-int debug_body_scale(const std::vector<std::string> &lines, int width)
+bool is_heading(const std::string &line) { return !line.empty() && line[0] == kDebugHeading; }
+
+// A line's parts as drawn, and the scale they are drawn at.
+std::vector<std::string> debug_parts(const std::string &line, int width, int body_scale, int &scale)
 {
-    int scale = 3;
-    for (size_t i = 1; i < lines.size(); ++i) scale = std::min(scale, std::max(2, fit(lines[i], 3, width)));
-    return scale;
+    if (is_heading(line)) {
+        const std::string heading = line.substr(1);
+        scale = fit(heading, kDebugTitleScale, width);
+        return {heading};
+    }
+    scale = body_scale;
+    return lines_of(line, chars_in(width, scale));
+}
+
+// The height a line takes with the gap after it; a heading has another gap above it.
+int debug_room(const std::string &line, int width, int body_scale)
+{
+    int scale = body_scale;
+    const int parts = static_cast<int>(debug_parts(line, width, body_scale, scale).size());
+    return parts * (kFontHeight * scale + kDebugGap) + (is_heading(line) ? kDebugGap : 0);
 }
 
 // The top of a screen's first line under the title.
@@ -775,9 +878,53 @@ int debug_lines_top(const Rect &body)
     return body.y + kMargin + kFontHeight * kDebugTitleScale + 2 * kDebugGap;
 }
 
+// The size of a debug page's lines: 3 when every line fits the width at it and the whole page fits
+// one screen, else 2 (HUD-052: the system page stays on one screen standing wide).
+int debug_body_scale(const std::vector<std::string> &lines, const Rect &body)
+{
+    const int width = body.w - 2 * kMargin;
+    int y = debug_lines_top(body);
+    for (size_t i = 1; i < lines.size(); ++i) {
+        if (!is_heading(lines[i]) && fit(lines[i], 3, width) < 3) return 2;
+        y += debug_room(lines[i], width, 3) - (i == 1 && is_heading(lines[i]) ? kDebugGap : 0);
+    }
+    return y - kDebugGap <= body.y + body.h - kMargin ? 3 : 2;
+}
+
+// Draws lines[from, to) from (x, y) in `width`; a heading that does not start the run has a gap
+// above it.
+void debug_run(Canvas &canvas, int x, int y, int width, const std::vector<std::string> &lines, size_t from,
+               size_t to, int body_scale)
+{
+    for (size_t i = from; i < to; ++i) {
+        int scale = body_scale;
+        const std::vector<std::string> parts = debug_parts(lines[i], width, body_scale, scale);
+        if (is_heading(lines[i]) && i != from) y += kDebugGap;
+        for (const std::string &part : parts) {
+            text(canvas, x, y, part, scale);
+            y += kFontHeight * scale + kDebugGap;
+        }
+    }
+}
+
 void debug_page(Canvas &canvas, const Rect &body, const std::vector<std::string> &lines, int screen)
 {
     if (lines.empty()) return;
+    const size_t split = debug_column_split(lines, body);
+    if (split > 0) {
+        // Two columns standing wide: the title's part and the parts after it on the left, the last
+        // part, the least important, at the right, its heading level with the title (the owner,
+        // 2026-12-06).
+        const int half = body.w / 2;
+        const int width = half - 2 * kMargin;
+        text(canvas, body.x + kMargin, body.y + kMargin, lines[0], fit(lines[0], kDebugTitleScale, width));
+        debug_run(canvas, body.x + kMargin, debug_lines_top(body), width, lines, 1, split, 2);
+        // The last heading level with the title, its lines level with the title's.
+        const std::string heading = lines[split].substr(1);
+        text(canvas, body.x + half + kMargin, body.y + kMargin, heading, fit(heading, kDebugTitleScale, width));
+        debug_run(canvas, body.x + half + kMargin, debug_lines_top(body), width, lines, split + 1, lines.size(), 2);
+        return;
+    }
     const int width = body.w - 2 * kMargin;
     const std::vector<size_t> starts = debug_screen_starts(lines, body);
     const int count = static_cast<int>(starts.size());
@@ -785,16 +932,9 @@ void debug_page(Canvas &canvas, const Rect &body, const std::vector<std::string>
     std::string title = lines[0];
     if (count > 1) title += " " + std::to_string(shown + 1) + "/" + std::to_string(count);
     text(canvas, body.x + kMargin, body.y + kMargin, title, fit(title, kDebugTitleScale, width));
-    const int scale = debug_body_scale(lines, width);
-    const int height = kFontHeight * scale;
     const size_t end = shown + 1 < count ? starts[static_cast<size_t>(shown) + 1] : lines.size();
-    int y = debug_lines_top(body);
-    for (size_t i = starts[static_cast<size_t>(shown)]; i < end; ++i) {
-        for (const std::string &part : lines_of(lines[i], chars_in(width, scale))) {
-            text(canvas, body.x + kMargin, y, part, scale);
-            y += height + kDebugGap;
-        }
-    }
+    debug_run(canvas, body.x + kMargin, debug_lines_top(body), width, lines, starts[static_cast<size_t>(shown)], end,
+              debug_body_scale(lines, body));
 }
 
 // The About page (HUD-023), in the owner's layout: "aHerald HUD" large in the middle of the top
@@ -823,7 +963,7 @@ void about_page(Canvas &canvas, const Rect &body, const HudState &state, const s
     for (size_t i = 0; i < lines.size(); ++i) block += kFontHeight * (i == 0 ? large : small) + kGap;
     // The hint at what OK steps to, small under the lines (HUD-046).
     const std::string dot = std::string(" ") + kBullet + " ";
-    const std::string hint = "OK: SYSTEM" + dot + "LINK" + dot + "PROBLEMS";
+    const std::string hint = "OK: SYSTEM" + dot + "LOG";
     const int hint_scale = fit(hint, 2, width);
     block += kGap + kFontHeight * hint_scale;
     // Centred in the room under the title; in portrait, where that leaves a tall gap, half as far
@@ -1212,7 +1352,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
         break;
     case Screen::Settings:
-        settings_page(canvas, area, state, settings_lines(device, view.setting));
+        settings_page(canvas, area, state, settings_lines(device, view.setting, view.armed, view.unplug));
         break;
     case Screen::Agent:
         agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots,
@@ -1226,7 +1366,8 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
                  device.prefs.mascots && device.prefs.view(Page::Sessions, stand_of(area)) == 1);
         break;
     case Screen::Quota:
-        quota(canvas, body, *state.snapshot(), now, device.prefs.mascots, device.prefs.view(Page::Quota, stand_of(area)));
+        quota(canvas, body, *state.snapshot(), state.burn(), now, device.prefs.mascots,
+              device.prefs.view(Page::Quota, stand_of(area)));
         break;
     case Screen::Debug: {
         const std::vector<std::string> links = link_lines(state, transport, local_ms, device);
@@ -1248,25 +1389,45 @@ void render(Canvas &canvas, const HudState &state, const View &view, Transport t
            local_ms, power, device);
 }
 
-std::vector<size_t> debug_screen_starts(const std::vector<std::string> &lines, const Rect &body)
+namespace {
+
+std::vector<size_t> single_column_starts(const std::vector<std::string> &lines, const Rect &body)
 {
     std::vector<size_t> starts{1};
     const int width = body.w - 2 * kMargin;
-    const int scale = debug_body_scale(lines, width);
-    const int height = kFontHeight * scale;
+    const int body_scale = debug_body_scale(lines, body);
     const int top = debug_lines_top(body);
     const int bottom = body.y + body.h - kMargin;
     int y = top;
     for (size_t i = 1; i < lines.size(); ++i) {
-        const int parts = static_cast<int>(lines_of(lines[i], chars_in(width, scale)).size());
-        const int room = parts * (height + kDebugGap) - kDebugGap;
-        if (y + room > bottom && i != starts.back()) {
+        // A heading starting a screen takes no gap above it.
+        const int room = debug_room(lines[i], width, body_scale) - (is_heading(lines[i]) && y == top ? kDebugGap : 0);
+        if (y + room - kDebugGap > bottom && i != starts.back()) {
             starts.push_back(i);
             y = top;
+            y += debug_room(lines[i], width, body_scale) - (is_heading(lines[i]) ? kDebugGap : 0);
+            continue;
         }
-        y += parts * (height + kDebugGap);
+        y += room;
     }
     return starts;
+}
+
+}  // namespace
+
+size_t debug_column_split(const std::vector<std::string> &lines, const Rect &body)
+{
+    if (body.w <= body.h) return 0;
+    for (size_t i = lines.size(); i-- > 2;) {
+        if (is_heading(lines[i])) return single_column_starts(lines, body).size() > 1 ? i : 0;
+    }
+    return 0;
+}
+
+std::vector<size_t> debug_screen_starts(const std::vector<std::string> &lines, const Rect &body)
+{
+    if (debug_column_split(lines, body) > 0) return {1};
+    return single_column_starts(lines, body);
 }
 
 }  // namespace hud

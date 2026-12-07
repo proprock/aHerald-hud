@@ -15,6 +15,8 @@
 // Settings are not on it. Going Home selects the tile of the page left. A new wait takes the screen
 // over once; any button acknowledges it and shows the page that was on before.
 
+#include <cstdint>
+#include <optional>
 #include <string>
 
 #include <vector>
@@ -38,7 +40,13 @@ enum class Action {
     ClearCity,   // no city: the weather is off
     ScanWifi,    // list the networks around (HUD-035)
     JoinWifi,    // join View::wifi_ssid, with View::keyboard.typed when View::with_password
+    Refresh,     // poll aHerald and ask for the forecast now (HUD-056)
+    Sleep,       // deep sleep now, confirmed on Settings (HUD-049)
+    PowerOff,    // switch the board off, confirmed on Settings
 };
+
+// How long a first press on SLEEP or POWER OFF waits for the second (HUD-049).
+constexpr int64_t kArmMs = 5'000;
 
 // The Wi-Fi screen over Settings (HUD-035): what a scan heard, the keyboard for a password, the
 // join under way, and how it went.
@@ -71,6 +79,8 @@ struct View {
     bool joined = false;            // how the last join went
     int debug = -1;                 // the debug page open over About, -1 none (HUD-046)
     int log = 0;                    // the problems' screen, taken modulo their count
+    int armed = -1;                 // SLEEP or POWER OFF after a first press, -1 none (HUD-049)
+    bool unplug = false;            // on external power: both are off
 
     View() = default;
     View(Page page_) : page(page_) {}  // NOLINT: a page alone is a view without takeover
@@ -101,11 +111,25 @@ public:
     void on_wifi_scan(std::vector<Listed> heard);
     // A join asked from the Wi-Fi screen ended.
     void on_wifi_join(bool joined);
+    // Whether external power is in: SLEEP and POWER OFF do nothing then (HUD-049).
+    void on_power(bool external);
+    // The local time, before presses and on every pass; true when a first press on SLEEP or POWER
+    // OFF ran out (kArmMs) and the page changed.
+    bool tick(int64_t now_ms);
     // A swipe up: Home, as OK held.
     void go_home(const HudState &state);
+    // A swipe down (HUD-056): Action::Refresh, or nothing when it only acknowledged a wait that
+    // covered the screen.
+    Action refresh(const HudState &state);
     // Shows `page` on a request over USB (HUD-019), as if chosen with the buttons; it also
     // acknowledges a wait that covers the screen.
     void show(Page page);
+    // On About, opens its view `view` on a request over USB (HUD-051, aHerald's AH-361): 0 About,
+    // 1 the system page, 2 the log (HUD-052), then the log's later screens, counted round as DOWN
+    // does. Returns false on any other page, whose views live in Prefs.
+    bool show_view(int view);
+    // About's view as show_view numbers it, for the answer; nullopt on any other page.
+    std::optional<int> own_view() const;
     View view(const HudState &state) const;
     Page page() const { return page_; }
 
@@ -141,6 +165,10 @@ private:
     bool with_password_ = false;
     Keyboard keyboard_;
     bool joined_ = false;
+    int armed_ = -1;
+    int64_t armed_ms_ = 0;
+    int64_t now_ms_ = 0;
+    bool external_ = false;
 };
 
 }  // namespace hud

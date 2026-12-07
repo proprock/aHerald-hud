@@ -27,15 +27,18 @@
 #include "nav.h"
 #include "networks.h"
 #include "orientation.h"
+#include "pace.h"
 #include "prefs.h"
 #include "blocks.h"
 #include "buttons.h"
+#include "burn.h"
 #include "draw.h"
 #include "font.h"
 #include "refresh.h"
 #include "render.h"
 #include "shot.h"
 #include "show.h"
+#include "sleep.h"
 #include "text.h"
 #include "touch.h"
 #include "weather.h"
@@ -646,6 +649,12 @@ void text_is_folded_to_ascii_and_durations_are_compact()
     CHECK(format_duration(720) == "12m");
     CHECK(format_duration(3 * 3600 + 5 * 60) == "3h05m");
     CHECK(format_duration(2 * 86400 + 4 * 3600) == "2d4h");
+    // A smaller unit of zero is left out (HUD-055).
+    CHECK(format_duration(2 * 3600) == "2h");
+    CHECK(format_duration(2 * 3600 + 59) == "2h");
+    CHECK(format_duration(3 * 86400) == "3d");
+    CHECK(format_duration(3 * 86400 + 3599) == "3d");
+    CHECK(format_duration(3 * 86400 + 3600) == "3d1h");
 }
 
 // Russian and Ukrainian letters read in Latin (HUD-027): soft and hard signs drop, a capital
@@ -1036,6 +1045,178 @@ Orientation hold(Settler &settler, Gravity gravity, int64_t from, int64_t to, fl
     return shown;
 }
 
+// The pace of a five-hour window against an even burn (HUD-054): the time gone, and the figure
+// after it: 0 on pace, how long before its reset the quota runs out, or the use at the reset.
+void a_window_burns_at_a_pace()
+{
+    const int64_t reset = 100'000;
+    const auto at = [&](int64_t gone_s, int used) {
+        Window w;
+        w.present = true;
+        w.used = used;
+        w.has_resets = true;
+        w.resets = reset;
+        return pace_of(w, kFiveHourS, reset - kFiveHourS + gone_s);
+    };
+    // 1:30 gone, 70 % used: at that rate it runs out after 2:08, 2:51 before the reset.
+    const BurnPace fast = at(5400, 70);
+    CHECK(fast.timed && fast.known && !fast.on_pace);
+    CHECK(std::fabs(fast.time_share - 0.3) < 1e-9);
+    CHECK(pace_text(fast) == "-2h51m");
+    // 2:30 gone, 50 % used: on pace.
+    const BurnPace even = at(9000, 50);
+    CHECK(even.on_pace && pace_text(even) == "0");
+    // 3:00 gone, 50 % used: 83 % at the reset.
+    const BurnPace slow = at(10800, 50);
+    CHECK(slow.known && !slow.on_pace && slow.projected == 83 && pace_text(slow) == "~83%");
+    CHECK(pace_text(at(10800, 0)) == "~0%");
+    // Shown as the part left, the use at the reset reads as what is left then.
+    CHECK(pace_text(slow, true) == "~17%" && pace_text(fast, true) == "-2h51m" && pace_text(even, true) == "0");
+    // Within the first 5 % the time bar holds but no figure.
+    const BurnPace early = at(600, 4);
+    CHECK(early.timed && !early.known && pace_text(early).empty());
+    // Without a reset time, or past it, nothing.
+    Window untimed;
+    untimed.present = true;
+    untimed.used = 50;
+    CHECK(!pace_of(untimed, kFiveHourS, 0).timed);
+    CHECK(!at(kFiveHourS + 10, 50).timed);
+    CHECK(window_seconds(0) == kFiveHourS && window_seconds(1) == kSevenDayS);
+}
+
+Snapshot burning(int64_t now, int used_5h, int64_t resets_5h)
+{
+    Snapshot s;
+    s.now = now;
+    Quota q;
+    q.agent = "claude";
+    q.five_hour.present = true;
+    q.five_hour.used = used_5h;
+    q.five_hour.has_resets = true;
+    q.five_hour.resets = resets_5h;
+    s.usage.push_back(q);
+    return s;
+}
+
+// The log keeps a sample when a window is first seen and when its use changes; a reset starts it
+// again; it stays bounded (HUD-054).
+void the_burn_log_keeps_each_change_of_a_window()
+{
+    BurnLog log;
+    log.feed(burning(1000, 10, 18'000));
+    log.feed(burning(1100, 10, 18'000));
+    log.feed(burning(1200, 12, 18'030));  // the reset moved a little: the same window
+    const auto &points = log.points("claude", 0);
+    CHECK(points.size() == 2);
+    CHECK(points.size() == 2 && points[1].t == 1200 && points[1].used == 12);
+    CHECK(log.points("claude", 1).empty() && log.points("codex", 0).empty());
+    // The window reset: a new one.
+    log.feed(burning(20'000, 1, 38'000));
+    CHECK(log.points("claude", 0).size() == 1 && log.points("claude", 0)[0].used == 1);
+    // Its use fell without the reset moving: a new one too.
+    log.feed(burning(20'100, 3, 38'000));
+    log.feed(burning(20'200, 0, 38'000));
+    CHECK(log.points("claude", 0).size() == 1 && log.points("claude", 0)[0].used == 0);
+    // Bounded, the first and the last kept.
+    BurnLog rising;
+    for (int i = 0; i <= 300; ++i) rising.feed(burning(i * 10, i, 50'000));
+    const auto &kept = rising.points("claude", 0);
+    CHECK(kept.size() <= BurnLog::kMaxPoints && kept.size() > BurnLog::kMaxPoints / 2);
+    CHECK(!kept.empty() && kept.front().used == 0 && kept.back().used == 300);
+    for (size_t i = 1; i < kept.size(); ++i) CHECK(kept[i].t > kept[i - 1].t);
+}
+
+// The state feeds the log with each snapshot.
+void the_state_logs_the_burn()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    CHECK(state.burn().points("claude", 0).size() == 1);
+    CHECK(state.burn().points("claude", 1).size() == 1);
+    CHECK(state.burn().points("codex", 0).size() == 1);
+    CHECK(state.burn().points("codex", 1).empty());
+    // Heartbeats count as data: one after a break resumes the log.
+    const int64_t later = fixture("sessions-and-quota.json").now + BurnLog::kGapS + 60;
+    state.on_heartbeat(later, kNow + 1000);
+    CHECK(state.burn().points("claude", 0).size() == 2 && state.burn().points("claude", 0).back().gap);
+}
+
+// A sharp rise is a step: 20 % within 10 minutes after an even burn; an even burn has none.
+void a_sharp_rise_is_a_step()
+{
+    const int64_t start = 0;
+    std::vector<BurnPoint> even;
+    for (int i = 0; i <= 40; ++i) even.push_back({i * 180, i});  // 1 % every 3 minutes
+    CHECK(burn_steps(even, start, kFiveHourS).empty());
+    std::vector<BurnPoint> stepped = even;
+    for (int i = 1; i <= 4; ++i) stepped.push_back({40 * 180 + i * 150, 40 + 8 * i});
+    const std::vector<size_t> steps = burn_steps(stepped, start, kFiveHourS);
+    CHECK(steps.size() == 1);
+    CHECK(steps.size() == 1 && stepped[steps[0]].t > 40 * 180);
+    // An hour without data, 20 % more after it: as fast as before, so no step; the rate counts
+    // the time between the samples, not the quarter of an hour, and a break ends a run.
+    for (bool marked : {true, false}) {
+        std::vector<BurnPoint> resumed = even;
+        resumed.push_back({40 * 180 + 3600, 60, marked});
+        resumed.push_back({40 * 180 + 3700, 61});
+        CHECK(burn_steps(resumed, start, kFiveHourS).empty());
+    }
+}
+
+// A break in the data (HUD-054): ten minutes and more without a snapshot or a heartbeat. The log
+// ends the samples before it where the data stopped and marks the first after it; the graph leaves
+// the break empty.
+void a_break_in_the_data_leaves_a_gap()
+{
+    BurnLog log;
+    log.feed(burning(1000, 10, 18'000));
+    log.seen(1200);  // a heartbeat
+    log.feed(burning(1200 + BurnLog::kGapS + 1, 20, 18'000));
+    const auto &points = log.points("claude", 0);
+    CHECK(points.size() == 3);
+    if (points.size() == 3) {
+        CHECK(points[1].t == 1200 && points[1].used == 10 && !points[1].gap);
+        CHECK(points[2].used == 20 && points[2].gap);
+    }
+    // A heartbeat after a break resumes at the same use.
+    BurnLog quiet;
+    quiet.feed(burning(1000, 10, 18'000));
+    quiet.seen(1000 + BurnLog::kGapS + 5);
+    const auto &resumed = quiet.points("claude", 0);
+    CHECK(resumed.size() == 2 && resumed.back().gap && resumed.back().used == 10);
+    // Shorter silences are no break; a heartbeat within it keeps the log as it was.
+    BurnLog steady;
+    steady.feed(burning(1000, 10, 18'000));
+    steady.seen(1000 + BurnLog::kGapS - 5);
+    steady.feed(burning(1000 + 2 * BurnLog::kGapS - 10, 11, 18'000));
+    CHECK(steady.points("claude", 0).size() == 2 && !steady.points("claude", 0).back().gap);
+    // The graph's runs: from each break to the next.
+    const std::vector<BurnPoint> runs = {{0, 1}, {100, 2}, {2000, 5, true}, {2100, 6}, {5000, 9, true}};
+    const auto segments = burn_segments(runs);
+    CHECK(segments.size() == 3);
+    if (segments.size() == 3) {
+        CHECK(segments[0].first == 0 && segments[0].second == 2);
+        CHECK(segments[1].first == 2 && segments[1].second == 4);
+        CHECK(segments[2].first == 4 && segments[2].second == 5);
+    }
+    CHECK(burn_segments({}).empty());
+}
+
+// Quota's views: bars, pace, graph, text; the Dashboard shows the pace and the graph as a mark on
+// its bars and the text as lines (HUD-054).
+void the_quota_view_sets_the_dashboards_quota()
+{
+    CHECK(view_count(Page::Quota) == 4);
+    CHECK(quota_style(0) == QuotaStyle::Bars);
+    CHECK(quota_style(1) == QuotaStyle::Pace);
+    CHECK(quota_style(2) == QuotaStyle::Graph);
+    CHECK(quota_style(3) == QuotaStyle::Lines);
+    CHECK(dashboard_quota_style(0) == QuotaStyle::Bars);
+    CHECK(dashboard_quota_style(1) == QuotaStyle::Marker);
+    CHECK(dashboard_quota_style(2) == QuotaStyle::Marker);
+    CHECK(dashboard_quota_style(3) == QuotaStyle::Lines);
+}
+
 void the_side_down_follows_the_axis_that_carries_gravity()
 {
     CHECK(gravity_of(-0.98F, 0.1F, 0.1F) == Gravity::ArrowDown);
@@ -1046,6 +1227,20 @@ void the_side_down_follows_the_axis_that_carries_gravity()
     CHECK(gravity_of(0, 0, -1) == Gravity::FaceDown);
     // Halfway between two sides, neither carries 0.7 g.
     CHECK(gravity_of(-0.6F, -0.6F, 0) == Gravity::Unknown);
+}
+
+// Leaning up to 60 degrees from upright, the side down still counts (HUD-053): upside down and
+// leaning 45 degrees back, gravity splits evenly between the panel's plane and its face.
+void the_side_down_counts_while_the_device_leans()
+{
+    CHECK(gravity_of(0.71F, 0, 0.71F) == Gravity::ArrowUp);
+    CHECK(gravity_of(-0.6F, 0.05F, -0.8F) == Gravity::ArrowDown);
+    CHECK(gravity_of(0.05F, -0.55F, 0.83F) == Gravity::ArrowRight);
+    CHECK(gravity_of(0, 0.5F, -0.86F) == Gravity::ArrowLeft);
+    // Within 30 degrees of lying flat it lies.
+    CHECK(gravity_of(0.45F, 0, 0.89F) == Gravity::FaceUp);
+    // Leaning, and halfway between two sides: neither.
+    CHECK(gravity_of(0.45F, 0.45F, 0.77F) == Gravity::Unknown);
 }
 
 void a_new_orientation_shows_once_the_device_stood_still_in_it()
@@ -1189,6 +1384,55 @@ void sessions_rows_show_the_name_and_folder()
             CHECK(all.black(100, kStatusBarHeight + kSessionRowHeight + kSessionRowHeight / 2, w - 100,
                             kSessionRowHeight / 2 - 2) == 0);
         }
+    }
+}
+
+// A name and folder too long for one line go onto two: the name wraps, the folder at the right of
+// the second line beside the name's rest; what still does not fit is cut and marked; one label alone
+// wraps onto two lines (HUD-028).
+void a_long_name_and_folder_take_two_lines()
+{
+    using Lines = std::vector<std::pair<std::string, std::string>>;
+    CHECK((name_and_folder("Fix the build", "aHerald", 30) == Lines{{"Fix the build", "aHerald"}}));
+    CHECK((name_and_folder("aherald-hud session smoke test", "aHerald-hud", 30) ==
+           Lines{{"aherald-hud session smoke test", ""}, {"", "aHerald-hud"}}));
+    CHECK((name_and_folder(std::string(40, 'x'), std::string(40, 'y'), 30) ==
+           Lines{{std::string(30, 'x'), ""}, {std::string(10, 'x'), std::string(17, 'y') + ".."}}));
+    CHECK((name_and_folder("aherald-hud session smoke test with a long name too", "aHerald-hud", 32) ==
+           Lines{{"aherald-hud session smoke test", ""}, {"with a long name too", "aHerald-hud"}}));
+    CHECK((name_and_folder("hud-snapshot-session-name", "", 18) == Lines{{"hud-snapshot-", ""}, {"session-name", ""}}));
+    CHECK((name_and_folder("Fix the long build now please", "", 10) == Lines{{"Fix the", ""}, {"long bui..", ""}}));
+    CHECK((name_and_folder("", "repos/aHerald_hud", 10) == Lines{{"", "repos/"}, {"", "aHerald_.."}}));
+    CHECK(name_and_folder("", "", 30).empty());
+}
+
+// On Sessions a name and folder too long for one line draw the folder on a second line inside the
+// row, in either orientation (HUD-028, seen in portrait with the folder lost).
+void a_long_session_label_draws_the_folder_on_a_second_line()
+{
+    Snapshot full = fixture("sessions-and-quota.json");
+    full.sessions[0].name = "aherald-hud session smoke test with a long name too";
+    full.sessions[0].folder = "aHerald-hud";
+    Snapshot no_folder = full;
+    no_folder.sessions[0].folder.clear();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const auto drawn = [&](const Snapshot &snapshot) {
+            HudState state;
+            state.on_snapshot(snapshot, kNow);
+            Image image(w, h);
+            render(image.canvas, state, View{Page::Sessions}, Transport::Usb, kNow, Power{}, Device{});
+            return image;
+        };
+        const Image all = drawn(full);
+        all.save("sessions-long-label-" + std::to_string(w));
+        const Image folderless = drawn(no_folder);
+        const int top = kStatusBarHeight;
+        // The second line, under the first line of the name: the folder is drawn there.
+        CHECK(!same(all, folderless, w / 2, top + 66, w / 2, 12));
+        // Nothing reaches the row's rule.
+        CHECK(all.black(0, top + kSessionRowHeight - 6, w, 4) == 0);
     }
 }
 
@@ -1461,6 +1705,158 @@ std::vector<size_t> short_capacities(int w, int h)
             stride * static_cast<size_t>(h) - 1};
 }
 
+// A state whose quota burned evenly, then jumped (HUD-054): Claude's five hours rise 1 % every
+// five minutes with a 25-minute break in the data, then 10 % within ten minutes; its week rises
+// slowly.
+HudState burned_state()
+{
+    HudState state;
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    const int64_t end = snapshot.now;
+    for (int k = 0; k <= 30; ++k) {
+        if (k >= 10 && k < 15) continue;  // the break
+        snapshot.now = end - 9000 + 300 * k;
+        snapshot.usage[0].five_hour.used = k <= 26 ? k : 26 + 4 * (k - 26);
+        snapshot.usage[0].seven_day.used = 30 + k / 4;
+        state.on_snapshot(snapshot, kNow);
+    }
+    return state;
+}
+
+// Each of Quota's views, and the Dashboard's quota after each, draw inside the frame in black and
+// white in both orientations; the pace's rows stay in their band (HUD-054).
+void the_quota_views_draw_inside_their_frame()
+{
+    const HudState state = burned_state();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const std::string stand = w > h ? "landscape" : "portrait";
+        Device device;
+        device.prefs.mascots = false;
+        for (int view = 0; view < view_count(Page::Quota); ++view) {
+            for (Page page : {Page::Quota, Page::Dashboard}) {
+                for (int dash = 0; dash < (page == Page::Dashboard ? 2 : 1); ++dash) {
+                    Device shown = device;
+                    if (dash == 1) shown.prefs = change_both(shown.prefs, Page::Dashboard);
+                    Image image(w, h);
+                    render(image.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                    image.save((page == Page::Quota ? "quota-view" : dash ? "dashboard-lines-quota" : "dashboard-quota") +
+                               std::to_string(view) + "-" + stand);
+                    CHECK(image.only_black_and_white());
+                    for (size_t capacity : short_capacities(w, h)) {
+                        Short frame(w, h, capacity);
+                        render(frame.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                        CHECK(frame.beyond_untouched());
+                    }
+                }
+            }
+            device.prefs = change_both(device.prefs, Page::Quota);
+        }
+        const Rect body{0, kStatusBarHeight, w, h - kStatusBarHeight};
+        for (size_t i = 0; i < 2; ++i) {
+            const Rect band = quota_band(body, i, 2);
+            const Rect bars = quota_bars_area(band, i == 0 ? "claude" : "codex", false, QuotaStyle::Pace);
+            CHECK(inside(bars, band));
+            CHECK(inside(pace_bar(bars, 1, kQuotaScale), bars));
+        }
+    }
+}
+
+// An account billed by budget alone (an enterprise plan): Claude's spend, `used` of `limit`.
+Snapshot budget(const std::string &used, const std::string &limit, double percent)
+{
+    Snapshot snapshot = fixture("spend-and-status.json");
+    Spend &spend = snapshot.usage[0].spend;
+    spend.used = used;
+    spend.limit = limit;
+    spend.percent = percent;
+    return snapshot;
+}
+
+// A budget alone, short or long, draws in every Quota view, both of the Dashboard's and Home inside
+// the frame in black and white, in both orientations (HUD-054); its line keeps inside its block.
+void a_budget_alone_draws_in_every_quota_view()
+{
+    const auto tile_of = [](Page page) {
+        size_t i = 0;
+        while (i < static_cast<size_t>(kTileCount) && kTiles[i] != page) ++i;
+        return i;
+    };
+    for (const Snapshot &snapshot : {budget("40.00", "100.00", 40), budget("12345.67", "100000.00", 12.35)}) {
+        HudState state;
+        state.on_snapshot(snapshot, kNow);
+        const bool shortish = snapshot.usage[0].spend.used == "40.00";
+        CHECK(home_hints(state, Transport::Usb, Device{}, kNow)[tile_of(Page::Quota)] ==
+              (shortish ? "CLAUDE 40%" : "CLAUDE 12.35%"));
+        // Nothing to log: the burn graph has no samples for it.
+        CHECK(state.burn().points("claude", 0).empty() && state.burn().points("claude", 1).empty());
+        for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+            const int w = frame_width(orientation);
+            const int h = frame_height(orientation);
+            const std::string stand = w > h ? "landscape" : "portrait";
+            Device device;
+            device.prefs.mascots = false;
+            for (int view = 0; view < view_count(Page::Quota); ++view) {
+                for (Page page : {Page::Quota, Page::Dashboard, Page::Home}) {
+                    for (int dash = 0; dash < (page == Page::Dashboard ? 2 : 1); ++dash) {
+                        Device shown = device;
+                        if (dash == 1) shown.prefs = change_both(shown.prefs, Page::Dashboard);
+                        Image image(w, h);
+                        render(image.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                        if (shortish) {
+                            image.save(std::string(page == Page::Quota ? "budget-quota-view"
+                                                   : page == Page::Home ? "budget-home-view"
+                                                   : dash ? "budget-dashboard-lines-quota" : "budget-dashboard-quota") +
+                                       std::to_string(view) + "-" + stand);
+                        }
+                        CHECK(image.only_black_and_white());
+                        for (size_t capacity : short_capacities(w, h)) {
+                            Short frame(w, h, capacity);
+                            render(frame.canvas, state, View{page}, Transport::Usb, kNow, Power{}, shown);
+                            CHECK(frame.beyond_untouched());
+                        }
+                        if (page != Page::Dashboard) continue;
+                        // Claude's block keeps its quota: nothing between it and the divider.
+                        const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h});
+                        const Rect bars = block_bars(l.claude);
+                        const int right = l.claude.x + l.claude.w;
+                        if (l.codex.x > right) {
+                            const int divider = right + (l.codex.x - right) / 2;
+                            CHECK(image.black(right, bars.y, divider - right, bars.h) == 0);
+                        }
+                        // At the block's foot, except as lines under the session's on the lines view.
+                        if (!(dash == 1 && quota_style(view) == QuotaStyle::Lines)) {
+                            CHECK(image.black(l.claude.x, bars.y, l.claude.w, bars.h) > 50);
+                        }
+                    }
+                }
+                device.prefs = change_both(device.prefs, Page::Quota);
+            }
+        }
+    }
+    // The plan goes before the line is made smaller: kept where it fits, left out where not.
+    const Spend spend = budget("40.00", "100.00", 40).usage[0].spend;
+    CHECK(spend_row_text(spend, kQuotaScale, 700) == "enterprise: SPEND 40.00 / 100.00 USD");
+    CHECK(spend_row_text(spend, kBlockScale, 376) == "SPEND 40.00 / 100.00 USD");
+    // The bar shows the share spent: 40 % of it on Quota's bars and pace views.
+    HudState state;
+    state.on_snapshot(budget("40.00", "100.00", 40), kNow);
+    const Rect body{0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight};
+    for (int view : {0, 1}) {
+        Device device;
+        device.prefs.mascots = false;
+        for (int i = 0; i < view; ++i) device.prefs = change_both(device.prefs, Page::Quota);
+        Image image;
+        render(image.canvas, state, View{Page::Quota}, Transport::Usb, kNow, Power{}, device);
+        const QuotaStyle style = quota_style(view);
+        // The spend's rows keep their place whatever the view: a line, then its bar.
+        const Rect bar = window_bar(quota_bars_area(quota_band(body, 0, 2), "claude", false, style), 1,
+                                    kQuotaScale);
+        CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 40 / 100);
+    }
+}
+
 void drawing_never_writes_past_a_short_canvas()
 {
     Snapshot working = fixture("sessions-and-quota.json");
@@ -1581,6 +1977,48 @@ void a_current_401_stops_polling_until_provisioned_again()
     CHECK(!restarted.polling_stopped());
 }
 
+// On battery the joined radio listens to one beacon in ten, about once a second; on the cable to
+// every one, so a poll is answered quickly (HUD-043).
+void the_radio_sleeps_longer_on_battery()
+{
+    CHECK(wifi_sleep(true) == WifiSleep::EveryBeacon);
+    CHECK(wifi_sleep(false) == WifiSleep::ListenInterval);
+    CHECK(kListenBeacons * 1024 / 10 >= 900 && kListenBeacons * 1024 / 10 <= 1100);  // about a second
+}
+
+// Polls go out every 15 s on the cable and every minute on battery. On battery, after two failed
+// polls in a row (aHerald not running, the host asleep) the wait doubles up to 5 minutes; a poll
+// that is answered brings the minute back (HUD-043).
+void polls_back_off_while_they_fail_on_battery()
+{
+    CHECK(poll_interval_ms(true, 0) == 15'000);
+    CHECK(poll_interval_ms(true, 50) == 15'000);
+    CHECK(poll_interval_ms(false, 0) == 60'000);
+    CHECK(poll_interval_ms(false, 2) == 60'000);
+    CHECK(poll_interval_ms(false, 3) == 120'000);
+    CHECK(poll_interval_ms(false, 4) == 240'000);
+    CHECK(poll_interval_ms(false, 5) == 300'000);
+    CHECK(poll_interval_ms(false, 1'000'000) == 300'000);
+    CHECK(poll_interval_ms(false, -1) == 60'000);
+}
+
+// Polls that aHerald does not answer stretch the wait on battery; an answer, or a swipe down,
+// brings the minute back (HUD-043, HUD-056).
+void a_refresh_ends_the_poll_backoff()
+{
+    PollBackoff polls;
+    CHECK(polls.interval_ms(false) == 60'000);
+    for (int i = 0; i < 4; ++i) polls.on_poll(false);
+    CHECK(polls.interval_ms(false) == 240'000);
+    CHECK(polls.interval_ms(true) == 15'000);
+    polls.on_refresh();
+    CHECK(polls.interval_ms(false) == 60'000);
+    for (int i = 0; i < 2000; ++i) polls.on_poll(false);
+    CHECK(polls.interval_ms(false) == 300'000);
+    polls.on_poll(true);
+    CHECK(polls.interval_ms(false) == 60'000);
+}
+
 // --- Wi-Fi reconnection (HUD-002) -------------------------------------------------------------
 
 // After the connection drops the device tries again soon, then less and less often while the access
@@ -1665,11 +2103,15 @@ void presses_and_gestures_click_when_the_click_sound_is_on()
         CHECK(click_for(off, button) == Click::None);
         CHECK(click_for(on, button) == (button == Button::LongOk ? Click::Long : Click::Short));
     }
-    for (GestureKind gesture : {GestureKind::Tap, GestureKind::Home, GestureKind::Next, GestureKind::Previous}) {
+    for (GestureKind gesture : {GestureKind::Tap, GestureKind::Home, GestureKind::Next, GestureKind::Previous,
+                                GestureKind::Refresh}) {
         CHECK(click_for(off, gesture) == Click::None);
         CHECK(click_for(on, gesture) == Click::Short);
     }
     CHECK(click_for(on, GestureKind::None) == Click::None);
+    // A finger held still sounds as OK held (HUD-056).
+    CHECK(click_for(on, GestureKind::Hold) == Click::Long);
+    CHECK(click_for(off, GestureKind::Hold) == Click::None);
     CHECK(click_ms(Click::None) == 0);
     CHECK(click_ms(Click::Short) == 20);
     CHECK(click_ms(Click::Long) == 70);
@@ -1744,7 +2186,7 @@ void ok_on_a_ring_page_switches_its_view_and_the_choice_is_kept()
     CHECK(prefs.view(Page::Sessions, wide) == 0);
     prefs = change_view(prefs, Page::Sessions, wide);
     CHECK(prefs.view(Page::Sessions, wide) == 1 && prefs.view(Page::Agent, wide) == 0);
-    for (Page page : {Page::Agent, Page::Dashboard, Page::Quota}) {
+    for (Page page : {Page::Agent, Page::Dashboard}) {
         CHECK(view_count(page) == 2);
         CHECK(change_view(change_view(prefs, page, wide), page, wide).view(page, wide) == prefs.view(page, wide));
     }
@@ -2232,13 +2674,15 @@ void a_dashboard_agent_without_a_session_says_so()
     CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 7 / 100);
 }
 
-// The second view writes each agent as lines: agent, name and state; the folder; the quota lines.
+// The second view writes each agent as lines: agent, name and state; the folder; the quota lines
+// while Quota shows its figures (HUD-054).
 void the_dashboard_second_view_writes_agents_as_lines()
 {
     HudState state;
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     Device device;
     device.prefs = change_both(device.prefs, Page::Dashboard);
+    for (int i = 0; i < 3; ++i) device.prefs = change_both(device.prefs, Page::Quota);
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
@@ -2419,7 +2863,8 @@ void settings_lists_the_items_and_the_link()
     // The items only; the lines about the links are on About (HUD-048).
     const std::vector<std::string> items = settings_lines(device, 1);
     const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
-                                               "  ECO CHARGE: ON", "  CITY: NONE", "  WI-FI: NOT JOINED"};
+                                               "  ECO CHARGE: ON", "  CITY: NONE", "  WI-FI: NOT JOINED",
+                                               "  SLEEP",          "  POWER OFF"};
     CHECK(items == expected);
     CHECK((link_lines(state, Transport::Usb, kNow + 12'000, device) ==
            std::vector<std::string>{"LINK: USB", "TOKEN: SET"}));
@@ -2548,14 +2993,114 @@ void a_touch_maps_back_to_the_upright_page_in_every_orientation()
     }
 }
 
-// The accelerometer is read every 100 ms on the cable or while a turn settles, once a second on
-// battery otherwise (HUD-043).
+// The accelerometer is read every 100 ms on the cable or while a turn settles; on battery every
+// 500 ms while the device is in use and every 2 s while it lies still (HUD-043).
 void the_accelerometer_is_read_less_often_on_battery()
 {
-    CHECK(turn_poll_ms(true, false) == 100);
-    CHECK(turn_poll_ms(true, true) == 100);
-    CHECK(turn_poll_ms(false, true) == 100);
-    CHECK(turn_poll_ms(false, false) == 1000);
+    CHECK(turn_poll_ms(true, false, false) == 100);
+    CHECK(turn_poll_ms(true, true, true) == 100);
+    CHECK(turn_poll_ms(false, true, true) == 100);
+    CHECK(turn_poll_ms(false, false, false) == 500);
+    CHECK(turn_poll_ms(false, false, true) == 2000);
+}
+
+// On battery the CPU may run slow only after 5 s without movement; never on the cable, nor before
+// the accelerometer's first reading (HUD-043).
+void the_cpu_slows_after_five_still_seconds_on_battery()
+{
+    Pace pace;
+    CHECK(!pace.slow(false, 0));
+    for (int64_t ms = 0; ms <= 6000; ms += 1000) pace.feed({0.0F, 0.0F, 1.0F}, ms);
+    CHECK(!pace.slow(false, 4999));
+    CHECK(pace.slow(false, 5000));
+    CHECK(!pace.slow(true, 6000));
+}
+
+// A movement or an input makes it fast at once and restarts the 5 s; sensor noise does not.
+void movement_or_input_makes_the_cpu_fast_at_once()
+{
+    Pace pace;
+    pace.feed({0.0F, 0.0F, 1.0F}, 0);
+    pace.feed({0.02F, 0.0F, 1.0F}, 1000);  // noise
+    CHECK(pace.slow(false, 6000));
+    pace.feed({0.12F, 0.0F, 1.0F}, 6000);  // picked up
+    CHECK(!pace.slow(false, 6000));
+    CHECK(!pace.slow(false, 10999));
+    CHECK(pace.slow(false, 11000));
+    pace.input(12000);
+    CHECK(!pace.slow(false, 12000));
+    CHECK(pace.slow(false, 17000));
+}
+
+// Active and still alternate in the log: still once 5 s pass without movement or input, active
+// again with the cause, and how long it was active (HUD-043).
+void the_pace_reports_each_change_between_active_and_still()
+{
+    Pace pace;
+    for (int64_t ms = 0; ms <= 6000; ms += 1000) pace.feed({0.0F, 0.0F, 1.0F}, ms);
+    CHECK(pace.take_change(false, 4000).empty());
+    CHECK(pace.take_change(false, 5000) == "STILL AFTER 5S");
+    CHECK(pace.take_change(false, 6000).empty());
+    pace.feed({0.3F, 0.0F, 1.0F}, 7000);
+    CHECK(pace.take_change(false, 7000) == "ACTIVE MOTION");
+    pace.feed({0.3F, 0.0F, 1.0F}, 8000);
+    CHECK(pace.take_change(false, 12000) == "STILL AFTER 5S");
+    pace.input(13000);
+    CHECK(pace.take_change(false, 13000) == "ACTIVE INPUT");
+    pace.input(20000);
+    CHECK(pace.take_change(false, 25000) == "STILL AFTER 12S");
+    CHECK(pace.take_change(true, 26000) == "ACTIVE CABLE");
+    CHECK(pace.take_change(true, 40000).empty());
+}
+
+// The probe's variants take turns of 4 minutes on battery; each is averaged after 90 s and logged
+// once when its period ends (HUD-043).
+void the_probe_turns_through_its_variants_and_logs_each_period()
+{
+    PowerProbe probe;
+    CHECK(probe.line().empty());
+    const int drawn[] = {-71, -59, -70, -72};
+    std::vector<std::pair<int64_t, std::string>> cycles;
+    for (int64_t ms = 0; ms <= 960000; ms += 1000) {
+        const int expected = static_cast<int>((ms / 240000) % 4);
+        const ProbeVariant variant = probe.update(ms, false, drawn[expected], 0, false);
+        CHECK(static_cast<int>(variant) == expected);
+        const std::string cycle = probe.take_cycle();
+        if (!cycle.empty()) cycles.emplace_back(ms, cycle);
+        CHECK(probe.take_cycle().empty());
+    }
+    CHECK(cycles.size() == 4);
+    if (cycles.size() == 4) {
+        CHECK(cycles[0].first == 240000 && cycles[0].second == "PROBE BASE -71MA 15 I0");
+        CHECK(cycles[1].second == "PROBE TOUCH OFF -59MA 15 I0");
+        CHECK(cycles[2].second == "PROBE SD ON -70MA 15 I0");
+        CHECK(cycles[3].first == 960000 && cycles[3].second == "PROBE IMU 104HZ -72MA 15 I0");
+    }
+    CHECK(probe.line() == "PROBE B-71 T-59 S-70 I-72");
+}
+
+// A period's line counts the touch panel's interrupts in it and marks activity.
+void the_probe_counts_interrupts_and_marks_activity()
+{
+    PowerProbe probe;
+    for (int64_t ms = 0; ms < 240000; ms += 1000) probe.update(ms, false, -71, ms < 100000 ? 5 : 12, ms == 50000);
+    probe.update(240000, false, -59, 12, false);
+    CHECK(probe.take_cycle() == "PROBE BASE -71MA 15 I7 ACT");
+    for (int64_t ms = 241000; ms <= 480000; ms += 1000) probe.update(ms, false, -59, 12, false);
+    CHECK(probe.take_cycle() == "PROBE TOUCH OFF -59MA 15 I0");
+}
+
+// On the cable it is Base and nothing is sampled; back on battery the turns start again.
+void the_probe_pauses_on_the_cable()
+{
+    PowerProbe probe;
+    for (int64_t ms = 0; ms < 250000; ms += 1000) probe.update(ms, false, -71, 0, false);
+    CHECK(probe.take_cycle() == "PROBE BASE -71MA 15 I0");
+    CHECK(probe.update(250000, true, 0, 0, false) == ProbeVariant::Base);
+    CHECK(probe.take_cycle().empty());  // the cut period had no sample
+    CHECK(probe.update(260000, false, -80, 0, false) == ProbeVariant::Base);
+    CHECK(probe.update(499000, false, -80, 0, false) == ProbeVariant::Base);
+    CHECK(probe.update(500000, false, -80, 0, false) == ProbeVariant::TouchOff);
 }
 
 // GT911's INT trigger (Module_Switch1, 0x804D, bits 0-1) says which level a report shows: high for
@@ -2570,17 +3115,23 @@ void the_touch_int_level_follows_the_gt911_trigger()
     CHECK(!touch_int_active_high(0x3D));  // falling, with other bits set
 }
 
-// A short stroke is a tap where it ended; a long one from the bottom up goes Home; a long one to the
-// left is the next page (as DOWN), to the right the previous one (as UP); anything else does nothing.
+// A short stroke is a tap where it ended, kTapLift higher (HUD-050); a long one from the bottom up
+// goes Home, from the top down asks for fresh data (HUD-056); a long one to the left is the next page
+// (as DOWN), to the right the previous one (as UP); anything else does nothing.
 void strokes_are_taps_home_next_previous_or_nothing()
 {
     const Gesture tap = classify({200, 300}, {210, 290});
-    CHECK(tap.kind == GestureKind::Tap && tap.at.x == 210 && tap.at.y == 290);
+    CHECK(tap.kind == GestureKind::Tap && tap.at.x == 210 && tap.at.y == 290 - kTapLift);
+    CHECK(kTapLift > 0 && kTapLift < kTapRadius);  // a lift, smaller than a tap's own spread
+    // Never above the page's top.
+    CHECK(classify({50, 5}, {50, 5}).at.y == 0);
     CHECK(classify({200, 600}, {210, 300}).kind == GestureKind::Home);
     CHECK(classify({100, 200}, {400, 230}).kind == GestureKind::Previous);
     CHECK(classify({400, 200}, {100, 170}).kind == GestureKind::Next);
-    // Top to bottom, a diagonal, and a move too long for a tap but too short for a swipe.
-    CHECK(classify({200, 300}, {205, 600}).kind == GestureKind::None);
+    CHECK(classify({200, 300}, {205, 600}).kind == GestureKind::Refresh);
+    CHECK(classify({0, 0}, {0, kSwipeDistance}).kind == GestureKind::Refresh);
+    CHECK(classify({0, 0}, {0, kSwipeDistance - 1}).kind == GestureKind::None);
+    // A diagonal, and a move too long for a tap but too short for a swipe.
     CHECK(classify({100, 500}, {300, 300}).kind == GestureKind::None);
     CHECK(classify({200, 300}, {280, 300}).kind == GestureKind::None);
     // At the limits.
@@ -2644,6 +3195,34 @@ void a_swipe_up_goes_home()
     if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
     nav.go_home(state);
     CHECK(nav.page() == Page::Dashboard);
+}
+
+// A finger held still for as long as OK held is a long tap, taken while it still rests (HUD-056);
+// one that moved further than a tap, or lifted sooner, is not.
+void a_finger_held_still_is_a_long_tap()
+{
+    CHECK(held({200, 300}, {210, 290}, kLongPressMs));
+    CHECK(held({200, 300}, {200 + kTapRadius, 300}, kLongPressMs + 500));
+    CHECK(!held({200, 300}, {210, 290}, kLongPressMs - 1));
+    CHECK(!held({200, 300}, {200 + kTapRadius + 1, 300}, kLongPressMs));
+}
+
+// A swipe down asks for fresh data on any page; during a takeover it only acknowledges the wait.
+void a_swipe_down_asks_for_fresh_data()
+{
+    HudState state = with_data();
+    for (Page page : {Page::Agent, Page::Quota, Page::Weather, Page::Dashboard, Page::Settings}) {
+        Nav nav;
+        open_from_home(nav, state, page);
+        CHECK(nav.refresh(state) == Action::Refresh);
+        CHECK(nav.page() == page);
+    }
+    Nav nav;
+    open_from_home(nav, state, Page::Quota);
+    if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
+    CHECK(nav.view(state).takeover);
+    CHECK(nav.refresh(state) == Action::None);
+    CHECK(!nav.view(state).takeover && nav.page() == Page::Quota);
 }
 
 
@@ -3202,6 +3781,36 @@ void a_battery_run_survives_its_encoding()
 
 // About opens from its tile, shows over any problem like Settings, and ignores UP and DOWN; OK
 // held goes Home with its tile selected. It is not on the ring.
+// A show request's view on About opens the screens its OK steps through, the problems' later
+// screens after them, and the answer numbers them alike; other pages keep their views in Prefs
+// (HUD-051, aHerald's AH-361).
+void a_show_request_opens_about_views()
+{
+    HudState state;
+    Nav nav;
+    nav.show(Page::About);
+    CHECK(nav.own_view() == 0);
+    CHECK(nav.show_view(1));
+    CHECK(nav.view(state).debug == 0 && nav.own_view() == 1);
+    CHECK(nav.show_view(2));
+    CHECK(nav.view(state).debug == 1 && nav.view(state).log == 0 && nav.own_view() == 2);
+    CHECK(nav.show_view(5));
+    CHECK(nav.view(state).debug == 1 && nav.view(state).log == 3 && nav.own_view() == 5);
+    // As the buttons: DOWN steps on from the screen shown, OK goes back to About.
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).log == 4 && nav.own_view() == 6);
+    nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).debug == -1 && nav.own_view() == 0);
+    CHECK(nav.show_view(1) && nav.show_view(0));
+    CHECK(nav.view(state).debug == -1);
+    CHECK(nav.show_view(-1) && nav.view(state).debug == -1);
+    // Another page: Prefs keep its view.
+    nav.show(Page::Clock);
+    CHECK(!nav.show_view(1));
+    CHECK(!nav.own_view().has_value());
+    CHECK(nav.view(state).debug == -1);
+}
+
 void about_opens_from_its_tile_and_held_ok_goes_home()
 {
     const HudState state = with_data();
@@ -3240,8 +3849,6 @@ void about_ok_steps_round_its_views()
         CHECK(nav.page() == Page::About && nav.view(state).debug == 0);
     }
     nav.tap(-1, state, kSettingItems);
-    CHECK(nav.view(state).debug == 1);
-    nav.press(Button::Ok, state, kSettingItems);
     CHECK(nav.view(state).debug == kDebugPages - 1);
     nav.press(Button::Ok, state, kSettingItems);
     CHECK(nav.page() == Page::About && nav.view(state).debug == -1);
@@ -3262,7 +3869,7 @@ void up_and_down_step_the_problem_screens()
     Nav nav;
     open_from_home(nav, state, Page::About);
     for (int i = 0; i < kDebugPages; ++i) nav.press(Button::Ok, state, kSettingItems);
-    CHECK(nav.view(state).debug == 2 && nav.view(state).log == 0);
+    CHECK(nav.view(state).debug == 1 && nav.view(state).log == 0);
     nav.press(Button::Up, state, kSettingItems);
     CHECK(nav.view(state).log == -1);  // the last screen
     nav.press(Button::Down, state, kSettingItems);
@@ -3270,14 +3877,22 @@ void up_and_down_step_the_problem_screens()
     CHECK(nav.view(state).log == 1);
     nav.press(Button::Ok, state, kSettingItems);
     for (int i = 0; i < kDebugPages; ++i) nav.press(Button::Ok, state, kSettingItems);
-    CHECK(nav.view(state).debug == 2 && nav.view(state).log == 0);
+    CHECK(nav.view(state).debug == 1 && nav.view(state).log == 0);
+    // The system page steps round its screens too, and OK leaves it at its first (HUD-052).
+    nav.press(Button::Ok, state, kSettingItems);
+    nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).debug == 0);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).log == 1);
+    nav.press(Button::Ok, state, kSettingItems);
+    CHECK(nav.view(state).debug == 1 && nav.view(state).log == 0);
 
     // The problems' page lists every problem kept; the screens split them.
     DebugInfo info;
     for (int i = 0; i < 40; ++i) info.problems.push_back({kNow - i * 60'000, "poll open: ESP_ERR_HTTP_CONNECT"});
     info.problems_total = 40;
-    const auto lines = debug_lines(info, 2, {"LINK: USB"}, std::nullopt, kNow);
-    CHECK(lines.size() == 41 && lines[0] == "PROBLEMS" && lines[40] == "39M AGO poll open: ESP_ERR_HTTP_CONNECT");
+    const auto lines = debug_lines(info, 1, {"LINK: USB"}, std::nullopt, kNow);
+    CHECK(lines.size() == 41 && lines[0] == "LOG" && lines[40] == "39M AGO poll open: ESP_ERR_HTTP_CONNECT");
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
         const int w = frame_width(orientation);
         const int h = frame_height(orientation);
@@ -3285,7 +3900,7 @@ void up_and_down_step_the_problem_screens()
         const auto starts = debug_screen_starts(lines, body);
         CHECK(starts.size() > 2 && starts.front() == 1);
         for (size_t i = 1; i < starts.size(); ++i) CHECK(starts[i] > starts[i - 1] && starts[i] < lines.size());
-        CHECK((debug_screen_starts({"PROBLEMS", "NONE SINCE BOOT"}, body) == std::vector<size_t>{1}));
+        CHECK((debug_screen_starts({"LOG", "NONE SINCE BOOT"}, body) == std::vector<size_t>{1}));
         // Each screen shows its own problems; stepping past the last comes round to the first.
         Device device;
         device.debug = info;
@@ -3329,10 +3944,13 @@ void the_problem_log_keeps_the_latest_newest_first()
           folded[0].what.rfind("Wi-Fi: Set", 0) == 0);
 }
 
-// The debug pages' lines: a title, the system, the links (HUD-048) and the battery
-// (unknown values as "--"), and the problems with their age, the newest first.
+// The debug pages' lines: the system page with the battery and the link under their headings
+// (HUD-052; the links of HUD-048; unknown values as "--"), and the log of problems with their age,
+// the newest first.
 void the_debug_pages_list_the_system_the_link_and_the_problems()
 {
+    const std::string battery = std::string(1, kDebugHeading) + "BATTERY";
+    const std::string link = std::string(1, kDebugHeading) + "LINK";
     DebugInfo info;
     info.reset = "PANIC";
     info.uptime_ms = 2 * 3600 * 1000 + 5 * 60 * 1000;
@@ -3342,44 +3960,42 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     info.woke = "minute";
     info.full_refreshes = 12;
     info.partial_refreshes = 340;
-    const int64_t now = 10'000'000;
-    const auto system = debug_lines(info, 0, {"LINK: USB"}, std::nullopt, now);
-    CHECK((system == std::vector<std::string>{"SYSTEM", "RESET: PANIC", "UP 2H05M", "HEAP 191K, MIN 150K",
-                                             "PSRAM 7800K FREE", "WOKE: MINUTE",
-                                             "REFRESHES: 12 FULL, 340 PARTIAL"}));
     info.rssi = -55;
-    info.poll_ms = now - 30'000;
+    info.poll_ms = 10'000'000 - 30'000;
     info.mv = 3950;
     info.ma = -25;
     info.percent = 78;
     info.external = true;
     info.charging = false;
     info.run = "LAST 2H24M -254MAH -105MA";
-    const auto link = debug_lines(info, 1, {"LINK: WI-FI", "TOKEN: SET"}, 12'000, now);
-    CHECK((link == std::vector<std::string>{"LINK & BATTERY", "LINK: WI-FI", "TOKEN: SET", "WI-FI: -55 DBM",
-                                           "DATA: 12S AGO", "POLL: 30S AGO", "BATTERY: 78%, 3950 MV, -25 MA",
-                                           "CHARGER: HELD BY ECO CHARGE", "LAST 2H24M -254MAH -105MA"}));
+    const int64_t now = 10'000'000;
+    const auto system = debug_lines(info, 0, {"LINK: WI-FI", "TOKEN: SET"}, 12'000, now);
+    CHECK((system == std::vector<std::string>{"SYSTEM", "RESET: PANIC", "UP 2H05M", "HEAP 191K, MIN 150K",
+                                             "PSRAM 7800K FREE", "WOKE: MINUTE", "REFRESHES: 12 FULL, 340 PARTIAL",
+                                             battery, "BATTERY: 78%, 3950 MV, -25 MA", "CHARGER: HELD BY ECO CHARGE",
+                                             "LAST 2H24M -254MAH -105MA", link, "LINK: WI-FI", "TOKEN: SET",
+                                             "WI-FI: -55 DBM", "DATA: 12S AGO", "POLL: 30S AGO"}));
     DebugInfo bare;
-    const auto unknown = debug_lines(bare, 1, {"LINK: NONE", "TOKEN: NOT SET"}, std::nullopt, now);
-    CHECK((unknown == std::vector<std::string>{"LINK & BATTERY", "LINK: NONE", "TOKEN: NOT SET", "WI-FI: NOT JOINED",
-                                              "DATA: NONE", "POLL: NONE", "BATTERY: --%, -- MV, -- MA",
-                                              "CHARGER: ON BATTERY"}));
-    const auto bare_system = debug_lines(bare, 0, {"LINK: USB"}, std::nullopt, now);
-    CHECK(bare_system.size() > 3 && bare_system[3] == "HEAP --K, MIN --K");
-    CHECK(debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now) ==
-          (std::vector<std::string>{"PROBLEMS", "NONE SINCE BOOT"}));
+    const auto unknown = debug_lines(bare, 0, {"LINK: NONE", "TOKEN: NOT SET"}, std::nullopt, now);
+    CHECK((std::vector<std::string>(unknown.begin() + 7, unknown.end()) ==
+           std::vector<std::string>{battery, "BATTERY: --%, -- MV, -- MA", "CHARGER: ON BATTERY", link,
+                                    "LINK: NONE", "TOKEN: NOT SET", "WI-FI: NOT JOINED", "DATA: NONE", "POLL: NONE"}));
+    CHECK(unknown.size() > 3 && unknown[3] == "HEAP --K, MIN --K");
+    CHECK(debug_lines(bare, 1, {"LINK: USB"}, std::nullopt, now) ==
+          (std::vector<std::string>{"LOG", "NONE SINCE BOOT"}));
     bare.problems = {{now - 90'000, "http: open ESP_FAIL"}, {now - 3 * 3600 * 1000, "INT unused"}};
     bare.problems_total = 2;
-    CHECK(debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now) ==
-          (std::vector<std::string>{"PROBLEMS", "1M AGO http: open ESP_FAIL", "3H00M AGO INT unused"}));
+    CHECK(debug_lines(bare, 1, {"LINK: USB"}, std::nullopt, now) ==
+          (std::vector<std::string>{"LOG", "1M AGO http: open ESP_FAIL", "3H AGO INT unused"}));
     bare.problems_total = 30;
-    CHECK(debug_lines(bare, 1, {"LINK: USB"}, 0, now)[3] == "DATA: NOW");
-    const auto many = debug_lines(bare, 2, {"LINK: USB"}, std::nullopt, now);
-    CHECK(!many.empty() && many.front() == "PROBLEMS, LAST 2 OF 30");
+    CHECK(debug_lines(bare, 0, {"LINK: USB"}, 0, now).back() != "DATA: NOW");
+    CHECK(debug_lines(bare, 0, {"LINK: USB"}, 0, now).end()[-2] == "DATA: NOW");
+    const auto many = debug_lines(bare, 1, {"LINK: USB"}, std::nullopt, now);
+    CHECK(!many.empty() && many.front() == "LOG, LAST 2 OF 30");
     DebugInfo cable;
     cable.external = true;
-    const auto charging = debug_lines(cable, 1, {"LINK: USB"}, std::nullopt, now);
-    CHECK(charging.size() > 6 && charging[6] == "CHARGER: CHARGING");
+    const auto charging = debug_lines(cable, 0, {"LINK: USB"}, std::nullopt, now);
+    CHECK(charging.size() > 9 && charging[9] == "CHARGER: CHARGING");
 }
 
 // A debug page writes its lines inside the frame below the status bar, black and white, in both
@@ -3415,8 +4031,20 @@ void the_debug_page_writes_its_lines()
                 debug_lines(device.debug, page, {"LINK: USB", "TOKEN: SET"}, std::nullopt, kNow).size();
             // Every line drawn (a long one wrapped standing tall), or as many problems as fit and at
             // least eight.
-            CHECK(bands.size() >= std::min<size_t>(lines, 9));
-            CHECK(w < h || page == 2 || bands.size() == lines);
+            const bool columns =
+                debug_column_split(debug_lines(device.debug, page, {"LINK: USB", "TOKEN: SET"}, std::nullopt, kNow),
+                                   Rect{0, kStatusBarHeight, w, h - kStatusBarHeight}) > 0;
+            // Side by side, two columns share rows.
+            CHECK(columns || bands.size() >= std::min<size_t>(lines, 9));
+            CHECK(w < h || page == 1 || columns || bands.size() == lines);
+            // The system page takes one screen in either orientation (HUD-052), in two columns
+            // standing wide, both drawn.
+            if (page == 0) {
+                const auto all = debug_lines(device.debug, 0, {"LINK: USB", "TOKEN: SET"}, std::nullopt, kNow);
+                CHECK(debug_screen_starts(all, Rect{0, kStatusBarHeight, w, h - kStatusBarHeight}).size() == 1);
+                CHECK(image.black(0, kStatusBarHeight + 1, w / 2, h - kStatusBarHeight - 1) > 0);
+                CHECK(w < h || image.black(w / 2, kStatusBarHeight + 1, w / 2, h - kStatusBarHeight - 1) > 0);
+            }
             CHECK(image.black(0, h - 4, w, 4) == 0 && image.black(w - 4, kStatusBarHeight, 4, h - kStatusBarHeight) == 0);
         }
     }
@@ -3597,6 +4225,23 @@ void the_forecast_is_asked_for_on_a_schedule()
     poll.on_success(t);
     poll.on_city_changed();
     CHECK(poll.due(true, t + 1));
+}
+
+// A swipe down asks for the forecast at once, unless one came within the last minute (HUD-056).
+void a_refresh_asks_for_the_forecast()
+{
+    constexpr int64_t kMinute = 60 * 1000;
+    WeatherPoll poll;
+    poll.on_success(0);
+    poll.on_refresh(kMinute - 1);
+    CHECK(!poll.due(true, kMinute - 1));
+    poll.on_refresh(kMinute);
+    CHECK(poll.due(true, kMinute));
+    CHECK(!poll.due(false, kMinute));
+    poll.on_failure(kMinute);
+    poll.on_failure(2 * kMinute);
+    poll.on_refresh(3 * kMinute);
+    CHECK(poll.due(true, 3 * kMinute));
 }
 
 // The page writes the city, the weather, today's range, the wind, the room and the source; the
@@ -4180,6 +4825,314 @@ void the_status_bar_shows_the_time_in_the_middle()
 
 }  // namespace
 
+// --- deep sleep (HUD-044) ----------------------------------------------------------------------
+
+// No saved network is in reach once the reconnect delay reached its longest, the device waited it
+// once and the round after it failed too; not before.
+void out_of_reach_after_the_longest_wait_failed()
+{
+    int first_longest = -1;  // the failed rounds after which the device first waits the longest
+    for (int rounds = 1; rounds < 20 && first_longest < 0; ++rounds) {
+        if (reconnect_delay_ms(rounds - 1) == 60'000) first_longest = rounds;
+    }
+    CHECK(first_longest > 0);
+    for (int rounds = 0; rounds <= first_longest; ++rounds) CHECK(!out_of_reach(rounds));
+    CHECK(out_of_reach(first_longest + 1));
+    CHECK(out_of_reach(first_longest + 10));
+}
+
+// The device sleeps on battery with no network in reach after three quiet minutes; none of these
+// alone suffices, and any input or the cable starts the quiet minutes again.
+void the_device_sleeps_on_battery_out_of_reach_after_quiet_minutes()
+{
+    const View home{Page::Home};
+    const int64_t quiet = kSleepQuietMs;
+    {
+        SleepRule rule;  // the start counts as input
+        CHECK(!rule.due(quiet - 1, false, true, home));
+        CHECK(rule.due(quiet, false, true, home));
+    }
+    {
+        SleepRule rule;
+        CHECK(!rule.due(10 * quiet, true, true, home));    // on the cable
+        CHECK(!rule.due(10 * quiet, false, false, home));  // a network in reach
+    }
+    {
+        SleepRule rule;
+        rule.input(quiet - 1'000);  // a press a second before
+        CHECK(!rule.due(quiet, false, true, home));
+        CHECK(!rule.due(2 * quiet - 1'001, false, true, home));
+        CHECK(rule.due(2 * quiet - 1'000, false, true, home));
+    }
+    {
+        SleepRule rule;
+        CHECK(!rule.due(quiet, true, true, home));  // the cable is pulled at quiet
+        CHECK(!rule.due(quiet + 1, false, true, home));
+        CHECK(!rule.due(2 * quiet - 1, false, true, home));
+        CHECK(rule.due(2 * quiet, false, true, home));
+    }
+}
+
+// Never while the Wi-Fi screen waits for a scan or a join.
+void the_device_does_not_sleep_while_the_wifi_screen_waits()
+{
+    SleepRule rule;
+    View scanning{Page::Settings};
+    scanning.wifi = WifiStep::List;
+    scanning.scanning = true;
+    View joining{Page::Settings};
+    joining.wifi = WifiStep::Joining;
+    View listed{Page::Settings};
+    listed.wifi = WifiStep::List;
+    CHECK(!rule.due(10 * kSleepQuietMs, false, true, scanning));
+    CHECK(!rule.due(10 * kSleepQuietMs, false, true, joining));
+    CHECK(rule.due(10 * kSleepQuietMs, false, true, listed));
+}
+
+void the_sleeping_label_names_the_time_it_fell_asleep()
+{
+    CHECK(sleeping_label(WallTime{12 * 3600 + 34 * 60 + 5, 0}) == "SLEEPING SINCE 12:34");
+    CHECK(sleeping_label(WallTime{12 * 3600, 180}) == "SLEEPING SINCE 15:00");
+    CHECK(sleeping_label(std::nullopt) == "SLEEPING");
+}
+
+// Asleep, the status bar says so in its middle, between the link (here a long STALE) and the
+// battery without touching either, in both orientations.
+void the_status_bar_says_sleeping_between_its_ends()
+{
+    HudState state;
+    state.on_snapshot(fixture("empty.json"), kNow);
+    const int64_t at = kNow + 59 * 60'000;  // "STALE 59M"
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device awake_device;
+        Device asleep_device;
+        asleep_device.asleep = true;
+        Image awake(w, h);
+        Image asleep(w, h);
+        render(awake.canvas, state, View{Page::Home}, Transport::WiFi, at, Power{100, false}, awake_device);
+        render(asleep.canvas, state, View{Page::Home}, Transport::WiFi, at, Power{100, false}, asleep_device);
+        asleep.save(orientation == Orientation::Landscape ? "sleeping-landscape" : "sleeping-portrait");
+        const int bar = kStatusBarHeight - 4;
+        int left_end = 0;
+        for (int x = 0; x < w / 2 - 40; ++x)
+            if (awake.black(x, 0, 1, bar) > 0) left_end = x;
+        int right_start = w;
+        for (int x = w - 1; x > w / 2 + 40; --x)
+            if (awake.black(x, 0, 1, bar) > 0) right_start = x;
+        int inside = 0;
+        int outside = 0;
+        for (int y = 0; y < bar; ++y)
+            for (int x = 0; x < w; ++x) {
+                if (awake.pixel(x, y) == asleep.pixel(x, y)) continue;
+                (x > left_end + 4 && x < right_start - 4 ? inside : outside) += 1;
+            }
+        CHECK(outside == 0);
+        CHECK(inside > 200);
+        CHECK(same(awake, asleep, 0, kStatusBarHeight, w, h - kStatusBarHeight));
+    }
+}
+
+// --- SLEEP and POWER OFF on Settings (HUD-049) -------------------------------------------------
+
+// Settings with item `item` selected, the local time at `now_ms`.
+Nav settings_at(const HudState &state, int item, int64_t now_ms = 1'000)
+{
+    Nav nav;
+    nav.tick(now_ms);
+    open_from_home(nav, state, Page::Settings);
+    for (int i = 0; i < item; ++i) nav.press(Button::Down, state, kSettingItems);
+    return nav;
+}
+
+// UP and DOWN reach the buttons after Wi-Fi; a first OK arms one, a second acts.
+void sleep_and_power_off_act_on_a_second_press()
+{
+    const HudState state = with_data();
+    Nav nav = settings_at(state, kSleepItem);
+    CHECK(nav.view(state).setting == kSleepItem && nav.view(state).armed == -1);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).armed == kSleepItem);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::Sleep);
+    CHECK(nav.view(state).armed == -1);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).setting == kPowerOffItem);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).armed == kPowerOffItem);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::PowerOff);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.view(state).setting == 0);  // round to the first item
+}
+
+// Moving away, leaving Settings or kArmMs without the second press cancels the first.
+void a_first_press_is_cancelled_by_moving_leaving_or_time()
+{
+    const HudState state = with_data();
+    {
+        Nav nav = settings_at(state, kPowerOffItem);
+        nav.press(Button::Ok, state, kSettingItems);
+        nav.press(Button::Up, state, kSettingItems);
+        CHECK(nav.view(state).armed == -1 && nav.view(state).setting == kSleepItem);
+        CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);  // arms SLEEP only
+    }
+    {
+        Nav nav = settings_at(state, kSleepItem);
+        nav.press(Button::Ok, state, kSettingItems);
+        nav.press(Button::LongOk, state, kSettingItems);
+        CHECK(nav.page() == Page::Home);
+        open_from_home(nav, state, Page::Settings);
+        for (int i = 0; i < kSleepItem; ++i) nav.press(Button::Down, state, kSettingItems);
+        CHECK(nav.view(state).armed == -1);
+        CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    }
+    {
+        Nav nav = settings_at(state, kSleepItem, 1'000);
+        nav.press(Button::Ok, state, kSettingItems);
+        CHECK(!nav.tick(1'000 + kArmMs - 1) && nav.view(state).armed == kSleepItem);
+        CHECK(nav.tick(1'000 + kArmMs) && nav.view(state).armed == -1);
+        CHECK(!nav.tick(1'000 + 2 * kArmMs));
+        CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    }
+}
+
+// On external power both do nothing, and the cable's coming cancels a first press.
+void sleep_and_power_off_do_nothing_on_the_cable()
+{
+    const HudState state = with_data();
+    Nav nav = settings_at(state, kSleepItem);
+    nav.on_power(true);
+    CHECK(nav.view(state).unplug);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).armed == -1);
+    nav.on_power(false);
+    CHECK(!nav.view(state).unplug);
+    nav.press(Button::Ok, state, kSettingItems);
+    nav.on_power(true);
+    CHECK(nav.view(state).armed == -1);
+}
+
+// A tap on a button presses it as OK does; a tap on another item cancels a first press.
+void taps_press_sleep_and_power_off()
+{
+    const HudState state = with_data();
+    Nav nav = settings_at(state, 0);
+    CHECK(nav.tap(kPowerOffItem, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).armed == kPowerOffItem);
+    CHECK(nav.tap(kPowerOffItem, state, kSettingItems) == Action::PowerOff);
+    nav.tap(kSleepItem, state, kSettingItems);
+    nav.tap(kPowerOffItem, state, kSettingItems);
+    CHECK(nav.view(state).armed == kPowerOffItem);  // moved from SLEEP to POWER OFF
+    nav.tap(0, state, kSettingItems);
+    CHECK(nav.view(state).armed == -1);
+}
+
+// Line `i` of `lines`, empty past the end.
+std::string line_at(const std::vector<std::string> &lines, int i)
+{
+    return i >= 0 && i < int(lines.size()) ? lines[static_cast<size_t>(i)] : std::string();
+}
+
+void settings_lines_name_the_buttons()
+{
+    const Device device;
+    const std::vector<std::string> lines = settings_lines(device, kSleepItem);
+    CHECK(int(lines.size()) == kSettingItems);
+    CHECK(lines.size() == 8 && lines[kSleepItem] == "> SLEEP" && lines[kPowerOffItem] == "  POWER OFF");
+    CHECK(settings_lines(device, kSleepItem, kSleepItem).back() == "  POWER OFF");
+    CHECK(line_at(settings_lines(device, kSleepItem, kSleepItem), kSleepItem) == "> SLEEP? OK");
+    CHECK(line_at(settings_lines(device, kPowerOffItem, kPowerOffItem), kPowerOffItem) == "> OFF? OK");
+    const std::vector<std::string> unplug = settings_lines(device, 0, -1, true);
+    CHECK(unplug.size() == 8 && unplug[kSleepItem] == "  UNPLUG FIRST" && unplug[kPowerOffItem] == "  UNPLUG FIRST");
+}
+
+void the_off_label_names_the_time_it_switched_off()
+{
+    CHECK(off_label(WallTime{12 * 3600 + 34 * 60, 0}) == "OFF SINCE 12:34");
+    CHECK(off_label(std::nullopt) == "OFF");
+}
+
+// The buttons share one row at the bottom, under the items, SLEEP at the left; a tap on each hits
+// it; the one selected is dark; in both orientations.
+void the_settings_buttons_sit_in_one_row_at_the_bottom()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect area{0, 0, w, h};
+        const Rect sleep = settings_button(area, 0);
+        const Rect off = settings_button(area, 1);
+        const Rect last = settings_row(area, kSettingRows - 1);
+        CHECK(sleep.w > 0 && sleep.h > 0 && inside(sleep, area) && inside(off, area));
+        CHECK(sleep.y == off.y && sleep.x + sleep.w < off.x);
+        CHECK(sleep.y > last.y + last.h);
+        const View view{Page::Settings};
+        CHECK(tap_target(view, area, sleep.x + sleep.w / 2, sleep.y + sleep.h / 2) == kSleepItem);
+        CHECK(tap_target(view, area, off.x + off.w / 2, off.y + off.h / 2) == kPowerOffItem);
+        CHECK(tap_target(view, area, last.x + 4, last.y + last.h / 2) == kSettingRows - 1);
+        // The room between the rows and the buttons counts for the button under it, so a tap
+        // a little high still presses it.
+        const int gap = (last.y + last.h + sleep.y) / 2;
+        CHECK(tap_target(view, area, sleep.x + 4, gap) == kSleepItem);
+        CHECK(tap_target(view, area, off.x + off.w - 4, gap) == kPowerOffItem);
+        CHECK(tap_target(view, area, sleep.x + 4, last.y + last.h + 2) == kSleepItem);
+        // And the margin under them down to the panel's edge, where a tap at the bottom lands.
+        CHECK(tap_target(view, area, sleep.x + 4, h - 1) == kSleepItem);
+        CHECK(tap_target(view, area, off.x + off.w - 4, h - 1) == kPowerOffItem);
+        Image plain(w, h);
+        Image selected(w, h);
+        render(plain.canvas, state, View{Page::Settings, false, 0}, Transport::Usb, kNow);
+        render(selected.canvas, state, View{Page::Settings, false, kPowerOffItem}, Transport::Usb, kNow);
+        selected.save(orientation == Orientation::Landscape ? "settings-buttons-landscape"
+                                                            : "settings-buttons-portrait");
+        CHECK(plain.black(off.x, off.y, off.w, off.h) > 0);
+        CHECK(selected.black(off.x, off.y, off.w, off.h) > off.w * off.h / 2);
+        CHECK(plain.black(sleep.x, sleep.y, sleep.w, sleep.h) == selected.black(sleep.x, sleep.y, sleep.w, sleep.h));
+    }
+}
+
+// Switching off, the status bar says OFF SINCE where SLEEPING SINCE would be.
+void the_status_bar_says_off_when_switching_off()
+{
+    HudState state;
+    state.on_snapshot(fixture("empty.json"), kNow);
+    Device asleep;
+    asleep.asleep = true;
+    Device off;
+    off.off = true;
+    Image a;
+    Image b;
+    Image awake;
+    render(a.canvas, state, View{Page::Home}, Transport::WiFi, kNow, Power{80, false}, asleep);
+    render(b.canvas, state, View{Page::Home}, Transport::WiFi, kNow, Power{80, false}, off);
+    render(awake.canvas, state, View{Page::Home}, Transport::WiFi, kNow, Power{80, false}, Device{});
+    CHECK(!same(a, b, kWidth / 2 - 120, 0, 240, kStatusBarHeight - 4));
+    CHECK(!same(awake, b, kWidth / 2 - 120, 0, 240, kStatusBarHeight - 4));
+    CHECK(same(a, b, 0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight));
+}
+
+// A wake from deep sleep resumes the page and the orientation it fell asleep on (HUD-049).
+void a_wake_resumes_the_page_and_the_orientation()
+{
+    const Page pages[] = {Page::Home,  Page::Agent,   Page::Dashboard, Page::Sessions, Page::Quota,
+                          Page::Clock, Page::Weather, Page::Settings,  Page::About};
+    const Orientation orientations[] = {Orientation::Landscape, Orientation::Portrait,
+                                        Orientation::LandscapeFlipped, Orientation::PortraitFlipped};
+    for (Page page : pages) {
+        for (Orientation orientation : orientations) {
+            const auto back = decode_resume(encode_resume(Resume{page, orientation}));
+            CHECK(back && back->page == page && back->orientation == orientation);
+        }
+    }
+    // RTC memory after a power cycle holds anything.
+    CHECK(!decode_resume(0));
+    CHECK(!decode_resume(0xFFFFFFFFu));
+    CHECK(!decode_resume(encode_resume(Resume{Page::About, Orientation::PortraitFlipped}) + 0x10));
+}
+
 // --- joining a network from the device (HUD-035) ---------------------------------------------
 
 // The index of the key that types `c`, or of the first key of `kind`; -1 when none.
@@ -4389,15 +5342,13 @@ void a_tap_on_settings_acts_on_the_item_it_hits()
         Nav nav;
         open_from_home(nav, state, Page::Settings);
         const View view = nav.view(state);
-        for (int i = 0; i < kSettingItems; ++i) {
+        for (int i = 0; i < kSettingRows; ++i) {
             const Rect r = settings_row(area, i);
             CHECK(r.h > 30 && inside(r, area) && r.y >= kStatusBarHeight);
             CHECK(tap_target(view, area, r.x + r.w / 2, r.y + r.h / 2) == i);
             for (int j = 0; j < i; ++j) CHECK(!overlaps(r, settings_row(area, j)));
-            // The link lines at the bottom stay clear of every item (HUD-042: five items).
-            for (int j = kSettingItems; j < kSettingItems + 3; ++j) {
-                CHECK(!overlaps(r, settings_row(area, j)) && r.y < settings_row(area, j).y);
-            }
+            // The SLEEP and POWER OFF buttons below stay clear of every row (HUD-049).
+            for (int j = 0; j < 2; ++j) CHECK(!overlaps(r, settings_button(area, j)));
         }
         const Rect mascots = settings_row(area, 1);
         CHECK(nav.tap(tap_target(view, area, mascots.x + 4, mascots.y + 4), state, kSettingItems) ==
@@ -4622,8 +5573,15 @@ int main(int argc, char **argv)
          standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it},
         {"a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points",
          a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points},
+        {"a_window_burns_at_a_pace", a_window_burns_at_a_pace},
+        {"the_burn_log_keeps_each_change_of_a_window", the_burn_log_keeps_each_change_of_a_window},
+        {"the_state_logs_the_burn", the_state_logs_the_burn},
+        {"a_sharp_rise_is_a_step", a_sharp_rise_is_a_step},
+        {"a_break_in_the_data_leaves_a_gap", a_break_in_the_data_leaves_a_gap},
+        {"the_quota_view_sets_the_dashboards_quota", the_quota_view_sets_the_dashboards_quota},
         {"the_side_down_follows_the_axis_that_carries_gravity",
          the_side_down_follows_the_axis_that_carries_gravity},
+        {"the_side_down_counts_while_the_device_leans", the_side_down_counts_while_the_device_leans},
         {"a_new_orientation_shows_once_the_device_stood_still_in_it",
          a_new_orientation_shows_once_the_device_stood_still_in_it},
         {"turning_the_device_over_does_not_stop_at_the_sideways_layout",
@@ -4637,6 +5595,8 @@ int main(int argc, char **argv)
         {"sessions_rows_show_the_name_and_folder", sessions_rows_show_the_name_and_folder},
         {"a_session_status_reads_agent_state_and_time", a_session_status_reads_agent_state_and_time},
         {"two_labels_share_a_line", two_labels_share_a_line},
+        {"a_long_name_and_folder_take_two_lines", a_long_name_and_folder_take_two_lines},
+        {"a_long_session_label_draws_the_folder_on_a_second_line", a_long_session_label_draws_the_folder_on_a_second_line},
         {"the_agent_card_keeps_its_parts_inside_and_apart", the_agent_card_keeps_its_parts_inside_and_apart},
         {"the_second_sessions_view_draws_mascots", the_second_sessions_view_draws_mascots},
         {"long_names_wrap_at_their_separators", long_names_wrap_at_their_separators},
@@ -4649,6 +5609,8 @@ int main(int argc, char **argv)
          a_heartbeat_counts_only_on_the_link_the_data_came_from},
         {"a_wifi_poll_after_usb_went_stale_shows_wifi", a_wifi_poll_after_usb_went_stale_shows_wifi},
         {"wifi_takes_over_before_the_data_goes_stale", wifi_takes_over_before_the_data_goes_stale},
+        {"the_quota_views_draw_inside_their_frame", the_quota_views_draw_inside_their_frame},
+        {"a_budget_alone_draws_in_every_quota_view", a_budget_alone_draws_in_every_quota_view},
         {"drawing_never_writes_past_a_short_canvas", drawing_never_writes_past_a_short_canvas},
         {"turning_a_frame_never_reads_or_writes_past_a_short_buffer", turning_a_frame_never_reads_or_writes_past_a_short_buffer},
         {"a_wifi_poll_after_usb_asks_for_a_full_snapshot", a_wifi_poll_after_usb_asks_for_a_full_snapshot},
@@ -4657,6 +5619,9 @@ int main(int argc, char **argv)
         {"a_late_401_while_usb_is_fresh_is_ignored", a_late_401_while_usb_is_fresh_is_ignored},
         {"a_current_401_stops_polling_until_provisioned_again", a_current_401_stops_polling_until_provisioned_again},
         {"reconnecting_backs_off_to_once_a_minute", reconnecting_backs_off_to_once_a_minute},
+        {"the_radio_sleeps_longer_on_battery", the_radio_sleeps_longer_on_battery},
+        {"polls_back_off_while_they_fail_on_battery", polls_back_off_while_they_fail_on_battery},
+        {"a_refresh_ends_the_poll_backoff", a_refresh_ends_the_poll_backoff},
         {"on_settings_the_buttons_pick_and_change_items", on_settings_the_buttons_pick_and_change_items},
         {"a_new_wait_takes_over_once_and_any_button_returns", a_new_wait_takes_over_once_and_any_button_returns},
         {"a_takeover_whose_wait_ended_does_not_swallow_a_press", a_takeover_whose_wait_ended_does_not_swallow_a_press},
@@ -4703,6 +5668,8 @@ int main(int argc, char **argv)
         {"a_touch_finds_the_home_tile_it_lands_on", a_touch_finds_the_home_tile_it_lands_on},
         {"a_tap_opens_a_tile_on_home_and_is_ok_elsewhere", a_tap_opens_a_tile_on_home_and_is_ok_elsewhere},
         {"a_swipe_up_goes_home", a_swipe_up_goes_home},
+        {"a_finger_held_still_is_a_long_tap", a_finger_held_still_is_a_long_tap},
+        {"a_swipe_down_asks_for_fresh_data", a_swipe_down_asks_for_fresh_data},
         {"the_calendar_matches_known_dates", the_calendar_matches_known_dates},
         {"a_snapshot_carries_the_host_utc_offset", a_snapshot_carries_the_host_utc_offset},
         {"the_wall_time_comes_from_the_host_else_the_rtc", the_wall_time_comes_from_the_host_else_the_rtc},
@@ -4716,6 +5683,15 @@ int main(int argc, char **argv)
         {"views_are_kept_per_orientation", views_are_kept_per_orientation},
         {"about_writes_sizes_in_binary_units", about_writes_sizes_in_binary_units},
         {"about_lists_the_firmware_and_its_flash", about_lists_the_firmware_and_its_flash},
+        {"the_cpu_slows_after_five_still_seconds_on_battery",
+         the_cpu_slows_after_five_still_seconds_on_battery},
+        {"movement_or_input_makes_the_cpu_fast_at_once", movement_or_input_makes_the_cpu_fast_at_once},
+        {"the_pace_reports_each_change_between_active_and_still",
+         the_pace_reports_each_change_between_active_and_still},
+        {"the_probe_turns_through_its_variants_and_logs_each_period",
+         the_probe_turns_through_its_variants_and_logs_each_period},
+        {"the_probe_counts_interrupts_and_marks_activity", the_probe_counts_interrupts_and_marks_activity},
+        {"the_probe_pauses_on_the_cable", the_probe_pauses_on_the_cable},
         {"the_accelerometer_is_read_less_often_on_battery", the_accelerometer_is_read_less_often_on_battery},
         {"the_touch_int_level_follows_the_gt911_trigger", the_touch_int_level_follows_the_gt911_trigger},
         {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},
@@ -4727,6 +5703,7 @@ int main(int argc, char **argv)
         {"the_debug_page_writes_its_lines", the_debug_page_writes_its_lines},
         {"a_battery_run_survives_its_encoding", a_battery_run_survives_its_encoding},
         {"about_opens_from_its_tile_and_held_ok_goes_home", about_opens_from_its_tile_and_held_ok_goes_home},
+        {"a_show_request_opens_about_views", a_show_request_opens_about_views},
         {"the_about_tile_marks_a_problem", the_about_tile_marks_a_problem},
         {"the_about_page_shows_its_lines_and_the_problem", the_about_page_shows_its_lines_and_the_problem},
         {"the_clock_digits_are_drawn_smooth", the_clock_digits_are_drawn_smooth},
@@ -4742,6 +5719,7 @@ int main(int argc, char **argv)
         {"the_requests_ask_for_what_the_page_shows", the_requests_ask_for_what_the_page_shows},
         {"every_listed_weather_code_has_a_word", every_listed_weather_code_has_a_word},
         {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
+        {"a_refresh_asks_for_the_forecast", a_refresh_asks_for_the_forecast},
         {"the_weather_page_says_what_it_knows", the_weather_page_says_what_it_knows},
         {"the_weather_page_draws_in_both_views", the_weather_page_draws_in_both_views},
         {"the_forecast_days_share_one_size", the_forecast_days_share_one_size},
@@ -4763,6 +5741,22 @@ int main(int argc, char **argv)
         {"leaving_a_grey_page_is_a_full_refresh", leaving_a_grey_page_is_a_full_refresh},
         {"a_forced_refresh_is_full_and_grey_with_greys", a_forced_refresh_is_full_and_grey_with_greys},
         {"the_status_bar_shows_the_time_in_the_middle", the_status_bar_shows_the_time_in_the_middle},
+        {"out_of_reach_after_the_longest_wait_failed", out_of_reach_after_the_longest_wait_failed},
+        {"the_device_sleeps_on_battery_out_of_reach_after_quiet_minutes",
+         the_device_sleeps_on_battery_out_of_reach_after_quiet_minutes},
+        {"the_device_does_not_sleep_while_the_wifi_screen_waits",
+         the_device_does_not_sleep_while_the_wifi_screen_waits},
+        {"the_sleeping_label_names_the_time_it_fell_asleep", the_sleeping_label_names_the_time_it_fell_asleep},
+        {"the_status_bar_says_sleeping_between_its_ends", the_status_bar_says_sleeping_between_its_ends},
+        {"sleep_and_power_off_act_on_a_second_press", sleep_and_power_off_act_on_a_second_press},
+        {"a_first_press_is_cancelled_by_moving_leaving_or_time", a_first_press_is_cancelled_by_moving_leaving_or_time},
+        {"sleep_and_power_off_do_nothing_on_the_cable", sleep_and_power_off_do_nothing_on_the_cable},
+        {"taps_press_sleep_and_power_off", taps_press_sleep_and_power_off},
+        {"settings_lines_name_the_buttons", settings_lines_name_the_buttons},
+        {"the_off_label_names_the_time_it_switched_off", the_off_label_names_the_time_it_switched_off},
+        {"the_settings_buttons_sit_in_one_row_at_the_bottom", the_settings_buttons_sit_in_one_row_at_the_bottom},
+        {"the_status_bar_says_off_when_switching_off", the_status_bar_says_off_when_switching_off},
+        {"a_wake_resumes_the_page_and_the_orientation", a_wake_resumes_the_page_and_the_orientation},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

@@ -112,11 +112,14 @@ std::string format_duration(int64_t seconds)
     } else if (seconds < 3600) {
         std::snprintf(text, sizeof text, "%lldm", static_cast<long long>(seconds / 60));
     } else if (seconds < 86400) {
-        std::snprintf(text, sizeof text, "%lldh%02lldm", static_cast<long long>(seconds / 3600),
-                      static_cast<long long>((seconds % 3600) / 60));
+        // A smaller unit of zero is left out: "2h", not "2h00m" (HUD-055).
+        const long long minutes = (seconds % 3600) / 60;
+        if (minutes == 0) std::snprintf(text, sizeof text, "%lldh", static_cast<long long>(seconds / 3600));
+        else std::snprintf(text, sizeof text, "%lldh%02lldm", static_cast<long long>(seconds / 3600), minutes);
     } else {
-        std::snprintf(text, sizeof text, "%lldd%lldh", static_cast<long long>(seconds / 86400),
-                      static_cast<long long>((seconds % 86400) / 3600));
+        const long long hours = (seconds % 86400) / 3600;
+        if (hours == 0) std::snprintf(text, sizeof text, "%lldd", static_cast<long long>(seconds / 86400));
+        else std::snprintf(text, sizeof text, "%lldd%lldh", static_cast<long long>(seconds / 86400), hours);
     }
     return text;
 }

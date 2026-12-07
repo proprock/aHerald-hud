@@ -211,6 +211,21 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   saved by hand before every flash (`RELEASE.md`). Acceptance: the new table builds and boots; the
   documented move keeps the networks, the token and the city on the Sticky; README, `RELEASE.md`
   and the release workflow follow; the size of the app partition does not shrink.
+  Implemented on `feature/HUD-039-full-image` (2026-12-05): `partitions.csv` puts the app at
+  0x10000 (8128K, up from 1.5 MB), NVS at 0x800000 (24K, as before) and phy_init after it;
+  `sdkconfig.defaults` selects it; the release workflow merges one `.bin` from `flash_args`
+  (locally 0x159940 bytes, far short of NVS); README's Install (update, move from 0x9000, another
+  firmware) and Build, `RELEASE.md` and `CHANGELOG.md` follow. `idf.py build` ran locally with a
+  fresh sdkconfig. Remains, on the Sticky: save NVS at 0x9000, write the merged image at 0x0 with
+  the dump at 0x800000 in one `write_flash`, and find the networks, the token, the city and the
+  page settings kept; then a second `write_flash 0x0` of the image keeps them too.
+  Checked by hand on hardware (2026-12-05, Sticky on USB, external power, combined build
+  `0.20.2+7e3aaab` with HUD-028, HUD-043 step 7, HUD-044, HUD-049, HUD-050): NVS read at 0x9000
+  (24K), then one `write_flash 0x0 <merged .bin, 0x15b1a0 bytes> 0x800000 <dump>`, both hashes
+  verified. After boot: About `APP 1.3M OF 7.9M`, `NVS 12% USED`; Settings kept (sounds, eco
+  charge, the city, the Wi-Fi network); the forecast arrived over Wi-Fi; About's LINK reads
+  `TOKEN: SET`; unplugged, the device polled aHerald over Wi-Fi with it and new sessions showed
+  with little delay (owner). Remains: a second `write_flash 0x0` of an image keeps them.
 
 - [ ] **HUD-037 — The city picker on the Wi-Fi keyboard.**
   Asked by the owner on 2026-12-04: the city picker's alphabetical keys give way to the Wi-Fi
@@ -241,6 +256,8 @@ firmware c15d089).
   ">" for a screen below), or a mix; and the keyboard as now or exactly as pocketplay's (SHIFT, SYM,
   SPACE, DEL, JOIN in the bottom row, BACK beside the network's name). Photos of both firmwares were
   sent in the session of 2026-12-04; the decision is to be recorded here.
+  Decided by the owner on 2026-12-05, after using both on the panel: Settings and the keyboard both
+  stay as they are.
 
 - [ ] **HUD-033 — A wait dismissed in aHerald takes Needs you down.**
   Asked by the owner on 2026-12-04. aHerald's AH-355 marks a waiting session `"dismissed": true` once
@@ -298,6 +315,16 @@ firmware c15d089).
   orientations that assert the whole folder or an ellipsis is drawn within the row; `.pgm` pages
   inspected; `idf.py build` passes; on the Sticky the same session reads whole in both
   orientations. Related: aHerald's AH-354 (the same session listed twice).
+  Simplified by the owner on 2026-12-05: at most two lines at the same size, the rest cut with
+  `..`; no smaller font. Implemented on `fix/HUD-028-wrap-labels` (`name_and_folder` in
+  `main/core/blocks.*`, used by `session_row`): host tests, `.pgm` pages
+  (`sessions-long-label-*`), `idf.py build`. Needs you lays its name and folder out on its own
+  lines since HUD-032 and is unchanged. Remains, on the Sticky: a long session name with its folder
+  on Sessions in both orientations.
+  Checked by hand on hardware (2026-12-05, combined build `0.20.2+7e3aaab`, on USB, synthetic
+  snapshot `long-labels.json` from `scripts/hud-feed.py`): in portrait long names wrap onto the
+  second line with the folder at its end, a long folder is cut with `..`, a name without spaces
+  breaks after a `-`, a folder alone wraps at `/`; in landscape the same rows fit as designed.
 
 - [ ] **HUD-027 — Cyrillic in Latin.**
   Seen by the owner on 2026-12-04: a session named in Russian showed as "???????? About ?" on the
@@ -342,6 +369,32 @@ firmware c15d089).
   minute, both views and orientations readable; the room reading changes when the device is warmed;
   unplug and restart: the city is kept and the forecast comes back; CLEAR stops the requests (none in
   half an hour); with the access point off the page says why and retries later.
+
+- [ ] **HUD-054 — Quota's pace and burn graph; the Dashboard follows the Quota view.**
+  Asked by the owner on 2026-12-06, the choices made the same day: Quota gets four views, bars, bars
+  with the pace (a thin bar of the window's time gone under each bar, and `0`, `-1h30m` or `~60%`
+  after it), the burn graph (a cell per agent and window: the samples since start against an even
+  burn, the average rate projected to the reset, steps marked), and the figures; the Dashboard's
+  quota follows the Quota view in both of its views, the pace and the graph as a mark on its bars
+  with the pace in place of the reset. No protocol change: the pace comes from `used`, `resets` and
+  the windows' fixed lengths; the samples live in RAM (`hud::BurnLog`, at most 160 a window), and a
+  restart loses them. Ten minutes and more without a snapshot or a heartbeat is a break: the
+  graph leaves it empty and steps are measured within a run, over the time between the samples
+  (owner, 2026-12-06). A stored Quota view 1 (the figures until now) shows the pace view once.
+  `main/core/burn.*` (pace, log, steps, views) with host tests; drawing in `blocks.cpp`,
+  `render.cpp` and `dashboard.cpp`.
+  - Depends on nothing.
+  Acceptance: host tests for the pace, its text, the log, the steps and the views; rendering
+  invariants and `.pgm` pages of each view on Quota and the Dashboard in both orientations;
+  `idf.py build`. Hand check on the Sticky with aHerald: each Quota view and the Dashboard after it in
+  both orientations; the pace's figure against the times by hand; after a few hours of use the
+  graph shows the samples and a step where the use jumped.
+  On the Sticky (2026-12-06, combined build, on USB, aHerald `0.27.3+6f99eff`, quota shown as
+  `% LEFT`): views 0 to 3 and the Dashboard shot over USB in both orientations; Claude's 7D at 67 %
+  left with 5d16h to go read `-3d0h` (checked by hand: 33 % in 1d8h runs out after 4d); Codex's 5H
+  a minute into its window drew the time bar without a figure. Codex's 7D first read `~2%` beside
+  99 % left: fixed to read what is left at the reset (`~98%`). Remain: the graph after hours of use,
+  and the views on the panel by eye.
 
 ## Power on battery
 
@@ -426,9 +479,64 @@ and polling; and on battery with no saved network in reach.
      (`wifi_link.cpp`), since the device only polls aHerald (every 60 s on battery) and receives
      nothing unasked; likely the largest saving left. Check: a new wait still shows within one poll
      interval, the Wi-Fi screen's scan and join work.
+     Done (owner agreed, 2026-12-05, `feature/HUD-043-max-modem`): `hud::wifi_sleep()` picks
+     `MAX_MODEM` on battery with `listen_interval` 10 beacons (about 1 s), `MIN_MODEM` on the cable;
+     the Wi-Fi task sets it on each round (a change of power applies within one poll interval); a
+     failure goes to the problem log. Hand check: on battery a new wait shows within a minute, the
+     Wi-Fi screen scans and joins, no `poll open` problems pile up; then a night's run against the
+     baseline.
+     Hand results (owner, 2026-12-05, on battery, combined build with HUD-044, HUD-049 and HUD-050,
+     Wi-Fi to aHerald): a new wait showed in about 10 s; the Wi-Fi screen scans and joins.
+     Night's run (owner, 2026-12-05 to 06, combined build `0.20.2+50b6a92` with steps 1 to 7,
+     HUD-044 and HUD-045, from 100 % with ECO CHARGE off, Wi-Fi joined and polling aHerald, no deep
+     sleep, untouched): `LAST 7H31M -550MAH -73MA`, 100 to 93 %, so about 0.9 % an hour, some
+     100 h (4 days) from full, against the baseline's 6.2 % an hour (`-477MA`): about 6.5 times
+     less. The gauge's ratio held (550 mAh for 7 %, the baseline 77 for 1 %). PROBLEMS: none
+     since boot over 8.5 h. Step 7 is done; steps 8 and 9 are measured against this run.
   8. The GT911's own draw: measure it (About's current with touch powered and in its sleep mode)
      before deciding; its sleep mode cannot be woken by a tap, so only its green or gesture mode
      could stay.
+     Agreed (owner, 2026-12-06): a probe build (`-DAHUD_TOUCH_PROBE=ON`) puts the GT911 into its
+     sleep mode and back every 3 minutes on battery and shows on About's LINK & BATTERY view the
+     gauge's average current in each state, from samples every 10 s that skip the first minute after
+     each switch. Hand check: the probe build on battery, untouched, for at least an hour; then on
+     the cable the view shows both averages and their counts, and touch works again after the run.
+     The decision (keep touch on, or sleep it after a quiet time on battery with a button waking it)
+     follows from the difference.
+     Probe run (owner, 2026-12-06, combined build `0.20.2+9c2f799` with steps 1 to 9, on battery,
+     Wi-Fi to aHerald, untouched): `LAST 3H48M -373MAH -98MA`; 38 periods of each state, 11 or 12
+     samples each, from the problem log. Every other awake period after a wake drew about 187 mA
+     (19 of 19), the rest 71 mA; asleep 70 mA on average, 59 mA after a normal awake period and
+     81 mA after a high one (the gauge's average lags). The very first awake period, before any
+     sleep, drew 78 mA. Reading: the GT911 itself draws about 10-12 mA (71 against 59); the 187 mA
+     periods follow every second wake by the INT pulse and point to a fault in that wake path (the
+     CPU likely kept awake by INT), not to the panel's own draw. Steps 1 to 9 together, awake
+     touch, about 71 mA against the night's 73: step 9 brought little.
+     Second probe (owner, 2026-12-06): `-DAHUD_POWER_PROBE=ON` replaces the touch probe. On battery
+     it turns through four variants, 4 minutes each, sampling after 90 s: BASE, TOUCH OFF (only
+     while the device lies still; moving or using it wakes the panel), SD ON (`SD_EN` high) and
+     IMU 104HZ (Seeed's high-performance rate). Each period goes to the problem log as
+     `PROBE <variant> <mA>MA <samples> I<touch interrupts>[ ACT]`, and each change between active
+     and still as `ACTIVE MOTION|INPUT|CABLE` or `STILL AFTER <n>S`. The touch panel now wakes by
+     a hardware reset and its set-up, not by an INT pulse. Hand check: a couple of hours on battery,
+     picked up a few times to step through pages; then the problem log's screens: every BASE and
+     TOUCH OFF period near the same current without the 187 mA ones, I small, the changes logged
+     where the owner moved it, and touch working after each pick-up.
+     Second probe run (owner, 2026-12-06, build `0.20.2+ef1d62f`, on battery, Wi-Fi to aHerald at
+     -73 dBm, picked up three times): `LAST 2H45M -227MAH -82MA`, 42 periods from the problem log's
+     three screens. Means of the periods without handling: BASE 94 mA (8), TOUCH OFF 89 mA (10),
+     SD ON 89 mA (10), IMU 104HZ 103 mA (9); within one variant the periods spread from 58 to
+     147 mA, so the differences between variants (at most 14 mA) lie within the gauge's noise. No
+     187 mA periods: the hardware-reset wake holds. Periods with handling drew 147, 97 and 394 mA
+     with 83, 41 and 49 touch interrupts; untouched periods had I0, except SD ON with 6 to 8 every
+     time (raising `SD_EN` seems to disturb the touch panel's INT). Changes: every pick-up gave
+     `ACTIVE INPUT` or `ACTIVE MOTION` and `STILL AFTER` 4 to 94 s after; the panel woke from
+     TOUCH OFF at the plug-in (I3). Probe artefact: in 4 of 10 turns the switch from 104 Hz back to
+     12.5 Hz logged a false `ACTIVE MOTION` and `STILL AFTER 6S` (the two modes' readings differ),
+     marking that BASE period ACT; the product build does not switch rates. Reading: touch sleep,
+     the SD slot and the accelerometer's rate are each below what the gauge can tell (about 10 mA);
+     the draw of 80-95 mA comes from elsewhere (Wi-Fi, CPU and PSRAM awake). Touch after the panel's
+     sleep (owner, by hand): every tap after a pick-up worked, with the beep and the page's answer.
   9. Small ones, together perhaps 1-3 mA: the CPU down to 40 MHz on battery (APB with it; a beep
      holds APB at its maximum, the UART only matters on the cable, where 80 MHz stays); no 30 s
      timer redraw when nothing changed (the minute redraw stays); `SD_EN` low while no card is used
@@ -439,6 +547,55 @@ and polling; and on battery with no saved network in reach.
      the charge and eco charge (HUD-045) current. Hand check: with the clock known, About's and the
      status bar's minute labels still change each minute; after a boot without aHerald, `STALE`'s
      age still counts up.
+     The CPU's clock follows motion (owner, 2026-12-06): on battery the CPU may drop to 40 MHz once
+     the accelerometer has seen no movement for 5 s and no button or touch came; any movement, input
+     or the cable brings 80 MHz back at once. A beep holds the APB clock at 80 MHz (the LEDC counts
+     from it); SPI, I2C and Wi-Fi take their own locks; the UART runs from the crystal. The decision
+     is `hud::Pace` in `main/core/` with host tests. `SD_EN` goes low at boot (no card is used); the
+     accelerometer runs at 12.5 Hz in low-power mode instead of 104 Hz high-performance.
+     Hand check: on battery, still, then picked up: turns still show within about 1.5 s; beeps keep
+     their pitch whether the device was still or moving; panel refreshes, buttons, touch and Wi-Fi
+     polling work as before; then a night's run against `-73MA`.
+     Owner, 2026-12-06, combined build `0.20.2+2666403`: on battery a turn shows after about 2 s,
+     not 1.5 s (up to 1 s to the next reading on battery, the settling and the refresh). Decided
+     by the owner the same day: on battery the accelerometer is read every 500 ms while the device
+     is in use (`hud::Pace`) and every 2 s while it lies still, 100 ms on the cable or while a turn
+     settles as before (`hud::turn_poll_ms`). Hand check: picked up and turned, a turn shows within
+     about 1.5 s; turned from lying still, within about 3 s. Open: that check and the night's run.
+     Night's run (owner, 2026-12-06 to 07, combined build `0.20.2+6b5594a` with steps 1 to 9,
+     HUD-044, HUD-049 to HUD-055, from 100 % with ECO CHARGE on, untouched): `LAST 8H35M -1071MAH
+     -125MA`, 100 to 86 %. Not comparable with `-73MA`: the host slept through the night and
+     aHerald was not running in the morning, so the Wi-Fi was joined (-86 dBm) but every poll
+     failed with `poll open: ESP_ERR_HTTP_CONNECT`, once a minute all night (488 problems in the
+     log). A poll that fails costs about 50 mA more on average than one that is answered; step 10
+     below answers it. The night's run against `-73MA` with aHerald answering is still open.
+  10. Polls back off while aHerald does not answer (owner, 2026-12-07): on battery, after two
+     polls in a row that got no data or confirmation, the wait doubles from 60 s up to 5 minutes
+     (`hud::poll_interval_ms`); the first answered poll brings 60 s back; the cable keeps 15 s.
+     Hand check: on battery with aHerald quit, About's LOG shows `poll open` problems 1, 1, 2, 4
+     and then 5 minutes apart; started again, the data comes within 5 minutes and the polls go
+     back to once a minute; then a night with the host asleep against the night above.
+
+- [ ] **HUD-056 — A long tap, and a swipe down for fresh data.**
+  Asked by the owner on 2026-12-07: with the poll wait growing to 5 minutes while aHerald does not
+  answer (HUD-043 step 10), fresh data must be asked for on demand; and touch gets what OK held does.
+  - A finger held still (within a tap's reach) for 0.8 s, as long as OK held, acts as OK held while
+    it still rests, with the long click; its release is not a tap as well (`hud::held`).
+  - A swipe from the top down on any page (every page but the Clock and Settings shows aHerald's
+    data, the Weather page Open-Meteo's): the Wi-Fi task polls aHerald at once, or joins a saved
+    network at once when none is joined, and counts failed polls and joins from zero
+    (`hud::PollBackoff`); the forecast is asked for at once unless one came within the last minute
+    (`WeatherPoll::on_refresh`). While a wait covers the screen it only acknowledges it. While USB is
+    fresh nothing is polled: its data is current. With Wi-Fi off it does nothing but the click.
+  - Depends on HUD-043 step 10 (branch `feature/HUD-043-pace-touch-probe`).
+  Hand check: (1) a finger held still on a page goes Home after about 0.8 s, before it lifts, with
+  the long click; on the city picker and the Wi-Fi screen it goes back; a short tap still steps the
+  view. (2) On battery with aHerald quit until the polls are 5 minutes apart (About's LOG), start
+  aHerald and swipe down: the data comes within a few seconds. (3) When the Weather page says how old its
+  forecast is, a swipe down brings a fresh one and the age goes away. (4) A
+  swipe down while Needs you covers the screen only acknowledges it.
+  Hand results (owner, 2026-12-07, combined build `0.20.2+58f14a1`): (1) and (2) work. Open: (3)
+  and (4).
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no
@@ -458,6 +615,12 @@ and polling; and on battery with no saved network in reach.
     deep-sleep wake); check that the panel is not cleared or fully redrawn on waking unless needed.
   - Never on external power, and never while the Wi-Fi screen waits for a scan or a join.
   - Depends on nothing; independent of HUD-043.
+  Implemented on `feature/HUD-044-deep-sleep` (2026-12-05): `hud::SleepRule`, `hud::out_of_reach`
+  and `hud::sleeping_label` in `main/core/sleep.*` with host tests; `main/app/deep_sleep.*` holds
+  the power and the outputs (the panel's and the touch panel's power off), wakes on ext1 (UP, DOWN,
+  OK low, RTC pull-ups) and ext0 (the cable high), and after a wake by a button waits until it is
+  released before the buttons start. Host tests and `idf.py build` ran locally; the hand checks
+  below are open. On waking the panel is redrawn in full: its controller lost its memory.
   Acceptance: host tests for the sleep rule (battery, delay reached, failed round, quiet minutes;
   none of these alone suffices; any input or the cable resets it) and for the status bar text;
   `idf.py build`. Hand check on the Sticky on battery (defined before implementing): (1) with no
@@ -468,6 +631,100 @@ and polling; and on battery with no saved network in reach.
   (5) back in reach of a saved network, a button press wakes it and it joins and polls; (6) pressing
   a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
   asleep the battery level is recorded and compared with an hour awake without a network.
+  Hand results (owner, 2026-12-05, on battery, combined build with HUD-028, HUD-039, HUD-043
+  step 7, HUD-049, HUD-051): on a walk with no network the device fell asleep as expected (1, the
+  current not recorded); the owner woke it and plugged the cable in, and USB data came back: About's
+  SYSTEM view showed `RESET: DEEP SLEEP`, the USB mark and 95 % on the cable (3, in part); a touch
+  did not wake it (4). Remain: the current in sleep (1), sleeping again after a button wake (2),
+  (5), (6), (7), (8).
+  Sleep from Settings (owner, 2026-12-06, combined build `0.20.2+0b90418`, about an hour asleep,
+  then woken by UP and put on the cable): `RESET: DEEP SLEEP`, `LAST 1H26M -17MAH -12MA`, 85 % to
+  84 %. The run spans the time awake on battery before and after the sleep too, so the sleep itself
+  drew at most 12 mA on average against 80-95 mA awake (HUD-043); the exact sleep current needs a
+  run that is asleep throughout. (1) and (8) in part.
+
+- [ ] **HUD-052 — About's SYSTEM and LINK & BATTERY become one page; PROBLEMS becomes LOG.**
+  Asked by the owner on 2026-12-06: the two views were sparse. OK now steps About, SYSTEM, LOG.
+  SYSTEM keeps large headings for its parts: SYSTEM, BATTERY, LINK; standing tall they follow each
+  other, standing wide SYSTEM and BATTERY are on the left and LINK, the least important, on the
+  right (owner, 2026-12-06), so the page takes one screen in both orientations. The lines are drawn at 3 only when the whole page fits one screen
+  at 3, else at 2. UP and DOWN step round the screens of any debug page. Over USB, About's views
+  are 0 About, 1 SYSTEM, 2 LOG, 3 and up LOG's later screens: the numbering of HUD-051 changes, and
+  aHerald's protocol note (AH-361, PR #222) with it. Depends on HUD-051.
+  Acceptance: host tests (the lines of both pages, one screen for SYSTEM in both orientations, the
+  views over USB); `.pgm` pages looked at; `idf.py build`. Hand check: About, SYSTEM and LOG on the
+  panel in both orientations, and `aherald --hud-show about --view 1|2`.
+  Checked by hand on hardware (2026-12-06, combined build `0.20.2+2666403`, on USB): views 1 and 2
+  shot over USB in both orientations showed SYSTEM and BATTERY left and LINK right standing wide,
+  all three stacked standing tall, and LOG; the owner looked at About, SYSTEM and LOG on the panel
+  and stepped the OK ring: passed. Done; to `DONE.md` when the pull request merges.
+
+- [ ] **HUD-051 — A show request opens About's debug screens.**
+  Asked by the owner on 2026-12-05, so the debug screens (HUD-046) can be shot over USB:
+  `aherald --hud-show about --view N` opens the screen OK steps to, 0 About, 1 SYSTEM, 2 LINK,
+  3 PROBLEMS, 4 and up PROBLEMS' later screens counted round as DOWN does; the `shown` answer numbers
+  them alike. The protocol's line is aHerald's AH-361. `Nav::show_view` and `Nav::own_view` in
+  `main/core/nav.*`; other pages keep their views in Prefs as before.
+  - Depends on HUD-046 (the debug pages) and HUD-019 (the show request).
+  Acceptance: host test (views, answer, buttons after it, other pages untouched); `idf.py build`.
+  Hand check on the Sticky: `--hud-show about --view 1`, `2`, `3`, `4` with `--hud-screenshot` show
+  SYSTEM, LINK, PROBLEMS and its second screen, each answer saying that view; then OK on the device
+  returns to About.
+  Checked by hand on hardware (2026-12-05, combined build, on USB, aHerald 0.27.3): views 1 to 4
+  showed SYSTEM, LINK & BATTERY, PROBLEMS and PROBLEMS again (one screen of problems, counted
+  round), each answer `about, view N`. The owner then pressed OK on the device: it steps round the
+  screens back to About as before; no problem seen. Done; to `DONE.md` when the pull request merges.
+
+- [ ] **HUD-049 — SLEEP and POWER OFF buttons at the bottom of Settings.**
+  Asked by the owner on 2026-12-05: put the device to deep sleep or switch it off by hand.
+  - Two buttons in one row under Settings' items, SLEEP at the left and POWER OFF at the right;
+    UP and DOWN reach them as the items after WI-FI, OK or a tap presses them.
+  - Decided by the owner on 2026-12-05: a second press confirms. The first turns the button into
+    `SLEEP? OK` or `OFF? OK`; the second within 5 s acts; moving away, leaving Settings or 5 s
+    without it cancels.
+  - Decided by the owner on 2026-12-05: on external power both are off and read `UNPLUG FIRST`
+    (the board cannot switch itself off while USB powers it, and the cable would wake it at once).
+  - SLEEP: as HUD-044's sleep, the status bar `SLEEPING SINCE HH:MM`; UP, DOWN, OK or the cable wake
+    it. POWER OFF: the status bar `OFF SINCE HH:MM` (`OFF` without a clock), then POWER_HOLD and
+    POWER_LOCK go low and the board loses power; it comes back as the board's power button brings it.
+    If it is still running 2 s later (the cable came), it holds its power again and logs a problem.
+  - Depends on HUD-044 (deep sleep).
+  Implemented on `feature/HUD-049-sleep-power-off` (2026-12-05): the confirmation in `hud::Nav`
+  (`on_power`, `tick`, `View::armed`, `View::unplug`), the buttons in `settings_lines` and
+  `settings_button`, `off_label`; `app::power_off()` in `main/app/deep_sleep.*`. Host tests and
+  `idf.py build` ran locally; the hand checks below are open.
+  Acceptance: host tests for the confirmation (arm, act, cancel by moving, leaving or time, nothing
+  on the cable), the labels and the buttons' place and taps in both orientations; `idf.py build`.
+  Hand check on the Sticky (defined before implementing): (1) on battery, SLEEP then OK again shows
+  `SLEEPING SINCE` and the current drops; UP wakes it; (2) a single SLEEP press reverts after 5 s
+  and after DOWN; (3) POWER OFF twice shows `OFF SINCE`, the board is off (no USB enumeration after
+  plugging into a charger-only port, no response to UP/DOWN); note what brings it back (OK held,
+  the cable); (4) on the cable both read `UNPLUG FIRST` and do nothing; (5) taps on both buttons do
+  the same as OK.
+  Hand results so far (owner, 2026-12-05, on battery, combined build with HUD-043 step 7, HUD-044
+  and HUD-050): POWER OFF twice switches the board off (after the fix that pulses POWER_LOCK as
+  Seeed's `demo_power.cpp` does); OK held for about 2 s brings it back. SLEEP in portrait on Clock
+  wakes back to Clock in portrait (after the resume word). On 2026-12-06 (owner, combined
+  build with HUD-050's lift): a single SLEEP press reverts after 5 s and after DOWN (2), on the
+  cable both read `UNPLUG FIRST` (4), taps on both act as OK (5). Open: the current in sleep.
+  SLEEP for about an hour (owner, 2026-12-06): `LAST 1H26M -17MAH -12MA` over the whole battery
+  run, the sleep and the time awake around it; at most 12 mA on average (see HUD-044).
+
+- [ ] **HUD-050 — Taps land where the finger is.**
+  Found on 2026-12-05 during HUD-049's hand check with a mark drawn where each tap landed: the
+  GT911's point came about 13 px below the finger on the page, in landscape and in portrait alike
+  (three taps aimed at MASCOTS' first letter, middle at y 80, landed at y 93), so taps at the bottom
+  of a target missed it. `hud::classify` now takes a tap `kTapLift` (13 px) higher on the page, never
+  above its top; swipes are unchanged.
+  - First look with the lift (2026-12-05, owner, on the cable, debug marks): no misses; near the top
+    a tap lands slightly high and near the bottom slightly low, which hints at a small vertical
+    scale error rather than an offset. Kept as is by the owner's decision.
+  - Depends on nothing.
+  Acceptance: host test for the lift; `idf.py build`. Hand check on the Sticky: taps aimed at the
+  middle of Settings' rows, SLEEP and POWER OFF and of Home's tiles hit them in landscape and in
+  portrait, and taps at a target's top edge still hit it (the lift does not overshoot).
+  Checked by hand on hardware (owner, 2026-12-06, combined build `0.20.2+2666403`): passed. Done;
+  to `DONE.md` when the pull request merges.
 
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
@@ -499,6 +756,10 @@ and polling; and on battery with no saved network in reach.
   Done on `feature/HUD-045-eco-charge`: `ChargeGate` in `main/core/charge.*`, the prefs' bit 0,
   `sticky_charger_enable()`, the plug icon; host tests, `.pgm` pages, `idf.py build`. Remains: the
   hand check.
+  Hand results (owner, 2026-12-05, combined build, on the cable at 95 %): ECO CHARGE OFF started
+  charging, ECO CHARGE ON stopped it at once; the charger's own LED showed both (5, and 1 in part:
+  the gauge's current not read). On 2026-12-06, back on the cable at 93 % with ECO CHARGE on, About
+  showed `93%, 4041 MV, 0 MA` and `CHARGER: HELD BY ECO CHARGE` (1). Remain: (2), (3), (4).
 
 - [ ] **HUD-048 — The links' lines from Settings to About.**
   Asked by the owner on 2026-12-05, before HUD-047: the link, the data's age and the token's state
@@ -541,51 +802,35 @@ and polling; and on battery with no saved network in reach.
   beep at its new volume, a click when the click sound comes on (`setting_tone()`). Remains: the
   hand check above with these numbers, and hearing each choice as it is made.
 
-## Diagnostics
+## Text
 
-- [ ] **HUD-046 — A debug page from About.**
-  Asked by the owner on 2026-12-05: a short OK (or a tap) on About opens a page of debug
-  information, something like a log; today About ignores UP, DOWN and OK (HUD-023).
-  - Candidates for its content, to settle with the owner before implementing: the reason of the
-    last restart and the uptime; the last few problems with their stage and time (Wi-Fi, HTTP,
-    gauge, panel refresh, a fallback such as touch polling); the link in use, the last good poll and
-    the Wi-Fi signal; the data's age (`DATA: 12s AGO`, which left About in HUD-048); free heap and
-    PSRAM; the battery's voltage, current and charge; the run on
-    battery (HUD-043); what woke the display loop last (`cause`), counts of refreshes by kind.
-  - What a log keeps lives in a small ring in RAM (not NVS, which wears), filled by the device glue
-    through one function; the lines and the page's layout are decided in `main/core/` with host
-    tests. Never the Wi-Fi password, the HUD token, aHerald's URL or snapshot content (session
-    labels, folder names): AGENTS.md's secrets and privacy rules apply to the page as to logs.
-  - Open: how to page through more lines than fit (UP and DOWN), how to leave it (held OK as on
-    About, or OK again), whether it refreshes while open, whether the same lines go out with a USB
-    screenshot only (no new protocol record).
-  - Depends on nothing; useful for HUD-043 and HUD-044.
-  Acceptance: host tests for the ring and the lines (cut, order, nothing secret); `.pgm` pages in
-  both orientations; `idf.py build`. Hand check on the Sticky: OK on About opens it, it shows a
-  restart's reason after a reset, a Wi-Fi failure appears with its stage, and it closes back to
-  About.
-  Settled by the owner on 2026-12-05: all four groups, on three pages (SYSTEM; LINK & BATTERY;
-  PROBLEMS, the log on its own third page); then (same day) OK steps round About's views as on the
-  other pages, About, SYSTEM, LINK & BATTERY, PROBLEMS, About, and on PROBLEMS UP and DOWN scroll
-  the log; then (same day) About's own view keeps only the firmware's lines and a small hint,
-  `OK: SYSTEM · LINK · PROBLEMS`; then (same day) the log keeps 100 problems and UP and DOWN step
-  round its screens, not lines, the title numbering them (`PROBLEMS 2/4`): the battery's current, the run and the links (HUD-043, HUD-048)
-  are on LINK & BATTERY, the token's state with them; OK held goes Home; redrawn with the minute like the other pages; a USB screenshot carries
-  them as it carries any page (no new record).
-  Done on `feature/HUD-046-debug-page`: `ProblemLog` and `debug_lines()` in `main/core/debug.*`,
-  `Screen::Debug`; `app::debug_problem()` records failures of the optional parts, the panel's
-  refresh, Wi-Fi's start, scan and poll (open, HTTP status), touch's INT and the saved networks;
-  `battery_voltage_mv()`, `wifi_link_rssi()`, `wifi_link_last_poll_ms()`; host tests, `.pgm`
-  pages, `idf.py build`.
-  Hand check (owner and Claude, 2026-12-05, firmware `0.20.2+0a84101` then `+322e13f`, aHerald
-  0.27.3, USB on external power, landscape, read by USB screenshots): taps on About stepped to
-  SYSTEM (`RESET: POWER ON` after an app flash, uptime, heap, PSRAM, refreshes), LINK & BATTERY
-  (USB, `-77 DBM`, `DATA: NOW`, `POLL: NONE` while USB is fresh, `99%, 4139 MV, 0 MA`, `HELD BY
-  ECO CHARGE`) and PROBLEMS (`NONE SINCE BOOT`); with aHerald stopped for 2 and then 4 minutes the
-  Wi-Fi polls' failures appeared as `poll open: ESP_ERR_HTTP_CONNECT`, newest first, and 15 of them
-  split into `PROBLEMS 1/2` (11) and `2/2` (4) with DOWN; DOWN and UP go round the screens both
-  ways (owner). Remains: OK back to About, portrait, and a restart's reason after a reset by the
-  button.
+- [ ] **HUD-055 — Durations leave out a smaller unit of zero.**
+  Asked by the owner on 2026-12-06 after seeing `-3d0h` on Quota's pace: `hud::format_duration`,
+  the one function every page writes a duration with, now writes `3d` for `3d0h` and `2h` for
+  `2h00m`; `2h05m` and `3d1h` stay.
+  - Depends on nothing.
+  Acceptance: host test; `idf.py build`. Hand check on the Sticky: a reset or an age on a whole hour
+  or day reads without the zero.
+
+## Turning
+
+- [ ] **HUD-053 — The page turns while the device leans.**
+  Found by the owner on 2026-12-06: turned upside down and leaning about 45 degrees in the other
+  plane, the device kept its old orientation. Seeed's rule wanted 0.7 g on one in-plane axis;
+  leaning 45 degrees leaves about 0.71 g in the plane and as much across it, so the reading counted
+  as lying or unknown and the page stayed. `hud::gravity_of` now takes the side down from gravity
+  in the panel's plane alone: at least 0.5 g there (leaning at most 60 degrees from upright) and
+  0.2 g more on one side's axis than on the other's; closer to flat it is face up or down as before.
+  - Depends on nothing.
+  Acceptance: host test (leaning cases on all four sides, flat, halfway between two sides);
+  `idf.py build`. Hand check on the Sticky: on each of the four sides, leaning back and forward
+  about 45 degrees, the page turns; laid within about 30 degrees of flat it keeps its orientation;
+  held near the diagonal between two sides it does not flicker.
+  Hand results (owner, 2026-12-06, combined build `0.20.2+0b90418`, on battery): leaning, the page
+  turns; laid near flat it keeps its orientation, and held near the diagonal it does not flicker.
+  All three passed: done; to `DONE.md` when the pull request merges.
+
+## Diagnostics
 
 - [ ] **HUD-018 — A screenshot over USB.**
   Driven by aHerald's AH-347 (asked by the owner on 2026-12-03, who agreed that the device sends its

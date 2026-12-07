@@ -31,21 +31,38 @@ run a command. The wire format is aHerald's
   a row per agent over Clock beside Weather). An agent's block has its mascot at the right, the
   state and how long, the session name and the folder left of it, and its quota bars at the bottom,
   or `NO SESSION`. The second view writes each agent as lines: the agent, name and state; the folder;
-  a line per quota window. The Clock and Weather blocks are those of their pages, smaller; the
-  Weather block leaves out the city.
+  then the quota. In both views the quota follows the Quota page's view: its bars; with the pace or
+  the graph chosen there, the bars marked where the window's time has got to and the pace in place
+  of the reset (`27% -1h30m`); with the figures chosen, a line per window. The Clock and Weather
+  blocks are those of their pages, smaller; the Weather block leaves out the city.
 - **Text** from aHerald is drawn in ASCII: Latin letters lose their marks, Russian and Ukrainian
   ones are spelled in Latin ("Добавить" reads "Dobavit"), and any other character is a `?`.
 - **Sessions**: two lines per session: the harness (or, in the second view, its mascot) and the
   state at the left, how long at the right; under them the session name at the left and the folder
-  at the right, each cut with `..` when both do not fit. Without a mascot, a sign in a thin ring at
+  at the right. When both do not fit one line, the name wraps onto a second line and the folder
+  ends it; what still does not fit is cut with `..` (HUD-028). Without a mascot, a sign in a thin ring at
   the left, centred in the row, gives the state: `?` waits, a play triangle works, a stop square
   done, a pause sign idle (HUD-040).
 - **Quota**: what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
   per window, `5H [bar] 23% 2h13m`, as the part left or the part used (`[codex.usage] display`,
   marked `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current
-  quota; and for an account billed without windows, its spend line and percentage. An aHerald before
-  0.21 sends only the two windows, shown as used. The second view writes the figures large,
-  `5H 23% USED 2h13m`.
+  quota; and for an account billed without windows, its spend line and percentage, with the plan
+  before the line where it fits at full size (`enterprise: SPEND 40.00 / 100.00 USD`) and without
+  it where not, on the Dashboard's block too. An aHerald before
+  0.21 sends only the two windows, shown as used. OK steps through four views (HUD-054):
+  - the bars;
+  - the bars with the pace: under each bar a thin one of the window's time gone (of the time left
+    when the quota shows what is left), so a bar ahead of its thin one burns too fast; after it `0`
+    on pace, `-1h30m` when at the average rate the quota runs out that long before its reset, or
+    `~60%`, the use at the reset; nothing in the first 5 % of the window;
+  - the burn graph, a cell per agent and window: from the window's start to its reset across, 0 to
+    100 % used up, an even burn dotted, the samples since the device started joined, the rest at the
+    average rate dashed (to where it runs out), and a triangle over each step, where the use rose by
+    at least 5 % at three times the window's average rate (over at least 15 minutes on the five
+    hours, 6 hours on the week). Ten minutes and more without a snapshot or a heartbeat is a break
+    in the data: the graph leaves it empty and no step is measured across it. The samples live in
+    memory only: a restart starts the graph again;
+  - the figures large, `5H 23% USED 2h13m`.
 - **Clock**: the time large in drawn digits (hours over minutes in portrait) with the date large
   under it, from the computer's clock and its offset from UTC (aHerald 0.21 and later send the
   offset; before that the clock shows UTC). Between snapshots and without data it runs on the board's
@@ -61,7 +78,7 @@ run a command. The wire format is aHerald's
   [docs/privacy.md](docs/privacy.md). Weather data by Open-Meteo.com, place names by GeoNames, both
   CC BY 4.0.
 - **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
-  refused or aHerald needs newer firmware, and says which of those it is. Six items: the mascots on
+  refused or aHerald needs newer firmware, and says which of those it is. Six items and two buttons: the mascots on
   the pages, on by default; the wait sound, which OK steps round OFF, LOW, MID, HIGH, HIGH by
   default (OFF keeps the Needs-you page, only without the beep), each step playing its beep; the click
   sound, off by default (on: a soft, short tick for each press of UP, DOWN or OK and each tap or
@@ -69,7 +86,12 @@ run a command. The wire format is aHerald's
   80 % and again only from 60 %, so it does not stand at 100 %; OFF charges to full); the city for
   the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart
-  from the Wi-Fi settings, so provisioning again keeps them.
+  from the Wi-Fi settings, so provisioning again keeps them. Below the items, in one row, the SLEEP
+  and POWER OFF buttons (HUD-049), reached with UP and DOWN after WI-FI or tapped: a first press
+  turns one into `SLEEP? OK` or `OFF? OK`, a second within 5 s acts, anything else lets it go.
+  SLEEP sleeps as on battery out of reach (UP, DOWN, OK or the cable wake it); POWER OFF shows
+  `OFF SINCE HH:MM` and lets the board's power go. On external power both read `UNPLUG FIRST` and do
+  nothing.
   Laid out after pocketplay's settings screen (HUD-036): a framed row each under the status bar, the
   name at the left and the value at the right, the selected item dark; a tap acts on the row it
   hits, a tap beside the rows does nothing; what is wrong shows below. The link and the token are on
@@ -89,15 +111,15 @@ run a command. The wire format is aHerald's
   partition's size, the image's share of it and the free room ("APP 1.2M OF 1.5M", "277K FREE"), how
   full NVS is, a small hint at what OK steps to, and at the bottom the problem, if any. OK held goes
   Home.
-  OK or a tap steps round About's views as on the other pages: About, then three debug pages
-  (HUD-046), then About again; the view is not kept as the page's default. SYSTEM: why the device
-  last started, uptime, free heap and its lowest, free PSRAM, what last woke the display, refreshes
-  since boot. LINK & BATTERY: the link, whether aHerald's token is set (never the token), the Wi-Fi
-  signal, the data's and the last poll's age, the
-  battery's charge, voltage and current, whether the charger charges or eco charge holds it, the run
-  on battery. PROBLEMS: the last hundred since boot, the newest first, each with its age, stage and
-  error, a screen at a time ("PROBLEMS 2/4"): DOWN steps to the next screen of older ones, UP back,
-  round as elsewhere. They are redrawn with the minute. They never show the Wi-Fi password, the token, aHerald's
+  OK or a tap steps round About's views as on the other pages: About, SYSTEM, LOG, then About again
+  (HUD-046, HUD-052); the view is not kept as the page's default. SYSTEM, in three parts under large
+  headings (standing wide SYSTEM and BATTERY on the left, LINK on the right): SYSTEM, why the device last started, uptime, free heap and
+  its lowest, free PSRAM, what last woke the display, refreshes since boot; BATTERY, its charge,
+  voltage and current, whether the charger charges or eco charge holds it, the run on battery; LINK,
+  the link, whether aHerald's token is set (never the token), the Wi-Fi signal, the data's and the
+  last poll's age. LOG: the last hundred problems since boot, the newest first, each with its age,
+  stage and error, a screen at a time ("LOG 2/4"): DOWN steps to the next screen of older ones, UP
+  back, round as elsewhere. They are redrawn with the minute. They never show the Wi-Fi password, the token, aHerald's
   URL or snapshot content; the problems live in RAM only, so a restart clears them.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep (unless the
   wait sound is off) and this page over whatever was on, black on white like the others: the agent
@@ -112,7 +134,7 @@ run a command. The wire format is aHerald's
   when nothing changed), or `NO LINK`. Once nothing arrived for `stale_after` seconds no link is live:
   **STALE** and how long take the icon's place, the Settings tile says `NO LINK` and the Settings
   page names the last link. In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
-  every page. At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
+  every page; falling asleep, `SLEEPING SINCE HH:MM` instead (just `SLEEPING` without a clock). At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
   be read), with a bolt while external power is in and the battery may charge, a plug while eco
   charge holds it off. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
@@ -140,7 +162,9 @@ The touch panel works on the page as it stands, in every orientation:
 | Tap a tile on Home | opens it |
 | Tap anywhere on another page | a short OK (next view, or change the Settings item) |
 | Tap a key or a city in the city picker | presses it, chooses it |
+| Hold a finger still (0.8 s) | as OK held: Home, or back from the city picker and the Wi-Fi screen |
 | Swipe from the bottom up | Home |
+| Swipe from the top down | fresh data now: polls aHerald over Wi-Fi (or joins a saved network) and asks for the forecast, unless one came within the last minute |
 | Swipe left / right | as DOWN / UP: next / previous page, tile or Settings item |
 
 While Needs you covers the screen, any gesture only acknowledges it, like a button.
@@ -161,7 +185,9 @@ stays in landscape.
   `aherald --hud-provision`. The device adds the network with the address aHerald answers on there to
   its saved networks (up to eight; provisioning a saved name again replaces it, and a full list drops
   the one used longest ago), stores the HUD token, restarts, scans and joins the strongest saved
-  network it hears, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery. There is
+  network it hears, and polls `GET /v1/hud` every 15 s on external power and every 60 s on battery; on battery, after two
+  polls in a row that aHerald does not answer (it is not running, the computer sleeps), the wait
+  doubles up to 5 minutes until one is answered; a swipe down polls at once and starts counting again. There is
   no light sleep yet: on battery it cut e-paper refreshes short, so it is off until it holds the
   panel's power and pins. aHerald needs `[hud]` and `[remote]` enabled with `bind` on an address
   the device can reach. While USB data arrives, Wi-Fi polling pauses; once USB was silent for half
@@ -170,6 +196,12 @@ stays in landscape.
   aHerald numbers its snapshots on its own, so a `204` only confirms data that came over Wi-Fi. A
   refused token (`401`) stops polling until the device is provisioned again; one that arrives while
   USB data is fresh is ignored.
+- **Deep sleep on battery** (HUD-044): with no saved network in reach (the device waited the longest
+  reconnect delay, 60 s, and the round after it failed too) and no button or touch for three minutes,
+  the status bar says `SLEEPING SINCE HH:MM` and the device sleeps, the page staying on the panel.
+  UP, DOWN or OK (the press only wakes it) or plugging the cable in wakes it; touch does not. Waking is
+  a restart: it searches for its networks again and, still out of reach, sleeps again by the same
+  rule. Never on external power, nor while the Wi-Fi screen waits for a scan or a join.
 - `aherald --hud-networks` lists the saved networks (name, address, open; never a password) and
   `aherald --hud-forget-wifi NAME` removes one; a network the device is on is left at once (HUD-034,
   aHerald's AH-356). Firmware before HUD-034 kept one network; the first boot moves it into the list.
@@ -191,28 +223,48 @@ stays in landscape.
   shown in. An orientation is held until `--orientation auto`
   or a restart; the view lasts until a restart unless a button change saves it. Nothing is written to
   flash for the request itself. The device answers once the page is on the panel, so
-  `--hud-screenshot` can follow in the same command.
+  `--hud-screenshot` can follow in the same command. On About the views are the screens OK steps
+  through: 1 SYSTEM, 2 LOG, 3 and up LOG's later screens (HUD-051, HUD-052, aHerald's AH-361);
+  like OK's, they are not kept.
 
 ## Install
 
-Each [release](https://github.com/proprock/aHerald-hud/releases) has one image, an Intel HEX file
-with the bootloader, the partition table and the app at their offsets (its `CHANGELOG.md` section
-names the aHerald version it needs). With the Sticky on USB:
+Each [release](https://github.com/proprock/aHerald-hud/releases) has one image,
+`aherald-hud-vX.Y.Z.bin`, written at 0x0: the bootloader, the partition table and the app (its
+`CHANGELOG.md` section names the aHerald version it needs). The settings (saved networks, the
+token, the city, the page settings) live in NVS at 0x800000, after the app, so the image never
+reaches them (HUD-039). With the Sticky on USB, after freeing the port (quit aHerald or, from
+aHerald 0.21, switch the HUD off in the tray):
 
 ```sh
-sha256sum -c aherald-hud-vX.Y.Z.hex.sha256
-# Save the settings first (NVS at 0x9000, 24K); the file holds the Wi-Fi passwords and the token,
+sha256sum -c aherald-hud-vX.Y.Z.bin.sha256
+# Save the settings first (NVS at 0x800000, 24K); the file holds the Wi-Fi passwords and the token,
 # so keep it private and never commit it.
-esptool.py --chip esp32s3 -p /dev/ttyACM0 read_flash 0x9000 0x6000 sticky-nvs-backup.bin
-esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.hex
-# Only if the settings are gone:
-# esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x9000 sticky-nvs-backup.bin
+esptool.py --chip esp32s3 -p /dev/ttyACM0 read_flash 0x800000 0x6000 sticky-nvs-backup.bin
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin
 ```
 
-Free the port first: quit aHerald or, from aHerald 0.21, switch the HUD off in the tray. The image
-leaves the NVS partition alone, so saved networks, the token, the city and the page settings stay;
-run `esptool.py erase_flash` first for a clean start. (Up to v0.20.1 the image was a `.bin` that
-covered NVS and erased them.)
+Run `esptool.py erase_flash` first for a clean start.
+
+**From 0.20.2 or older** (NVS at 0x9000, which the new image covers): move the settings by hand
+in the same write, so the new firmware finds them at its first boot:
+
+```sh
+esptool.py --chip esp32s3 -p /dev/ttyACM0 read_flash 0x9000 0x6000 sticky-nvs-backup.bin
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin 0x800000 sticky-nvs-backup.bin
+```
+
+**From another firmware** (Seeed's, pocketplay): its settings are not ours. If you had this firmware
+before, save its NVS before installing the other one (`read_flash 0x800000 0x6000`, or
+`read_flash 0x9000 0x6000` from 0.20.2 or older); to come back, start clean and write the saved file with the
+image:
+
+```sh
+esptool.py --chip esp32s3 -p /dev/ttyACM0 erase_flash
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 aherald-hud-vX.Y.Z.bin 0x800000 sticky-nvs-backup.bin
+```
+
+Without a saved file, leave out its pair and provision again over USB (`aherald --hud-provision`).
 
 ## Build
 
@@ -223,6 +275,24 @@ ESP-IDF v5.4 for `esp32s3`:
 idf.py set-target esp32s3
 idf.py build
 idf.py -p /dev/ttyACM0 flash
+```
+
+The first `idf.py flash` onto a Sticky that still has the old table (NVS at 0x9000) starts with
+empty settings: save the old range first and write it at 0x800000 after, as Install shows. Later
+`idf.py app-flash` writes only the app and keeps them. An `sdkconfig` generated before HUD-039 keeps
+the old table: run `idf.py set-target esp32s3` once to generate it again from `sdkconfig.defaults`.
+
+Hand checks with synthetic data: `scripts/hud-feed.py` stands in for aHerald on the cable and
+sends a snapshot from a file (`scripts/hud-feed/*.json`: long labels, Cyrillic, many sessions,
+quota at its limits, spend, empty; or aHerald's fixtures in `test/fixtures/`), its times moved to
+the present, then shows a page and takes the screenshot. Quit aHerald first, since one program holds
+the port, and start it again after:
+
+```sh
+aherald --quit
+. ~/esp/esp-idf/export.sh   # pyserial
+python scripts/hud-feed.py scripts/hud-feed/long-labels.json --show sessions --orientation portrait --shot shot.png
+aherald --resident &
 ```
 
 Every build names its commit in the version, `0.2.0+2ade1f3` (`version.txt`, then the first seven

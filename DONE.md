@@ -31,6 +31,35 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-05 — pull request #37 (`feature/HUD-046-debug-page`)
+
+- [x] **HUD-046 — Debug pages from About.**
+  Asked by the owner on 2026-12-05; content and controls settled with the owner the same day. OK
+  (or a tap) on About steps round its views as on the other pages: About, SYSTEM (the reset's
+  reason, uptime, free heap and its lowest, free PSRAM, what last woke the display, refreshes),
+  LINK & BATTERY (the links and the token's state, the Wi-Fi signal, the data's and the last poll's
+  age, the battery's charge, voltage and current, the charger, the run on battery) and PROBLEMS (the
+  last 100 since boot in a ring in RAM, the newest first, with age, stage and error), then About
+  again; on PROBLEMS UP and DOWN step round screens of problems (`PROBLEMS 2/4`). About's own view
+  keeps the firmware's lines and the hint `OK: SYSTEM · LINK · PROBLEMS`; the battery's lines
+  (HUD-043) and the links (HUD-048) moved to LINK & BATTERY. `app::debug_problem()` records the
+  failures that were only logged (optional parts, panel refresh, Wi-Fi start, scan and poll, touch
+  INT, saved networks), by stage and error name only. Commits: red `e9eeea7`, green `64c7fb8` and
+  `027f6e5`; the ring of views `64c7493`; red `f8e6c7b`, green `0a84101`; About slimmed `d53b69a`;
+  red `db3caa5`, green `322e13f`. Merge commit `7feea9e`.
+  - `make -C test/host test`: 200 tests, 0 failed (ran locally); `idf.py build` (ran locally; CI
+    passed on the pull request).
+  - 2026-12-05 **checked by hand on hardware** by the owner and Claude (Sticky, firmware
+    `0.20.2+0a84101` then `+322e13f` app-flashed, macOS, aHerald 0.27.3, USB, external power, read
+    by USB screenshots): taps stepped About → SYSTEM → LINK & BATTERY → PROBLEMS → About; SYSTEM
+    showed `RESET: POWER ON` after an app flash and after a reset by the board's button (the ESP32-S3
+    reports a reset through EN as power-on), uptime, heap and refreshes; LINK & BATTERY showed USB,
+    `-77 DBM`, `DATA: NOW`, `POLL: NONE` while USB is fresh, `99%, 4139 MV, 0 MA`, `HELD BY ECO
+    CHARGE`; with aHerald stopped for 2 and then 4 minutes the Wi-Fi polls' failures appeared as
+    `poll open: ESP_ERR_HTTP_CONNECT`, and 15 of them split into `PROBLEMS 1/2` (11) and `2/2` (4);
+    DOWN and UP go round the screens both ways, OK goes back to About, the pages read well standing
+    tall (owner); a reset cleared the log (`NONE SINCE BOOT`).
+
 ## 2026-12-04 — pull request #29 (`fix/HUD-041-long-press`)
 
 - [x] **HUD-041 — A shorter long press of OK.**

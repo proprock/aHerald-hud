@@ -10,6 +10,8 @@
 #include "buttons.h"
 #include "charge.h"
 #include "debug_log.h"
+#include "deep_sleep.h"
+#include "driver/gpio.h"
 #include "esp_system.h"
 #include "build_info.h"
 #include "canvas.h"
@@ -22,6 +24,8 @@
 #include "model.h"
 #include "nav.h"
 #include "orientation.h"
+#include "pace.h"
+#include "pin_config.h"
 #include "render.h"
 #include "settings.h"
 #include "awake.h"
@@ -33,6 +37,7 @@
 #include "sticky_display.h"
 #include "sticky_imu.h"
 #include "sticky_sht40.h"
+#include "sleep.h"
 #include "touch.h"
 #include "touch_panel.h"
 #include "refresh.h"
@@ -105,6 +110,7 @@ void beep(const hud::Tone &tone)
 {
     if (tone.ms <= 0) return;
     const app::Awake awake;  // light sleep would stop the LEDC mid-beep (HUD-043)
+    const app::FastClock fast;  // and a slower APB would lower its pitch
     optional("Buzzer", sticky_buzzer_tone(static_cast<uint32_t>(tone.hz), static_cast<uint32_t>(tone.duty),
                                           static_cast<uint32_t>(tone.ms)));
 }
@@ -112,9 +118,10 @@ void beep(const hud::Tone &tone)
 // The click sound (HUD-042), before the press or gesture redraws anything.
 void click(hud::Click kind) { beep(hud::click_tone(kind)); }
 
-// Light sleep on battery only: with the cable in, the UART must keep receiving. The CPU goes no
-// lower than 80 MHz so that the APB clock, which the UART's baud rate and the buzzer's LEDC count
-// from, stays at 80 MHz (HUD-043).
+// Light sleep on battery only: with the cable in, the UART must keep receiving. The CPU may go
+// down to 40 MHz, with APB, only while hud::Pace lets it (still on battery, app::pace_fast()); a
+// beep holds APB at 80 MHz for the LEDC, SPI and I2C take their own locks, and the UART counts from
+// the crystal (HUD-043).
 class PowerPolicy {
 public:
     void init()
@@ -122,7 +129,7 @@ public:
 #if CONFIG_PM_ENABLE
         esp_pm_config_t config = {};
         config.max_freq_mhz = 160;
-        config.min_freq_mhz = 80;
+        config.min_freq_mhz = 40;
         config.light_sleep_enable = true;
         optional("Power management", esp_pm_configure(&config));
         optional("Power lock", esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb", &lock_));
@@ -303,6 +310,8 @@ extern "C" void app_main()
     ESP_ERROR_CHECK(sticky_display_init());
     ESP_ERROR_CHECK(app_event_init());
     app::model_init();
+    // The press that woke the device from deep sleep only wakes it (HUD-044).
+    app::deep_sleep_wait_released();
     optional("Buttons", sticky_buttons_init());
     optional("Buzzer", sticky_buzzer_init());
     optional("Power detection", sticky_charger_init());
@@ -374,8 +383,19 @@ extern "C" void app_main()
     hud::WeatherPoll weather_poll;
     int64_t room_read_ms = -kRoomEveryMs;
     bool forecast_asked = false;
-    hud::Orientation orientation = hud::Orientation::Landscape;
+    // A wake from deep sleep comes back on the page and in the orientation it fell asleep on
+    // (HUD-049); any other start on Home in landscape until the accelerometer settles.
+    const std::optional<uint32_t> resume_word = app::deep_sleep_resume();
+    const std::optional<hud::Resume> resume = resume_word ? hud::decode_resume(*resume_word) : std::nullopt;
+    if (resume) nav.show(resume->page);
+    hud::Orientation orientation = resume ? resume->orientation : hud::Orientation::Landscape;
     hud::Settler settler(orientation);
+    hud::Pace pace;  // the CPU's clock by motion (HUD-043)
+#if AHUD_POWER_PROBE
+    hud::PowerProbe probe;  // the draw of touch, SD and accelerometer (HUD-043 steps 8 and 9)
+    bool touch_asleep = false;
+    hud::ProbeVariant applied = hud::ProbeVariant::Base;
+#endif
     // What the accelerometer settled on, and the orientation a request over USB holds instead until
     // it asks for auto (HUD-019); never stored, so a restart follows the accelerometer again.
     hud::Orientation sensed = orientation;
@@ -390,6 +410,9 @@ extern "C" void app_main()
     std::string battery_line;  // the run on battery's line (HUD-043)
     int full_refreshes = 0;  // since boot, for the debug pages (HUD-046)
     int partial_refreshes = 0;
+    // Deep sleep on battery out of reach (HUD-044); the start counts as input.
+    hud::SleepRule sleep_rule;
+    sleep_rule.input(app::now_ms());
     TickType_t drawn = xTaskGetTickCount();
     // Why the next draw happens, for the measurement build (HUD-008).
     const char *cause = "boot";
@@ -417,6 +440,7 @@ extern "C" void app_main()
             power_shown.percent = app::battery_percent();
             bool external = false;
             if (sticky_charger_read(external) == ESP_OK) power_shown.external = external;
+            nav.on_power(power_shown.external);  // UNPLUG FIRST drawn as it is (HUD-049)
             // Eco charge (HUD-045): decided with each draw, at least once a minute.
             const bool may_charge = charge_gate.update(
                 device.prefs.eco,
@@ -507,9 +531,28 @@ extern "C" void app_main()
             if (answer_show != 0) {
                 const hud::Page page = nav.page();
                 app::usb_link_send(hud::make_frame(hud::shown_record(
-                    answer_show, page, device.prefs.view(page, hud::stand_of(orientation)), orientation,
+                    answer_show, page,
+                    nav.own_view().value_or(device.prefs.view(page, hud::stand_of(orientation))), orientation,
                     !held.has_value())));
                 answer_show = 0;
+            }
+            if (device.off) {
+                // OFF SINCE is on the panel: the board lets its power go (HUD-049).
+                const esp_err_t off = app::power_off();
+                app::debug_problem("power off", off);
+                device.off = false;
+                draw = true;
+                cause = "awake";
+            }
+            if (device.asleep) {
+                // SLEEPING SINCE is on the panel: sleep until a button or the cable, which restarts.
+                const esp_err_t slept = app::deep_sleep_start(hud::encode_resume({nav.page(), orientation}));
+                // Here only when it could not: stay awake, try again after the quiet minutes.
+                app::debug_problem("deep sleep", slept);
+                device.asleep = false;
+                sleep_rule.input(app::now_ms());
+                draw = true;
+                cause = "awake";
             }
         }
         if (app::model_take_cue()) {
@@ -529,7 +572,35 @@ extern "C" void app_main()
         // so the CPU can sleep (HUD-043).
         bool on_cable = true;
         sticky_charger_read(on_cable);
-        const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending());
+        // 40 MHz only while the device lies still on battery (HUD-043).
+        app::pace_fast(!pace.slow(on_cable, app::now_ms()));
+#if AHUD_POWER_PROBE
+        {
+            // The probe build turns through its variants on battery, 4 minutes each; the touch
+            // panel sleeps in its period only while the device lies still (HUD-043 steps 8, 9).
+            const int64_t now = app::now_ms();
+            const bool active = !pace.slow(on_cable, now);
+            if (const std::string change = pace.take_change(on_cable, now); !change.empty())
+                app::debug_problem(change);
+            const hud::ProbeVariant variant =
+                probe.update(now, on_cable, app::battery_current_ma(), app::touch_interrupts(), active);
+            const bool sleep_touch = variant == hud::ProbeVariant::TouchOff && !active;
+            if (sleep_touch != touch_asleep) {
+                optional("Probe touch", app::touch_sleep(sleep_touch));
+                touch_asleep = sleep_touch;
+            }
+            if (variant != applied) {
+                optional("Probe SD", gpio_set_level(static_cast<gpio_num_t>(PIN_SD_EN),
+                                                    variant == hud::ProbeVariant::SdOn ? 1 : 0));
+                if (imu) optional("Probe IMU", sticky_imu_set_high_rate(variant == hud::ProbeVariant::Imu104));
+                applied = variant;
+            }
+            device.debug.probe = probe.line();
+            // Each finished period into the problem log, for screenshots of its screens.
+            if (const std::string cycle = probe.take_cycle(); !cycle.empty()) app::debug_problem(cycle);
+        }
+#endif
+        const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending(), pace.slow(on_cable, app::now_ms()));
         if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
         TickType_t wait = imu ? pdMS_TO_TICKS(turn_poll) : kRedraw;
         const auto utc = device.clock.utc(app::now_ms());
@@ -547,6 +618,11 @@ extern "C" void app_main()
             // What a press or a stroke asks besides redrawing; `selected` is the Settings item.
             hud::Action action = hud::Action::None;
             hud::View after;  // the view the press or stroke left, for the action's details
+            if (button_of(event) || event == AppEvent::Touched) {
+                pace.input(app::now_ms());
+                sleep_rule.input(app::now_ms());
+            }
+            nav.tick(app::now_ms());  // a first press on SLEEP or POWER OFF is timed (HUD-049)
             if (const auto button = button_of(event)) {
                 click(hud::click_for(device.prefs, *button));
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
@@ -559,8 +635,9 @@ extern "C" void app_main()
                    app::touch_take(stroke)) {
                 // What the stroke means on the page as it stands now.
                 const hud::Gesture gesture =
-                    hud::classify(hud::upright_point(stroke.from, orientation),
-                                  hud::upright_point(stroke.to, orientation));
+                    stroke.hold ? hud::Gesture{hud::GestureKind::Hold, {}}
+                                : hud::classify(hud::upright_point(stroke.from, orientation),
+                                                hud::upright_point(stroke.to, orientation));
                 const hud::Rect page{0, 0, hud::frame_width(orientation),
                                      hud::frame_height(orientation)};
                 click(hud::click_for(device.prefs, gesture.kind));
@@ -571,6 +648,10 @@ extern "C" void app_main()
                                          state, hud::kSettingItems);
                         break;
                     case hud::GestureKind::Home: nav.go_home(state); break;
+                    case hud::GestureKind::Hold:
+                        action = nav.press(hud::Button::LongOk, state, hud::kSettingItems);
+                        break;
+                    case hud::GestureKind::Refresh: action = nav.refresh(state); break;
                     case hud::GestureKind::Next:
                         action = nav.press(hud::Button::Down, state, hud::kSettingItems);
                         break;
@@ -587,6 +668,15 @@ extern "C" void app_main()
                 beep(hud::setting_tone(device.prefs, after.setting));  // the choice, heard (HUD-047)
                 optional("Saving the settings", app::prefs_save(device.prefs));
             }
+            // SLEEP or POWER OFF confirmed on Settings: the status bar says so, then it acts (HUD-049).
+            if (action == hud::Action::Sleep) {
+                device.asleep = true;
+                cause = "sleep";
+            }
+            if (action == hud::Action::PowerOff) {
+                device.off = true;
+                cause = "off";
+            }
             if (action == hud::Action::ChangeView) {
                 // The page's other view, drawn with a full refresh, which also clears any trace of
                 // earlier partial ones; the choice is the page's default from now on.
@@ -595,6 +685,11 @@ extern "C" void app_main()
                 full = true;
             }
             apply_city_action(action, after, device, weather_poll);
+            // A swipe down (HUD-056): aHerald is polled and the forecast asked for now.
+            if (action == hud::Action::Refresh) {
+                app::wifi_link_refresh();
+                weather_poll.on_refresh(app::now_ms());
+            }
             // The Wi-Fi screen (HUD-035): a radio that cannot start answers at once.
             if (action == hud::Action::ScanWifi && !app::wifi_link_scan()) nav.on_wifi_scan({});
             if (action == hud::Action::JoinWifi &&
@@ -619,7 +714,8 @@ extern "C" void app_main()
                 held = hud::held_after(held, show.layout);
                 orientation = hud::shown_orientation(held, sensed);
                 // In the orientation the page is shown in (HUD-024).
-                if (show.view)
+                // About's views are its debug screens, held by Nav (HUD-051).
+                if (show.view && !nav.show_view(*show.view))
                     device.prefs = hud::with_view(device.prefs, nav.page(), *show.view, hud::stand_of(orientation));
                 // A full refresh, as for OK's view change, so the screenshot after it is clean.
                 full = true;
@@ -629,9 +725,9 @@ extern "C" void app_main()
         }
         StickyImuState reading;
         if (imu && sticky_imu_get_state(reading) == ESP_OK && reading.valid) {
-            sensed = settler.feed(
-                {reading.acceleration_x_g, reading.acceleration_y_g, reading.acceleration_z_g},
-                app::now_ms());
+            const hud::Reading g{reading.acceleration_x_g, reading.acceleration_y_g, reading.acceleration_z_g};
+            sensed = settler.feed(g, app::now_ms());
+            pace.feed(g, app::now_ms());
             const hud::Orientation turned = hud::shown_orientation(held, sensed);
             if (turned != orientation) {
                 orientation = turned;
@@ -679,6 +775,22 @@ extern "C" void app_main()
         if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) {
             draw = true;
             cause = "power";
+        }
+        // SLEEP and POWER OFF are off on the cable; a first press runs out after 5 s (HUD-049).
+        nav.on_power(external);
+        if (nav.tick(app::now_ms())) {
+            draw = true;
+            cause = "disarm";
+        }
+        // On battery with no network in reach and nobody at it: say so on the panel, then sleep.
+        bool sleep_due = false;
+        app::model_read([&](const hud::HudState &state, hud::Transport) {
+            sleep_due = sleep_rule.due(app::now_ms(), external, app::wifi_link_out_of_reach(), nav.view(state));
+        });
+        if (sleep_due && !device.asleep) {
+            device.asleep = true;
+            draw = true;
+            cause = "sleep";
         }
     }
 }

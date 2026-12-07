@@ -38,10 +38,29 @@ int write(Canvas &canvas, int x, int y, const std::string &line, int scale, int 
     return kFontHeight * scale;
 }
 
+// The quota at the bottom of a block as the Quota page's view has it (HUD-054): bars, bars with
+// the time marked, or lines of figures.
+void block_quota(Canvas &canvas, const Rect &block, const Quota &quota, bool remaining, int64_t now,
+                 QuotaStyle style)
+{
+    const Rect area = block_bars(block);
+    if (style != QuotaStyle::Lines) {
+        quota_bars(canvas, area, quota, remaining, now, kBlockScale, style);
+        return;
+    }
+    std::vector<std::string> lines = quota_lines(quota, remaining, now);
+    if (!quota.status.empty()) lines.insert(lines.begin(), upper(ascii_fold(quota.status, 20)));
+    int y = area.y;
+    for (const std::string &line : lines) {
+        if (y + kFontHeight * kBlockScale > block.y + block.h) break;
+        y += write(canvas, area.x, y, line, kBlockScale, area.w) + 10;
+    }
+}
+
 // The first view: the mascot at the top right, the session name and state left of it, the folder
-// under both, the quota bars at the bottom.
+// under both, the quota at the bottom.
 void agent_block(Canvas &canvas, const Rect &block, std::string_view harness, const Session *session,
-                 const Quota *quota, bool remaining, int64_t now, bool mascots)
+                 const Quota *quota, bool remaining, int64_t now, bool mascots, QuotaStyle style)
 {
     const Rect spot = block_mascot(block, harness);
     const std::string name = upper(ascii_fold(std::string(harness), 12));
@@ -72,12 +91,13 @@ void agent_block(Canvas &canvas, const Rect &block, std::string_view harness, co
         if (!session->name.empty()) lines(session->name, 3, 2);
         if (!session->folder.empty()) lines(session->folder, 3, 2);
     }
-    if (quota != nullptr) quota_bars(canvas, block_bars(block), *quota, remaining, now, kBlockScale);
+    if (quota != nullptr) block_quota(canvas, block, *quota, remaining, now, style);
 }
 
-// The second view: "CLAUDE Fix the build WAITS 50s", the folder, the quota lines.
+// The second view: "CLAUDE Fix the build WAITS 50s", the folder, the quota lines, or the quota's
+// bars as the Quota page's view has them (HUD-054).
 void agent_lines(Canvas &canvas, const Rect &block, std::string_view harness, const Session *session,
-                 const Quota *quota, bool remaining, int64_t now)
+                 const Quota *quota, bool remaining, int64_t now, QuotaStyle style)
 {
     const int x = block.x + kInset;
     const int width = block.w - 2 * kInset;
@@ -93,6 +113,10 @@ void agent_lines(Canvas &canvas, const Rect &block, std::string_view harness, co
         y += write(canvas, x, y, ascii_fold(session->folder, 60), 3, width) + 14;
     }
     if (quota == nullptr) return;
+    if (style != QuotaStyle::Lines) {
+        quota_bars(canvas, block_bars(block), *quota, remaining, now, kBlockScale, style);
+        return;
+    }
     std::vector<std::string> lines = quota_lines(*quota, remaining, now);
     if (!quota->status.empty()) lines.insert(lines.begin(), upper(ascii_fold(quota->status, 20)));
     for (const std::string &line : lines) {
@@ -141,11 +165,13 @@ void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, con
     const Snapshot &snapshot = *state.snapshot();
     const int64_t now = state.host_now(local_ms);
     const bool lines = device.prefs.view(Page::Dashboard, stand_of(area)) == 1;
+    const QuotaStyle style = dashboard_quota_style(device.prefs.view(Page::Quota, stand_of(area)));
     for (const auto &[block, harness] : {std::pair{l.claude, "claude"}, std::pair{l.codex, "codex"}}) {
         const Session *session = first_session(snapshot, harness);
         const Quota *quota = quota_of(snapshot, harness);
-        if (lines) agent_lines(canvas, block, harness, session, quota, snapshot.show_remaining, now);
-        else agent_block(canvas, block, harness, session, quota, snapshot.show_remaining, now, device.prefs.mascots);
+        if (lines) agent_lines(canvas, block, harness, session, quota, snapshot.show_remaining, now, style);
+        else agent_block(canvas, block, harness, session, quota, snapshot.show_remaining, now, device.prefs.mascots,
+                         style);
     }
     time_face(canvas, l.clock, wall_time(state, device.clock, device.utc_offset, local_ms),
               device.prefs.view(Page::Clock, stand_of(area)));

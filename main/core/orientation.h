@@ -32,8 +32,9 @@ int frame_height(Orientation orientation);
 // less than a whole frame.
 void rotate_into(const Canvas &frame, Canvas &panel, Orientation orientation);
 
-// Which side points down for an acceleration in g, by Seeed's thresholds: an axis carrying at
-// least 0.7 g and more than the others.
+// Which side points down for an acceleration in g (HUD-053): in the panel's plane at least 0.5 g
+// (leaning at most 60 degrees from upright), on one side's axis 0.2 g more than on the other's;
+// closer to flat, face up or down with 0.7 g across the panel.
 Gravity gravity_of(float x, float y, float z);
 
 // One accelerometer reading, in g.
@@ -69,8 +70,8 @@ private:
 };
 
 // How often to read the accelerometer, ms (HUD-043): every 100 ms on the cable or while a turn
-// settles, once a second otherwise, so that on battery the CPU can sleep between readings and a
-// turn shows within about a second and a half.
-int turn_poll_ms(bool external, bool settling);
+// settles; on battery every 500 ms while the device is in use, so a turn shows within about a
+// second and a half, and every 2 s while it lies `still` (hud::Pace), so the CPU sleeps longer.
+int turn_poll_ms(bool external, bool settling, bool still);
 
 }  // namespace hud

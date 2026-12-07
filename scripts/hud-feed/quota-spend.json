@@ -1,0 +1,7 @@
+{
+  "sessions": [],
+  "usage": {
+    "claude": {"spend": {"kind": "extra", "plan": "max", "used": "37.50", "limit": "50.00", "currency": "USD", "percent": 75}},
+    "codex": {"status": "unavailable"}
+  }
+}

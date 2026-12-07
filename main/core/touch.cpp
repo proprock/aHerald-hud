@@ -1,5 +1,6 @@
 #include "touch.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace hud {
@@ -25,10 +26,11 @@ Gesture classify(Point from, Point to)
     const int dy = to.y - from.y;
     const int across = std::abs(dx);
     const int along = std::abs(dy);
-    if (across <= kTapRadius && along <= kTapRadius) return {GestureKind::Tap, to};
+    if (across <= kTapRadius && along <= kTapRadius) return {GestureKind::Tap, {to.x, std::max(0, to.y - kTapLift)}};
     if (across >= kSwipeDistance && across > 2 * along)
         return {dx < 0 ? GestureKind::Next : GestureKind::Previous, {}};
-    if (-dy >= kSwipeDistance && along > 2 * across) return {GestureKind::Home, {}};
+    if (along >= kSwipeDistance && along > 2 * across)
+        return {dy < 0 ? GestureKind::Home : GestureKind::Refresh, {}};
     return {};
 }
 

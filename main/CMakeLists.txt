@@ -11,6 +11,7 @@ idf_component_register(
         "core/dashboard.cpp"
         "core/digits.cpp"
         "core/blocks.cpp"
+        "core/burn.cpp"
         "core/buttons.cpp"
         "core/draw.cpp"
         "core/frame.cpp"
@@ -22,10 +23,12 @@ idf_component_register(
         "core/networks.cpp"
         "core/nav.cpp"
         "core/orientation.cpp"
+        "core/pace.cpp"
         "core/prefs.cpp"
         "core/refresh.cpp"
         "core/render.cpp"
         "core/shot.cpp"
+        "core/sleep.cpp"
         "core/show.cpp"
         "core/text.cpp"
         "core/weather.cpp"
@@ -35,6 +38,7 @@ idf_component_register(
         "app/awake.cpp"
         "app/battery.cpp"
         "app/debug_log.cpp"
+        "app/deep_sleep.cpp"
         "app/cable.cpp"
         "app/firmware_info.cpp"
         "app/model.cpp"
@@ -97,6 +101,15 @@ if(AHUD_MEASURE)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_MEASURE=1)
 else()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_MEASURE=0)
+endif()
+# `idf.py -DAHUD_POWER_PROBE=ON build` turns on battery through four variants (base, touch asleep,
+# SD powered, accelerometer at 104 Hz), 4 minutes each, and logs each one's average current, and
+# each change between active and still (HUD-043 steps 8 and 9).
+option(AHUD_POWER_PROBE "Measure the draw of touch, SD and accelerometer" OFF)
+if(AHUD_POWER_PROBE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_POWER_PROBE=1)
+else()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_POWER_PROBE=0)
 endif()
 
 # The mascot images (HUD-004): made at build time from their high-resolution sources.

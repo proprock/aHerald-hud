@@ -60,6 +60,9 @@ struct Rect {
 // index of the first line on each screen after the title, which every screen repeats; one screen
 // when all fit. UP and DOWN step round them.
 std::vector<size_t> debug_screen_starts(const std::vector<std::string> &lines, const Rect &body);
+// Standing wide, a page with headings that would take more than one screen goes in two columns
+// (HUD-052): the index of its last heading, which starts the right column; 0 for one column.
+size_t debug_column_split(const std::vector<std::string> &lines, const Rect &body);
 
 
 // How `area` stands: portrait when taller than wide (HUD-024).
@@ -81,6 +84,8 @@ Rect home_tile(const Rect &area, int index);
 Rect city_row(const Rect &area, int i);
 // Settings' row `i` in `area`, an item (HUD-036).
 Rect settings_row(const Rect &area, int i);
+// Settings' button `i` (0 SLEEP, 1 POWER OFF) in one row at the bottom of `area` (HUD-049).
+Rect settings_button(const Rect &area, int i);
 // The Wi-Fi screen's row `i` (a network, or an entry under a join's result)
 // and keyboard key `i` in `area` (HUD-035).
 Rect wifi_row(const Rect &area, int i);
