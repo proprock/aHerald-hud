@@ -649,6 +649,12 @@ void text_is_folded_to_ascii_and_durations_are_compact()
     CHECK(format_duration(720) == "12m");
     CHECK(format_duration(3 * 3600 + 5 * 60) == "3h05m");
     CHECK(format_duration(2 * 86400 + 4 * 3600) == "2d4h");
+    // A smaller unit of zero is left out (HUD-055).
+    CHECK(format_duration(2 * 3600) == "2h");
+    CHECK(format_duration(2 * 3600 + 59) == "2h");
+    CHECK(format_duration(3 * 86400) == "3d");
+    CHECK(format_duration(3 * 86400 + 3599) == "3d");
+    CHECK(format_duration(3 * 86400 + 3600) == "3d1h");
 }
 
 // Russian and Ukrainian letters read in Latin (HUD-027): soft and hard signs drop, a capital
@@ -3980,7 +3986,7 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     bare.problems = {{now - 90'000, "http: open ESP_FAIL"}, {now - 3 * 3600 * 1000, "INT unused"}};
     bare.problems_total = 2;
     CHECK(debug_lines(bare, 1, {"LINK: USB"}, std::nullopt, now) ==
-          (std::vector<std::string>{"LOG", "1M AGO http: open ESP_FAIL", "3H00M AGO INT unused"}));
+          (std::vector<std::string>{"LOG", "1M AGO http: open ESP_FAIL", "3H AGO INT unused"}));
     bare.problems_total = 30;
     CHECK(debug_lines(bare, 0, {"LINK: USB"}, 0, now).back() != "DATA: NOW");
     CHECK(debug_lines(bare, 0, {"LINK: USB"}, 0, now).end()[-2] == "DATA: NOW");

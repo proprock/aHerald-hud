@@ -802,6 +802,16 @@ and polling; and on battery with no saved network in reach.
   beep at its new volume, a click when the click sound comes on (`setting_tone()`). Remains: the
   hand check above with these numbers, and hearing each choice as it is made.
 
+## Text
+
+- [ ] **HUD-055 — Durations leave out a smaller unit of zero.**
+  Asked by the owner on 2026-12-06 after seeing `-3d0h` on Quota's pace: `hud::format_duration`,
+  the one function every page writes a duration with, now writes `3d` for `3d0h` and `2h` for
+  `2h00m`; `2h05m` and `3d1h` stay.
+  - Depends on nothing.
+  Acceptance: host test; `idf.py build`. Hand check on the Sticky: a reset or an age on a whole hour
+  or day reads without the zero.
+
 ## Turning
 
 - [ ] **HUD-053 — The page turns while the device leans.**
