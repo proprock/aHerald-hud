@@ -3,6 +3,7 @@
 // Which link the HUD's data comes from. USB wins while its data is fresh; otherwise Wi-Fi is
 // taken. Pure: local time is passed in as milliseconds since boot.
 
+#include <algorithm>
 #include <cstdint>
 
 #include "render.h"
@@ -50,8 +51,31 @@ private:
 // as USB stops being fresh.
 int64_t next_poll_in_ms(int64_t usb_fresh_left_ms, int64_t interval_ms);
 
+// How long to wait between polls: 15 s on the cable; on battery a minute, doubling after two
+// `failed` polls in a row up to 5 minutes, so a host that is asleep or gone costs little (HUD-043).
+int64_t poll_interval_ms(bool external, int failed);
+
+// The polls in a row that aHerald did not answer, and the wait they make (HUD-043); a swipe down
+// starts counting again (HUD-056).
+class PollBackoff {
+public:
+    void on_poll(bool answered) { failed_ = answered ? 0 : std::min(failed_ + 1, 1000); }
+    void on_refresh() { failed_ = 0; }
+    int64_t interval_ms(bool external) const { return poll_interval_ms(external, failed_); }
+
+private:
+    int failed_ = 0;
+};
+
 // How long to wait before joining the network again after `failures` attempts in a row failed (0
 // after the connection dropped): growing, so a missing access point is not asked over and over.
 int64_t reconnect_delay_ms(int failures);
+
+// How the joined radio sleeps between beacons (HUD-043): on the cable it listens to every one
+// (quick answers to a poll), on battery to one in kListenBeacons, about once a second, since the
+// device only polls and receives nothing unasked.
+enum class WifiSleep { EveryBeacon, ListenInterval };
+constexpr int kListenBeacons = 10;  // beacons of 102.4 ms: about a second
+WifiSleep wifi_sleep(bool external);
 
 }  // namespace hud

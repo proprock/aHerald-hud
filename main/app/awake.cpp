@@ -11,6 +11,9 @@ namespace {
 
 #if CONFIG_PM_ENABLE
 esp_pm_lock_handle_t s_lock = nullptr;
+esp_pm_lock_handle_t s_beep = nullptr;  // FastClock's
+esp_pm_lock_handle_t s_pace = nullptr;  // pace_fast()'s
+bool s_pace_held = false;
 #endif
 
 }  // namespace
@@ -19,7 +22,13 @@ esp_err_t awake_init()
 {
 #if CONFIG_PM_ENABLE
     if (s_lock != nullptr) return ESP_OK;
-    return esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "awake", &s_lock);
+    esp_err_t result = esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "awake", &s_lock);
+    if (result == ESP_OK) result = esp_pm_lock_create(ESP_PM_APB_FREQ_MAX, 0, "beep", &s_beep);
+    if (result == ESP_OK) result = esp_pm_lock_create(ESP_PM_APB_FREQ_MAX, 0, "pace", &s_pace);
+    // Fast until hud::Pace says otherwise, as before HUD-043's step 9.
+    if (result == ESP_OK) result = esp_pm_lock_acquire(s_pace);
+    s_pace_held = result == ESP_OK;
+    return result;
 #else
     return ESP_OK;
 #endif
@@ -51,6 +60,30 @@ Awake::~Awake()
 {
 #if CONFIG_PM_ENABLE
     if (s_lock != nullptr) esp_pm_lock_release(s_lock);
+#endif
+}
+
+FastClock::FastClock()
+{
+#if CONFIG_PM_ENABLE
+    if (s_beep != nullptr) esp_pm_lock_acquire(s_beep);
+#endif
+}
+
+FastClock::~FastClock()
+{
+#if CONFIG_PM_ENABLE
+    if (s_beep != nullptr) esp_pm_lock_release(s_beep);
+#endif
+}
+
+void pace_fast(bool fast)
+{
+#if CONFIG_PM_ENABLE
+    if (s_pace == nullptr || fast == s_pace_held) return;
+    if ((fast ? esp_pm_lock_acquire(s_pace) : esp_pm_lock_release(s_pace)) == ESP_OK) s_pace_held = fast;
+#else
+    (void)fast;
 #endif
 }
 

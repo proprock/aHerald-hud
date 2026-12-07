@@ -48,12 +48,28 @@ bool Links::take(Transport link, Delivery delivery, int64_t local_ms)
     return true;
 }
 
+int64_t poll_interval_ms(bool external, int failed)
+{
+    constexpr int64_t kCableMs = 15'000;
+    constexpr int64_t kBatteryMs = 60'000;
+    constexpr int64_t kLongestMs = 300'000;
+    constexpr int kForgiven = 2;  // a missed poll or two is the network's, not the host's
+    if (external) return kCableMs;
+    const int doublings = std::clamp(failed - kForgiven, 0, 3);
+    return std::min(kLongestMs, kBatteryMs << doublings);
+}
+
 int64_t reconnect_delay_ms(int failures)
 {
     constexpr int64_t kFirstMs = 1'000;
     constexpr int64_t kLongestMs = 60'000;
     const int doublings = std::clamp(failures, 0, 6);
     return std::min(kLongestMs, kFirstMs << doublings);
+}
+
+WifiSleep wifi_sleep(bool external)
+{
+    return external ? WifiSleep::EveryBeacon : WifiSleep::ListenInterval;
 }
 
 }  // namespace hud

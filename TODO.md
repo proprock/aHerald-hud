@@ -426,9 +426,64 @@ and polling; and on battery with no saved network in reach.
      (`wifi_link.cpp`), since the device only polls aHerald (every 60 s on battery) and receives
      nothing unasked; likely the largest saving left. Check: a new wait still shows within one poll
      interval, the Wi-Fi screen's scan and join work.
+     Done (owner agreed, 2026-12-05, `feature/HUD-043-max-modem`): `hud::wifi_sleep()` picks
+     `MAX_MODEM` on battery with `listen_interval` 10 beacons (about 1 s), `MIN_MODEM` on the cable;
+     the Wi-Fi task sets it on each round (a change of power applies within one poll interval); a
+     failure goes to the problem log. Hand check: on battery a new wait shows within a minute, the
+     Wi-Fi screen scans and joins, no `poll open` problems pile up; then a night's run against the
+     baseline.
+     Hand results (owner, 2026-12-05, on battery, combined build with HUD-044, HUD-049 and HUD-050,
+     Wi-Fi to aHerald): a new wait showed in about 10 s; the Wi-Fi screen scans and joins.
+     Night's run (owner, 2026-12-05 to 06, combined build `0.20.2+50b6a92` with steps 1 to 7,
+     HUD-044 and HUD-045, from 100 % with ECO CHARGE off, Wi-Fi joined and polling aHerald, no deep
+     sleep, untouched): `LAST 7H31M -550MAH -73MA`, 100 to 93 %, so about 0.9 % an hour, some
+     100 h (4 days) from full, against the baseline's 6.2 % an hour (`-477MA`): about 6.5 times
+     less. The gauge's ratio held (550 mAh for 7 %, the baseline 77 for 1 %). PROBLEMS: none
+     since boot over 8.5 h. Step 7 is done; steps 8 and 9 are measured against this run.
   8. The GT911's own draw: measure it (About's current with touch powered and in its sleep mode)
      before deciding; its sleep mode cannot be woken by a tap, so only its green or gesture mode
      could stay.
+     Agreed (owner, 2026-12-06): a probe build (`-DAHUD_TOUCH_PROBE=ON`) puts the GT911 into its
+     sleep mode and back every 3 minutes on battery and shows on About's LINK & BATTERY view the
+     gauge's average current in each state, from samples every 10 s that skip the first minute after
+     each switch. Hand check: the probe build on battery, untouched, for at least an hour; then on
+     the cable the view shows both averages and their counts, and touch works again after the run.
+     The decision (keep touch on, or sleep it after a quiet time on battery with a button waking it)
+     follows from the difference.
+     Probe run (owner, 2026-12-06, combined build `0.20.2+9c2f799` with steps 1 to 9, on battery,
+     Wi-Fi to aHerald, untouched): `LAST 3H48M -373MAH -98MA`; 38 periods of each state, 11 or 12
+     samples each, from the problem log. Every other awake period after a wake drew about 187 mA
+     (19 of 19), the rest 71 mA; asleep 70 mA on average, 59 mA after a normal awake period and
+     81 mA after a high one (the gauge's average lags). The very first awake period, before any
+     sleep, drew 78 mA. Reading: the GT911 itself draws about 10-12 mA (71 against 59); the 187 mA
+     periods follow every second wake by the INT pulse and point to a fault in that wake path (the
+     CPU likely kept awake by INT), not to the panel's own draw. Steps 1 to 9 together, awake
+     touch, about 71 mA against the night's 73: step 9 brought little.
+     Second probe (owner, 2026-12-06): `-DAHUD_POWER_PROBE=ON` replaces the touch probe. On battery
+     it turns through four variants, 4 minutes each, sampling after 90 s: BASE, TOUCH OFF (only
+     while the device lies still; moving or using it wakes the panel), SD ON (`SD_EN` high) and
+     IMU 104HZ (Seeed's high-performance rate). Each period goes to the problem log as
+     `PROBE <variant> <mA>MA <samples> I<touch interrupts>[ ACT]`, and each change between active
+     and still as `ACTIVE MOTION|INPUT|CABLE` or `STILL AFTER <n>S`. The touch panel now wakes by
+     a hardware reset and its set-up, not by an INT pulse. Hand check: a couple of hours on battery,
+     picked up a few times to step through pages; then the problem log's screens: every BASE and
+     TOUCH OFF period near the same current without the 187 mA ones, I small, the changes logged
+     where the owner moved it, and touch working after each pick-up.
+     Second probe run (owner, 2026-12-06, build `0.20.2+ef1d62f`, on battery, Wi-Fi to aHerald at
+     -73 dBm, picked up three times): `LAST 2H45M -227MAH -82MA`, 42 periods from the problem log's
+     three screens. Means of the periods without handling: BASE 94 mA (8), TOUCH OFF 89 mA (10),
+     SD ON 89 mA (10), IMU 104HZ 103 mA (9); within one variant the periods spread from 58 to
+     147 mA, so the differences between variants (at most 14 mA) lie within the gauge's noise. No
+     187 mA periods: the hardware-reset wake holds. Periods with handling drew 147, 97 and 394 mA
+     with 83, 41 and 49 touch interrupts; untouched periods had I0, except SD ON with 6 to 8 every
+     time (raising `SD_EN` seems to disturb the touch panel's INT). Changes: every pick-up gave
+     `ACTIVE INPUT` or `ACTIVE MOTION` and `STILL AFTER` 4 to 94 s after; the panel woke from
+     TOUCH OFF at the plug-in (I3). Probe artefact: in 4 of 10 turns the switch from 104 Hz back to
+     12.5 Hz logged a false `ACTIVE MOTION` and `STILL AFTER 6S` (the two modes' readings differ),
+     marking that BASE period ACT; the product build does not switch rates. Reading: touch sleep,
+     the SD slot and the accelerometer's rate are each below what the gauge can tell (about 10 mA);
+     the draw of 80-95 mA comes from elsewhere (Wi-Fi, CPU and PSRAM awake). Touch after the panel's
+     sleep (owner, by hand): every tap after a pick-up worked, with the beep and the page's answer.
   9. Small ones, together perhaps 1-3 mA: the CPU down to 40 MHz on battery (APB with it; a beep
      holds APB at its maximum, the UART only matters on the cable, where 80 MHz stays); no 30 s
      timer redraw when nothing changed (the minute redraw stays); `SD_EN` low while no card is used
@@ -439,6 +494,55 @@ and polling; and on battery with no saved network in reach.
      the charge and eco charge (HUD-045) current. Hand check: with the clock known, About's and the
      status bar's minute labels still change each minute; after a boot without aHerald, `STALE`'s
      age still counts up.
+     The CPU's clock follows motion (owner, 2026-12-06): on battery the CPU may drop to 40 MHz once
+     the accelerometer has seen no movement for 5 s and no button or touch came; any movement, input
+     or the cable brings 80 MHz back at once. A beep holds the APB clock at 80 MHz (the LEDC counts
+     from it); SPI, I2C and Wi-Fi take their own locks; the UART runs from the crystal. The decision
+     is `hud::Pace` in `main/core/` with host tests. `SD_EN` goes low at boot (no card is used); the
+     accelerometer runs at 12.5 Hz in low-power mode instead of 104 Hz high-performance.
+     Hand check: on battery, still, then picked up: turns still show within about 1.5 s; beeps keep
+     their pitch whether the device was still or moving; panel refreshes, buttons, touch and Wi-Fi
+     polling work as before; then a night's run against `-73MA`.
+     Owner, 2026-12-06, combined build `0.20.2+2666403`: on battery a turn shows after about 2 s,
+     not 1.5 s (up to 1 s to the next reading on battery, the settling and the refresh). Decided
+     by the owner the same day: on battery the accelerometer is read every 500 ms while the device
+     is in use (`hud::Pace`) and every 2 s while it lies still, 100 ms on the cable or while a turn
+     settles as before (`hud::turn_poll_ms`). Hand check: picked up and turned, a turn shows within
+     about 1.5 s; turned from lying still, within about 3 s. Open: that check and the night's run.
+     Night's run (owner, 2026-12-06 to 07, combined build `0.20.2+6b5594a` with steps 1 to 9,
+     HUD-044, HUD-049 to HUD-055, from 100 % with ECO CHARGE on, untouched): `LAST 8H35M -1071MAH
+     -125MA`, 100 to 86 %. Not comparable with `-73MA`: the host slept through the night and
+     aHerald was not running in the morning, so the Wi-Fi was joined (-86 dBm) but every poll
+     failed with `poll open: ESP_ERR_HTTP_CONNECT`, once a minute all night (488 problems in the
+     log). A poll that fails costs about 50 mA more on average than one that is answered; step 10
+     below answers it. The night's run against `-73MA` with aHerald answering is still open.
+  10. Polls back off while aHerald does not answer (owner, 2026-12-07): on battery, after two
+     polls in a row that got no data or confirmation, the wait doubles from 60 s up to 5 minutes
+     (`hud::poll_interval_ms`); the first answered poll brings 60 s back; the cable keeps 15 s.
+     Hand check: on battery with aHerald quit, About's LOG shows `poll open` problems 1, 1, 2, 4
+     and then 5 minutes apart; started again, the data comes within 5 minutes and the polls go
+     back to once a minute; then a night with the host asleep against the night above.
+
+- [ ] **HUD-056 — A long tap, and a swipe down for fresh data.**
+  Asked by the owner on 2026-12-07: with the poll wait growing to 5 minutes while aHerald does not
+  answer (HUD-043 step 10), fresh data must be asked for on demand; and touch gets what OK held does.
+  - A finger held still (within a tap's reach) for 0.8 s, as long as OK held, acts as OK held while
+    it still rests, with the long click; its release is not a tap as well (`hud::held`).
+  - A swipe from the top down on any page (every page but the Clock and Settings shows aHerald's
+    data, the Weather page Open-Meteo's): the Wi-Fi task polls aHerald at once, or joins a saved
+    network at once when none is joined, and counts failed polls and joins from zero
+    (`hud::PollBackoff`); the forecast is asked for at once unless one came within the last minute
+    (`WeatherPoll::on_refresh`). While a wait covers the screen it only acknowledges it. While USB is
+    fresh nothing is polled: its data is current. With Wi-Fi off it does nothing but the click.
+  - Depends on HUD-043 step 10 (branch `feature/HUD-043-pace-touch-probe`).
+  Hand check: (1) a finger held still on a page goes Home after about 0.8 s, before it lifts, with
+  the long click; on the city picker and the Wi-Fi screen it goes back; a short tap still steps the
+  view. (2) On battery with aHerald quit until the polls are 5 minutes apart (About's LOG), start
+  aHerald and swipe down: the data comes within a few seconds. (3) When the Weather page says how old its
+  forecast is, a swipe down brings a fresh one and the age goes away. (4) A
+  swipe down while Needs you covers the screen only acknowledges it.
+  Hand results (owner, 2026-12-07, combined build `0.20.2+58f14a1`): (1) and (2) work. Open: (3)
+  and (4).
 
 - [ ] **HUD-044 — Deep sleep on battery when no network is in reach.**
   Decided by the owner on 2026-12-04: on the way between places the device has no network and no

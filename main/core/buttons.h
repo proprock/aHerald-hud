@@ -22,6 +22,10 @@ constexpr bool is_long_press(int held_ms)
     return held_ms >= kLongPressMs;
 }
 
+// Whether a finger that went down at `from`, rests at `now` and has stayed `held_ms` makes a long
+// tap (HUD-056): still within a tap's reach after as long as OK held.
+bool held(Point from, Point now, int64_t held_ms);
+
 // The click sound (HUD-042): what a press or a gesture sounds like, and for how long.
 enum class Click { None, Short, Long };
 Click click_for(const Prefs &prefs, Button button);

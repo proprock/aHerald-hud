@@ -72,9 +72,12 @@ public:
     void on_city_changed();
     void on_success(int64_t local_ms);
     void on_failure(int64_t local_ms);
+    // A swipe down (HUD-056): due at once, unless a forecast came within the last kFirstRetry.
+    void on_refresh(int64_t local_ms);
 
 private:
     std::optional<int64_t> next_;
+    std::optional<int64_t> fetched_;  // the last success
     int64_t retry_ = kFirstRetry;
 };
 
