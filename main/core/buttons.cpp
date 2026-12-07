@@ -15,6 +15,14 @@ Click click_for(const Prefs &prefs, Button button)
     return button == Button::LongOk ? Click::Long : Click::Short;
 }
 
+bool held(Point from, Point now, int64_t held_ms)
+{
+    (void)from;
+    (void)now;
+    (void)held_ms;
+    return false;
+}
+
 Click click_for(const Prefs &prefs, GestureKind gesture)
 {
     if (!prefs.click || gesture == GestureKind::None) return Click::None;

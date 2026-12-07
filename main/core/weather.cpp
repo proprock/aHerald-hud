@@ -263,6 +263,8 @@ void WeatherPoll::on_failure(int64_t local_ms)
     retry_ = std::min(retry_ * 2, kLastRetry);
 }
 
+void WeatherPoll::on_refresh(int64_t local_ms) { (void)local_ms; }
+
 std::string format_temperature(double celsius) { return degrees(celsius) + kDegree + "C"; }
 
 std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int64_t local_ms, int view)

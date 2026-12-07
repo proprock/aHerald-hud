@@ -155,6 +155,12 @@ void Nav::go_home(const HudState &state)
     move_to(Page::Home);
 }
 
+Action Nav::refresh(const HudState &state)
+{
+    (void)state;
+    return Action::None;
+}
+
 void Nav::show(Page page)
 {
     takeover_ = false;

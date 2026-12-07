@@ -24,6 +24,8 @@ enum class GestureKind {
     Home,  // a swipe from the bottom up
     Next,      // a swipe to the left: as DOWN
     Previous,  // a swipe to the right: as UP
+    Refresh,   // a swipe from the top down: ask for fresh data now (HUD-056)
+    Hold,      // a finger held still: as OK held (HUD-056)
 };
 
 struct Gesture {

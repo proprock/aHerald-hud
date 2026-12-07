@@ -38,6 +38,7 @@ enum class Action {
     ClearCity,   // no city: the weather is off
     ScanWifi,    // list the networks around (HUD-035)
     JoinWifi,    // join View::wifi_ssid, with View::keyboard.typed when View::with_password
+    Refresh,     // poll aHerald and ask for the forecast now (HUD-056)
 };
 
 // The Wi-Fi screen over Settings (HUD-035): what a scan heard, the keyboard for a password, the
@@ -103,6 +104,9 @@ public:
     void on_wifi_join(bool joined);
     // A swipe up: Home, as OK held.
     void go_home(const HudState &state);
+    // A swipe down (HUD-056): Action::Refresh, or nothing when it only acknowledged a wait that
+    // covered the screen.
+    Action refresh(const HudState &state);
     // Shows `page` on a request over USB (HUD-019), as if chosen with the buttons; it also
     // acknowledges a wait that covers the screen.
     void show(Page page);

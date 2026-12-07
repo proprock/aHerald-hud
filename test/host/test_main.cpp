@@ -1607,6 +1607,23 @@ void polls_back_off_while_they_fail_on_battery()
     CHECK(poll_interval_ms(false, -1) == 60'000);
 }
 
+// Polls that aHerald does not answer stretch the wait on battery; an answer, or a swipe down,
+// brings the minute back (HUD-043, HUD-056).
+void a_refresh_ends_the_poll_backoff()
+{
+    PollBackoff polls;
+    CHECK(polls.interval_ms(false) == 60'000);
+    for (int i = 0; i < 4; ++i) polls.on_poll(false);
+    CHECK(polls.interval_ms(false) == 240'000);
+    CHECK(polls.interval_ms(true) == 15'000);
+    polls.on_refresh();
+    CHECK(polls.interval_ms(false) == 60'000);
+    for (int i = 0; i < 2000; ++i) polls.on_poll(false);
+    CHECK(polls.interval_ms(false) == 300'000);
+    polls.on_poll(true);
+    CHECK(polls.interval_ms(false) == 60'000);
+}
+
 // --- Wi-Fi reconnection (HUD-002) -------------------------------------------------------------
 
 // After the connection drops the device tries again soon, then less and less often while the access
@@ -1691,11 +1708,15 @@ void presses_and_gestures_click_when_the_click_sound_is_on()
         CHECK(click_for(off, button) == Click::None);
         CHECK(click_for(on, button) == (button == Button::LongOk ? Click::Long : Click::Short));
     }
-    for (GestureKind gesture : {GestureKind::Tap, GestureKind::Home, GestureKind::Next, GestureKind::Previous}) {
+    for (GestureKind gesture : {GestureKind::Tap, GestureKind::Home, GestureKind::Next, GestureKind::Previous,
+                                GestureKind::Refresh}) {
         CHECK(click_for(off, gesture) == Click::None);
         CHECK(click_for(on, gesture) == Click::Short);
     }
     CHECK(click_for(on, GestureKind::None) == Click::None);
+    // A finger held still sounds as OK held (HUD-056).
+    CHECK(click_for(on, GestureKind::Hold) == Click::Long);
+    CHECK(click_for(off, GestureKind::Hold) == Click::None);
     CHECK(click_ms(Click::None) == 0);
     CHECK(click_ms(Click::Short) == 20);
     CHECK(click_ms(Click::Long) == 70);
@@ -2696,8 +2717,9 @@ void the_touch_int_level_follows_the_gt911_trigger()
     CHECK(!touch_int_active_high(0x3D));  // falling, with other bits set
 }
 
-// A short stroke is a tap where it ended; a long one from the bottom up goes Home; a long one to the
-// left is the next page (as DOWN), to the right the previous one (as UP); anything else does nothing.
+// A short stroke is a tap where it ended; a long one from the bottom up goes Home, from the top down
+// asks for fresh data (HUD-056); a long one to the left is the next page (as DOWN), to the right the
+// previous one (as UP); anything else does nothing.
 void strokes_are_taps_home_next_previous_or_nothing()
 {
     const Gesture tap = classify({200, 300}, {210, 290});
@@ -2705,8 +2727,10 @@ void strokes_are_taps_home_next_previous_or_nothing()
     CHECK(classify({200, 600}, {210, 300}).kind == GestureKind::Home);
     CHECK(classify({100, 200}, {400, 230}).kind == GestureKind::Previous);
     CHECK(classify({400, 200}, {100, 170}).kind == GestureKind::Next);
-    // Top to bottom, a diagonal, and a move too long for a tap but too short for a swipe.
-    CHECK(classify({200, 300}, {205, 600}).kind == GestureKind::None);
+    CHECK(classify({200, 300}, {205, 600}).kind == GestureKind::Refresh);
+    CHECK(classify({0, 0}, {0, kSwipeDistance}).kind == GestureKind::Refresh);
+    CHECK(classify({0, 0}, {0, kSwipeDistance - 1}).kind == GestureKind::None);
+    // A diagonal, and a move too long for a tap but too short for a swipe.
     CHECK(classify({100, 500}, {300, 300}).kind == GestureKind::None);
     CHECK(classify({200, 300}, {280, 300}).kind == GestureKind::None);
     // At the limits.
@@ -2770,6 +2794,34 @@ void a_swipe_up_goes_home()
     if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
     nav.go_home(state);
     CHECK(nav.page() == Page::Dashboard);
+}
+
+// A finger held still for as long as OK held is a long tap, taken while it still rests (HUD-056);
+// one that moved further than a tap, or lifted sooner, is not.
+void a_finger_held_still_is_a_long_tap()
+{
+    CHECK(held({200, 300}, {210, 290}, kLongPressMs));
+    CHECK(held({200, 300}, {200 + kTapRadius, 300}, kLongPressMs + 500));
+    CHECK(!held({200, 300}, {210, 290}, kLongPressMs - 1));
+    CHECK(!held({200, 300}, {200 + kTapRadius + 1, 300}, kLongPressMs));
+}
+
+// A swipe down asks for fresh data on any page; during a takeover it only acknowledges the wait.
+void a_swipe_down_asks_for_fresh_data()
+{
+    HudState state = with_data();
+    for (Page page : {Page::Agent, Page::Quota, Page::Weather, Page::Dashboard, Page::Settings}) {
+        Nav nav;
+        open_from_home(nav, state, page);
+        CHECK(nav.refresh(state) == Action::Refresh);
+        CHECK(nav.page() == page);
+    }
+    Nav nav;
+    open_from_home(nav, state, Page::Quota);
+    if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
+    CHECK(nav.view(state).takeover);
+    CHECK(nav.refresh(state) == Action::None);
+    CHECK(!nav.view(state).takeover && nav.page() == Page::Quota);
 }
 
 
@@ -3723,6 +3775,23 @@ void the_forecast_is_asked_for_on_a_schedule()
     poll.on_success(t);
     poll.on_city_changed();
     CHECK(poll.due(true, t + 1));
+}
+
+// A swipe down asks for the forecast at once, unless one came within the last minute (HUD-056).
+void a_refresh_asks_for_the_forecast()
+{
+    constexpr int64_t kMinute = 60 * 1000;
+    WeatherPoll poll;
+    poll.on_success(0);
+    poll.on_refresh(kMinute - 1);
+    CHECK(!poll.due(true, kMinute - 1));
+    poll.on_refresh(kMinute);
+    CHECK(poll.due(true, kMinute));
+    CHECK(!poll.due(false, kMinute));
+    poll.on_failure(kMinute);
+    poll.on_failure(2 * kMinute);
+    poll.on_refresh(3 * kMinute);
+    CHECK(poll.due(true, 3 * kMinute));
 }
 
 // The page writes the city, the weather, today's range, the wind, the room and the source; the
@@ -4785,6 +4854,7 @@ int main(int argc, char **argv)
         {"reconnecting_backs_off_to_once_a_minute", reconnecting_backs_off_to_once_a_minute},
         {"the_radio_sleeps_longer_on_battery", the_radio_sleeps_longer_on_battery},
         {"polls_back_off_while_they_fail_on_battery", polls_back_off_while_they_fail_on_battery},
+        {"a_refresh_ends_the_poll_backoff", a_refresh_ends_the_poll_backoff},
         {"on_settings_the_buttons_pick_and_change_items", on_settings_the_buttons_pick_and_change_items},
         {"a_new_wait_takes_over_once_and_any_button_returns", a_new_wait_takes_over_once_and_any_button_returns},
         {"a_takeover_whose_wait_ended_does_not_swallow_a_press", a_takeover_whose_wait_ended_does_not_swallow_a_press},
@@ -4831,6 +4901,8 @@ int main(int argc, char **argv)
         {"a_touch_finds_the_home_tile_it_lands_on", a_touch_finds_the_home_tile_it_lands_on},
         {"a_tap_opens_a_tile_on_home_and_is_ok_elsewhere", a_tap_opens_a_tile_on_home_and_is_ok_elsewhere},
         {"a_swipe_up_goes_home", a_swipe_up_goes_home},
+        {"a_finger_held_still_is_a_long_tap", a_finger_held_still_is_a_long_tap},
+        {"a_swipe_down_asks_for_fresh_data", a_swipe_down_asks_for_fresh_data},
         {"the_calendar_matches_known_dates", the_calendar_matches_known_dates},
         {"a_snapshot_carries_the_host_utc_offset", a_snapshot_carries_the_host_utc_offset},
         {"the_wall_time_comes_from_the_host_else_the_rtc", the_wall_time_comes_from_the_host_else_the_rtc},
@@ -4879,6 +4951,7 @@ int main(int argc, char **argv)
         {"the_requests_ask_for_what_the_page_shows", the_requests_ask_for_what_the_page_shows},
         {"every_listed_weather_code_has_a_word", every_listed_weather_code_has_a_word},
         {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
+        {"a_refresh_asks_for_the_forecast", a_refresh_asks_for_the_forecast},
         {"the_weather_page_says_what_it_knows", the_weather_page_says_what_it_knows},
         {"the_weather_page_draws_in_both_views", the_weather_page_draws_in_both_views},
         {"the_forecast_days_share_one_size", the_forecast_days_share_one_size},
