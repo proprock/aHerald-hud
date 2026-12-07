@@ -24,6 +24,7 @@
 #include "model.h"
 #include "networks.h"
 #include "settings.h"
+#include "sleep.h"
 #include "sticky_charger.h"
 
 namespace app {
@@ -45,7 +46,8 @@ std::string s_joined;
 std::string s_url;
 std::string s_token;
 char s_problem[64] = "";
-std::atomic<int64_t> s_poll_ms{-1};  // local time of the last poll aHerald answered (HUD-046)
+std::atomic<int64_t> s_poll_ms{-1};
+std::atomic<int> s_failed_rounds{0};  // the task's count, for the sleep rule (HUD-044)  // local time of the last poll aHerald answered (HUD-046)
 bool s_started = false;
 
 // The Wi-Fi screen's request and its answer, guarded by s_lock (HUD-035).
@@ -311,11 +313,14 @@ void task(void *)
             if (!join_one()) {
                 const int64_t delay = hud::reconnect_delay_ms(failures);
                 failures = failures < 1000 ? failures + 1 : failures;
+                s_failed_rounds.store(failures);
                 xEventGroupWaitBits(s_events, kRequest | kRefresh, pdFALSE, pdFALSE, pdMS_TO_TICKS(delay));
                 continue;
             }
-            failures = 0;
         }
+        // Joined, here or from the Wi-Fi screen: the next loss starts counting again.
+        failures = 0;
+        s_failed_rounds.store(0);
         if (model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty() &&
             !s_token.empty()) {
             // A network joined from the device before aHerald was provisioned over USB: no poll.
@@ -452,6 +457,11 @@ const char *wifi_link_problem() { return s_problem; }
 bool wifi_link_connected()
 {
     return s_events != nullptr && (xEventGroupGetBits(s_events) & kConnected) != 0;
+}
+
+bool wifi_link_out_of_reach()
+{
+    return s_events != nullptr && !wifi_link_connected() && hud::out_of_reach(s_failed_rounds.load());
 }
 
 std::optional<int> wifi_link_rssi()

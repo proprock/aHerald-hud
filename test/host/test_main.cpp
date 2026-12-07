@@ -38,6 +38,7 @@
 #include "render.h"
 #include "shot.h"
 #include "show.h"
+#include "sleep.h"
 #include "text.h"
 #include "touch.h"
 #include "weather.h"
@@ -4795,6 +4796,115 @@ void the_status_bar_shows_the_time_in_the_middle()
 
 }  // namespace
 
+// --- deep sleep (HUD-044) ----------------------------------------------------------------------
+
+// No saved network is in reach once the reconnect delay reached its longest, the device waited it
+// once and the round after it failed too; not before.
+void out_of_reach_after_the_longest_wait_failed()
+{
+    int first_longest = -1;  // the failed rounds after which the device first waits the longest
+    for (int rounds = 1; rounds < 20 && first_longest < 0; ++rounds) {
+        if (reconnect_delay_ms(rounds - 1) == 60'000) first_longest = rounds;
+    }
+    CHECK(first_longest > 0);
+    for (int rounds = 0; rounds <= first_longest; ++rounds) CHECK(!out_of_reach(rounds));
+    CHECK(out_of_reach(first_longest + 1));
+    CHECK(out_of_reach(first_longest + 10));
+}
+
+// The device sleeps on battery with no network in reach after three quiet minutes; none of these
+// alone suffices, and any input or the cable starts the quiet minutes again.
+void the_device_sleeps_on_battery_out_of_reach_after_quiet_minutes()
+{
+    const View home{Page::Home};
+    const int64_t quiet = kSleepQuietMs;
+    {
+        SleepRule rule;  // the start counts as input
+        CHECK(!rule.due(quiet - 1, false, true, home));
+        CHECK(rule.due(quiet, false, true, home));
+    }
+    {
+        SleepRule rule;
+        CHECK(!rule.due(10 * quiet, true, true, home));    // on the cable
+        CHECK(!rule.due(10 * quiet, false, false, home));  // a network in reach
+    }
+    {
+        SleepRule rule;
+        rule.input(quiet - 1'000);  // a press a second before
+        CHECK(!rule.due(quiet, false, true, home));
+        CHECK(!rule.due(2 * quiet - 1'001, false, true, home));
+        CHECK(rule.due(2 * quiet - 1'000, false, true, home));
+    }
+    {
+        SleepRule rule;
+        CHECK(!rule.due(quiet, true, true, home));  // the cable is pulled at quiet
+        CHECK(!rule.due(quiet + 1, false, true, home));
+        CHECK(!rule.due(2 * quiet - 1, false, true, home));
+        CHECK(rule.due(2 * quiet, false, true, home));
+    }
+}
+
+// Never while the Wi-Fi screen waits for a scan or a join.
+void the_device_does_not_sleep_while_the_wifi_screen_waits()
+{
+    SleepRule rule;
+    View scanning{Page::Settings};
+    scanning.wifi = WifiStep::List;
+    scanning.scanning = true;
+    View joining{Page::Settings};
+    joining.wifi = WifiStep::Joining;
+    View listed{Page::Settings};
+    listed.wifi = WifiStep::List;
+    CHECK(!rule.due(10 * kSleepQuietMs, false, true, scanning));
+    CHECK(!rule.due(10 * kSleepQuietMs, false, true, joining));
+    CHECK(rule.due(10 * kSleepQuietMs, false, true, listed));
+}
+
+void the_sleeping_label_names_the_time_it_fell_asleep()
+{
+    CHECK(sleeping_label(WallTime{12 * 3600 + 34 * 60 + 5, 0}) == "SLEEPING SINCE 12:34");
+    CHECK(sleeping_label(WallTime{12 * 3600, 180}) == "SLEEPING SINCE 15:00");
+    CHECK(sleeping_label(std::nullopt) == "SLEEPING");
+}
+
+// Asleep, the status bar says so in its middle, between the link (here a long STALE) and the
+// battery without touching either, in both orientations.
+void the_status_bar_says_sleeping_between_its_ends()
+{
+    HudState state;
+    state.on_snapshot(fixture("empty.json"), kNow);
+    const int64_t at = kNow + 59 * 60'000;  // "STALE 59M"
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device awake_device;
+        Device asleep_device;
+        asleep_device.asleep = true;
+        Image awake(w, h);
+        Image asleep(w, h);
+        render(awake.canvas, state, View{Page::Home}, Transport::WiFi, at, Power{100, false}, awake_device);
+        render(asleep.canvas, state, View{Page::Home}, Transport::WiFi, at, Power{100, false}, asleep_device);
+        asleep.save(orientation == Orientation::Landscape ? "sleeping-landscape" : "sleeping-portrait");
+        const int bar = kStatusBarHeight - 4;
+        int left_end = 0;
+        for (int x = 0; x < w / 2 - 40; ++x)
+            if (awake.black(x, 0, 1, bar) > 0) left_end = x;
+        int right_start = w;
+        for (int x = w - 1; x > w / 2 + 40; --x)
+            if (awake.black(x, 0, 1, bar) > 0) right_start = x;
+        int inside = 0;
+        int outside = 0;
+        for (int y = 0; y < bar; ++y)
+            for (int x = 0; x < w; ++x) {
+                if (awake.pixel(x, y) == asleep.pixel(x, y)) continue;
+                (x > left_end + 4 && x < right_start - 4 ? inside : outside) += 1;
+            }
+        CHECK(outside == 0);
+        CHECK(inside > 200);
+        CHECK(same(awake, asleep, 0, kStatusBarHeight, w, h - kStatusBarHeight));
+    }
+}
+
 // --- joining a network from the device (HUD-035) ---------------------------------------------
 
 // The index of the key that types `c`, or of the first key of `kind`; -1 when none.
@@ -5405,6 +5515,13 @@ int main(int argc, char **argv)
         {"leaving_a_grey_page_is_a_full_refresh", leaving_a_grey_page_is_a_full_refresh},
         {"a_forced_refresh_is_full_and_grey_with_greys", a_forced_refresh_is_full_and_grey_with_greys},
         {"the_status_bar_shows_the_time_in_the_middle", the_status_bar_shows_the_time_in_the_middle},
+        {"out_of_reach_after_the_longest_wait_failed", out_of_reach_after_the_longest_wait_failed},
+        {"the_device_sleeps_on_battery_out_of_reach_after_quiet_minutes",
+         the_device_sleeps_on_battery_out_of_reach_after_quiet_minutes},
+        {"the_device_does_not_sleep_while_the_wifi_screen_waits",
+         the_device_does_not_sleep_while_the_wifi_screen_waits},
+        {"the_sleeping_label_names_the_time_it_fell_asleep", the_sleeping_label_names_the_time_it_fell_asleep},
+        {"the_status_bar_says_sleeping_between_its_ends", the_status_bar_says_sleeping_between_its_ends},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

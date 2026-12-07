@@ -42,6 +42,9 @@ bool wifi_link_take(WifiReply &reply);
 std::string wifi_link_joined();
 // Whether the device has joined the network and holds an address.
 bool wifi_link_connected();
+// Whether no saved network is in reach: not joined, and the rounds of joining failed past the
+// longest wait (hud::out_of_reach, HUD-044); false while Wi-Fi is off.
+bool wifi_link_out_of_reach();
 // The signal of the network joined, dBm; none while not joined (HUD-046).
 std::optional<int> wifi_link_rssi();
 // The local time of the last poll aHerald answered; none before one (HUD-046).

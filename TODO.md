@@ -615,6 +615,12 @@ and polling; and on battery with no saved network in reach.
     deep-sleep wake); check that the panel is not cleared or fully redrawn on waking unless needed.
   - Never on external power, and never while the Wi-Fi screen waits for a scan or a join.
   - Depends on nothing; independent of HUD-043.
+  Implemented on `feature/HUD-044-deep-sleep` (2026-12-05): `hud::SleepRule`, `hud::out_of_reach`
+  and `hud::sleeping_label` in `main/core/sleep.*` with host tests; `main/app/deep_sleep.*` holds
+  the power and the outputs (the panel's and the touch panel's power off), wakes on ext1 (UP, DOWN,
+  OK low, RTC pull-ups) and ext0 (the cable high), and after a wake by a button waits until it is
+  released before the buttons start. Host tests and `idf.py build` ran locally; the hand checks
+  below are open. On waking the panel is redrawn in full: its controller lost its memory.
   Acceptance: host tests for the sleep rule (battery, delay reached, failed round, quiet minutes;
   none of these alone suffices; any input or the cable resets it) and for the status bar text;
   `idf.py build`. Hand check on the Sticky on battery (defined before implementing): (1) with no
@@ -625,6 +631,17 @@ and polling; and on battery with no saved network in reach.
   (5) back in reach of a saved network, a button press wakes it and it joins and polls; (6) pressing
   a button every minute keeps it awake; (7) on external power it never sleeps; (8) after an hour
   asleep the battery level is recorded and compared with an hour awake without a network.
+  Hand results (owner, 2026-12-05, on battery, combined build with HUD-028, HUD-039, HUD-043
+  step 7, HUD-049, HUD-051): on a walk with no network the device fell asleep as expected (1, the
+  current not recorded); the owner woke it and plugged the cable in, and USB data came back: About's
+  SYSTEM view showed `RESET: DEEP SLEEP`, the USB mark and 95 % on the cable (3, in part); a touch
+  did not wake it (4). Remain: the current in sleep (1), sleeping again after a button wake (2),
+  (5), (6), (7), (8).
+  Sleep from Settings (owner, 2026-12-06, combined build `0.20.2+0b90418`, about an hour asleep,
+  then woken by UP and put on the cable): `RESET: DEEP SLEEP`, `LAST 1H26M -17MAH -12MA`, 85 % to
+  84 %. The run spans the time awake on battery before and after the sleep too, so the sleep itself
+  drew at most 12 mA on average against 80-95 mA awake (HUD-043); the exact sleep current needs a
+  run that is asleep throughout. (1) and (8) in part.
 
 - [ ] **HUD-051 — A show request opens About's debug screens.**
   Asked by the owner on 2026-12-05, so the debug screens (HUD-046) can be shot over USB:
