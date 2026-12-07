@@ -2708,6 +2708,48 @@ void the_dashboard_second_view_writes_agents_as_lines()
     }
 }
 
+// The agent's line keeps the agent and its state whole and cuts the session name between them;
+// only when those two alone do not fit is the end cut (HUD-058).
+void the_agent_line_cuts_the_name_between_agent_and_state()
+{
+    CHECK(join_cut("CLAUDE", "Fix", "WORKS 2m", 40) == "CLAUDE Fix WORKS 2m");
+    CHECK(join_cut("CLAUDE", "Vidzhet pogody na dashborde", "WORKS 2m", 31) == "CLAUDE Vidzhet pogody WORKS 2m");
+    CHECK(join_cut("CLAUDE", "", "NO SESSION", 40) == "CLAUDE NO SESSION");
+    CHECK(join_cut("CLAUDE", "Vidzhet", "WORKS 2m", 16) == "CLAUDE WORKS 2m");
+    CHECK(join_cut("CLAUDE", "x", "WORKS 2m", 10) == "CLAUDE WOR");
+}
+
+// A long session name never shrinks the second view's agent line below the small text size: it
+// is cut instead (HUD-058).
+void the_dashboard_agent_line_stays_legible_with_a_long_name()
+{
+    Snapshot snapshot = fixture("sessions-and-quota.json");
+    snapshot.sessions[0].name = "Vidzhet pogody na dashborde aHerald-hud";
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    Device device;
+    device.prefs = change_both(device.prefs, Page::Dashboard);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Image image(w, h);
+        render(image.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, device);
+        image.save(w > h ? "dashboard-lines-long-name" : "dashboard-lines-long-name-portrait");
+        const Rect block = dashboard_layout(Rect{0, 0, w, h}).claude;
+        int top = -1;
+        int bottom = -1;
+        for (int y = block.y; y < block.y + block.h; ++y) {
+            const bool ink = image.black(block.x, y, block.w, 1) > 0;
+            if (ink && top < 0) top = y;
+            if (top >= 0 && !ink) {
+                bottom = y;
+                break;
+            }
+        }
+        CHECK(top >= 0 && bottom - top >= kFontHeight * 2);
+    }
+}
+
 // --- Settings (HUD-006) -----------------------------------------------------------------------
 
 // A device that never stored preferences beeps at HIGH and shows mascots, without clicks; stored
@@ -5639,6 +5681,8 @@ int main(int argc, char **argv)
         {"quota_lines_show_spend_and_status", quota_lines_show_spend_and_status},
         {"the_dashboard_agent_block_shows_session_folder_and_bars", the_dashboard_agent_block_shows_session_folder_and_bars},
         {"a_dashboard_agent_without_a_session_says_so", a_dashboard_agent_without_a_session_says_so},
+        {"the_agent_line_cuts_the_name_between_agent_and_state", the_agent_line_cuts_the_name_between_agent_and_state},
+        {"the_dashboard_agent_line_stays_legible_with_a_long_name", the_dashboard_agent_line_stays_legible_with_a_long_name},
         {"the_dashboard_second_view_writes_agents_as_lines", the_dashboard_second_view_writes_agents_as_lines},
         {"preferences_default_on_and_read_back_as_stored", preferences_default_on_and_read_back_as_stored},
         {"ok_on_settings_switches_the_selected_item_only", ok_on_settings_switches_the_selected_item_only},
