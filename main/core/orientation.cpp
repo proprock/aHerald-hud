@@ -200,6 +200,11 @@ Orientation Settler::feed(const Reading &reading, int64_t ms)
     return shown_;
 }
 
+int64_t SampleClock::stamp(int64_t, size_t, size_t)
+{
+    return 0;
+}
+
 int turn_poll_ms(bool external, bool settling, bool still)
 {
     if (external || settling) return 100;

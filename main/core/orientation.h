@@ -81,6 +81,22 @@ private:
     float degrees_ = 0;  // direction of (x_, y_)
 };
 
+// Times the accelerometer's FIFO samples (HUD-060): each `period_ms` after the one before, as the
+// sensor took them, rather than counted back from when a read happened to come; after a gap (the
+// sensor stopped, samples dropped) it starts again from the read's time.
+class SampleClock {
+public:
+    explicit SampleClock(int64_t period_ms) : period_ms_(period_ms) {}
+    // The time of sample `index` of the `count` a read at `now_ms` took, oldest first.
+    int64_t stamp(int64_t now_ms, size_t index, size_t count);
+
+private:
+    int64_t period_ms_;
+    bool have_last_ = false;
+    int64_t last_ = 0;
+    int64_t first_ = 0;  // of the read in progress
+};
+
 // How often to read the accelerometer, ms (HUD-043): every 100 ms on the cable or while a turn
 // settles; on battery every 500 ms while the device is in use, so a turn shows within about a
 // second and a half, and every 2 s while it lies `still` (hud::Pace), so the CPU sleeps longer.

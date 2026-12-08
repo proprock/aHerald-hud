@@ -1296,6 +1296,24 @@ void jolts_along_gravity_do_not_hold_the_turn_back()
     CHECK(hold(settler, Gravity::ArrowUp, 0, 1500, 0.3F) == Orientation::LandscapeFlipped);
 }
 
+// Samples read every 100 ms from a sensor that takes one every 80 ms come one or two at a time;
+// they are timed 80 ms apart all the same (HUD-060).
+void fifo_samples_are_timed_at_the_sensors_rate()
+{
+    SampleClock clock(80);
+    std::vector<int64_t> times;
+    // Reads at 1000, 1100, 1200, 1300, 1400 taking 1, 1, 2, 1, 1 samples.
+    const size_t counts[] = {1, 1, 2, 1, 1};
+    for (size_t r = 0; r < 5; ++r) {
+        for (size_t i = 0; i < counts[r]; ++i) times.push_back(clock.stamp(1000 + 100 * static_cast<int64_t>(r), i, counts[r]));
+    }
+    CHECK(times.size() == 6);
+    for (size_t i = 1; i < times.size(); ++i) CHECK(times[i] - times[i - 1] == 80);
+    CHECK(times.back() <= 1400);
+    // After a second without samples it starts again from the read.
+    CHECK(clock.stamp(3000, 0, 1) == 3000);
+}
+
 // The walk the owner recorded on the Sticky (HUD-060): 16 quarter turns clockwise, each held for 2
 // to 4 s while walking. Each shows once, in order, and none while walking before the first.
 void a_walk_with_turns_shows_each_turn_once()
@@ -6052,6 +6070,7 @@ int main(int argc, char **argv)
         {"a_hand_still_turning_holds_the_turn_back", a_hand_still_turning_holds_the_turn_back},
         {"jolts_along_gravity_do_not_hold_the_turn_back", jolts_along_gravity_do_not_hold_the_turn_back},
         {"a_walk_with_turns_shows_each_turn_once", a_walk_with_turns_shows_each_turn_once},
+        {"fifo_samples_are_timed_at_the_sensors_rate", fifo_samples_are_timed_at_the_sensors_rate},
         {"a_hand_tremor_does_not_hold_the_turn_back", a_hand_tremor_does_not_hold_the_turn_back},
         {"lying_flat_keeps_what_is_shown_and_waits_for_nothing",
          lying_flat_keeps_what_is_shown_and_waits_for_nothing},
