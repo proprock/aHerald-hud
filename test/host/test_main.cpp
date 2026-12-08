@@ -3999,6 +3999,22 @@ void the_power_log_keeps_a_day_through_restarts()
     CHECK(damaged.oldest_first().empty());
 }
 
+// Opening a store says why it started empty, so a log lost over deep sleep can be told from a
+// power loss (HUD-059): nothing of ours, damaged, or kept.
+void the_power_log_says_why_it_started_empty()
+{
+    static PowerStore store;
+    std::memset(static_cast<void *>(&store), 0xA5, sizeof store);
+    CHECK(std::string(PowerLog(store).cleared()) == "magic");
+    {
+        PowerLog log(store);
+        CHECK(std::string(log.cleared()).empty());
+        log.add(PowerRow{});
+    }
+    reinterpret_cast<uint8_t *>(&store)[100] ^= 1;
+    CHECK(std::string(PowerLog(store).cleared()) == "crc");
+}
+
 // A period counts the display loop's wakes, the share of its time lying still and held awake, and
 // what happened since the period before; the first row after a start and the last before deep
 // sleep are marked.
@@ -6078,6 +6094,7 @@ int main(int argc, char **argv)
         {"about_shows_the_battery_run", about_shows_the_battery_run},
         {"about_ok_steps_round_its_views", about_ok_steps_round_its_views},
         {"the_power_log_keeps_a_day_through_restarts", the_power_log_keeps_a_day_through_restarts},
+        {"the_power_log_says_why_it_started_empty", the_power_log_says_why_it_started_empty},
         {"a_power_period_counts_wakes_stillness_and_what_happened",
          a_power_period_counts_wakes_stillness_and_what_happened},
         {"the_problem_log_keeps_the_latest_through_restarts", the_problem_log_keeps_the_latest_through_restarts},

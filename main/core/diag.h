@@ -65,9 +65,13 @@ public:
     explicit PowerLog(PowerStore &store);
     void add(const PowerRow &row);
     std::vector<PowerRow> oldest_first() const;
+    // Why opening the store cleared it: "magic" (it held nothing of ours), "crc" (damaged),
+    // "bounds", or "" when it kept its rows.
+    const char *cleared() const { return cleared_; }
 
 private:
     PowerStore &store_;
+    const char *cleared_ = "";
 };
 
 // The totals since boot the glue counts, of which each row takes its period's share.
