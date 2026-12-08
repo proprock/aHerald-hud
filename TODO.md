@@ -637,6 +637,12 @@ and polling; and on battery with no saved network in reach.
   deep sleep and a button wake the rows before the sleep are kept, the last marked 16 and the next
   8, and the capacity across the gap gives the sleep's draw; (4) a problem logged before a restart
   still shows on LOG after it; (5) the LOG screens and SYSTEM look as before.
+  Hand results (2026-12-08, firmware `0.35.8+fdcc9a1`, aHerald `0.28.5+c6ac335`, macOS, on the
+  cable): (1) `aherald --hud-diag` answered with `fw` `0.35.8+fdcc9a1`; its first row after 5 minutes
+  `[1796713131,300,13,0,6289,3942,84,0,5,2847,4,8,0,0,8,-80]` (start, cable and joined marks, still 0
+  and about 2850 wakes as the cable's 100 ms turn reading gives, no polls while USB is fresh, held 5 %);
+  (5) SYSTEM and LOG by screenshot as before, the empty LOG reading NONE. Seen: one restart reported
+  as `power_on` about a minute after flashing and starting aHerald, cause unknown. Open: (2), (3), (4).
 
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
