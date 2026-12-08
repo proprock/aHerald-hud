@@ -15,6 +15,12 @@ namespace {
 RTC_NOINIT_ATTR hud::ProblemStore s_problem_store;
 RTC_NOINIT_ATTR hud::PowerStore s_power_store;
 
+// The debug log (HUD-059): about 256 KB of PSRAM, not initialised at boot either, so it outlives a
+// software restart or a panic but not deep sleep or a power loss.
+constexpr size_t kEvents = 256 * 1024 / sizeof(hud::EventEntry);
+EXT_RAM_NOINIT_ATTR hud::EventHead s_event_head;
+EXT_RAM_NOINIT_ATTR hud::EventEntry s_events[kEvents];
+
 std::mutex s_lock;
 // The wall clock: UTC milliseconds minus now_ms(), once known.
 std::atomic<int64_t> s_utc_base{0};
@@ -34,6 +40,12 @@ hud::PowerLog &power_locked()
     return log;
 }
 
+hud::EventLog &events_locked()
+{
+    static hud::EventLog log(s_event_head, s_events, kEvents);
+    return log;
+}
+
 }  // namespace
 
 void debug_log_open()
@@ -41,6 +53,20 @@ void debug_log_open()
     const std::lock_guard<std::mutex> hold(s_lock);
     problems_locked();
     power_locked();
+    events_locked();
+}
+
+void debug_event(const std::string &what)
+{
+    const std::optional<int64_t> utc = debug_utc();
+    const std::lock_guard<std::mutex> hold(s_lock);
+    events_locked().add(utc, now_ms(), what);
+}
+
+hud::EventPage debug_events(uint64_t from)
+{
+    const std::lock_guard<std::mutex> hold(s_lock);
+    return events_locked().page(from, hud::kLogPageEvents);
 }
 
 void debug_clock(std::optional<int64_t> utc_seconds)
@@ -61,6 +87,15 @@ void debug_problem(const std::string &what)
     const std::optional<int64_t> utc = debug_utc();
     const std::lock_guard<std::mutex> hold(s_lock);
     problems_locked().add(utc, now_ms(), what);
+    events_locked().add(utc, now_ms(), "problem: " + what);
+}
+
+void debug_milestone(const std::string &what)
+{
+    const std::optional<int64_t> utc = debug_utc();
+    const std::lock_guard<std::mutex> hold(s_lock);
+    problems_locked().add(utc, now_ms(), what);
+    events_locked().add(utc, now_ms(), what);
 }
 
 void debug_problem(const char *stage, esp_err_t error)

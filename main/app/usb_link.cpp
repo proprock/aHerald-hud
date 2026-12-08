@@ -5,6 +5,7 @@
 
 #include "build_info.h"
 #include "crc32.h"
+#include "debug_log.h"
 #include "driver/uart.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -173,6 +174,10 @@ void task(void *)
                     // Only here, on the cable: the display loop gathers and sends the answer.
                     s_diag.store(message.diag_id);
                     app_event_post(AppEvent::Diag);
+                } else if (message.kind == hud::Kind::Log) {
+                    // Only here, on the cable: a page of the debug log, read in this task.
+                    for (const std::string &record : hud::log_records(message.diag_id, debug_events(message.log_from)))
+                        send(record);
                 } else if (message.kind == hud::Kind::Shot) {
                     // Only here, on the cable: the Wi-Fi link never answers one.
                     shot.start(message.shot_id);

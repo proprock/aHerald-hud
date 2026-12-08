@@ -32,6 +32,17 @@ void debug_problems_sent(std::vector<std::pair<int64_t, std::string>> &problems,
 void debug_clock(std::optional<int64_t> utc_seconds);
 std::optional<int64_t> debug_utc();
 
+// A start or a sleep (HUD-059): kept with the problems in RTC memory, which outlives deep sleep,
+// and in the debug log; "start: <reset> <wake>", "sleep: <why>".
+void debug_milestone(const std::string &what);
+
+// The debug log (HUD-059), in PSRAM: kept through a restart, lost in deep sleep. An event says
+// what happened in a few words and numbers: never a password, a token, a URL, a network's name or
+// snapshot content. Problems go into it as well.
+void debug_event(const std::string &what);
+// A page of it from the event numbered `from`, for aHerald's `--hud-log`.
+hud::EventPage debug_events(uint64_t from);
+
 // The power log's rows.
 void power_log_add(const hud::PowerRow &row);
 std::vector<hud::PowerRow> power_log_rows();

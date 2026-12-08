@@ -14,6 +14,7 @@ namespace {
 
 constexpr uint32_t kPowerMagic = 0x50574C31;    // "PWL1"
 constexpr uint32_t kProblemMagic = 0x50424C31;  // "PBL1"
+constexpr uint32_t kEventMagic = 0x45564C31;    // "EVL1"
 
 // The CRC of a store's bytes before its trailing crc field.
 template <typename Store>
@@ -208,13 +209,90 @@ size_t ProblemLog::total() const { return store_.total; }
 
 // --- the debug log -----------------------------------------------------------------------------
 
-EventLog::EventLog(EventHead &head, EventEntry *entries, size_t) : head_(head), entries_(entries) {}
+EventLog::EventLog(EventHead &head, EventEntry *entries, size_t capacity) : head_(head), entries_(entries)
+{
+    if (head_.magic != kEventMagic || head_.crc != crc_of(head_) || head_.capacity != capacity ||
+        head_.write >= capacity || head_.count > capacity || head_.next_seq == 0) {
+        std::memset(&head_, 0, sizeof head_);
+        head_.magic = kEventMagic;
+        head_.capacity = static_cast<uint32_t>(capacity);
+        head_.next_seq = 1;
+    }
+    ++head_.boot;
+    seal(head_);
+}
 
-void EventLog::add(std::optional<int64_t>, int64_t, std::string_view) { (void)entries_; }
+void EventLog::add(std::optional<int64_t> utc, int64_t local_ms, std::string_view text)
+{
+    if (head_.capacity == 0) return;
+    EventEntry &entry = entries_[head_.write];
+    std::memset(&entry, 0, sizeof entry);
+    entry.seq = head_.next_seq;
+    entry.t = utc ? clamp_to<uint32_t>(*utc) : 0;
+    entry.up_ms = clamp_to<uint32_t>(local_ms);
+    entry.boot = head_.boot;
+    const std::string folded = ascii_fold(text, kEventChars - 1);
+    std::memcpy(entry.text, folded.data(), std::min(folded.size(), kEventChars - 1));
+    seal(entry);
+    head_.write = (head_.write + 1) % head_.capacity;
+    if (head_.count < head_.capacity) ++head_.count;
+    ++head_.next_seq;
+    seal(head_);
+}
 
-EventPage EventLog::page(uint64_t, size_t) const { (void)head_; return {}; }
+EventPage EventLog::page(uint64_t from, size_t most) const
+{
+    EventPage page;
+    page.first = head_.next_seq - head_.count;
+    page.next = head_.next_seq;
+    const uint64_t start = std::max<uint64_t>(from, page.first);
+    if (start >= head_.next_seq) return page;
+    const size_t oldest = (head_.write + head_.capacity - head_.count) % head_.capacity;
+    for (uint64_t seq = start; seq < head_.next_seq; ++seq) {
+        if (page.events.size() >= most) {
+            page.next = static_cast<uint32_t>(seq);
+            page.more = true;
+            break;
+        }
+        const EventEntry &entry = entries_[(oldest + (seq - page.first)) % head_.capacity];
+        if (entry.crc != crc_of(entry) || entry.seq != seq) continue;
+        EventEntry copy = entry;
+        copy.text[kEventChars - 1] = '\0';
+        page.events.push_back(copy);
+    }
+    return page;
+}
 
-std::vector<std::string> log_records(uint32_t, const EventPage &) { return {}; }
+std::vector<std::string> log_records(uint32_t id, const EventPage &page)
+{
+    // A part's head with its id, numbers and the page's fields takes under 128 bytes.
+    std::vector<std::string> bodies;
+    std::string events;
+    for (const EventEntry &e : page.events) {
+        const std::string one = "[" + std::to_string(e.seq) + "," + std::to_string(e.t) + "," +
+                                std::to_string(e.up_ms) + "," + std::to_string(e.boot) + "," +
+                                json_text(std::string_view(e.text, strnlen(e.text, kEventChars))) + "]";
+        if (!events.empty() && events.size() + one.size() + 1 + 128 > kDiagRecordBytes) {
+            bodies.push_back(events);
+            events.clear();
+        }
+        if (!events.empty()) events += ',';
+        events += one;
+    }
+    bodies.push_back(events);
+    std::vector<std::string> records;
+    const std::string of = std::to_string(bodies.size());
+    for (size_t part = 0; part < bodies.size(); ++part) {
+        std::string head = "{\"log\":{\"id\":" + std::to_string(id) + ",\"part\":" + std::to_string(part) +
+                           ",\"of\":" + of;
+        if (part == 0) {
+            head += ",\"first\":" + std::to_string(page.first) + ",\"next\":" + std::to_string(page.next) +
+                    ",\"more\":" + json_bool(page.more);
+        }
+        records.push_back(head + ",\"events\":[" + bodies[part] + "]}}");
+    }
+    return records;
+}
 
 // --- the answer --------------------------------------------------------------------------------
 
