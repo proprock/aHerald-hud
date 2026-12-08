@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <mutex>
+#include <type_traits>
 
 #include <cstdio>
 
@@ -17,6 +18,9 @@ namespace {
 // nothing of theirs (HUD-059).
 RTC_NOINIT_ATTR hud::ProblemStore s_problem_store;
 RTC_NOINIT_ATTR hud::PowerStore s_power_store;
+// A constructor would clear them at every start despite RTC_NOINIT_ATTR (HUD-059).
+static_assert(std::is_trivially_default_constructible_v<hud::ProblemStore>);
+static_assert(std::is_trivially_default_constructible_v<hud::PowerStore>);
 
 #if AHUD_DEBUG_LOG
 // The debug log (HUD-059): about 256 KB of PSRAM, not initialised at boot either, so it outlives a
@@ -24,6 +28,8 @@ RTC_NOINIT_ATTR hud::PowerStore s_power_store;
 constexpr size_t kEvents = 256 * 1024 / sizeof(hud::EventEntry);
 EXT_RAM_NOINIT_ATTR hud::EventHead s_event_head;
 EXT_RAM_NOINIT_ATTR hud::EventEntry s_events[kEvents];
+static_assert(std::is_trivially_default_constructible_v<hud::EventHead>);
+static_assert(std::is_trivially_default_constructible_v<hud::EventEntry>);
 #endif
 
 std::mutex s_lock;

@@ -4093,7 +4093,7 @@ void the_power_log_keeps_a_day_through_restarts()
         PowerLog log(store);
         CHECK(log.oldest_first().empty());
         for (uint32_t i = 0; i < kPowerRows + 2; ++i) {
-            PowerRow row;
+            PowerRow row{};
             row.t = 1000 + i;
             log.add(row);
         }
@@ -4149,7 +4149,7 @@ void the_power_log_says_where_it_was_damaged()
 // default member initialisers gave PowerStore one) has its rows zeroed at every start; on the
 // Sticky the pattern test found exactly PowerStore::rows zeroed after deep sleep (HUD-059).
 template <typename Store>
-bool default_initialisation_keeps(const char *)
+bool default_initialisation_keeps()
 {
     alignas(Store) static uint8_t bytes[sizeof(Store)];
     fill_pattern(bytes, sizeof bytes);
@@ -4159,10 +4159,10 @@ bool default_initialisation_keeps(const char *)
 
 void a_boot_leaves_the_stores_as_they_were()
 {
-    CHECK(default_initialisation_keeps<PowerStore>("PowerStore"));
-    CHECK(default_initialisation_keeps<ProblemStore>("ProblemStore"));
-    CHECK(default_initialisation_keeps<EventHead>("EventHead"));
-    CHECK(default_initialisation_keeps<EventEntry>("EventEntry"));
+    CHECK(default_initialisation_keeps<PowerStore>());
+    CHECK(default_initialisation_keeps<ProblemStore>());
+    CHECK(default_initialisation_keeps<EventHead>());
+    CHECK(default_initialisation_keeps<EventEntry>());
 }
 
 // A pattern laid over RTC memory before deep sleep shows after it which bytes changed and what
@@ -4293,7 +4293,7 @@ DiagInput fixture_diag_input()
     input.token = true;
     input.problems = {{1'765'170'000, "poll open: ESP_ERR_HTTP_CONNECT"}};
     input.problems_total = 1;
-    PowerRow a;
+    PowerRow a{};
     a.t = 1'765'170'300; a.up_min = 5; a.flags = 9; a.ma = -82; a.mah = 6120; a.mv = 3990; a.pct = 99;
     a.still = 95; a.held = 4; a.wakes = 12; a.full = 0; a.partial = 6; a.polls = 5; a.failed = 0;
     a.touch = 0; a.rssi = -74;
@@ -4323,7 +4323,7 @@ void the_diag_answer_splits_a_day_into_parts()
     input.problems.assign(kStoredProblems, {4'294'967'295LL, std::string(kProblemChars, '"')});
     input.rows.clear();
     for (size_t i = 0; i < kPowerRows; ++i) {
-        PowerRow row;
+        PowerRow row{};
         row.t = 4'000'000'000u + static_cast<uint32_t>(i);
         row.up_min = 65535; row.ma = -32768; row.mah = 65535; row.mv = 65535; row.wakes = 65535;
         row.flags = 255; row.pct = 255; row.still = 255; row.held = 255; row.full = 255;

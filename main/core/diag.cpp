@@ -145,7 +145,7 @@ PowerRow PowerMeter::take(int64_t local_ms, const PowerReading &reading, bool sl
     last_ms_ = local_ms;
     const int64_t span = std::max<int64_t>(1, local_ms - start_ms_);
     const PowerTotals &now = reading.totals;
-    PowerRow row;
+    PowerRow row{};
     row.t = reading.utc ? clamp_to<uint32_t>(*reading.utc) : 0;
     row.up_min = clamp_to<uint16_t>(local_ms / 60'000);
     row.ma = reading.ma ? clamp_to<int16_t>(*reading.ma) : 0;

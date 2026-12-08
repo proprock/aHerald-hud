@@ -21,23 +21,25 @@ namespace hud {
 // --- the power log -----------------------------------------------------------------------------
 
 // One period of about kPowerPeriodMs, closed at `t`.
+// Plain data with no default member initialisers: a constructor would clear the stores in RTC
+// memory at every start (HUD-059). Make one with PowerRow{}.
 struct PowerRow {
-    uint32_t t = 0;         // Unix seconds at its end; 0 while the clock is unknown
-    uint16_t up_min = 0;    // minutes since that boot
-    int16_t ma = 0;         // the gauge's average current, negative while it discharges; 0 unknown
-    uint16_t mah = 0;       // the gauge's remaining capacity; 0 unknown
-    uint16_t mv = 0;        // the battery's voltage; 0 unknown
-    uint16_t wakes = 0;     // times the display loop woke
-    uint8_t flags = 0;      // kRow* below
-    uint8_t pct = 0;        // the charge, %
-    uint8_t still = 0;      // % of the period lying still
-    uint8_t held = 0;       // % of the period with the CPU held awake (refresh, beep)
-    uint8_t full = 0;       // panel refreshes, full and partial, up to 255 each
-    uint8_t partial = 0;
-    uint8_t polls = 0;      // polls aHerald answered, and those it did not
-    uint8_t failed = 0;
-    uint8_t touch = 0;      // touch interrupts, up to 255
-    int8_t rssi = 0;        // dBm at its end while joined; 0 not joined
+    uint32_t t;         // Unix seconds at its end; 0 while the clock is unknown
+    uint16_t up_min;    // minutes since that boot
+    int16_t ma;         // the gauge's average current, negative while it discharges; 0 unknown
+    uint16_t mah;       // the gauge's remaining capacity; 0 unknown
+    uint16_t mv;        // the battery's voltage; 0 unknown
+    uint16_t wakes;     // times the display loop woke
+    uint8_t flags;      // kRow* below
+    uint8_t pct;        // the charge, %
+    uint8_t still;      // % of the period lying still
+    uint8_t held;       // % of the period with the CPU held awake (refresh, beep)
+    uint8_t full;       // panel refreshes, full and partial, up to 255 each
+    uint8_t partial;
+    uint8_t polls;      // polls aHerald answered, and those it did not
+    uint8_t failed;
+    uint8_t touch;      // touch interrupts, up to 255
+    int8_t rssi;        // dBm at its end while joined; 0 not joined
 };
 
 constexpr uint8_t kRowCable = 1;     // on the cable at its end
