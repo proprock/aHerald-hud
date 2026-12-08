@@ -577,6 +577,10 @@ and polling; and on battery with no saved network in reach.
   84 %. The run spans the time awake on battery before and after the sleep too, so the sleep itself
   drew at most 12 mA on average against 80-95 mA awake (HUD-043); the exact sleep current needs a
   run that is asleep throughout. (1) and (8) in part.
+  Hand results (owner, 2026-12-07 to 08, combined build `0.20.2+c640ff9`): (5) back in reach of a
+  saved network, a button wake joined and polled; (6) a press every minute kept it awake; (7) a
+  night on the cable without sleeping. Remain: the current in a run asleep throughout (1, 8) and
+  sleeping again after a button wake (2).
 
 - [ ] **HUD-049 — SLEEP and POWER OFF buttons at the bottom of Settings.**
   Asked by the owner on 2026-12-05: put the device to deep sleep or switch it off by hand.
