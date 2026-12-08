@@ -47,6 +47,7 @@ constexpr uint8_t kRowStart = 8;     // the first row after a start
 constexpr uint8_t kRowSleep = 16;    // the last row before deep sleep
 
 constexpr size_t kPowerRows = 288;  // 24 hours of five-minute rows
+constexpr size_t kPowerParts = 8;
 constexpr int64_t kPowerPeriodMs = 5 * 60 * 1000;
 
 // The power log's store; plain data so it can live in RTC memory, checked by its CRC.
@@ -55,6 +56,7 @@ struct PowerStore {
     uint16_t next;
     uint16_t count;
     PowerRow rows[kPowerRows];
+    uint32_t part_crc[kPowerParts];  // of each kPowerRows / kPowerParts rows, to place damage
     uint32_t crc;
 };
 
@@ -65,13 +67,14 @@ public:
     explicit PowerLog(PowerStore &store);
     void add(const PowerRow &row);
     std::vector<PowerRow> oldest_first() const;
-    // Why opening the store cleared it: "magic" (it held nothing of ours), "crc" (damaged),
-    // "bounds", or "" when it kept its rows.
-    const char *cleared() const { return cleared_; }
+    // Why opening the store cleared it: "magic" (it held nothing of ours), "crc 0,5" (damaged in
+    // those parts of 36 rows, part N holding rows 36N to 36N+35) or "crc header", "bounds", or ""
+    // when it kept its rows.
+    const std::string &cleared() const { return cleared_; }
 
 private:
     PowerStore &store_;
-    const char *cleared_ = "";
+    std::string cleared_;
 };
 
 // The totals since boot the glue counts, of which each row takes its period's share.

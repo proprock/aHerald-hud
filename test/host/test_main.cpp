@@ -4075,7 +4075,7 @@ void the_power_log_says_where_it_was_damaged()
     }
     store.rows[40].mv ^= 1;
     store.rows[200].mv ^= 1;
-    CHECK(std::string(PowerLog(store).cleared()) == "crc rows 36-71 180-215");
+    CHECK(std::string(PowerLog(store).cleared()) == "crc 1,5");
     {
         PowerLog log(store);
         log.add(PowerRow{});

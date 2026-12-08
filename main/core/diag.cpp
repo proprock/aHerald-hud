@@ -71,19 +71,42 @@ std::string row_json(const PowerRow &row)
 
 // --- the power log -----------------------------------------------------------------------------
 
+namespace {
+
+constexpr size_t kRowsPerPart = kPowerRows / kPowerParts;
+
+uint32_t part_crc_of(const PowerStore &store, size_t part)
+{
+    return crc32(reinterpret_cast<const uint8_t *>(&store.rows[part * kRowsPerPart]), kRowsPerPart * sizeof(PowerRow));
+}
+
+void seal_power(PowerStore &store)
+{
+    for (size_t part = 0; part < kPowerParts; ++part) store.part_crc[part] = part_crc_of(store, part);
+    seal(store);
+}
+
+}  // namespace
+
 PowerLog::PowerLog(PowerStore &store) : store_(store)
 {
     if (store_.magic != kPowerMagic) {
         cleared_ = "magic";
     } else if (store_.crc != crc_of(store_)) {
-        cleared_ = "crc";
+        std::string rows;
+        for (size_t part = 0; part < kPowerParts; ++part) {
+            if (store_.part_crc[part] == part_crc_of(store_, part)) continue;
+            rows += (rows.empty() ? " " : ",") + std::to_string(part);
+        }
+        // Every part as sealed: the header or the parts' own sums were hit.
+        cleared_ = rows.empty() ? "crc header" : "crc" + rows;
     } else if (store_.next >= kPowerRows || store_.count > kPowerRows) {
         cleared_ = "bounds";
     }
-    if (*cleared_ != '\0') {
+    if (!cleared_.empty()) {
         std::memset(static_cast<void *>(&store_), 0, sizeof store_);  // plain bytes in RTC memory
         store_.magic = kPowerMagic;
-        seal(store_);
+        seal_power(store_);
     }
 }
 
@@ -92,7 +115,7 @@ void PowerLog::add(const PowerRow &row)
     store_.rows[store_.next] = row;
     store_.next = static_cast<uint16_t>((store_.next + 1) % kPowerRows);
     if (store_.count < kPowerRows) ++store_.count;
-    seal(store_);
+    seal_power(store_);
 }
 
 std::vector<PowerRow> PowerLog::oldest_first() const

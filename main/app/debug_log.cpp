@@ -60,10 +60,11 @@ void debug_log_open()
     events_locked();
 #endif
     // Why the power log started empty, if it did, next to the start it belongs to: a power loss
-    // gives "magic", a store damaged over deep sleep "crc" (HUD-059).
+    // gives "magic", a store damaged over deep sleep "crc" and where (HUD-059). At most 38
+    // characters, as the problem log keeps.
     const std::string cleared = power_locked().cleared();
     if (!cleared.empty()) {
-        const std::string what = "power log: cleared (" + cleared + ")";
+        const std::string what = "power log cleared: " + cleared;
         problems_locked().add(std::nullopt, now_ms(), what);
 #if AHUD_DEBUG_LOG
         events_locked().add(std::nullopt, now_ms(), what);
