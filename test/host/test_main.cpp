@@ -1258,20 +1258,68 @@ void a_new_orientation_shows_once_the_device_stood_still_in_it()
     CHECK(!settler.pending());
 }
 
+// A reading at `degrees` in the panel's plane: 180 stands on the landscape edge, 90 on the portrait
+// one, -90 portrait flipped, 0 landscape flipped.
+Reading at_angle(double degrees)
+{
+    const double r = degrees * 3.14159265358979 / 180;
+    return Reading{static_cast<float>(std::cos(r)), static_cast<float>(std::sin(r)), 0.2F};
+}
+
 void turning_the_device_over_does_not_stop_at_the_sideways_layout()
 {
     Settler settler;
     hold(settler, Gravity::ArrowDown, 0, 500);
-    // On the way over it passes the side for over half a second, but moving.
-    CHECK(hold(settler, Gravity::ArrowLeft, 600, 1300, 0.2F) == Orientation::Landscape);
-    CHECK(hold(settler, Gravity::ArrowUp, 1400, 1800) == Orientation::LandscapeFlipped);
+    // Over in a second, 180 degrees a second: it passes the side without stopping.
+    Orientation shown = Orientation::Landscape;
+    for (int64_t ms = 600; ms <= 1600; ms += 80) shown = settler.feed(at_angle(180 - (ms - 600) * 0.18), ms);
+    CHECK(shown == Orientation::Landscape);
+    CHECK(hold(settler, Gravity::ArrowUp, 1680, 2600) == Orientation::LandscapeFlipped);
 }
 
-void movement_keeps_the_new_orientation_waiting()
+// A hand still turning holds the turn back, however close it passes to an edge (HUD-060).
+void a_hand_still_turning_holds_the_turn_back()
 {
     Settler settler;
-    CHECK(hold(settler, Gravity::ArrowUp, 0, 3000, 0.3F) == Orientation::Landscape);
-    CHECK(hold(settler, Gravity::ArrowUp, 3100, 4100) == Orientation::LandscapeFlipped);
+    hold(settler, Gravity::ArrowDown, 0, 500);
+    // Slowly, 120 degrees a second, from landscape to portrait and on past it.
+    Orientation shown = Orientation::Landscape;
+    for (int64_t ms = 600; ms <= 1600; ms += 80) shown = settler.feed(at_angle(180 - (ms - 600) * 0.12), ms);
+    CHECK(shown == Orientation::Landscape);
+}
+
+// Jolts along gravity, as each step of a walk gives, leave its direction alone: the turn shows
+// (HUD-060). Before, any change of 0.2 g between readings held it back for as long as they came.
+void jolts_along_gravity_do_not_hold_the_turn_back()
+{
+    Settler settler;
+    CHECK(hold(settler, Gravity::ArrowUp, 0, 1500, 0.3F) == Orientation::LandscapeFlipped);
+}
+
+// The walk the owner recorded on the Sticky (HUD-060): 16 quarter turns clockwise, each held for 2
+// to 4 s while walking. Each shows once, in order, and none while walking before the first.
+void a_walk_with_turns_shows_each_turn_once()
+{
+    std::ifstream file(g_fixtures + "/imu/walk.txt");
+    CHECK(file.good());
+    Settler settler;
+    Orientation shown = Orientation::Landscape;
+    std::vector<std::pair<int64_t, Orientation>> turns;
+    std::string line;
+    while (std::getline(file, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        int64_t ms = 0;
+        int x = 0, y = 0, z = 0;
+        std::istringstream(line) >> ms >> x >> y >> z;
+        const Orientation now = settler.feed(Reading{x / 1000.0F, y / 1000.0F, z / 1000.0F}, ms);
+        if (now != shown) turns.emplace_back(ms, now);
+        shown = now;
+    }
+    const Orientation round[] = {Orientation::PortraitFlipped, Orientation::LandscapeFlipped, Orientation::Portrait,
+                                 Orientation::Landscape};
+    CHECK(turns.size() == 16);
+    for (size_t i = 0; i < turns.size() && i < 16; ++i) CHECK(turns[i].second == round[i % 4]);
+    CHECK(!turns.empty() && turns.front().first > 306'000);
 }
 
 // A hand that just put the device down still shakes it a little; on the device the turn took
@@ -5980,7 +6028,9 @@ int main(int argc, char **argv)
          a_new_orientation_shows_once_the_device_stood_still_in_it},
         {"turning_the_device_over_does_not_stop_at_the_sideways_layout",
          turning_the_device_over_does_not_stop_at_the_sideways_layout},
-        {"movement_keeps_the_new_orientation_waiting", movement_keeps_the_new_orientation_waiting},
+        {"a_hand_still_turning_holds_the_turn_back", a_hand_still_turning_holds_the_turn_back},
+        {"jolts_along_gravity_do_not_hold_the_turn_back", jolts_along_gravity_do_not_hold_the_turn_back},
+        {"a_walk_with_turns_shows_each_turn_once", a_walk_with_turns_shows_each_turn_once},
         {"a_hand_tremor_does_not_hold_the_turn_back", a_hand_tremor_does_not_hold_the_turn_back},
         {"lying_flat_keeps_what_is_shown_and_waits_for_nothing",
          lying_flat_keeps_what_is_shown_and_waits_for_nothing},
