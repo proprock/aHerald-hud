@@ -1,20 +1,66 @@
 #include "debug_log.h"
 
+#include <atomic>
 #include <mutex>
 
+#include "esp_attr.h"
 #include "model.h"
 
 namespace app {
 
 namespace {
+
+// RTC memory, not initialised at boot: the stores check themselves and start empty when it holds
+// nothing of theirs (HUD-059).
+RTC_NOINIT_ATTR hud::ProblemStore s_problem_store;
+RTC_NOINIT_ATTR hud::PowerStore s_power_store;
+
 std::mutex s_lock;
-hud::ProblemLog s_log;
+// The wall clock: UTC milliseconds minus now_ms(), once known.
+std::atomic<int64_t> s_utc_base{0};
+std::atomic<bool> s_utc_known{false};
+std::atomic<uint32_t> s_polls{0};
+std::atomic<uint32_t> s_failed{0};
+
+hud::ProblemLog &problems_locked()
+{
+    static hud::ProblemLog log(s_problem_store);
+    return log;
+}
+
+hud::PowerLog &power_locked()
+{
+    static hud::PowerLog log(s_power_store);
+    return log;
+}
+
 }  // namespace
+
+void debug_log_open()
+{
+    const std::lock_guard<std::mutex> hold(s_lock);
+    problems_locked();
+    power_locked();
+}
+
+void debug_clock(std::optional<int64_t> utc_seconds)
+{
+    if (!utc_seconds) return;
+    s_utc_base.store(*utc_seconds * 1000 - now_ms());
+    s_utc_known.store(true);
+}
+
+std::optional<int64_t> debug_utc()
+{
+    if (!s_utc_known.load()) return std::nullopt;
+    return (s_utc_base.load() + now_ms()) / 1000;
+}
 
 void debug_problem(const std::string &what)
 {
+    const std::optional<int64_t> utc = debug_utc();
     const std::lock_guard<std::mutex> hold(s_lock);
-    s_log.add(now_ms(), what);
+    problems_locked().add(utc, now_ms(), what);
 }
 
 void debug_problem(const char *stage, esp_err_t error)
@@ -24,9 +70,38 @@ void debug_problem(const char *stage, esp_err_t error)
 
 void debug_problems(std::vector<hud::LoggedProblem> &problems, size_t &total)
 {
+    const std::optional<int64_t> utc = debug_utc();
     const std::lock_guard<std::mutex> hold(s_lock);
-    problems = s_log.newest_first();
-    total = s_log.total();
+    problems = problems_locked().newest_first(utc, now_ms());
+    total = problems_locked().total();
+}
+
+void debug_problems_sent(std::vector<std::pair<int64_t, std::string>> &problems, size_t &total)
+{
+    const std::optional<int64_t> utc = debug_utc();
+    const std::lock_guard<std::mutex> hold(s_lock);
+    problems = problems_locked().oldest_first(utc, now_ms());
+    total = problems_locked().total();
+}
+
+void power_log_add(const hud::PowerRow &row)
+{
+    const std::lock_guard<std::mutex> hold(s_lock);
+    power_locked().add(row);
+}
+
+std::vector<hud::PowerRow> power_log_rows()
+{
+    const std::lock_guard<std::mutex> hold(s_lock);
+    return power_locked().oldest_first();
+}
+
+void power_count_poll(bool answered) { ++(answered ? s_polls : s_failed); }
+
+void power_polls(uint32_t &answered, uint32_t &failed)
+{
+    answered = s_polls.load();
+    failed = s_failed.load();
 }
 
 }  // namespace app

@@ -222,6 +222,16 @@ Message parse_message(std::string_view json)
     if (const cJSON *show = cJSON_GetObjectItemCaseSensitive(root.get(), "show")) {
         return parse_show(root.get(), show);
     }
+    // Diagnostics over USB (HUD-059, aHerald's AH-367): a whole id and nothing else.
+    if (const cJSON *diag = cJSON_GetObjectItemCaseSensitive(root.get(), "diag")) {
+        int64_t id = 0;
+        if (cJSON_GetArraySize(root.get()) == 1 && cJSON_IsObject(diag) && cJSON_GetArraySize(diag) == 1 &&
+            read_int(diag, "id", id) && id >= 1 && id <= 0xFFFFFFFF) {
+            message.kind = Kind::Diag;
+            message.diag_id = static_cast<uint32_t>(id);
+        }
+        return message;
+    }
     if (cJSON_GetObjectItemCaseSensitive(root.get(), "shot") != nullptr) {
         int64_t id = 0;
         if (cJSON_GetArraySize(root.get()) == 1 && read_int(root.get(), "shot", id) && id >= 1 &&

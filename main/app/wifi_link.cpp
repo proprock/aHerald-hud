@@ -324,7 +324,9 @@ void task(void *)
         if (model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty() &&
             !s_token.empty()) {
             // A network joined from the device before aHerald was provisioned over USB: no poll.
-            polls.on_poll(poll_once());
+            const bool answered = poll_once();
+            polls.on_poll(answered);
+            power_count_poll(answered);  // the power log's count (HUD-059)
         }
         bool external = true;
         sticky_charger_read(external);

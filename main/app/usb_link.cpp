@@ -1,5 +1,6 @@
 #include "usb_link.h"
 
+#include <atomic>
 #include <string>
 
 #include "build_info.h"
@@ -49,6 +50,10 @@ void post_show(const hud::ShowRequest &request)
     // Through the queue, like a button, so it never races a panel refresh.
     app_event_post(AppEvent::Show);
 }
+
+// The request for the diagnostics the display loop has not answered yet (HUD-059); a newer one
+// replaces it.
+std::atomic<uint32_t> s_diag{0};
 
 void send(const std::string &json) { send_line(hud::make_frame(json)); }
 
@@ -164,6 +169,10 @@ void task(void *)
                 } else if (message.kind == hud::Kind::Show) {
                     // Only here, on the cable, like the screenshot.
                     post_show(message.show);
+                } else if (message.kind == hud::Kind::Diag) {
+                    // Only here, on the cable: the display loop gathers and sends the answer.
+                    s_diag.store(message.diag_id);
+                    app_event_post(AppEvent::Diag);
                 } else if (message.kind == hud::Kind::Shot) {
                     // Only here, on the cable: the Wi-Fi link never answers one.
                     shot.start(message.shot_id);
@@ -195,6 +204,8 @@ bool usb_link_take_show(hud::ShowRequest &request)
     xSemaphoreGive(s_show_lock);
     return waiting;
 }
+
+uint32_t usb_link_take_diag() { return s_diag.exchange(0); }
 
 void usb_link_send(const std::string &line) { send_line(line); }
 

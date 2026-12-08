@@ -4176,7 +4176,7 @@ void the_diag_answer_splits_a_day_into_parts()
 // aHerald's request is read; a request needs a whole id and nothing else.
 void the_diag_request_needs_an_id()
 {
-    const auto json = parse_frame(read_file("diag/request.txt"));
+    const auto json = parse_frame(read_fixture("diag/request.txt"));
     CHECK(json.has_value());
     const Message m = parse_message(json.value_or(""));
     CHECK(m.kind == Kind::Diag && m.diag_id == 5);
@@ -4191,7 +4191,7 @@ void the_log_page_marks_problems_of_an_earlier_boot()
 {
     DebugInfo info;
     CHECK((debug_lines(info, 1, {}, std::nullopt, 0) == std::vector<std::string>{"LOG", "NONE"}));
-    info.problems = {{9'000, "poll: HTTP 401", true}, {0, "wifi start: ESP_FAIL", false}};
+    info.problems = {{9'500, "poll: HTTP 401", true}, {0, "wifi start: ESP_FAIL", false}};
     info.problems_total = 2;
     const auto lines = debug_lines(info, 1, {}, std::nullopt, 10'000);
     CHECK(lines.size() == 3 && lines[1] == "NOW poll: HTTP 401" && lines[2] == "EARLIER wifi start: ESP_FAIL");

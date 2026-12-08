@@ -56,9 +56,11 @@ std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std:
                     std::to_string(info.problems_total);
         }
         lines.push_back(head);
-        if (info.problems.empty()) lines.push_back("NONE SINCE BOOT");
+        // Kept through restarts (HUD-059): one from an earlier boot whose time is unknown is EARLIER.
+        if (info.problems.empty()) lines.push_back("NONE");
         for (const LoggedProblem &problem : info.problems) {
-            lines.push_back(ago(local_ms - problem.ms) + " " + problem.what);
+            lines.push_back((problem.known ? ago(local_ms - problem.ms) : std::string("EARLIER")) + " " +
+                            problem.what);
         }
     }
     return lines;

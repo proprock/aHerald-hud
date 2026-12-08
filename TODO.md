@@ -613,6 +613,31 @@ and polling; and on battery with no saved network in reach.
   SLEEP for about an hour (owner, 2026-12-06): `LAST 1H26M -17MAH -12MA` over the whole battery
   run, the sleep and the time awake around it; at most 12 mA on average (see HUD-044).
 
+- [ ] **HUD-059 — Diagnostics over USB: a power log and a kept problem log.**
+  Agreed by the owner on 2026-12-08, after a night on battery drew `-168MA` against `-73MA`
+  (HUD-043) with About too short-sighted to say why: detailed logs covering 8 to 12 hours at least,
+  up to 24, kept in RTC memory (through deep sleep and restarts, not a power loss), read over USB
+  through a protocol request (aHerald's AH-367, `docs/hud-protocol.md` Diagnostics), not over Wi-Fi.
+  - Power log: a row every 5 minutes, 288 rows, written on a wake the device has anyway: time,
+    minutes since boot, the gauge's average current, remaining capacity and voltage, the charge, %
+    of the period lying still and held awake (`app::Awake`), the display loop's wakes, full and
+    partial refreshes, polls answered and failed, touch interrupts, RSSI; marks for the first row
+    after a start and the last before deep sleep, so a sleep's draw shows as the capacity across the
+    gap. `hud::PowerLog`, `hud::PowerMeter` in `main/core/diag.*`.
+  - Problem log: the last 20 problems in RTC memory with Unix time and time since their boot
+    (`hud::ProblemLog`), shown on LOG as before; EARLIER for one from an earlier boot without a time.
+  - `{"diag":{"id":N}}` over USB, answered by the display loop in parts of at most 3800 bytes
+    (`hud::diag_records`), checked against aHerald's fixture; `"diag"` in the hello's caps.
+  - Depends on aHerald AH-367 for the command line.
+  Acceptance: host tests for the stores (through a restart, damaged, full), the period's counts,
+  the problem log's times, the answer against the fixture and split over parts, the request's
+  parsing; `idf.py build` (RTC slow memory 7908 of 8192 bytes). Hand check on the Sticky with
+  aHerald from AH-367: (1) `aherald --hud-diag` on the cable writes a document with the firmware's
+  version and rows every 5 minutes; (2) after a night on battery the rows cover the night; (3) after
+  deep sleep and a button wake the rows before the sleep are kept, the last marked 16 and the next
+  8, and the capacity across the gap gives the sleep's draw; (4) a problem logged before a restart
+  still shows on LOG after it; (5) the LOG screens and SYSTEM look as before.
+
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
   held full ages faster. The BQ25616 charger's EN_BAT_CHGn (GPIO 39, `PIN_BAT_CHG_EN`, active low) is

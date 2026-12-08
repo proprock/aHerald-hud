@@ -118,10 +118,12 @@ run a command. The wire format is aHerald's
   its lowest, free PSRAM, what last woke the display, refreshes since boot; BATTERY, its charge,
   voltage and current, whether the charger charges or eco charge holds it, the run on battery; LINK,
   the link, whether aHerald's token is set (never the token), the Wi-Fi signal, the data's and the
-  last poll's age. LOG: the last hundred problems since boot, the newest first, each with its age,
-  stage and error, a screen at a time ("LOG 2/4"): DOWN steps to the next screen of older ones, UP
-  back, round as elsewhere. They are redrawn with the minute. They never show the Wi-Fi password, the token, aHerald's
-  URL or snapshot content; the problems live in RAM only, so a restart clears them.
+  last poll's age. LOG: the last twenty problems, the newest first, each with its age, stage and
+  error, a screen at a time ("LOG 2/4"): DOWN steps to the next screen of older ones, UP back, round
+  as elsewhere; one from an earlier start whose time is not known reads EARLIER. They are redrawn with
+  the minute. They never show the Wi-Fi password, the token, aHerald's URL or snapshot content. The
+  problems live in RTC memory (HUD-059), so they outlive deep sleep and restarts, but not a power
+  loss.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep (unless the
   wait sound is off) and this page over whatever was on, black on white like the others: the agent
   (unless its mascot stands for it) and `WAITS` at the left and how long at the right, the session
@@ -227,6 +229,13 @@ stays in landscape.
   `--hud-screenshot` can follow in the same command. On About the views are the screens OK steps
   through: 1 SYSTEM, 2 LOG, 3 and up LOG's later screens (HUD-051, HUD-052, aHerald's AH-361);
   like OK's, they are not kept.
+- **Diagnostics**: with the device on USB, `aherald --hud-diag diag.json` writes what SYSTEM and LOG
+  show and the power log as JSON (HUD-059, aHerald's AH-367; aHerald with AH-367). The power log keeps
+  a row every five minutes for the last 24 hours, through deep sleep and restarts but not a power
+  loss: the time, the gauge's current, remaining capacity and voltage, the charge, the share of the
+  time the device lay still and was held awake, how often the display loop woke, refreshes, polls
+  answered and failed, touch interrupts and the Wi-Fi signal, with marks for a start and for deep
+  sleep. A row is written when the device is awake anyway; nothing wakes it for the log.
 
 ## Install
 
