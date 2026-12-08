@@ -159,6 +159,64 @@ private:
     ProblemStore &store_;
 };
 
+// --- the debug log ------------------------------------------------------------------------------
+
+// The debug log (HUD-059): events in ordinary memory (PSRAM on the device), kept through a restart
+// but not through deep sleep or a power loss, read only over USB page by page. Never a password, a
+// token, a URL, a network's name or snapshot content.
+constexpr size_t kEventChars = 59;
+
+struct EventEntry {
+    uint32_t seq;    // from 1, counting on through restarts
+    uint32_t t;      // Unix seconds; 0 while the clock is unknown
+    uint32_t up_ms;  // milliseconds since its boot
+    uint8_t boot;    // which boot, counted round
+    char text[kEventChars];
+    uint32_t crc;    // of the entry before it
+};
+
+struct EventHead {
+    uint32_t magic;
+    uint32_t capacity;
+    uint32_t next_seq;
+    uint32_t write;
+    uint32_t count;
+    uint8_t boot;
+    uint8_t pad[3];
+    uint32_t crc;
+};
+
+// A page of the debug log: the oldest event kept, the number after the last one in it, whether
+// more follow, and its events, the oldest first.
+struct EventPage {
+    uint32_t first = 0;
+    uint32_t next = 0;
+    bool more = false;
+    std::vector<EventEntry> events;
+};
+
+class EventLog {
+public:
+    // Opens the log in `entries` (capacity of them) with its head: one that does not hold this log
+    // is cleared. Counts a boot.
+    EventLog(EventHead &head, EventEntry *entries, size_t capacity);
+    void add(std::optional<int64_t> utc, int64_t local_ms, std::string_view text);
+    // The events from `from` on, at most `most`; a damaged entry is left out.
+    EventPage page(uint64_t from, size_t most) const;
+
+private:
+    EventHead &head_;
+    EventEntry *entries_;
+};
+
+// The most events one page sends: its records stay within kLogParts.
+constexpr size_t kLogPageEvents = 320;
+constexpr size_t kLogParts = 16;
+
+// The answer to `{"log":{"id","from"}}`: `{"log":{"id","part","of",...}}` records, each at most
+// kDiagRecordBytes.
+std::vector<std::string> log_records(uint32_t id, const EventPage &page);
+
 // --- the answer --------------------------------------------------------------------------------
 
 // The longest record of the answer, so its frame fits aHerald's 4096-byte line.

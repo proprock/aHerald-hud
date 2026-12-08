@@ -409,7 +409,7 @@ void the_hello_names_the_screenshot_cap()
 {
     CHECK(hello_record("0.3.0") ==
           "{\"hello\":{\"fw\":\"0.3.0\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\","
-          "\"show\",\"networks\",\"diag\"]}}");
+          "\"show\",\"networks\",\"diag\",\"log\"]}}");
 }
 
 // --- saved Wi-Fi networks (HUD-034) ----------------------------------------------------------
@@ -4186,6 +4186,125 @@ void the_diag_request_needs_an_id()
     }
 }
 
+// The debug log keeps the latest events with numbers that go on through restarts, pages from a
+// number on, skips a damaged entry, and clears memory that does not hold it.
+void the_debug_log_keeps_numbered_events_through_restarts()
+{
+    static EventHead head;
+    static EventEntry entries[8];
+    std::memset(&head, 0x77, sizeof head);
+    std::memset(entries, 0x77, sizeof entries);
+    {
+        EventLog log(head, entries, 8);
+        CHECK(log.page(0, 100).events.empty() && log.page(0, 100).next == 1);
+        log.add(std::nullopt, 1'200, "start: power_on");
+        log.add(int64_t{1'796'713'010}, 11'000, "wifi joined: -74 dBm after 3 s");
+    }
+    EventLog log(head, entries, 8);  // after a restart: kept, numbers go on
+    log.add(int64_t{1'796'713'070}, 500, "poll: 204 in 120 ms");
+    EventPage all = log.page(0, 100);
+    CHECK(all.events.size() == 3 && all.first == 1 && all.next == 4 && !all.more);
+    CHECK(all.events.size() == 3 && all.events[2].seq == 3 && all.events[2].t == 1'796'713'070 &&
+          all.events[2].up_ms == 500 && all.events[2].boot == all.events[0].boot + 1);
+    CHECK(all.events.size() == 3 && std::string(all.events[1].text) == "wifi joined: -74 dBm after 3 s");
+    const EventPage some = log.page(2, 1);
+    CHECK(some.events.size() == 1 && some.events[0].seq == 2 && some.next == 3 && some.more);
+    for (int i = 0; i < 10; ++i) log.add(std::nullopt, 600 + i, "event " + std::to_string(i));
+    const EventPage wrapped = log.page(0, 100);
+    CHECK(wrapped.events.size() == 8 && wrapped.first == 6 && wrapped.next == 14);
+    entries[3].text[0] ^= 1;
+    CHECK(log.page(0, 100).events.size() == 7);
+    log.add(std::nullopt, 700, "Сеть " + std::string(100, 'x'));
+    const EventPage folded = log.page(14, 1);
+    CHECK(folded.events.size() == 1 && std::strlen(folded.events[0].text) < kEventChars &&
+          std::string(folded.events[0].text).rfind("Set", 0) == 0);
+    head.capacity = 9;  // another build's log
+    EventLog other(head, entries, 8);
+    CHECK(other.page(0, 100).events.empty());
+}
+
+// A page is aHerald's fixture; a full page goes in parts that each fit a line.
+void the_log_answer_matches_the_fixture_and_fits()
+{
+    EventPage page;
+    page.first = 1;
+    page.next = 4;
+    const auto entry = [](uint32_t seq, uint32_t t, uint32_t up, const char *text) {
+        EventEntry e{};
+        e.seq = seq; e.t = t; e.up_ms = up; e.boot = 3;
+        std::strncpy(e.text, text, kEventChars - 1);
+        return e;
+    };
+    page.events = {entry(1, 1'796'713'000, 1'200, "start: power_on"),
+                   entry(2, 1'796'713'010, 11'000, "wifi joined: -74 dBm after 3 s"),
+                   entry(3, 1'796'713'070, 71'000, "poll: 204 in 120 ms")};
+    std::vector<std::string> records = log_records(6, page);
+    // The fixture splits after the second event; the device fills parts to their size.
+    std::string lines;
+    for (const std::string &record : records) lines += make_frame(record);
+    const std::string fixture = read_file("log/reply.txt");
+    CHECK(records.size() == 1);
+    cJSON *mine = cJSON_Parse(records.empty() ? "" : records[0].c_str());
+    std::vector<std::string> theirs;
+    std::istringstream in(fixture);
+    for (std::string line; std::getline(in, line);) theirs.push_back(*parse_frame(line));
+    // Joined, the fixture's events are the same as ours.
+    cJSON *events = cJSON_CreateArray();
+    cJSON *head = nullptr;
+    for (const std::string &part : theirs) {
+        cJSON *root = cJSON_Parse(part.c_str());
+        cJSON *log = cJSON_GetObjectItemCaseSensitive(root, "log");
+        const cJSON *e = nullptr;
+        cJSON_ArrayForEach(e, cJSON_GetObjectItemCaseSensitive(log, "events")) cJSON_AddItemToArray(events, cJSON_Duplicate(e, 1));
+        if (head == nullptr) head = cJSON_Duplicate(log, 1);
+        cJSON_Delete(root);
+    }
+    const cJSON *my_log = cJSON_GetObjectItemCaseSensitive(mine, "log");
+    CHECK(cJSON_Compare(cJSON_GetObjectItemCaseSensitive(my_log, "events"), events, 1));
+    for (const char *key : {"id", "first", "next", "more"})
+        CHECK(cJSON_Compare(cJSON_GetObjectItemCaseSensitive(my_log, key), cJSON_GetObjectItemCaseSensitive(head, key), 1));
+    cJSON_Delete(mine);
+    cJSON_Delete(events);
+    cJSON_Delete(head);
+    // A full page of the longest events.
+    EventPage full;
+    full.first = 1;
+    full.next = kLogPageEvents + 1;
+    full.more = true;
+    for (uint32_t i = 0; i < kLogPageEvents; ++i) {
+        EventEntry e{};
+        e.seq = 4'000'000'000u + i; e.t = 4'000'000'000u; e.up_ms = 4'000'000'000u; e.boot = 255;
+        std::memset(e.text, '"', kEventChars - 1);
+        full.events.push_back(e);
+    }
+    records = log_records(4'294'967'295u, full);
+    CHECK(!records.empty() && records.size() <= kLogParts);
+    size_t count = 0;
+    for (size_t i = 0; i < records.size(); ++i) {
+        CHECK(records[i].size() <= kDiagRecordBytes);
+        cJSON *root = cJSON_Parse(records[i].c_str());
+        CHECK(root != nullptr);
+        const cJSON *log = cJSON_GetObjectItemCaseSensitive(root, "log");
+        CHECK(cJSON_GetObjectItemCaseSensitive(log, "part")->valueint == static_cast<int>(i));
+        count += static_cast<size_t>(cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(log, "events")));
+        cJSON_Delete(root);
+    }
+    CHECK(count == kLogPageEvents);
+}
+
+// aHerald's log request is read; it needs an id and a whole first number.
+void the_log_request_needs_an_id_and_a_start()
+{
+    const auto json = parse_frame(read_fixture("log/request.txt"));
+    const Message m = parse_message(json.value_or(""));
+    CHECK(m.kind == Kind::Log && m.diag_id == 6 && m.log_from == 0);
+    CHECK(parse_message("{\"log\":{\"id\":2,\"from\":4294967296}}").log_from == 4'294'967'296u);
+    for (const char *bad : {"{\"log\":{\"id\":2}}", "{\"log\":{\"from\":1}}", "{\"log\":{\"id\":2,\"from\":-1}}",
+                            "{\"log\":{\"id\":0,\"from\":1}}", "{\"log\":{\"id\":2,\"from\":1,\"x\":1}}"}) {
+        CHECK(parse_message(bad).kind == Kind::Invalid);
+    }
+}
+
 // A problem from an earlier boot whose time is not known says so; an empty log says NONE.
 void the_log_page_marks_problems_of_an_earlier_boot()
 {
@@ -5962,6 +6081,9 @@ int main(int argc, char **argv)
         {"the_diag_answer_splits_a_day_into_parts", the_diag_answer_splits_a_day_into_parts},
         {"the_diag_request_needs_an_id", the_diag_request_needs_an_id},
         {"the_log_page_marks_problems_of_an_earlier_boot", the_log_page_marks_problems_of_an_earlier_boot},
+        {"the_debug_log_keeps_numbered_events_through_restarts", the_debug_log_keeps_numbered_events_through_restarts},
+        {"the_log_answer_matches_the_fixture_and_fits", the_log_answer_matches_the_fixture_and_fits},
+        {"the_log_request_needs_an_id_and_a_start", the_log_request_needs_an_id_and_a_start},
         {"up_and_down_step_the_problem_screens", up_and_down_step_the_problem_screens},
         {"the_debug_pages_list_the_system_the_link_and_the_problems", the_debug_pages_list_the_system_the_link_and_the_problems},
         {"the_debug_page_writes_its_lines", the_debug_page_writes_its_lines},

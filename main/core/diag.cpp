@@ -206,6 +206,16 @@ std::vector<std::pair<int64_t, std::string>> ProblemLog::oldest_first(std::optio
 
 size_t ProblemLog::total() const { return store_.total; }
 
+// --- the debug log -----------------------------------------------------------------------------
+
+EventLog::EventLog(EventHead &head, EventEntry *entries, size_t) : head_(head), entries_(entries) {}
+
+void EventLog::add(std::optional<int64_t>, int64_t, std::string_view) { (void)entries_; }
+
+EventPage EventLog::page(uint64_t, size_t) const { (void)head_; return {}; }
+
+std::vector<std::string> log_records(uint32_t, const EventPage &) { return {}; }
+
 // --- the answer --------------------------------------------------------------------------------
 
 std::vector<std::string> diag_records(const DiagInput &input)
