@@ -3980,7 +3980,7 @@ void up_and_down_step_the_problem_screens()
 void the_power_log_keeps_a_day_through_restarts()
 {
     static PowerStore store;
-    std::memset(&store, 0xA5, sizeof store);  // what RTC memory holds after a power loss
+    std::memset(static_cast<void *>(&store), 0xA5, sizeof store);  // what RTC memory holds after a power loss
     {
         PowerLog log(store);
         CHECK(log.oldest_first().empty());

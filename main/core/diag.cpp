@@ -75,7 +75,7 @@ PowerLog::PowerLog(PowerStore &store) : store_(store)
 {
     if (store_.magic != kPowerMagic || store_.crc != crc_of(store_) || store_.next >= kPowerRows ||
         store_.count > kPowerRows) {
-        std::memset(&store_, 0, sizeof store_);
+        std::memset(static_cast<void *>(&store_), 0, sizeof store_);  // plain bytes in RTC memory
         store_.magic = kPowerMagic;
         seal(store_);
     }
