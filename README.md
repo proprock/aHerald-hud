@@ -235,7 +235,15 @@ stays in landscape.
   loss: the time, the gauge's current, remaining capacity and voltage, the charge, the share of the
   time the device lay still and was held awake, how often the display loop woke, refreshes, polls
   answered and failed, touch interrupts and the Wi-Fi signal, with marks for a start and for deep
-  sleep. A row is written when the device is awake anyway; nothing wakes it for the log.
+  sleep. A row is written when the device is awake anyway; nothing wakes it for the log. Each start
+  ("start: <why> <what woke it>") and each sleep ("sleep: by hand", "sleep: out of reach") goes into
+  the problem log as well, so LOG shows them.
+- **Debug log**: `aherald --hud-log log.jsonl` writes the device's debug log, one event a line, and
+  `--since N` reads on from event N (HUD-059). About 3400 events in PSRAM, kept through a restart or
+  a crash but not deep sleep or a power loss: starts and sleeps, Wi-Fi scans, joins (signal, time
+  searching), failed joins and losses (the radio's reason), each poll's HTTP status and time, each
+  refresh's kind, time and cause, the link shown, active and still, buttons, touches, the cable,
+  and problems. Never a network's name, a URL, a secret or snapshot content.
 
 ## Install
 

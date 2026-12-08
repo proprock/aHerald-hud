@@ -628,6 +628,14 @@ and polling; and on battery with no saved network in reach.
     (`hud::ProblemLog`), shown on LOG as before; EARLIER for one from an earlier boot without a time.
   - `{"diag":{"id":N}}` over USB, answered by the display loop in parts of at most 3800 bytes
     (`hud::diag_records`), checked against aHerald's fixture; `"diag"` in the hello's caps.
+  - Agreed by the owner on 2026-12-08 as a split: RTC memory keeps the power log and the problems,
+    with starts ("start: <reset> <wake source>") and sleeps ("sleep: by hand", "sleep: out of
+    reach", "off: by hand") in the same ring; a debug log of about 3400 events (256 KB) in PSRAM
+    left alone at boot (`hud::EventLog`, `.ext_ram_noinit`), kept through a software restart or a
+    panic but not deep sleep, read with `{"log":{"id","from"}}` page by page (`hud::log_records`,
+    up to 320 events a page) and aHerald's `--hud-log`: Wi-Fi scans, joins, failed joins and losses
+    with the reason code, each poll's status and time, each refresh's kind, time and cause, the
+    link shown, active and still, every button, touch, cable and USB request event, problems.
   - Depends on aHerald AH-367 for the command line.
   Acceptance: host tests for the stores (through a restart, damaged, full), the period's counts,
   the problem log's times, the answer against the fixture and split over parts, the request's
@@ -636,7 +644,11 @@ and polling; and on battery with no saved network in reach.
   version and rows every 5 minutes; (2) after a night on battery the rows cover the night; (3) after
   deep sleep and a button wake the rows before the sleep are kept, the last marked 16 and the next
   8, and the capacity across the gap gives the sleep's draw; (4) a problem logged before a restart
-  still shows on LOG after it; (5) the LOG screens and SYSTEM look as before.
+  still shows on LOG after it; (5) the LOG screens and SYSTEM look as before; (6) `aherald --hud-log`
+  on the cable writes the events since the start, numbered without gaps, `--since` reads on from the
+  given number, and a restart by the port opening keeps them; (7) after a deep sleep LOG shows
+  "sleep: out of reach" or "sleep: by hand" and then "start: deep_sleep up" (or the button or
+  cable that woke it).
   Hand results (2026-12-08, firmware `0.35.8+fdcc9a1`, aHerald `0.28.5+c6ac335`, macOS, on the
   cable): (1) `aherald --hud-diag` answered with `fw` `0.35.8+fdcc9a1`; its first row after 5 minutes
   `[1796713131,300,13,0,6289,3942,84,0,5,2847,4,8,0,0,8,-80]` (start, cable and joined marks, still 0

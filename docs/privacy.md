@@ -46,7 +46,14 @@ the Wi-Fi signal, the age of its last poll, its log of problems (a stage and an 
 and its power log of five-minute rows of such figures. It never holds the Wi-Fi password, the token,
 aHerald's URL or snapshot content. The answer goes only over the USB cable in reply to that request,
 never over Wi-Fi. The problem log and the power log live in RTC memory, not in flash: a power loss
-clears them.
+clears them. The problem log also records each start and each sleep.
+
+`aherald --hud-log` reads the device's debug log the same way, over the cable only: numbered events
+with their time, such as a Wi-Fi scan's count of networks heard, a join's signal and time
+searching, a loss's reason code, a poll's HTTP status and duration, a refresh's kind and duration,
+the link shown, button presses, touches, the cable and problems. It never holds a network's name,
+the password, the token, aHerald's URL or snapshot content. It lives in the device's PSRAM, not in
+flash: deep sleep and a power loss clear it.
 
 ## Weather (HUD-014)
 
