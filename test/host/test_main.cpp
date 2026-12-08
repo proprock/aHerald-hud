@@ -407,9 +407,13 @@ void a_refusal_names_the_request_and_the_reason()
 
 void the_hello_names_the_screenshot_cap()
 {
-    CHECK(hello_record("0.3.0") ==
+    CHECK(hello_record("0.3.0", true) ==
           "{\"hello\":{\"fw\":\"0.3.0\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\","
           "\"show\",\"networks\",\"diag\",\"log\"]}}");
+    // A build without the debug log (AHUD_DEBUG_LOG off, HUD-059) does not offer it.
+    CHECK(hello_record("0.3.0", false) ==
+          "{\"hello\":{\"fw\":\"0.3.0\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\","
+          "\"show\",\"networks\",\"diag\"]}}");
 }
 
 // --- saved Wi-Fi networks (HUD-034) ----------------------------------------------------------

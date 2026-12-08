@@ -80,7 +80,7 @@ std::string shot_refusal(uint32_t id, std::string_view error)
                       std::string(error) + "\"}}");
 }
 
-std::string hello_record(std::string_view firmware)
+std::string hello_record(std::string_view firmware, bool)
 {
     return "{\"hello\":{\"fw\":\"" + std::string(firmware) +
            "\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\",\"show\",\"networks\",\"diag\",\"log\"]}}";
