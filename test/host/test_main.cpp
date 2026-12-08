@@ -1373,21 +1373,7 @@ void a_walk_leaning_back_shows_each_turn_in_time()
 
 void a_walk_with_turns_shows_each_turn_once()
 {
-    std::ifstream file(g_fixtures + "/imu/walk.txt");
-    CHECK(file.good());
-    Settler settler;
-    Orientation shown = Orientation::Landscape;
-    std::vector<std::pair<int64_t, Orientation>> turns;
-    std::string line;
-    while (std::getline(file, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        int64_t ms = 0;
-        int x = 0, y = 0, z = 0;
-        std::istringstream(line) >> ms >> x >> y >> z;
-        const Orientation now = settler.feed(Reading{x / 1000.0F, y / 1000.0F, z / 1000.0F}, ms);
-        if (now != shown) turns.emplace_back(ms, now);
-        shown = now;
-    }
+    const auto turns = replay_walk("walk.txt");
     const Orientation round[] = {Orientation::PortraitFlipped, Orientation::LandscapeFlipped, Orientation::Portrait,
                                  Orientation::Landscape};
     CHECK(turns.size() == 16);

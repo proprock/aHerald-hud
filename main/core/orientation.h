@@ -59,8 +59,10 @@ public:
     static constexpr float kConeDegrees = 35;
     // Faster than this the hand still turns, degrees a second.
     static constexpr float kTurningDegreesPerS = 90;
-    // Less gravity than this in the panel's plane is lying flat (as gravity_of), g.
-    static constexpr float kEdgeG = 0.5F;
+    // Less gravity than this in the panel's plane is lying flat, g: within about 20 degrees of flat,
+    // so a device leaning up to about 70 degrees back still turns (HUD-060; walking, it leaned that
+    // far, about 0.44 g, where gravity_of's 0.5 g held turns back for seconds).
+    static constexpr float kEdgeG = 0.35F;
 
     explicit Settler(Orientation shown = Orientation::Landscape) : shown_(shown) {}
 

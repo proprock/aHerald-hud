@@ -176,7 +176,8 @@ The screen turns with the device: stand it on any edge for landscape (800 x 480)
 (480 x 800), either way up. The new layout shows once the device has turned to it and stopped
 turning for 0.3 s, by the direction of gravity smoothed over every sample of the accelerometer
 (HUD-060): turning it over does not stop at the sideways one, and walking with it in hand does not
-hold a turn back; lying flat keeps the last orientation. The turn redraws
+hold a turn back; it turns leaning up to about 70 degrees back, and lying flat (within about 20
+degrees) keeps the last orientation. The turn redraws
 with a partial refresh, about 1 s; OK on a page redraws it in full if a trace of the old layout
 stays. Each page lays itself out for the
 space it gets, so portrait rows put the label on a second line. Without the accelerometer the HUD
