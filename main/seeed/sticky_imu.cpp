@@ -5,13 +5,12 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "app_event.h"
-#if AHUD_IMU_TRACE
 #include <cstdio>
 
 #include "debug_log.h"
-#endif
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -44,6 +43,9 @@ constexpr uint8_t kFifoControl3 = 0x08;      // FIFO_CTRL3
 constexpr uint8_t kFifoAccelerometerNoDecimation = 0x01;  // DEC_FIFO_XL = 1
 constexpr uint8_t kFifoControl5 = 0x0A;      // FIFO_CTRL5
 constexpr uint8_t kFifoStream12Hz = (1 << 3) | 6;  // ODR_FIFO 12.5 Hz, FIFO_MODE continuous
+constexpr uint8_t kFifoBypass = 0;           // FIFO_MODE bypass: empties and stops it
+// With no sample for this long while monitoring, the FIFO is started again (HUD-060).
+constexpr int64_t kFifoStallMs = 1000;
 constexpr uint8_t kFifoStatus1 = 0x3A;       // FIFO_STATUS1..4: unread words, pattern
 constexpr uint8_t kFifoDataOut = 0x3E;       // FIFO_DATA_OUT_L
 constexpr uint8_t kFifoEmpty = 0x10;         // FIFO_STATUS2
@@ -116,6 +118,18 @@ StickyImuOrientation classify_orientation(float x, float y, float z)
     return StickyImuOrientation::Unknown;
 }
 
+// Starts the FIFO again, bypass then continuous: once the accelerometer was powered down (deep
+// sleep, sticky_imu_stop_monitoring) the FIFO in continuous mode stayed empty after it came back,
+// and the page no longer turned (HUD-060). The sensor keeps its registers through the ESP32's deep
+// sleep, so this is done at every start.
+esp_err_t restart_fifo()
+{
+    esp_err_t result = write_register(kFifoControl3, kFifoAccelerometerNoDecimation);
+    if (result == ESP_OK) result = write_register(kFifoControl5, kFifoBypass);
+    if (result == ESP_OK) result = write_register(kFifoControl5, kFifoStream12Hz);
+    return result;
+}
+
 // Reads the samples the FIFO gathered since the last read, oldest first, each with its time
 // at the FIFO's rate on from the sample before (s_clock). Returns how many it put into `out`.
 esp_err_t read_fifo(StickyImuSample *out, size_t max, size_t &count, int64_t now_ms)
@@ -170,6 +184,7 @@ void monitor_task(void *)
     StickyImuOrientation stable = StickyImuOrientation::Unknown;
     int candidate_count = 0;
     TickType_t next_read = xTaskGetTickCount();
+    int64_t last_sample_ms = esp_timer_get_time() / 1000;
 
     while (true) {
         xSemaphoreTake(s_monitor_lock, portMAX_DELAY);
@@ -181,7 +196,17 @@ void monitor_task(void *)
         }
         StickyImuSample batch[kFifoBatch];
         size_t count = 0;
-        const esp_err_t result = read_fifo(batch, kFifoBatch, count, esp_timer_get_time() / 1000);
+        const int64_t now_ms = esp_timer_get_time() / 1000;
+        const esp_err_t result = read_fifo(batch, kFifoBatch, count, now_ms);
+        if (result == ESP_OK && count > 0) {
+            last_sample_ms = now_ms;
+        } else if (result == ESP_OK &&
+                   now_ms - last_sample_ms > std::max<int64_t>(kFifoStallMs, 2 * pdTICKS_TO_MS(s_interval.load()))) {
+            // A FIFO that stopped giving samples: start it again, and say so (HUD-060).
+            const esp_err_t restarted = restart_fifo();
+            AHUD_EVENT(std::string("imu: fifo stalled, restart ") + esp_err_to_name(restarted));
+            last_sample_ms = now_ms;
+        }
         if (result == ESP_OK) {
             for (size_t i = 0; i < count; ++i) {
                 const StickyImuSample &taken = batch[i];
@@ -228,6 +253,7 @@ void monitor_task(void *)
             store_state({});
             ESP_LOGE(kTag, "Accelerometer read failed: %s",
                      esp_err_to_name(result));
+            AHUD_EVENT(std::string("imu: read failed ") + esp_err_to_name(result));
         }
         xSemaphoreGive(s_monitor_lock);
 
@@ -274,10 +300,7 @@ esp_err_t sticky_imu_init(i2c_master_bus_handle_t bus)
         result = write_register(kControlRegister6, kAccelerometerLowPower);
     }
     if (result == ESP_OK) {
-        result = write_register(kFifoControl3, kFifoAccelerometerNoDecimation);
-    }
-    if (result == ESP_OK) {
-        result = write_register(kFifoControl5, kFifoStream12Hz);
+        result = restart_fifo();
     }
     if (result != ESP_OK) {
         i2c_master_bus_rm_device(s_device);
@@ -298,8 +321,9 @@ esp_err_t sticky_imu_start_monitoring()
     }
     if (s_monitor_task != nullptr) {
         xSemaphoreTake(s_monitor_lock, portMAX_DELAY);
-        const esp_err_t result = write_register(kAccelerometerControlRegister,
-                                                kAccelerometer12Hz2g);
+        esp_err_t result = write_register(kAccelerometerControlRegister,
+                                          kAccelerometer12Hz2g);
+        if (result == ESP_OK) result = restart_fifo();
         s_monitor_enabled.store(result == ESP_OK);
         xSemaphoreGive(s_monitor_lock);
         return result;
@@ -308,8 +332,9 @@ esp_err_t sticky_imu_start_monitoring()
         s_monitor_lock = xSemaphoreCreateMutex();
         if (s_monitor_lock == nullptr) return ESP_ERR_NO_MEM;
     }
-    const esp_err_t result = write_register(kAccelerometerControlRegister,
-                                            kAccelerometer12Hz2g);
+    esp_err_t result = write_register(kAccelerometerControlRegister,
+                                      kAccelerometer12Hz2g);
+    if (result == ESP_OK) result = restart_fifo();
     if (result != ESP_OK) return result;
     s_monitor_enabled.store(true);
     const BaseType_t created = xTaskCreate(monitor_task,

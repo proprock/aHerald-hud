@@ -34,7 +34,8 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
   (HUD-043), reads it through its FIFO (continuous mode at 12.5 Hz) and hands every sample to the
   app through `sticky_imu_take_samples()` instead of the latest reading alone (HUD-060; register
   addresses and values from the LSM6DS3TR-C datasheet as ST's BSD-3-Clause `lsm6ds3tr-c-pid`
-  driver names them, no code taken), and in a build with `AHUD_IMU_TRACE` writes each sample into
+  driver names them, no code taken; the FIFO is started again, bypass then continuous, at each
+  start and when it stops giving samples), and in a build with `AHUD_IMU_TRACE` writes each sample into
   the debug log (HUD-060);
   `board` leaves the SD slot unpowered (`SD_EN` low), since no
   card is used (HUD-043); `sticky_charger` adds
