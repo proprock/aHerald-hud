@@ -44,7 +44,8 @@ run a command. The wire format is aHerald's
   ends it; what still does not fit is cut with `..` (HUD-028). Without a mascot, a sign in a thin ring at
   the left, centred in the row, gives the state: `?` waits, a play triangle works, a stop square
   done, a pause sign idle (HUD-040).
-- **Usage** (`USAGE` on Home, as Claude Code's `/usage`; `quota` for `aherald --hud-show`): what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
+- **Usage** (`USAGE` on Home, as Claude Code's `/usage`; `aherald --hud-show usage` from aHerald's
+  AH-368, `quota` from an older aHerald): what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
   per window, `5H [bar] 23% 2h13m`, as the part left or the part used (`[codex.usage] display`,
   marked `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current
   quota; and for an account billed without windows, its spend line and percentage, with the plan
