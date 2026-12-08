@@ -370,4 +370,11 @@ std::vector<std::string> diag_records(const DiagInput &input)
     return records;
 }
 
+void fill_pattern(uint8_t *, size_t) {}
+
+PatternDamage pattern_damage(const uint8_t *, size_t)
+{
+    return {};
+}
+
 }  // namespace hud

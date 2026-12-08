@@ -4102,6 +4102,26 @@ void the_power_log_says_where_it_was_damaged()
     CHECK(std::string(PowerLog(store).cleared()) == "crc header");
 }
 
+// A pattern laid over RTC memory before deep sleep shows after it which bytes changed and what
+// they held (HUD-059).
+void a_pattern_shows_which_bytes_changed()
+{
+    uint8_t bytes[64];
+    fill_pattern(bytes, sizeof bytes);
+    CHECK(bytes[0] == 1 && bytes[1] == 0 && bytes[2] == 2 && bytes[63] == 0);
+    CHECK(pattern_damage(bytes, sizeof bytes).bad_words == 0);
+    bytes[10] = 0;  // word 5
+    bytes[12] = 0;  // word 6
+    bytes[41] = 0xFF;  // word 20
+    const PatternDamage damage = pattern_damage(bytes, sizeof bytes);
+    CHECK(damage.bad_words == 3);
+    CHECK(damage.runs.size() == 2);
+    CHECK(damage.runs.size() == 2 && damage.runs[0].first == 10 && damage.runs[0].last == 13 &&
+          damage.runs[0].found == 0);
+    CHECK(damage.runs.size() == 2 && damage.runs[1].first == 40 && damage.runs[1].last == 41 &&
+          damage.runs[1].found == 0xFF15);
+}
+
 // A period counts the display loop's wakes, the share of its time lying still and held awake, and
 // what happened since the period before; the first row after a start and the last before deep
 // sleep are marked.
@@ -6186,6 +6206,7 @@ int main(int argc, char **argv)
         {"the_power_log_keeps_a_day_through_restarts", the_power_log_keeps_a_day_through_restarts},
         {"the_power_log_says_why_it_started_empty", the_power_log_says_why_it_started_empty},
         {"the_power_log_says_where_it_was_damaged", the_power_log_says_where_it_was_damaged},
+        {"a_pattern_shows_which_bytes_changed", a_pattern_shows_which_bytes_changed},
         {"a_power_period_counts_wakes_stillness_and_what_happened",
          a_power_period_counts_wakes_stillness_and_what_happened},
         {"the_problem_log_keeps_the_latest_through_restarts", the_problem_log_keeps_the_latest_through_restarts},

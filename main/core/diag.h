@@ -122,6 +122,23 @@ private:
     PowerTotals before_;
 };
 
+// --- a pattern over RTC memory across deep sleep (HUD-059) ------------------------------------
+
+// Fills `size` bytes with 16-bit words counting up from 1, little-endian: 01 00 02 00 03 00 ...
+void fill_pattern(uint8_t *bytes, size_t size);
+
+// What changed in a pattern: the words that differ, and their runs as byte offsets.
+struct PatternDamage {
+    size_t bad_words = 0;
+    struct Run {
+        size_t first = 0;  // byte offset of the run's first word
+        size_t last = 0;   // and of its last byte
+        uint16_t found = 0;  // the first word found in it
+    };
+    std::vector<Run> runs;
+};
+PatternDamage pattern_damage(const uint8_t *bytes, size_t size);
+
 // --- the problem log ---------------------------------------------------------------------------
 
 constexpr size_t kStoredProblems = 20;
