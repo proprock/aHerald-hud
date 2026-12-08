@@ -17,6 +17,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
+#include "orientation.h"
 #include "pin_config.h"
 
 namespace {
@@ -65,6 +66,8 @@ TaskHandle_t s_monitor_task = nullptr;
 portMUX_TYPE s_state_lock = portMUX_INITIALIZER_UNLOCKED;
 StickyImuState s_latest_state = {};
 SemaphoreHandle_t s_monitor_lock = nullptr;
+// Times the samples at the FIFO's rate (HUD-060).
+hud::SampleClock s_clock(kSamplePeriodMs);
 // Samples for sticky_imu_take_samples(), oldest first, under s_state_lock (HUD-060).
 StickyImuSample s_ring[kSampleRing];
 size_t s_ring_first = 0;
@@ -114,7 +117,7 @@ StickyImuOrientation classify_orientation(float x, float y, float z)
 }
 
 // Reads the samples the FIFO gathered since the last read, oldest first, each with its time
-// counted back from `now_ms` at the FIFO's rate. Returns how many it put into `out`.
+// at the FIFO's rate on from the sample before (s_clock). Returns how many it put into `out`.
 esp_err_t read_fifo(StickyImuSample *out, size_t max, size_t &count, int64_t now_ms)
 {
     count = 0;
@@ -145,7 +148,7 @@ esp_err_t read_fifo(StickyImuSample *out, size_t max, size_t &count, int64_t now
     if (result != ESP_OK) return result;
     for (size_t i = 0; i < samples; ++i) {
         StickyImuSample &sample = out[i];
-        sample.ms = now_ms - static_cast<int64_t>(samples - 1 - i) * kSamplePeriodMs;
+        sample.ms = s_clock.stamp(now_ms, i, samples);
         sample.x_g = read_int16_le(data + i * 6) * kAccelerationScaleG;
         sample.y_g = read_int16_le(data + i * 6 + 2) * kAccelerationScaleG;
         sample.z_g = read_int16_le(data + i * 6 + 4) * kAccelerationScaleG;

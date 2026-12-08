@@ -200,9 +200,22 @@ Orientation Settler::feed(const Reading &reading, int64_t ms)
     return shown_;
 }
 
-int64_t SampleClock::stamp(int64_t, size_t, size_t)
+int64_t SampleClock::stamp(int64_t now_ms, size_t index, size_t count)
 {
-    return 0;
+    const int64_t span = static_cast<int64_t>(count > 0 ? count - 1 : 0) * period_ms_;
+    if (index == 0) {
+        // On from the last sample while that fits the read's time within a period or two; else
+        // counted back from the read.
+        const int64_t first = last_ + period_ms_;
+        const bool follows = have_last_ && first + span <= now_ms + period_ms_ && now_ms - (first + span) <= 2 * period_ms_;
+        first_ = follows ? first : now_ms - span;
+    }
+    const int64_t at = first_ + static_cast<int64_t>(index) * period_ms_;
+    if (index + 1 == count) {
+        last_ = at;
+        have_last_ = true;
+    }
+    return at;
 }
 
 int turn_poll_ms(bool external, bool settling, bool still)
