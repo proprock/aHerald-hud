@@ -646,9 +646,18 @@ and polling; and on battery with no saved network in reach.
   8, and the capacity across the gap gives the sleep's draw; (4) a problem logged before a restart
   still shows on LOG after it; (5) the LOG screens and SYSTEM look as before; (6) `aherald --hud-log`
   on the cable writes the events since the start, numbered without gaps, `--since` reads on from the
-  given number, and a restart by the port opening keeps them; (7) after a deep sleep LOG shows
+  given number, and a software restart or a panic keeps them (a reset by the EN line, reported as
+  `power_on`, powers the chip down and clears RTC memory and PSRAM alike); (7) after a deep sleep LOG shows
   "sleep: out of reach" or "sleep: by hand" and then "start: deep_sleep up" (or the button or
   cable that woke it).
+  Hand results for the debug log (2026-12-08, firmware `0.35.8+c8e8b10`, aHerald `0.28.5+6af804a`,
+  macOS, USB, on the cable): (6) `aherald --hud-log` wrote 17, then 18 and 20 events numbered from 1
+  without gaps (start, link, refreshes with their times and causes, Wi-Fi scan, join at -75 dBm after
+  4 s, a failed poll while aHerald was stopped, diag requests); `--since 18` read on from 18; the
+  first `--hud-log` right after flashing and starting aHerald timed out once, unexplained, and every
+  later one answered. A hard reset through the port's RTS gave `power_on` and cleared the problem
+  ring and the debug log, as the EN line powers the chip down. Opening the port on macOS did not
+  reset the board this time. Open: (2), (3), (4), (7), and (6)'s software restart.
   Hand results (2026-12-08, firmware `0.35.8+fdcc9a1`, aHerald `0.28.5+c6ac335`, macOS, on the
   cable): (1) `aherald --hud-diag` answered with `fw` `0.35.8+fdcc9a1`; its first row after 5 minutes
   `[1796713131,300,13,0,6289,3942,84,0,5,2847,4,8,0,0,8,-80]` (start, cable and joined marks, still 0
