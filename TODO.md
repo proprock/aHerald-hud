@@ -745,6 +745,27 @@ and polling; and on battery with no saved network in reach.
   beep at its new volume, a click when the click sound comes on (`setting_tone()`). Remains: the
   hand check above with these numbers, and hearing each choice as it is made.
 
+- [ ] **HUD-060 — The page turns while the owner walks.**
+  Found by the owner on 2026-12-08: walking with the Sticky in hand, a turn never showed. The
+  `hud::Settler` counts any reading that differs from the one before by more than 0.2 g on an axis
+  as movement and starts its 300 ms again; a step's jolt (about 0.2 to 0.5 g, twice a second) does
+  that to nearly every pair of readings, taken one at a time every 100 or 500 ms.
+  Agreed by the owner on 2026-12-08, without the gyroscope: decide on the direction of gravity in
+  the panel's plane rather than on jumps between raw readings. Smooth the readings at the sensor's
+  rate, compare the smoothed direction with the candidate orientation's axis, and show it once the
+  direction stays close to that axis and has stopped turning for a while, so a step's jitter is
+  ignored and a hand still turning holds the refresh back. Thresholds (angle, turn rate, settle
+  time) come from a recording.
+  - Recording: `idf.py -DAHUD_DEBUG_LOG=ON -DAHUD_IMU_TRACE=ON build` reads the accelerometer
+    every 80 ms (each sample of its 12.5 Hz) and writes `imu x y z` in mg into the debug log; read
+    with `aherald --hud-log` right after the walk (about 4.5 minutes fit).
+  - Depends on HUD-059 (debug log).
+  Acceptance: host tests that replay the recorded walk: no turn while walking in one orientation,
+  each turn the owner made shown once, after the hand stops; the existing turn tests still pass
+  (still device, leaning up to 60 degrees, turning over without stopping at the sideways layout);
+  `idf.py build`. Hand check on battery: walking with several turns, each shown within about
+  1.5 s after the hand stops, and none while walking straight; on the table as before.
+
 ## Text
 
 - [ ] **HUD-055 — Durations leave out a smaller unit of zero.**

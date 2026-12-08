@@ -246,6 +246,8 @@ stays in landscape.
   and problems. Never a network's name, a URL, a secret or snapshot content. Only in a firmware
   built with `idf.py -DAHUD_DEBUG_LOG=ON build`; releases leave it out, and their hello does not
   offer it, so `--hud-log` says the firmware is too old.
+  Adding `-DAHUD_IMU_TRACE=ON` also writes every accelerometer reading (about 4.5 minutes fit),
+  for tuning the turn detection (HUD-060).
 
 ## Install
 

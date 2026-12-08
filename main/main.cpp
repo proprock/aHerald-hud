@@ -668,7 +668,12 @@ extern "C" void app_main()
         app::debug_clock(device.clock.utc(app::now_ms()));
         meter.pass(app::now_ms(), pace.slow(on_cable, app::now_ms()));
         if (meter.due(app::now_ms())) app::power_log_add(meter.take(app::now_ms(), power_reading()));
+#if AHUD_IMU_TRACE
+        // Every sample of the accelerometer's 12.5 Hz, for the trace (HUD-060).
+        const int turn_poll = 80;
+#else
         const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending(), pace.slow(on_cable, app::now_ms()));
+#endif
         if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
         TickType_t wait = imu ? pdMS_TO_TICKS(turn_poll) : kRedraw;
         const auto utc = device.clock.utc(app::now_ms());

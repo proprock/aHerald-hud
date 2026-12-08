@@ -6,6 +6,11 @@
 #include <cstdint>
 
 #include "app_event.h"
+#if AHUD_IMU_TRACE
+#include <cstdio>
+
+#include "debug_log.h"
+#endif
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -131,6 +136,15 @@ void monitor_task(void *)
         StickyImuState sample = {};
         const esp_err_t result = read_acceleration(sample);
         if (result == ESP_OK) {
+#if AHUD_IMU_TRACE
+            // Every reading in mg into the debug log, for tuning the turn detection (HUD-060).
+            char line[40];
+            std::snprintf(line, sizeof line, "imu %d %d %d",
+                          static_cast<int>(std::lround(sample.acceleration_x_g * 1000)),
+                          static_cast<int>(std::lround(sample.acceleration_y_g * 1000)),
+                          static_cast<int>(std::lround(sample.acceleration_z_g * 1000)));
+            AHUD_EVENT(line);
+#endif
             if (sample.orientation == candidate) {
                 if (candidate_count < kStableSampleCount) ++candidate_count;
             } else {

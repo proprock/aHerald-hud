@@ -121,6 +121,18 @@ if(AHUD_DEBUG_LOG)
 else()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_DEBUG_LOG=0)
 endif()
+# `idf.py -DAHUD_DEBUG_LOG=ON -DAHUD_IMU_TRACE=ON build` reads the accelerometer every 80 ms, once per
+# sample at its 12.5 Hz, on the cable and on battery alike, and writes each reading into the debug
+# log, for tuning the turn detection against walking (HUD-060). About 4.5 minutes fit.
+option(AHUD_IMU_TRACE "Log every accelerometer reading into the debug log" OFF)
+if(AHUD_IMU_TRACE AND NOT AHUD_DEBUG_LOG)
+    message(FATAL_ERROR "AHUD_IMU_TRACE needs AHUD_DEBUG_LOG=ON")
+endif()
+if(AHUD_IMU_TRACE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_IMU_TRACE=1)
+else()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_IMU_TRACE=0)
+endif()
 
 # The mascot images (HUD-004): made at build time from their high-resolution sources.
 set(AHUD_MASCOT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/mascots_data.h")
