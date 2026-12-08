@@ -571,6 +571,15 @@ void every_page_has_its_protocol_name()
     CHECK(!page_named("Weather") && !page_named(""));
 }
 
+// The quota page is USAGE on Home, as Claude Code's /usage: aHerald from AH-368 asks for it as
+// "usage" and the answer names it so; "quota" from an older aHerald still shows it (HUD-062).
+void the_usage_page_is_called_usage_and_quota_still_works()
+{
+    CHECK(std::string(page_name(Page::Quota)) == "usage");
+    CHECK(page_named("usage") == Page::Quota);
+    CHECK(page_named("quota") == Page::Quota);
+}
+
 void a_held_orientation_wins_over_the_accelerometer_until_auto()
 {
     std::optional<Orientation> held;
@@ -6090,6 +6099,7 @@ int main(int argc, char **argv)
         {"a_show_request_takes_what_it_knows_and_needs_an_id",
          a_show_request_takes_what_it_knows_and_needs_an_id},
         {"every_page_has_its_protocol_name", every_page_has_its_protocol_name},
+        {"the_usage_page_is_called_usage_and_quota_still_works", the_usage_page_is_called_usage_and_quota_still_works},
         {"a_held_orientation_wins_over_the_accelerometer_until_auto",
          a_held_orientation_wins_over_the_accelerometer_until_auto},
         {"a_requested_view_stays_within_the_page", a_requested_view_stays_within_the_page},
