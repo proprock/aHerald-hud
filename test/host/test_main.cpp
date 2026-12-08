@@ -4060,7 +4060,28 @@ void the_power_log_says_why_it_started_empty()
         log.add(PowerRow{});
     }
     reinterpret_cast<uint8_t *>(&store)[100] ^= 1;
-    CHECK(std::string(PowerLog(store).cleared()) == "crc");
+    CHECK(std::string(PowerLog(store).cleared()).rfind("crc", 0) == 0);
+}
+
+// A damaged store names the rows it lost, a part of 36 rows at a time, or the header, so the
+// damage over deep sleep can be placed in RTC memory (HUD-059).
+void the_power_log_says_where_it_was_damaged()
+{
+    static PowerStore store;
+    std::memset(static_cast<void *>(&store), 0, sizeof store);
+    {
+        PowerLog log(store);
+        for (int i = 0; i < 3; ++i) log.add(PowerRow{});
+    }
+    store.rows[40].mv ^= 1;
+    store.rows[200].mv ^= 1;
+    CHECK(std::string(PowerLog(store).cleared()) == "crc rows 36-71 180-215");
+    {
+        PowerLog log(store);
+        log.add(PowerRow{});
+    }
+    store.count ^= 1;
+    CHECK(std::string(PowerLog(store).cleared()) == "crc header");
 }
 
 // A period counts the display loop's wakes, the share of its time lying still and held awake, and
@@ -6145,6 +6166,7 @@ int main(int argc, char **argv)
         {"about_ok_steps_round_its_views", about_ok_steps_round_its_views},
         {"the_power_log_keeps_a_day_through_restarts", the_power_log_keeps_a_day_through_restarts},
         {"the_power_log_says_why_it_started_empty", the_power_log_says_why_it_started_empty},
+        {"the_power_log_says_where_it_was_damaged", the_power_log_says_where_it_was_damaged},
         {"a_power_period_counts_wakes_stillness_and_what_happened",
          a_power_period_counts_wakes_stillness_and_what_happened},
         {"the_problem_log_keeps_the_latest_through_restarts", the_problem_log_keeps_the_latest_through_restarts},
