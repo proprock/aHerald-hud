@@ -73,8 +73,14 @@ std::string row_json(const PowerRow &row)
 
 PowerLog::PowerLog(PowerStore &store) : store_(store)
 {
-    if (store_.magic != kPowerMagic || store_.crc != crc_of(store_) || store_.next >= kPowerRows ||
-        store_.count > kPowerRows) {
+    if (store_.magic != kPowerMagic) {
+        cleared_ = "magic";
+    } else if (store_.crc != crc_of(store_)) {
+        cleared_ = "crc";
+    } else if (store_.next >= kPowerRows || store_.count > kPowerRows) {
+        cleared_ = "bounds";
+    }
+    if (*cleared_ != '\0') {
         std::memset(static_cast<void *>(&store_), 0, sizeof store_);  // plain bytes in RTC memory
         store_.magic = kPowerMagic;
         seal(store_);

@@ -56,10 +56,19 @@ void debug_log_open()
 {
     const std::lock_guard<std::mutex> hold(s_lock);
     problems_locked();
-    power_locked();
 #if AHUD_DEBUG_LOG
     events_locked();
 #endif
+    // Why the power log started empty, if it did, next to the start it belongs to: a power loss
+    // gives "magic", a store damaged over deep sleep "crc" (HUD-059).
+    const std::string cleared = power_locked().cleared();
+    if (!cleared.empty()) {
+        const std::string what = "power log: cleared (" + cleared + ")";
+        problems_locked().add(std::nullopt, now_ms(), what);
+#if AHUD_DEBUG_LOG
+        events_locked().add(std::nullopt, now_ms(), what);
+#endif
+    }
 }
 
 #if AHUD_DEBUG_LOG
