@@ -791,6 +791,13 @@ and polling; and on battery with no saved network in reach.
   the Settler takes an edge from 0.35 g (`walk-leaning.txt`, `9767cdf`). Open: the hand check above
   on `9767cdf` or later, with a minute of walking straight.
 
+- [ ] **HUD-063 — Say that a release build has no debug log.** Depends on nothing; may need an
+  aHerald change (AH-NNN) if the wording comes from there. Found on 2026-12-08: `aherald --hud-log`
+  against release firmware 0.37.9 says "the HUD firmware is too old for this request (update it)",
+  because a build without `AHUD_DEBUG_LOG` offers no `log` in its hello. Updating does not help.
+  Acceptance: against a release build the message says the debug log is only in a debug build, with
+  the firmware's version; a test for the choice of message.
+
 - [ ] **HUD-061 — The first diagnostics request after a start goes unanswered.**
   Seen on 2026-12-08 every time (six starts, firmware `0.35.8+b4fcea2` to `+b14d87e`, aHerald
   `0.28.5+6af804a`, Linux, USB): the first `aherald --hud-diag` after the device starts (flash,

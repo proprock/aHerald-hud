@@ -5,6 +5,17 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
 
 ## Releases
 
+- **0.37.9 — 2026-12-08.** From pull request #59 (merge commit `5372f23`), tag `v0.37.9`, published
+  by the owner's go-ahead on 2026-12-08 together with aHerald 0.30.5. Needs aHerald 0.30.5 for the
+  diagnostics, the debug log and `--hud-show usage`. Contains 2 features (HUD-059, HUD-062) and 1
+  fix (HUD-060) since 0.35.8. The `Release` workflow on `5372f23` passed and drafted
+  `aherald-hud-v0.37.9.bin` (1 450 656 bytes, `sha256sum -c` OK). Flashed by hand on the Sticky
+  (2026-12-08, Linux, USB, on the cable): NVS saved first to `sticky-nvs-20261208.bin`, the `.bin`
+  written at 0x0 with its hash verified; `--hud-diag` reports `0.37.9+5372f23`, start `power_on`;
+  Home shows USAGE and data over USB; Settings keep the city (LODZ) and the sounds; `--hud-networks`
+  lists both saved networks with their URLs. `--hud-log` answers that the firmware is too old, as a
+  release build leaves the debug log out (see HUD-063).
+
 - **0.35.8 — 2026-12-07.** From pull request #56 (merge commit `ef84a2c`), tag `v0.35.8`, published
   by the owner's go-ahead on 2026-12-07. Needs aHerald 0.21.0, and 0.27.3 for the screenshot and the
   show request. Contains 15 features (HUD-039, 040, 042 to 049, 051, 052, 054, 056, 057) and 6 fixes
