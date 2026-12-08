@@ -801,14 +801,6 @@ and polling; and on battery with no saved network in reach.
   of events with controlled time) where it lies in this firmware; the first request after a start
   answered on the Sticky.
 
-- [ ] **HUD-062 — The usage page is called usage over the protocol.**
-  Asked by the owner on 2026-12-08 with the Home tile's rename to USAGE: aHerald's `--hud-show` names
-  the page as the tile does, so there is no confusion. aHerald's AH-368 sends `usage` and drops
-  `quota`; the firmware takes both and answers `usage`.
-  - Depends on aHerald AH-368.
-  Acceptance: host test of the names; `idf.py build`; hand check on the cable with aHerald from
-  AH-368: `aherald --hud-show usage` shows the page and its answer names `usage`.
-
 ## Text
 
 - [ ] **HUD-055 — Durations leave out a smaller unit of zero.**

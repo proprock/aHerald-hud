@@ -42,6 +42,20 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-08 — branch `feature/HUD-059-diag`
+
+- [x] **HUD-062 — The usage page is called usage over the protocol.**
+  Asked by the owner on 2026-12-08 with the Home tile's rename to USAGE (`d5316b6`): aHerald's
+  `--hud-show` names the page as the tile does. aHerald's AH-368 sends `usage` and drops `quota`; the
+  firmware takes both and answers `usage` (`kPageNames` in `main/core/show.cpp`).
+  Done: `the_usage_page_is_called_usage_and_quota_still_works` red (`test: … (HUD-062)`) then green;
+  `make -C test/host test` 259 tests, 0 failed; `idf.py build` with and without `AHUD_DEBUG_LOG`
+  (ran locally, Linux). Hand check (2026-12-08, firmware `0.35.8+bd4cd58` with `AHUD_DEBUG_LOG` and
+  `AHUD_IMU_TRACE`, Linux, USB, on the cable): aHerald `0.28.5+6af804a` (before AH-368)
+  `--hud-show quota` answered "the HUD shows usage, view 1"; aHerald built from AH-367 with AH-368
+  merged `--hud-show usage --view 0 --hud-screenshot` answered "the HUD shows usage, view 0" and the
+  screenshot showed the Usage page; it refuses `--hud-show quota`.
+
 ## 2026-12-07 — moved from `TODO.md` after the open branches merged (#53)
 
 - [x] **HUD-039 — One full image at 0x0 and a partition table with NVS after the app.**
