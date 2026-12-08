@@ -668,6 +668,22 @@ and polling; and on battery with no saved network in reach.
   and about 2850 wakes as the cable's 100 ms turn reading gives, no polls while USB is fresh, held 5 %);
   (5) SYSTEM and LOG by screenshot as before, the empty LOG reading NONE. Seen: one restart reported
   as `power_on` about a minute after flashing and starting aHerald, cause unknown. Open: (2), (3), (4).
+  Hand results for deep sleep (2026-12-08, aHerald `0.28.5+6af804a`, Linux, USB, sleeps on battery,
+  woken by a button or the cable): (7) LOG and the problem log showed `sleep: out of reach` then
+  `start: deep_sleep up` and `start: deep_sleep ok` (firmware `0.35.8+b4fcea2`), `sleep: by hand`
+  then `start: deep_sleep cable` (`0.35.8+b4fcea2`, `+e739efb`). (3) failed until `b14d87e`: after
+  each sleep the power log came back empty while the problem log beside it in RTC memory was kept;
+  `e739efb` reported `power log cleared: crc` (magic kept), and a pattern of counting 16-bit words
+  laid over the store before sleep (`AHUD_RTC_PATTERN`, owner's proposal, `0.35.8+9767cdf`) came
+  back with exactly `PowerStore::rows` zeroed (3456 words, 0x5000000C to 0x50001B0B). Cause:
+  PowerRow's default member initialisers gave the store a constructor, which the start runs on
+  the static object despite `RTC_NOINIT_ATTR`; fixed in `b14d87e` with a host test and
+  `static_assert`s. On `0.35.8+b14d87e` the rows before a 2 min 19 s sleep were kept, the last
+  `[1796728511,480,16,-484,6205,3919,83,0,6,2118,0,14,0,0,52,0]` marked 16, and no `power log
+  cleared` after it. Seen: a 31-minute sleep with a cable wake drew about 4 mAh (`LAST 31M -4MAH
+  -8MA`, about 8 mA, the summary of the battery run). Open: (3)'s first row after the wake marked 8
+  and the sleep's draw from the rows across a sleep of 30 minutes or more; (2), (4), and (6)'s
+  software restart.
 
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
@@ -765,6 +781,25 @@ and polling; and on battery with no saved network in reach.
   (still device, leaning up to 60 degrees, turning over without stopping at the sideways layout);
   `idf.py build`. Hand check on battery: walking with several turns, each shown within about
   1.5 s after the hand stops, and none while walking straight; on the table as before.
+  Progress (2026-12-08, on `feature/HUD-059-diag`): the trace build recorded a walk with 16
+  quarter turns (`test/fixtures/imu/walk.txt`); replayed on the host the old Settler showed 14 of
+  them reading every sample and 12 at the battery's 500 ms, some out of order. The Settler now
+  smooths the direction (0.3 s, 35 degrees, 90 degrees a second, 300 ms) and the driver reads the
+  accelerometer's FIFO, so every sample reaches it with no extra wake (`SampleClock` times them
+  80 ms apart). A second walk on `0.35.8+b6c4879` on battery showed 16 of 18 turns, 13 within 0.7 to
+  1.3 s; the two late ones (5.2 and 3.6 s) leaned far back, about 0.44 g in the panel's plane, so
+  the Settler takes an edge from 0.35 g (`walk-leaning.txt`, `9767cdf`). Open: the hand check above
+  on `9767cdf` or later, with a minute of walking straight.
+
+- [ ] **HUD-061 — The first diagnostics request after a start goes unanswered.**
+  Seen on 2026-12-08 every time (six starts, firmware `0.35.8+b4fcea2` to `+b14d87e`, aHerald
+  `0.28.5+6af804a`, Linux, USB): the first `aherald --hud-diag` after the device starts (flash,
+  deep sleep wake) times out with "the HUD did not answer in time", while the device logs
+  `event: diag`; the second answers at once. Once on macOS too (HUD-059's hand results).
+  - Depends on HUD-059 and aHerald's AH-367.
+  Acceptance: the cause found with the debug log and aHerald's side; a reproducing test (a sequence
+  of events with controlled time) where it lies in this firmware; the first request after a start
+  answered on the Sticky.
 
 ## Text
 
