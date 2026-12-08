@@ -6,6 +6,13 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+## [0.37.9] - 2026-12-08
+
+Needs aHerald 0.21.0 or newer; aHerald 0.27.3 or newer for the screenshot, the show request,
+dismissed waits and the networks' list and forget; aHerald 0.30.5 or newer for the diagnostics, the
+debug log and `--hud-show usage`. Known limitation: the first diagnostics request after the device
+starts may go unanswered; asking again answers (HUD-061).
+
 ### Added
 
 - Diagnostics over USB: `aherald --hud-diag PATH` (aHerald with AH-367) gets the system's, the
@@ -22,6 +29,15 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 - The problem log keeps the last twenty problems through deep sleep and restarts instead of a
   hundred since boot; LOG reads NONE when it is empty and EARLIER for a problem from an earlier start
   whose time is not known (HUD-059).
+- The quota page is `USAGE` on Home, as Claude Code's `/usage`; aHerald 0.30.5 asks for it as
+  `usage`, and `quota` from an older aHerald still shows it (HUD-062).
+
+### Fixed
+
+- The page now turns while you walk with the device: the turn follows the direction of gravity
+  smoothed over every accelerometer sample, read through its FIFO with no extra wake-ups, so a walk's
+  jolts no longer hold it back while a hand still turning does, and it turns leaning up to about 70
+  degrees back (HUD-060).
 
 ## [0.35.8] - 2026-12-07
 
@@ -199,7 +215,8 @@ status, the spend line and the left-or-used display, which older versions do not
   black and white (HUD-010, HUD-011).
 - Wi-Fi has not been checked on hardware yet (HUD-001, HUD-002 in `TODO.md`).
 
-[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.35.8...HEAD
+[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.37.9...HEAD
+[0.37.9]: https://github.com/proprock/aHerald-hud/compare/v0.35.8...v0.37.9
 [0.35.8]: https://github.com/proprock/aHerald-hud/compare/v0.20.2...v0.35.8
 [0.20.2]: https://github.com/proprock/aHerald-hud/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/proprock/aHerald-hud/compare/v0.2.0...v0.20.1
