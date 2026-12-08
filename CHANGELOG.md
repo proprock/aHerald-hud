@@ -13,7 +13,8 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
   24 hours, kept through deep sleep and restarts (HUD-059).
 - A debug log over USB: `aherald --hud-log PATH [--since N]` (aHerald with AH-367) reads about 3400
   numbered events from PSRAM, kept through a restart but not deep sleep: Wi-Fi, polls, refreshes,
-  the link, inputs, starts, sleeps and problems (HUD-059).
+  the link, inputs, starts, sleeps and problems (HUD-059). Only in a build with
+  `-DAHUD_DEBUG_LOG=ON`; release builds compile it out.
 - Starts and sleeps go into the problem log, with why the device started and what woke it (HUD-059).
 
 ### Changed

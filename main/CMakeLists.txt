@@ -112,6 +112,15 @@ if(AHUD_POWER_PROBE)
 else()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_POWER_PROBE=0)
 endif()
+# `idf.py -DAHUD_DEBUG_LOG=ON build` keeps the debug log (HUD-059): about 256 KB of PSRAM of events
+# read over USB with aHerald's `--hud-log`. Off, as release builds are, every event point is compiled
+# out and the hello does not offer "log"; the power log and the problem log in RTC memory stay.
+option(AHUD_DEBUG_LOG "Keep the debug log in PSRAM" OFF)
+if(AHUD_DEBUG_LOG)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_DEBUG_LOG=1)
+else()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_DEBUG_LOG=0)
+endif()
 
 # The mascot images (HUD-004): made at build time from their high-resolution sources.
 set(AHUD_MASCOT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/mascots_data.h")

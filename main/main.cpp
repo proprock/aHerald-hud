@@ -415,7 +415,7 @@ extern "C" void app_main()
     hud::Pace pace;  // the CPU's clock by motion (HUD-043)
     // For the debug log (HUD-059): why the device goes to sleep, and the link it last logged.
     const char *sleep_why = "";
-    std::optional<hud::Transport> transport_logged;
+    [[maybe_unused]] std::optional<hud::Transport> transport_logged;
 #if AHUD_POWER_PROBE
     hud::PowerProbe probe;  // the draw of touch, SD and accelerometer (HUD-043 steps 8 and 9)
     bool touch_asleep = false;
@@ -509,7 +509,7 @@ extern "C" void app_main()
                             device);
                 if (transport != transport_logged) {
                     transport_logged = transport;
-                    app::debug_event(std::string("link: ") + (transport == hud::Transport::Usb    ? "usb"
+                    AHUD_EVENT(std::string("link: ") + (transport == hud::Transport::Usb    ? "usb"
                                                               : transport == hud::Transport::WiFi ? "wifi"
                                                                                                   : "none"));
                 }
@@ -539,7 +539,7 @@ extern "C" void app_main()
                 // No light sleep from the first byte to standby: on battery it cut refreshes short
                 // during the BUSY wait and left the panel grey (HUD-043).
                 const app::Awake awake;
-                const int64_t refresh_start = esp_timer_get_time();
+                [[maybe_unused]] const int64_t refresh_start = esp_timer_get_time();
                 esp_err_t result = ESP_OK;
                 if (plan.kind == hud::Refresh::Full) {
                     result = plan.grey ? sticky_display_refresh() : sticky_display_refresh_monochrome();
@@ -554,7 +554,7 @@ extern "C" void app_main()
                         std::memcpy(upright_shown, upright, frame_size);
                     });
                     orientation_shown = orientation;
-                    app::debug_event(std::string("refresh ") +
+                    AHUD_EVENT(std::string("refresh ") +
                                      (plan.kind == hud::Refresh::Full ? "full" : "partial") +
                                      (plan.grey ? " grey " : " ") +
                                      std::to_string((esp_timer_get_time() - refresh_start) / 1000) + " ms (" +
@@ -637,7 +637,7 @@ extern "C" void app_main()
         app::pace_fast(!pace.slow(on_cable, app::now_ms()));
         // Active or still, into the debug log (HUD-059).
         const std::string pace_change = pace.take_change(on_cable, app::now_ms());
-        if (!pace_change.empty()) app::debug_event(pace_change);
+        if (!pace_change.empty()) AHUD_EVENT(pace_change);
 #if AHUD_POWER_PROBE
         {
             // The probe build turns through its variants on battery, 4 minutes each; the touch
@@ -679,7 +679,7 @@ extern "C" void app_main()
         if (app_event_wait(event, wait)) {
             draw = true;
             cause = event_name(event);
-            if (event != AppEvent::DataChanged) app::debug_event(std::string("event: ") + cause);
+            if (event != AppEvent::DataChanged) AHUD_EVENT(std::string("event: ") + cause);
             if (event == AppEvent::DataChanged) {
                 app_event_drop_data_changes();
                 sync_clock(device);

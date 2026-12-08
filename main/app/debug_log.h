@@ -38,10 +38,16 @@ void debug_milestone(const std::string &what);
 
 // The debug log (HUD-059), in PSRAM: kept through a restart, lost in deep sleep. An event says
 // what happened in a few words and numbers: never a password, a token, a URL, a network's name or
-// snapshot content. Problems go into it as well.
+// snapshot content. Problems go into it as well. Only in a build with AHUD_DEBUG_LOG; elsewhere
+// AHUD_EVENT(...) is nothing and its argument is not even evaluated.
+#if AHUD_DEBUG_LOG
 void debug_event(const std::string &what);
 // A page of it from the event numbered `from`, for aHerald's `--hud-log`.
 hud::EventPage debug_events(uint64_t from);
+#define AHUD_EVENT(...) ::app::debug_event(__VA_ARGS__)
+#else
+#define AHUD_EVENT(...) ((void)0)
+#endif
 
 // The power log's rows.
 void power_log_add(const hud::PowerRow &row);

@@ -636,6 +636,10 @@ and polling; and on battery with no saved network in reach.
     up to 320 events a page) and aHerald's `--hud-log`: Wi-Fi scans, joins, failed joins and losses
     with the reason code, each poll's status and time, each refresh's kind, time and cause, the
     link shown, active and still, every button, touch, cable and USB request event, problems.
+  - Asked by the owner on 2026-12-08: the debug log is a build option, `-DAHUD_DEBUG_LOG=ON`, off by
+    default and so in releases: every event point is compiled out (`AHUD_EVENT(...)` does not even
+    evaluate its argument), no PSRAM is set aside, and the hello leaves out "log". The power log and
+    the problem log with starts and sleeps stay in every build. CI builds both ways.
   - Depends on aHerald AH-367 for the command line.
   Acceptance: host tests for the stores (through a restart, damaged, full), the period's counts,
   the problem log's times, the answer against the fixture and split over parts, the request's

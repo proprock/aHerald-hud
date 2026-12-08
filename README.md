@@ -243,7 +243,9 @@ stays in landscape.
   a crash but not deep sleep or a power loss: starts and sleeps, Wi-Fi scans, joins (signal, time
   searching), failed joins and losses (the radio's reason), each poll's HTTP status and time, each
   refresh's kind, time and cause, the link shown, active and still, buttons, touches, the cable,
-  and problems. Never a network's name, a URL, a secret or snapshot content.
+  and problems. Never a network's name, a URL, a secret or snapshot content. Only in a firmware
+  built with `idf.py -DAHUD_DEBUG_LOG=ON build`; releases leave it out, and their hello does not
+  offer it, so `--hud-log` says the firmware is too old.
 
 ## Install
 

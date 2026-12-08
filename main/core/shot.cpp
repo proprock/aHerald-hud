@@ -80,10 +80,11 @@ std::string shot_refusal(uint32_t id, std::string_view error)
                       std::string(error) + "\"}}");
 }
 
-std::string hello_record(std::string_view firmware, bool)
+std::string hello_record(std::string_view firmware, bool debug_log)
 {
     return "{\"hello\":{\"fw\":\"" + std::string(firmware) +
-           "\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\",\"show\",\"networks\",\"diag\",\"log\"]}}";
+           "\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\",\"show\",\"networks\",\"diag\"" +
+           (debug_log ? ",\"log\"" : "") + "]}}";
 }
 
 }  // namespace hud

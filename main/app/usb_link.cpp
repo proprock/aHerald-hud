@@ -58,7 +58,7 @@ std::atomic<uint32_t> s_diag{0};
 
 void send(const std::string &json) { send_line(hud::make_frame(json)); }
 
-void send_hello() { send(hud::hello_record(AHUD_FIRMWARE_VERSION)); }
+void send_hello() { send(hud::hello_record(AHUD_FIRMWARE_VERSION, AHUD_DEBUG_LOG != 0)); }
 
 // A screenshot on its way to the host (HUD-018): the frame compressed into a buffer kept in PSRAM,
 // sent one chunk a turn of the task so frames from the host are read between chunks.
@@ -175,9 +175,12 @@ void task(void *)
                     s_diag.store(message.diag_id);
                     app_event_post(AppEvent::Diag);
                 } else if (message.kind == hud::Kind::Log) {
-                    // Only here, on the cable: a page of the debug log, read in this task.
+                    // Only here, on the cable: a page of the debug log, read in this task. A build
+                    // without it does not offer "log" and leaves the request unanswered.
+#if AHUD_DEBUG_LOG
                     for (const std::string &record : hud::log_records(message.diag_id, debug_events(message.log_from)))
                         send(record);
+#endif
                 } else if (message.kind == hud::Kind::Shot) {
                     // Only here, on the cable: the Wi-Fi link never answers one.
                     shot.start(message.shot_id);

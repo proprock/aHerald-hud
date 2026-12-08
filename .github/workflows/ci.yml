@@ -73,6 +73,13 @@ jobs:
           . "$IDF_PATH/export.sh"
           idf.py set-target esp32s3
           idf.py build
+      - name: Firmware with the debug log
+        shell: bash
+        run: |
+          # The release build leaves the debug log out (HUD-059); this keeps the other way compiling.
+          . "$IDF_PATH/export.sh"
+          idf.py -B build-debug -D SDKCONFIG=build-debug/sdkconfig -DAHUD_DEBUG_LOG=ON set-target esp32s3
+          idf.py -B build-debug -D SDKCONFIG=build-debug/sdkconfig -DAHUD_DEBUG_LOG=ON build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aherald-hud
