@@ -173,8 +173,10 @@ The touch panel works on the page as it stands, in every orientation:
 While Needs you covers the screen, any gesture only acknowledges it, like a button.
 
 The screen turns with the device: stand it on any edge for landscape (800 x 480) or portrait
-(480 x 800), either way up. The new layout shows once the device stands still for 0.3 s, so turning
-it over does not stop at the sideways one; lying flat keeps the last orientation. The turn redraws
+(480 x 800), either way up. The new layout shows once the device has turned to it and stopped
+turning for 0.3 s, by the direction of gravity smoothed over every sample of the accelerometer
+(HUD-060): turning it over does not stop at the sideways one, and walking with it in hand does not
+hold a turn back; lying flat keeps the last orientation. The turn redraws
 with a partial refresh, about 1 s; OK on a page redraws it in full if a trace of the old layout
 stays. Each page lays itself out for the
 space it gets, so portrait rows put the label on a second line. Without the accelerometer the HUD
@@ -246,7 +248,7 @@ stays in landscape.
   and problems. Never a network's name, a URL, a secret or snapshot content. Only in a firmware
   built with `idf.py -DAHUD_DEBUG_LOG=ON build`; releases leave it out, and their hello does not
   offer it, so `--hud-log` says the firmware is too old.
-  Adding `-DAHUD_IMU_TRACE=ON` also writes every accelerometer reading (about 4.5 minutes fit),
+  Adding `-DAHUD_IMU_TRACE=ON` also writes every accelerometer sample (about 4.5 minutes fit),
   for tuning the turn detection (HUD-060).
 
 ## Install

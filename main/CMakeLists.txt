@@ -121,9 +121,9 @@ if(AHUD_DEBUG_LOG)
 else()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_DEBUG_LOG=0)
 endif()
-# `idf.py -DAHUD_DEBUG_LOG=ON -DAHUD_IMU_TRACE=ON build` reads the accelerometer every 80 ms, once per
-# sample at its 12.5 Hz, on the cable and on battery alike, and writes each reading into the debug
-# log, for tuning the turn detection against walking (HUD-060). About 4.5 minutes fit.
+# `idf.py -DAHUD_DEBUG_LOG=ON -DAHUD_IMU_TRACE=ON build` writes every sample the accelerometer's FIFO
+# gives (12.5 Hz) into the debug log, with its time, for tuning the turn detection against walking
+# (HUD-060). About 4.5 minutes fit.
 option(AHUD_IMU_TRACE "Log every accelerometer reading into the debug log" OFF)
 if(AHUD_IMU_TRACE AND NOT AHUD_DEBUG_LOG)
     message(FATAL_ERROR "AHUD_IMU_TRACE needs AHUD_DEBUG_LOG=ON")

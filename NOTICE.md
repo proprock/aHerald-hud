@@ -31,7 +31,11 @@ at commit `53b67d8` (MIT License, Copyright (c) 2026 Seeed Studio):
   instead of a 5 ms scan (HUD-043); `sticky_imu` adds `sticky_imu_set_interval_ms()`, so the app
   reads the accelerometer once a second on battery (HUD-043), and runs it at 12.5 Hz in low-power
   mode instead of 104 Hz, with `sticky_imu_set_high_rate()` to switch back for the probe build
-  (HUD-043), and in a build with `AHUD_IMU_TRACE` writes each reading into the debug log (HUD-060);
+  (HUD-043), reads it through its FIFO (continuous mode at 12.5 Hz) and hands every sample to the
+  app through `sticky_imu_take_samples()` instead of the latest reading alone (HUD-060; register
+  addresses and values from the LSM6DS3TR-C datasheet as ST's BSD-3-Clause `lsm6ds3tr-c-pid`
+  driver names them, no code taken), and in a build with `AHUD_IMU_TRACE` writes each sample into
+  the debug log (HUD-060);
   `board` leaves the SD slot unpowered (`SD_EN` low), since no
   card is used (HUD-043); `sticky_charger` adds
   `sticky_charger_enable()`, which sets EN_BAT_CHGn for eco charge (HUD-045).
