@@ -511,14 +511,16 @@ and polling; and on battery with no saved network in reach.
      and then 5 minutes apart; started again, the data comes within 5 minutes and the polls go
      back to once a minute; then a night with the host asleep against the night above.
      Night's run (owner, 2026-12-07 to 08, combined build `0.20.2+c640ff9` with steps 1 to 10,
-     HUD-044, HUD-049 to HUD-056; read on the cable at 07:17): `LAST 7H12M -1210MAH -168MA`, 84 %
+     HUD-044, HUD-049 to HUD-056, from 100 % with ECO CHARGE on, untouched; read on the cable
+     at 07:17): `LAST 7H12M -1210MAH -168MA`, 84 %
      on the cable with ECO CHARGE holding, `UP 12H42M` since a deep-sleep wake, `REFRESHES: 13
      FULL, 1202 PARTIAL`, Wi-Fi -74 dBm, LOG: none since boot. The host did not sleep (pmset: last
      sleep 2026-12-07 07:02), so aHerald answered all night and step 10's backoff never started.
      This is more than twice the `-73MA` of steps 1 to 7 with answered polls, and more than the
      `-125MA` night with failing polls, so the 50 mA put on failing polls above is in doubt: some
      change after `50b6a92` (steps 8 and 9, HUD-049 to HUD-056) or the night's use draws more.
-     Open: the start level and whether the device was untouched, then find the cause.
+     From 100 % and untouched (owner), so 100 to 84 %, about 2.2 % an hour against 0.9 %.
+     Open: find the cause.
 
 - [ ] **HUD-056 — A long tap, and a swipe down for fresh data.**
   Asked by the owner on 2026-12-07: with the poll wait growing to 5 minutes while aHerald does not
