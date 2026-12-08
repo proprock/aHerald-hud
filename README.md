@@ -13,7 +13,7 @@ run a command. The wire format is aHerald's
 - **Home**: a launcher, like the stock firmware's, with a tile per page: its icon, its name and a
   live hint (how many sessions, the first session, the first quota, how many wait, the time, the
   temperature and the weather, the link), in
-  the order Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings, About. The selected tile has a
+  the order Dashboard, Agent, Usage, Sessions, Clock, Weather, Settings, About. The selected tile has a
   thick bar down its right side. The About tile shows the version number, and a black disc with a white `!`
   while there is a problem (no data yet, token refused, update firmware).
 - **Agent**: the first session (waiting ones come first). Standing tall: the mascot (Claude's or
@@ -23,7 +23,7 @@ run a command. The wire format is aHerald's
   under it at the left, the rest at the right. The second view halves the page between Claude's and
   Codex's first sessions, each laid out the same way without the agent's name; a half stays empty
   while that agent has no session.
-- **Mascots**, wherever a page draws them (Agent, Sessions, Quota, Dashboard), are in four grey
+- **Mascots**, wherever a page draws them (Agent, Sessions, Usage, Dashboard), are in four grey
   levels (`assets/mascots/`). They appear with a full greyscale refresh, about 2–3 s with a flash;
   text changing beside them gets a partial refresh, which drives only the changed pixels, so the
   greys stay. A change that touches a mascot, a turn or OK redraws the page in full.
@@ -31,7 +31,7 @@ run a command. The wire format is aHerald's
   a row per agent over Clock beside Weather). An agent's block has its mascot at the right, the
   state and how long, the session name and the folder left of it, and its quota bars at the bottom,
   or `NO SESSION`. The second view writes each agent as lines: the agent, name and state (a long name
-  is cut between them, never written smaller than the small text); the folder; then the quota. In both views the quota follows the Quota page's view: its bars; with the pace or
+  is cut between them, never written smaller than the small text); the folder; then the quota. In both views the quota follows the Usage page's view: its bars; with the pace or
   the graph chosen there, the bars marked where the window's time has got to and the pace in place
   of the reset (`27% -1h30m`); with the figures chosen, a line per window. The Clock and Weather
   blocks are those of their pages, smaller; the Weather block leaves out the city, writes the wind
@@ -44,7 +44,7 @@ run a command. The wire format is aHerald's
   ends it; what still does not fit is cut with `..` (HUD-028). Without a mascot, a sign in a thin ring at
   the left, centred in the row, gives the state: `?` waits, a play triangle works, a stop square
   done, a pause sign idle (HUD-040).
-- **Quota**: what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
+- **Usage** (`USAGE` on Home, as Claude Code's `/usage`; `quota` for `aherald --hud-show`): what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
   per window, `5H [bar] 23% 2h13m`, as the part left or the part used (`[codex.usage] display`,
   marked `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current
   quota; and for an account billed without windows, its spend line and percentage, with the plan
@@ -142,7 +142,7 @@ run a command. The wire format is aHerald's
   charge holds it off. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
 
-UP and DOWN go round the ring Dashboard, Agent, Quota, Sessions, Clock, Weather; Home and Settings
+UP and DOWN go round the ring Dashboard, Agent, Usage, Sessions, Clock, Weather; Home and Settings
 are not on it.
 
 | Where | UP | DOWN | OK | OK held 0.8 s |

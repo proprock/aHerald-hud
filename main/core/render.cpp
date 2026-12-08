@@ -460,7 +460,7 @@ const char *tile_name(Page page)
     case Page::Agent: return "AGENT";
     case Page::Dashboard: return "DASHBOARD";
     case Page::Sessions: return "SESSIONS";
-    case Page::Quota: return "QUOTA";
+    case Page::Quota: return "USAGE";  // as Claude Code's /usage
     case Page::Clock: return "CLOCK";
     case Page::Weather: return "WEATHER";
     case Page::Settings: return "SETTINGS";
