@@ -23,28 +23,6 @@ std::string kib(int value)
 
 }  // namespace
 
-void ProblemLog::add(int64_t ms, std::string_view what)
-{
-    LoggedProblem problem{ms, ascii_fold(what, kChars)};
-    if (problem.what.size() > kChars) problem.what.resize(kChars);
-    if (ring_.size() < kCapacity) {
-        ring_.push_back(std::move(problem));
-    } else {
-        ring_[next_] = std::move(problem);
-    }
-    next_ = (next_ + 1) % kCapacity;
-    ++total_;
-}
-
-std::vector<LoggedProblem> ProblemLog::newest_first() const
-{
-    std::vector<LoggedProblem> kept;
-    for (size_t i = 0; i < ring_.size(); ++i) {
-        kept.push_back(ring_[(next_ + kCapacity - 1 - i) % kCapacity]);
-    }
-    return kept;
-}
-
 std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std::vector<std::string> &links,
                                      std::optional<int64_t> data_age_ms, int64_t local_ms)
 {

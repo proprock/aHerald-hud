@@ -13,9 +13,11 @@
 #include "about.h"
 #include "charge.h"
 #include "canvas.h"
+#include "cJSON.h"
 #include "clock.h"
 #include "crc32.h"
 #include "debug.h"
+#include "diag.h"
 #include "dashboard.h"
 #include "digits.h"
 #include "frame.h"
@@ -407,7 +409,7 @@ void the_hello_names_the_screenshot_cap()
 {
     CHECK(hello_record("0.3.0") ==
           "{\"hello\":{\"fw\":\"0.3.0\",\"proto\":[1],\"w\":800,\"h\":480,\"caps\":[\"shot\","
-          "\"show\",\"networks\"]}}");
+          "\"show\",\"networks\",\"diag\"]}}");
 }
 
 // --- saved Wi-Fi networks (HUD-034) ----------------------------------------------------------
@@ -3942,7 +3944,7 @@ void up_and_down_step_the_problem_screens()
         const auto starts = debug_screen_starts(lines, body);
         CHECK(starts.size() > 2 && starts.front() == 1);
         for (size_t i = 1; i < starts.size(); ++i) CHECK(starts[i] > starts[i - 1] && starts[i] < lines.size());
-        CHECK((debug_screen_starts({"LOG", "NONE SINCE BOOT"}, body) == std::vector<size_t>{1}));
+        CHECK((debug_screen_starts({"LOG", "NONE"}, body) == std::vector<size_t>{1}));
         // Each screen shows its own problems; stepping past the last comes round to the first.
         Device device;
         device.debug = info;
@@ -3967,23 +3969,232 @@ void up_and_down_step_the_problem_screens()
     }
 }
 
-// The problem log keeps the latest kCapacity, the newest first, counts all, and folds and cuts each.
-void the_problem_log_keeps_the_latest_newest_first()
+// --- diagnostics (HUD-059) ----------------------------------------------------------------------
+
+// The power log keeps the latest day of rows, the oldest first, through a restart of the store's
+// owner; a store that does not hold a log (power lost, damaged) starts empty.
+void the_power_log_keeps_a_day_through_restarts()
 {
-    ProblemLog log;
-    CHECK(log.newest_first().empty() && log.total() == 0);
-    const int added = static_cast<int>(ProblemLog::kCapacity) + 3;
-    for (int i = 0; i < added; ++i) log.add(i * 1000, "STAGE " + std::to_string(i));
-    const auto kept = log.newest_first();
-    CHECK(kept.size() == ProblemLog::kCapacity && log.total() == static_cast<size_t>(added));
-    CHECK(!kept.empty() && kept.front().what == "STAGE " + std::to_string(added - 1) &&
-          kept.front().ms == (added - 1) * 1000);
-    CHECK(!kept.empty() && kept.back().what == "STAGE 3");
-    ProblemLog one;
-    one.add(5, "Wi-Fi: Сеть " + std::string(80, 'x'));
-    const auto folded = one.newest_first();
-    CHECK(folded.size() == 1 && folded[0].what.size() <= ProblemLog::kChars &&
-          folded[0].what.rfind("Wi-Fi: Set", 0) == 0);
+    static PowerStore store;
+    std::memset(&store, 0xA5, sizeof store);  // what RTC memory holds after a power loss
+    {
+        PowerLog log(store);
+        CHECK(log.oldest_first().empty());
+        for (uint32_t i = 0; i < kPowerRows + 2; ++i) {
+            PowerRow row;
+            row.t = 1000 + i;
+            log.add(row);
+        }
+    }
+    PowerLog again(store);  // the next boot
+    const auto rows = again.oldest_first();
+    CHECK(rows.size() == kPowerRows);
+    CHECK(!rows.empty() && rows.front().t == 1002 && rows.back().t == 1000 + kPowerRows + 1);
+    reinterpret_cast<uint8_t *>(&store)[100] ^= 1;
+    PowerLog damaged(store);
+    CHECK(damaged.oldest_first().empty());
+}
+
+// A period counts the display loop's wakes, the share of its time lying still and held awake, and
+// what happened since the period before; the first row after a start and the last before deep
+// sleep are marked.
+void a_power_period_counts_wakes_stillness_and_what_happened()
+{
+    const int64_t boot = 10'000;
+    PowerMeter meter(boot);
+    meter.pass(boot, false);
+    meter.pass(boot + 60'000, true);   // still from here
+    meter.pass(boot + 240'000, true);
+    CHECK(!meter.due(boot + kPowerPeriodMs - 1));
+    CHECK(meter.due(boot + kPowerPeriodMs));
+    PowerReading reading;
+    reading.utc = 1'765'170'300;
+    reading.ma = -82;
+    reading.mah = 6120;
+    reading.mv = 3990;
+    reading.percent = 99;
+    reading.external = false;
+    reading.charging = true;
+    reading.rssi = -74;
+    reading.totals = {3000, 5, 1, 7, 0, 6};
+    const PowerRow first = meter.take(boot + kPowerPeriodMs, reading);
+    CHECK(first.t == 1'765'170'300 && first.up_min == 5);
+    CHECK(first.ma == -82 && first.mah == 6120 && first.mv == 3990 && first.pct == 99);
+    CHECK(first.flags == (kRowStart | kRowCharging | kRowJoined));
+    CHECK(first.still == 80);  // 240 of 300 s
+    CHECK(first.held == 1);    // 3 of 300 s
+    CHECK(first.wakes == 3);
+    CHECK(first.polls == 5 && first.failed == 1 && first.touch == 7 && first.full == 0 && first.partial == 6);
+    CHECK(first.rssi == -74);
+    // The next period: only what came since, no start mark; on the cable, not joined, no clock.
+    meter.pass(boot + kPowerPeriodMs + 1000, false);
+    PowerReading later;
+    later.external = true;
+    later.totals = {3000, 6, 1, 7, 2, 300};
+    const PowerRow second = meter.take(boot + 2 * kPowerPeriodMs, later);
+    CHECK(second.t == 0 && second.flags == kRowCable && second.rssi == 0);
+    CHECK(second.still == 0 && second.wakes == 1);
+    CHECK(second.polls == 1 && second.failed == 0 && second.full == 2 && second.partial == 255);
+    CHECK(second.ma == 0 && second.mah == 0 && second.mv == 0);
+    const PowerRow last = meter.take(boot + 2 * kPowerPeriodMs + 30'000, later, true);
+    CHECK((last.flags & kRowSleep) != 0 && last.up_min == 10);
+}
+
+// The problem log keeps the latest kStoredProblems through restarts, counts all, folds and cuts
+// each, and places each in time: on this boot's counter, by the clock for an earlier boot, and
+// without a time when neither is known.
+void the_problem_log_keeps_the_latest_through_restarts()
+{
+    static ProblemStore store;
+    std::memset(&store, 0x5A, sizeof store);
+    {
+        ProblemLog log(store);
+        CHECK(log.newest_first(std::nullopt, 0).empty() && log.total() == 0);
+        log.add(std::nullopt, 2'000, "wifi start: ESP_FAIL");  // before the clock
+        log.add(int64_t{1'765'170'000}, 50'000, "poll open: ESP_ERR_HTTP_CONNECT");
+        const auto here = log.newest_first(int64_t{1'765'170'100}, 150'000);
+        CHECK(here.size() == 2 && here[0].ms == 50'000 && here[1].ms == 2'000 && here[1].known);
+        // Unix seconds for aHerald: the one before the clock from this boot's counter.
+        const auto sent = log.oldest_first(int64_t{1'765'170'100}, 150'000);
+        CHECK(sent.size() == 2 && sent[0].first == 1'765'170'100 - 148 && sent[1].first == 1'765'170'000);
+        const auto unknown = log.oldest_first(std::nullopt, 150'000);
+        CHECK(!unknown.empty() && unknown[0].first == 0);
+    }
+    ProblemLog next(store);  // after deep sleep
+    const auto earlier = next.newest_first(int64_t{1'765'173'600}, 5'000);
+    CHECK(earlier.size() == 2 && next.total() == 2);
+    CHECK(earlier.size() == 2 && earlier[0].known && earlier[0].ms == 5'000 - 3'600'000);
+    CHECK(earlier.size() == 2 && !earlier[1].known);
+    for (int i = 0; i < static_cast<int>(kStoredProblems) + 3; ++i)
+        next.add(std::nullopt, 6'000 + i, "STAGE " + std::to_string(i));
+    const auto kept = next.newest_first(std::nullopt, 60'000);
+    CHECK(kept.size() == kStoredProblems && next.total() == kStoredProblems + 5);
+    CHECK(!kept.empty() && kept.front().what == "STAGE " + std::to_string(kStoredProblems + 2));
+    next.add(std::nullopt, 70'000, "Wi-Fi: Сеть " + std::string(80, 'x'));
+    const auto folded = next.newest_first(std::nullopt, 70'000);
+    CHECK(!folded.empty() && folded[0].what.size() <= kProblemChars && folded[0].what.rfind("Wi-Fi: Set", 0) == 0);
+    reinterpret_cast<uint8_t *>(&store)[40] ^= 1;
+    ProblemLog damaged(store);
+    CHECK(damaged.total() == 0 && damaged.newest_first(std::nullopt, 0).empty());
+}
+
+DiagInput fixture_diag_input()
+{
+    DiagInput input;
+    input.id = 5;
+    input.fw = "0.36.0";
+    input.reset = "deep_sleep";
+    input.info.uptime_ms = 45'720'000;
+    input.info.heap_k = 182;
+    input.info.heap_min_k = 167;
+    input.info.psram_k = 7616;
+    input.info.full_refreshes = 13;
+    input.info.partial_refreshes = 1202;
+    input.info.percent = 84;
+    input.info.mv = 3940;
+    input.info.ma = 0;
+    input.info.external = true;
+    input.info.charging = false;
+    input.info.run = "7H12M -1210MAH -168MA";
+    input.info.rssi = -74;
+    input.local_ms = 45'720'000;
+    input.info.poll_ms = 45'660'000;
+    input.link = "usb";
+    input.token = true;
+    input.problems = {{1'765'170'000, "poll open: ESP_ERR_HTTP_CONNECT"}};
+    input.problems_total = 1;
+    PowerRow a;
+    a.t = 1'765'170'300; a.up_min = 5; a.flags = 9; a.ma = -82; a.mah = 6120; a.mv = 3990; a.pct = 99;
+    a.still = 95; a.held = 4; a.wakes = 12; a.full = 0; a.partial = 6; a.polls = 5; a.failed = 0;
+    a.touch = 0; a.rssi = -74;
+    PowerRow b = a;
+    b.t = 1'765'170'600; b.up_min = 10; b.flags = 4; b.ma = -79; b.mah = 6113; b.mv = 3986;
+    b.still = 100; b.held = 3; b.wakes = 10; b.partial = 5; b.rssi = -73;
+    input.rows = {a, b};
+    return input;
+}
+
+// The answer is aHerald's fixture, part by part (AH-367).
+void the_diag_answer_matches_the_fixture()
+{
+    std::string lines;
+    for (const std::string &record : diag_records(fixture_diag_input())) lines += make_frame(record);
+    CHECK(lines == read_file("diag/reply.txt"));
+}
+
+// A day of rows at their widest goes in parts that each fit a line, all of one count, every row
+// once and in order; nothing unknown is sent as a number.
+void the_diag_answer_splits_a_day_into_parts()
+{
+    DiagInput input = fixture_diag_input();
+    input.info.rssi.reset();
+    input.info.poll_ms.reset();
+    input.info.mv.reset();
+    input.problems.assign(kStoredProblems, {4'294'967'295LL, std::string(kProblemChars, '"')});
+    input.rows.clear();
+    for (size_t i = 0; i < kPowerRows; ++i) {
+        PowerRow row;
+        row.t = 4'000'000'000u + static_cast<uint32_t>(i);
+        row.up_min = 65535; row.ma = -32768; row.mah = 65535; row.mv = 65535; row.wakes = 65535;
+        row.flags = 255; row.pct = 255; row.still = 255; row.held = 255; row.full = 255;
+        row.partial = 255; row.polls = 255; row.failed = 255; row.touch = 255; row.rssi = -128;
+        input.rows.push_back(row);
+    }
+    const auto records = diag_records(input);
+    CHECK(records.size() >= 2 && records.size() <= 32);
+    std::vector<uint32_t> times;
+    for (size_t i = 0; i < records.size(); ++i) {
+        CHECK(records[i].size() <= kDiagRecordBytes);
+        CHECK(make_frame(records[i]).size() <= 4096);
+        cJSON *root = cJSON_Parse(records[i].c_str());
+        CHECK(root != nullptr);
+        if (root == nullptr) continue;
+        const cJSON *diag = cJSON_GetObjectItemCaseSensitive(root, "diag");
+        CHECK(cJSON_GetObjectItemCaseSensitive(diag, "id")->valueint == 5);
+        CHECK(cJSON_GetObjectItemCaseSensitive(diag, "part")->valueint == static_cast<int>(i));
+        CHECK(cJSON_GetObjectItemCaseSensitive(diag, "of")->valueint == static_cast<int>(records.size()));
+        if (const cJSON *link = cJSON_GetObjectItemCaseSensitive(diag, "link")) {
+            CHECK(cJSON_IsNull(cJSON_GetObjectItemCaseSensitive(link, "rssi")));
+            CHECK(cJSON_IsNull(cJSON_GetObjectItemCaseSensitive(link, "poll_age_s")));
+        }
+        if (const cJSON *problems = cJSON_GetObjectItemCaseSensitive(diag, "problems")) {
+            const cJSON *first = cJSON_GetArrayItem(problems, 0);
+            CHECK(std::string(cJSON_GetArrayItem(first, 1)->valuestring) == std::string(kProblemChars, '"'));
+        }
+        const cJSON *row = nullptr;
+        cJSON_ArrayForEach(row, cJSON_GetObjectItemCaseSensitive(diag, "power"))
+        {
+            CHECK(cJSON_GetArraySize(row) == 16);
+            times.push_back(static_cast<uint32_t>(cJSON_GetArrayItem(row, 0)->valuedouble));
+        }
+        cJSON_Delete(root);
+    }
+    CHECK(times.size() == kPowerRows);
+    for (size_t i = 0; i < times.size(); ++i) CHECK(times[i] == 4'000'000'000u + i);
+}
+
+// aHerald's request is read; a request needs a whole id and nothing else.
+void the_diag_request_needs_an_id()
+{
+    const auto json = parse_frame(read_file("diag/request.txt"));
+    CHECK(json.has_value());
+    const Message m = parse_message(json.value_or(""));
+    CHECK(m.kind == Kind::Diag && m.diag_id == 5);
+    for (const char *bad : {"{\"diag\":{}}", "{\"diag\":{\"id\":0}}", "{\"diag\":{\"id\":\"5\"}}",
+                            "{\"diag\":5}", "{\"diag\":{\"id\":5},\"hb\":1}", "{\"diag\":{\"id\":4294967296}}"}) {
+        CHECK(parse_message(bad).kind == Kind::Invalid);
+    }
+}
+
+// A problem from an earlier boot whose time is not known says so; an empty log says NONE.
+void the_log_page_marks_problems_of_an_earlier_boot()
+{
+    DebugInfo info;
+    CHECK((debug_lines(info, 1, {}, std::nullopt, 0) == std::vector<std::string>{"LOG", "NONE"}));
+    info.problems = {{9'000, "poll: HTTP 401", true}, {0, "wifi start: ESP_FAIL", false}};
+    info.problems_total = 2;
+    const auto lines = debug_lines(info, 1, {}, std::nullopt, 10'000);
+    CHECK(lines.size() == 3 && lines[1] == "NOW poll: HTTP 401" && lines[2] == "EARLIER wifi start: ESP_FAIL");
 }
 
 // The debug pages' lines: the system page with the battery and the link under their headings
@@ -4024,7 +4235,7 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
                                     "LINK: NONE", "TOKEN: NOT SET", "WI-FI: NOT JOINED", "DATA: NONE", "POLL: NONE"}));
     CHECK(unknown.size() > 3 && unknown[3] == "HEAP --K, MIN --K");
     CHECK(debug_lines(bare, 1, {"LINK: USB"}, std::nullopt, now) ==
-          (std::vector<std::string>{"LOG", "NONE SINCE BOOT"}));
+          (std::vector<std::string>{"LOG", "NONE"}));
     bare.problems = {{now - 90'000, "http: open ESP_FAIL"}, {now - 3 * 3600 * 1000, "INT unused"}};
     bare.problems_total = 2;
     CHECK(debug_lines(bare, 1, {"LINK: USB"}, std::nullopt, now) ==
@@ -5743,7 +5954,14 @@ int main(int argc, char **argv)
         {"a_battery_run_starts_without_the_cable_and_ends_with_it", a_battery_run_starts_without_the_cable_and_ends_with_it},
         {"about_shows_the_battery_run", about_shows_the_battery_run},
         {"about_ok_steps_round_its_views", about_ok_steps_round_its_views},
-        {"the_problem_log_keeps_the_latest_newest_first", the_problem_log_keeps_the_latest_newest_first},
+        {"the_power_log_keeps_a_day_through_restarts", the_power_log_keeps_a_day_through_restarts},
+        {"a_power_period_counts_wakes_stillness_and_what_happened",
+         a_power_period_counts_wakes_stillness_and_what_happened},
+        {"the_problem_log_keeps_the_latest_through_restarts", the_problem_log_keeps_the_latest_through_restarts},
+        {"the_diag_answer_matches_the_fixture", the_diag_answer_matches_the_fixture},
+        {"the_diag_answer_splits_a_day_into_parts", the_diag_answer_splits_a_day_into_parts},
+        {"the_diag_request_needs_an_id", the_diag_request_needs_an_id},
+        {"the_log_page_marks_problems_of_an_earlier_boot", the_log_page_marks_problems_of_an_earlier_boot},
         {"up_and_down_step_the_problem_screens", up_and_down_step_the_problem_screens},
         {"the_debug_pages_list_the_system_the_link_and_the_problems", the_debug_pages_list_the_system_the_link_and_the_problems},
         {"the_debug_page_writes_its_lines", the_debug_page_writes_its_lines},
