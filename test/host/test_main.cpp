@@ -1334,6 +1334,43 @@ void fifo_sample_times_never_go_back()
 
 // The walk the owner recorded on the Sticky (HUD-060): 16 quarter turns clockwise, each held for 2
 // to 4 s while walking. Each shows once, in order, and none while walking before the first.
+// The turns a recorded walk (ms x y z in mg a line) shows, in order, with their times.
+std::vector<std::pair<int64_t, Orientation>> replay_walk(const std::string &name)
+{
+    std::ifstream file(g_fixtures + "/imu/" + name);
+    CHECK(file.good());
+    Settler settler;
+    Orientation shown = Orientation::Landscape;
+    std::vector<std::pair<int64_t, Orientation>> turns;
+    std::string line;
+    while (std::getline(file, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        int64_t ms = 0;
+        int x = 0, y = 0, z = 0;
+        std::istringstream(line) >> ms >> x >> y >> z;
+        const Orientation now = settler.feed(Reading{x / 1000.0F, y / 1000.0F, z / 1000.0F}, ms);
+        if (now != shown) turns.emplace_back(ms, now);
+        shown = now;
+    }
+    return turns;
+}
+
+// A second walk on the Sticky (HUD-060), the device often leaning far back: under 0.5 g in the
+// panel's plane, about 0.44 g, the turns at 400.5 s and 420.9 s showed 5 and 3.6 s late. Each shows
+// within about a second; the fast double turn at 427 s goes straight to its end.
+void a_walk_leaning_back_shows_each_turn_in_time()
+{
+    const auto turns = replay_walk("walk-leaning.txt");
+    using O = Orientation;
+    const O expected[] = {O::PortraitFlipped, O::LandscapeFlipped, O::Portrait, O::Landscape, O::PortraitFlipped,
+                          O::LandscapeFlipped, O::Portrait, O::Landscape, O::PortraitFlipped, O::LandscapeFlipped,
+                          O::Portrait, O::Landscape, O::PortraitFlipped, O::LandscapeFlipped, O::Portrait,
+                          O::LandscapeFlipped, O::Landscape};
+    CHECK(turns.size() == 17);
+    for (size_t i = 0; i < turns.size() && i < 17; ++i) CHECK(turns[i].second == expected[i]);
+    CHECK(turns.size() == 17 && turns[7].first < 402'000 && turns[14].first < 422'500);
+}
+
 void a_walk_with_turns_shows_each_turn_once()
 {
     std::ifstream file(g_fixtures + "/imu/walk.txt");
@@ -6108,6 +6145,7 @@ int main(int argc, char **argv)
         {"a_hand_still_turning_holds_the_turn_back", a_hand_still_turning_holds_the_turn_back},
         {"jolts_along_gravity_do_not_hold_the_turn_back", jolts_along_gravity_do_not_hold_the_turn_back},
         {"a_walk_with_turns_shows_each_turn_once", a_walk_with_turns_shows_each_turn_once},
+        {"a_walk_leaning_back_shows_each_turn_in_time", a_walk_leaning_back_shows_each_turn_in_time},
         {"fifo_samples_are_timed_at_the_sensors_rate", fifo_samples_are_timed_at_the_sensors_rate},
         {"fifo_sample_times_never_go_back", fifo_sample_times_never_go_back},
         {"a_hand_tremor_does_not_hold_the_turn_back", a_hand_tremor_does_not_hold_the_turn_back},
