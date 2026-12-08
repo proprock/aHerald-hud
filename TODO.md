@@ -520,7 +520,7 @@ and polling; and on battery with no saved network in reach.
      `-125MA` night with failing polls, so the 50 mA put on failing polls above is in doubt: some
      change after `50b6a92` (steps 8 and 9, HUD-049 to HUD-056) or the night's use draws more.
      From 100 % and untouched (owner), so 100 to 84 %, about 2.2 % an hour against 0.9 %.
-     Open: find the cause.
+     Open: find the cause with HUD-059's power log over a night on battery.
 
 - [ ] **HUD-056 — A long tap, and a swipe down for fresh data.**
   Asked by the owner on 2026-12-07: with the poll wait growing to 5 minutes while aHerald does not
