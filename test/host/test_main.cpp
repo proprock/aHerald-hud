@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <new>
 #include <functional>
 #include <sstream>
 #include <string>
@@ -4143,6 +4144,27 @@ void the_power_log_says_where_it_was_damaged()
     CHECK(std::string(PowerLog(store).cleared()) == "crc header");
 }
 
+// The stores live in memory the boot leaves alone (RTC_NOINIT_ATTR, EXT_RAM_NOINIT_ATTR), but a
+// C++ object there is still default-initialised at boot. A store with a constructor (PowerRow's
+// default member initialisers gave PowerStore one) has its rows zeroed at every start; on the
+// Sticky the pattern test found exactly PowerStore::rows zeroed after deep sleep (HUD-059).
+template <typename Store>
+bool default_initialisation_keeps(const char *)
+{
+    alignas(Store) static uint8_t bytes[sizeof(Store)];
+    fill_pattern(bytes, sizeof bytes);
+    new (bytes) Store;  // what the start does to a static object
+    return pattern_damage(bytes, sizeof bytes).bad_words == 0;
+}
+
+void a_boot_leaves_the_stores_as_they_were()
+{
+    CHECK(default_initialisation_keeps<PowerStore>("PowerStore"));
+    CHECK(default_initialisation_keeps<ProblemStore>("ProblemStore"));
+    CHECK(default_initialisation_keeps<EventHead>("EventHead"));
+    CHECK(default_initialisation_keeps<EventEntry>("EventEntry"));
+}
+
 // A pattern laid over RTC memory before deep sleep shows after it which bytes changed and what
 // they held (HUD-059).
 void a_pattern_shows_which_bytes_changed()
@@ -6250,6 +6272,7 @@ int main(int argc, char **argv)
         {"the_power_log_says_why_it_started_empty", the_power_log_says_why_it_started_empty},
         {"the_power_log_says_where_it_was_damaged", the_power_log_says_where_it_was_damaged},
         {"a_pattern_shows_which_bytes_changed", a_pattern_shows_which_bytes_changed},
+        {"a_boot_leaves_the_stores_as_they_were", a_boot_leaves_the_stores_as_they_were},
         {"a_power_period_counts_wakes_stillness_and_what_happened",
          a_power_period_counts_wakes_stillness_and_what_happened},
         {"the_problem_log_keeps_the_latest_through_restarts", the_problem_log_keeps_the_latest_through_restarts},
