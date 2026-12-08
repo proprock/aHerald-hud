@@ -1314,6 +1314,24 @@ void fifo_samples_are_timed_at_the_sensors_rate()
     CHECK(clock.stamp(3000, 0, 1) == 3000);
 }
 
+// A sensor a little faster than its nominal rate brings more samples than the reads' pace: their
+// times keep moving on, never back (HUD-060; on the Sticky 8 of 461 went 20 ms back).
+void fifo_sample_times_never_go_back()
+{
+    SampleClock clock(80);
+    int64_t last = -1;
+    bool forward = true;
+    for (int64_t r = 0; r < 50; ++r) {
+        const size_t count = r % 4 == 3 ? 2 : 1;  // 5 samples every 4 reads of 100 ms: 80 ms each
+        for (size_t i = 0; i < count; ++i) {
+            const int64_t at = clock.stamp(1000 + 100 * r - (r * 3), i, count);  // reads drift 3 ms
+            if (at <= last) forward = false;
+            last = at;
+        }
+    }
+    CHECK(forward);
+}
+
 // The walk the owner recorded on the Sticky (HUD-060): 16 quarter turns clockwise, each held for 2
 // to 4 s while walking. Each shows once, in order, and none while walking before the first.
 void a_walk_with_turns_shows_each_turn_once()
@@ -6091,6 +6109,7 @@ int main(int argc, char **argv)
         {"jolts_along_gravity_do_not_hold_the_turn_back", jolts_along_gravity_do_not_hold_the_turn_back},
         {"a_walk_with_turns_shows_each_turn_once", a_walk_with_turns_shows_each_turn_once},
         {"fifo_samples_are_timed_at_the_sensors_rate", fifo_samples_are_timed_at_the_sensors_rate},
+        {"fifo_sample_times_never_go_back", fifo_sample_times_never_go_back},
         {"a_hand_tremor_does_not_hold_the_turn_back", a_hand_tremor_does_not_hold_the_turn_back},
         {"lying_flat_keeps_what_is_shown_and_waits_for_nothing",
          lying_flat_keeps_what_is_shown_and_waits_for_nothing},
