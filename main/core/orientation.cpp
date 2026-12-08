@@ -204,11 +204,16 @@ int64_t SampleClock::stamp(int64_t now_ms, size_t index, size_t count)
 {
     const int64_t span = static_cast<int64_t>(count > 0 ? count - 1 : 0) * period_ms_;
     if (index == 0) {
-        // On from the last sample while that fits the read's time within a period or two; else
-        // counted back from the read.
-        const int64_t first = last_ + period_ms_;
-        const bool follows = have_last_ && first + span <= now_ms + period_ms_ && now_ms - (first + span) <= 2 * period_ms_;
-        first_ = follows ? first : now_ms - span;
+        // On from the last sample; held back to the read's time when running ahead of it by more
+        // than a period, but never before the last; counted back from the read after a gap.
+        int64_t first = last_ + period_ms_;
+        if (!have_last_ || now_ms - (first + span) > 2 * period_ms_) {
+            first = now_ms - span;
+        } else if (first + span > now_ms + period_ms_) {
+            first = now_ms + period_ms_ - span;
+        }
+        if (have_last_ && first <= last_) first = last_ + 1;
+        first_ = first;
     }
     const int64_t at = first_ + static_cast<int64_t>(index) * period_ms_;
     if (index + 1 == count) {
