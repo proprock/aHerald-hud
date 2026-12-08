@@ -607,6 +607,9 @@ extern "C" void app_main()
                 // SLEEPING SINCE is on the panel: sleep until a button or the cable, which restarts.
                 app::power_log_add(meter.take(app::now_ms(), power_reading(), true));
                 app::debug_milestone(std::string("sleep: ") + sleep_why);
+#if AHUD_RTC_PATTERN
+                app::debug_rtc_pattern();
+#endif
                 const esp_err_t slept = app::deep_sleep_start(hud::encode_resume({nav.page(), orientation}));
                 // Here only when it could not: stay awake, try again after the quiet minutes.
                 app::debug_problem("deep sleep", slept);

@@ -3,7 +3,10 @@
 #include <atomic>
 #include <mutex>
 
+#include <cstdio>
+
 #include "esp_attr.h"
+#include "esp_system.h"
 #include "model.h"
 
 namespace app {
@@ -52,12 +55,54 @@ hud::EventLog &events_locked()
 
 }  // namespace
 
+#if AHUD_RTC_PATTERN
+namespace {
+
+// After a deep sleep, what became of the pattern laid over the power log's place before it
+// (HUD-059), into the problem log and the debug log. Addresses are absolute.
+void check_pattern_locked()
+{
+    if (esp_reset_reason() != ESP_RST_DEEPSLEEP) return;
+    const auto base = reinterpret_cast<uintptr_t>(&s_power_store);
+    const hud::PatternDamage damage =
+        hud::pattern_damage(reinterpret_cast<const uint8_t *>(&s_power_store), sizeof s_power_store);
+    char line[64];
+    if (damage.bad_words == 0) {
+        std::snprintf(line, sizeof line, "rtc pattern: intact");
+    } else {
+        std::snprintf(line, sizeof line, "rtc: %u bad %08X-%08X", static_cast<unsigned>(damage.bad_words),
+                      static_cast<unsigned>(base + damage.runs.front().first),
+                      static_cast<unsigned>(base + damage.runs.back().last));
+    }
+    problems_locked().add(std::nullopt, now_ms(), line);
+#if AHUD_DEBUG_LOG
+    events_locked().add(std::nullopt, now_ms(), line);
+    for (const hud::PatternDamage::Run &run : damage.runs) {
+        std::snprintf(line, sizeof line, "rtc bad %08X-%08X found %04X", static_cast<unsigned>(base + run.first),
+                      static_cast<unsigned>(base + run.last), static_cast<unsigned>(run.found));
+        events_locked().add(std::nullopt, now_ms(), line);
+    }
+#endif
+}
+
+}  // namespace
+
+void debug_rtc_pattern()
+{
+    const std::lock_guard<std::mutex> hold(s_lock);
+    hud::fill_pattern(reinterpret_cast<uint8_t *>(&s_power_store), sizeof s_power_store);
+}
+#endif
+
 void debug_log_open()
 {
     const std::lock_guard<std::mutex> hold(s_lock);
     problems_locked();
 #if AHUD_DEBUG_LOG
     events_locked();
+#endif
+#if AHUD_RTC_PATTERN
+    check_pattern_locked();
 #endif
     // Why the power log started empty, if it did, next to the start it belongs to: a power loss
     // gives "magic", a store damaged over deep sleep "crc" and where (HUD-059). At most 38

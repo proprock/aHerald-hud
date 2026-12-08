@@ -49,6 +49,12 @@ hud::EventPage debug_events(uint64_t from);
 #define AHUD_EVENT(...) ((void)0)
 #endif
 
+#if AHUD_RTC_PATTERN
+// Lays the pattern over the power log's place right before deep sleep (HUD-059); the next boot
+// reports what changed.
+void debug_rtc_pattern();
+#endif
+
 // The power log's rows.
 void power_log_add(const hud::PowerRow &row);
 std::vector<hud::PowerRow> power_log_rows();

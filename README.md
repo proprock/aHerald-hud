@@ -250,6 +250,9 @@ stays in landscape.
   offer it, so `--hud-log` says the firmware is too old.
   Adding `-DAHUD_IMU_TRACE=ON` also writes every accelerometer sample (about 4.5 minutes fit),
   for tuning the turn detection (HUD-060).
+  `-DAHUD_RTC_PATTERN=ON` lays 16-bit words counting up over the power log's place before deep sleep
+  and writes after the wake which bytes changed (`rtc: N bad ADDR-ADDR`, each run in the debug
+  log); it wipes the power log at each sleep, so it is for that test only (HUD-059).
 
 ## Install
 

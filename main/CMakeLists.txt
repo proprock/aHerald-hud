@@ -134,6 +134,16 @@ else()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_IMU_TRACE=0)
 endif()
 
+# `idf.py -DAHUD_RTC_PATTERN=ON build` lays a pattern over the power log's place in RTC memory before
+# deep sleep and reports after the wake which bytes changed (HUD-059). It wipes the power log at
+# each sleep, so it is for that test only.
+option(AHUD_RTC_PATTERN "Check RTC memory across deep sleep with a pattern" OFF)
+if(AHUD_RTC_PATTERN)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_RTC_PATTERN=1)
+else()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_RTC_PATTERN=0)
+endif()
+
 # The mascot images (HUD-004): made at build time from their high-resolution sources.
 set(AHUD_MASCOT_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/mascots_data.h")
 file(GLOB AHUD_MASCOT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../assets/mascots/*.pgm")

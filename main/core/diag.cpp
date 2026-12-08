@@ -370,11 +370,40 @@ std::vector<std::string> diag_records(const DiagInput &input)
     return records;
 }
 
-void fill_pattern(uint8_t *, size_t) {}
+namespace {
 
-PatternDamage pattern_damage(const uint8_t *, size_t)
+uint16_t pattern_word(size_t index)
 {
-    return {};
+    return static_cast<uint16_t>(index + 1);
+}
+
+}  // namespace
+
+void fill_pattern(uint8_t *bytes, size_t size)
+{
+    for (size_t i = 0; i + 1 < size; i += 2) {
+        const uint16_t word = pattern_word(i / 2);
+        bytes[i] = static_cast<uint8_t>(word & 0xFF);
+        bytes[i + 1] = static_cast<uint8_t>(word >> 8);
+    }
+}
+
+PatternDamage pattern_damage(const uint8_t *bytes, size_t size)
+{
+    PatternDamage damage;
+    bool in_run = false;
+    for (size_t i = 0; i + 1 < size; i += 2) {
+        const uint16_t found = static_cast<uint16_t>(bytes[i] | (bytes[i + 1] << 8));
+        if (found == pattern_word(i / 2)) {
+            in_run = false;
+            continue;
+        }
+        ++damage.bad_words;
+        if (!in_run) damage.runs.push_back({i, i + 1, found});
+        damage.runs.back().last = i + 1;
+        in_run = true;
+    }
+    return damage;
 }
 
 }  // namespace hud
