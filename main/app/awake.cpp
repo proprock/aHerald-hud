@@ -1,6 +1,10 @@
 #include "awake.h"
 
+#include <atomic>
+
 #include "driver/gpio.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
 #include "esp_pm.h"
 #include "pin_config.h"
 #include "sdkconfig.h"
@@ -16,7 +20,39 @@ esp_pm_lock_handle_t s_pace = nullptr;  // pace_fast()'s
 bool s_pace_held = false;
 #endif
 
+// How long Awake held the CPU since boot, for the power log (HUD-059): the time from the outer
+// hold's start to its end.
+portMUX_TYPE s_held_mux = portMUX_INITIALIZER_UNLOCKED;
+int s_held_depth = 0;
+int64_t s_held_since_us = 0;
+int64_t s_held_us = 0;
+
+void held_begin()
+{
+    const int64_t now = esp_timer_get_time();
+    portENTER_CRITICAL(&s_held_mux);
+    if (s_held_depth++ == 0) s_held_since_us = now;
+    portEXIT_CRITICAL(&s_held_mux);
+}
+
+void held_end()
+{
+    const int64_t now = esp_timer_get_time();
+    portENTER_CRITICAL(&s_held_mux);
+    if (s_held_depth > 0 && --s_held_depth == 0) s_held_us += now - s_held_since_us;
+    portEXIT_CRITICAL(&s_held_mux);
+}
+
 }  // namespace
+
+int64_t awake_held_ms()
+{
+    const int64_t now = esp_timer_get_time();
+    portENTER_CRITICAL(&s_held_mux);
+    const int64_t held = s_held_us + (s_held_depth > 0 ? now - s_held_since_us : 0);
+    portEXIT_CRITICAL(&s_held_mux);
+    return held / 1000;
+}
 
 esp_err_t awake_init()
 {
@@ -51,6 +87,7 @@ esp_err_t keep_outputs_in_sleep()
 
 Awake::Awake()
 {
+    held_begin();
 #if CONFIG_PM_ENABLE
     if (s_lock != nullptr) esp_pm_lock_acquire(s_lock);
 #endif
@@ -61,6 +98,7 @@ Awake::~Awake()
 #if CONFIG_PM_ENABLE
     if (s_lock != nullptr) esp_pm_lock_release(s_lock);
 #endif
+    held_end();
 }
 
 FastClock::FastClock()

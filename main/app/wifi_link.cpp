@@ -56,11 +56,29 @@ Ask s_ask = Ask::None;
 std::string s_ask_ssid;
 std::optional<std::string> s_ask_psk;  // typed; none: the saved one, or an open network
 bool s_answered = false;
+#if AHUD_DEBUG_LOG
+// When the link was lost or first sought, for the debug log's "after N s"; -1 while joined.
+int64_t s_searching_since = -1;
+// The last loss of a joined network, from the event task: its reason (0: none waits) and signal.
+std::atomic<int> s_lost_reason{0};
+std::atomic<int> s_lost_rssi{0};
+#endif
 WifiReply s_answer;
 
-void on_event(void *, esp_event_base_t base, int32_t id, void *)
+void on_event(void *, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        // For the debug log, which the Wi-Fi task writes: the radio's reason code, never the
+        // network's name (HUD-059). The event task's stack is small.
+#if AHUD_DEBUG_LOG
+        const auto *gone = static_cast<const wifi_event_sta_disconnected_t *>(data);
+        if ((xEventGroupGetBits(s_events) & kConnected) != 0 && gone != nullptr) {
+            s_lost_reason.store(gone->reason);
+            s_lost_rssi.store(gone->rssi);
+        }
+#else
+        (void)data;
+#endif
         xEventGroupClearBits(s_events, kConnected);
         xEventGroupSetBits(s_events, kDropped);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
@@ -146,6 +164,7 @@ bool poll_once()
     const std::string authorization = "Bearer " + s_token;
     esp_http_client_set_header(client, "Authorization", authorization.c_str());
     const esp_err_t opened = esp_http_client_open(client, 0);
+    [[maybe_unused]] const int64_t asked = now_ms();
     if (opened != ESP_OK) debug_problem("poll open", opened);
     if (opened == ESP_OK) {
         esp_http_client_fetch_headers(client);
@@ -174,6 +193,9 @@ bool poll_once()
             debug_problem("poll: HTTP " + std::to_string(status));
         }
     }
+    // Each poll into the debug log (HUD-059): its HTTP status and time, never the URL.
+    AHUD_EVENT("poll: " + (opened == ESP_OK ? std::to_string(esp_http_client_get_status_code(client)) : "no answer") +
+                " in " + std::to_string(now_ms() - asked) + " ms");
     esp_http_client_cleanup(client);
     return answered;
 }
@@ -191,6 +213,7 @@ std::vector<hud::Heard> scan()
     std::vector<wifi_ap_record_t> records(count);
     if (esp_wifi_scan_get_ap_records(&count, records.data()) != ESP_OK) count = 0;
     esp_wifi_clear_ap_list();
+    AHUD_EVENT("wifi scan: " + std::to_string(count) + " heard");
     for (uint16_t i = 0; i < count; ++i) {
         heard.push_back({reinterpret_cast<const char *>(records[i].ssid), records[i].rssi,
                          records[i].authmode == WIFI_AUTH_OPEN});
@@ -228,7 +251,19 @@ bool join_one()
     const hud::Networks networks = networks_copy();
     if (networks.list.empty()) return false;
     for (const hud::Network &network : hud::choose(networks, scan())) {
-        if (!join(network)) continue;
+        [[maybe_unused]] const int64_t trying = now_ms();
+        if (!join(network)) {
+            AHUD_EVENT("wifi join failed after " + std::to_string((now_ms() - trying) / 1000) + " s");
+            continue;
+        }
+#if AHUD_DEBUG_LOG
+        const std::optional<int> rssi = wifi_link_rssi();
+        AHUD_EVENT("wifi joined: " + (rssi ? std::to_string(*rssi) + " dBm" : std::string("? dBm")) +
+                   (s_searching_since >= 0
+                        ? " after " + std::to_string((now_ms() - s_searching_since) / 1000) + " s"
+                        : std::string()));
+        s_searching_since = -1;
+#endif
         s_url = network.url;
         set_joined(network.ssid);
         networks_mark_used(network.ssid);
@@ -303,8 +338,17 @@ void task(void *)
             polls.on_refresh();
             failures = 0;
         }
+#if AHUD_DEBUG_LOG
+        if (const int reason = s_lost_reason.exchange(0); reason != 0) {
+            AHUD_EVENT("wifi lost: reason " + std::to_string(reason) + ", " + std::to_string(s_lost_rssi.load()) +
+                       " dBm");
+        }
+#endif
         if ((xEventGroupGetBits(s_events) & kConnected) == 0) {
             set_joined("");
+#if AHUD_DEBUG_LOG
+            if (s_searching_since < 0) s_searching_since = now_ms();
+#endif
             if (networks_copy().list.empty()) {
                 // Started for the Wi-Fi screen with nothing saved: only its requests wake it.
                 xEventGroupWaitBits(s_events, kRequest, pdFALSE, pdFALSE, portMAX_DELAY);
@@ -324,7 +368,9 @@ void task(void *)
         if (model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty() &&
             !s_token.empty()) {
             // A network joined from the device before aHerald was provisioned over USB: no poll.
-            polls.on_poll(poll_once());
+            const bool answered = poll_once();
+            polls.on_poll(answered);
+            power_count_poll(answered);  // the power log's count (HUD-059)
         }
         bool external = true;
         sticky_charger_read(external);

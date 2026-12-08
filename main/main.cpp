@@ -85,6 +85,22 @@ const char *reset_name(esp_reset_reason_t reason)
     }
 }
 
+// Why the device last started, in the diagnostics' words (HUD-059).
+const char *reset_code(esp_reset_reason_t reason)
+{
+    switch (reason) {
+    case ESP_RST_POWERON: return "power_on";
+    case ESP_RST_SW: return "software";
+    case ESP_RST_PANIC: return "panic";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "watchdog";
+    case ESP_RST_DEEPSLEEP: return "deep_sleep";
+    case ESP_RST_BROWNOUT: return "brownout";
+    default: return "other";
+    }
+}
+
 // What the debug pages show (HUD-046), read as one is drawn: never a secret or snapshot content.
 void fill_debug(hud::DebugInfo &info, const char *cause, const hud::Power &power, const std::string &run)
 {
@@ -180,6 +196,7 @@ std::optional<hud::Button> button_of(AppEvent event)
     case AppEvent::WeatherReady:
     case AppEvent::WifiReady:
     case AppEvent::Cable:
+    case AppEvent::Diag:
     case AppEvent::Show: break;
     }
     return std::nullopt;
@@ -199,6 +216,7 @@ const char *event_name(AppEvent event)
     case AppEvent::Show: return "show";
     case AppEvent::WifiReady: return "wifi";
     case AppEvent::Cable: return "cable";
+    case AppEvent::Diag: return "diag";
     }
     return "?";
 }
@@ -295,6 +313,10 @@ bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll)
 extern "C" void app_main()
 {
     ESP_LOGI(kTag, "aHerald HUD %s", AHUD_FIRMWARE_VERSION);
+    // The kept logs first, so this boot is counted before anything is logged (HUD-059).
+    app::debug_log_open();
+    app::debug_milestone(std::string("start: ") + reset_code(esp_reset_reason()) + " " +
+                         app::deep_sleep_wake_source());
     ESP_ERROR_CHECK(board_init());
     ESP_ERROR_CHECK(app::settings_init());
     optional("SHT40", sticky_sht40_init(board_sensor_i2c_bus()));
@@ -391,6 +413,9 @@ extern "C" void app_main()
     hud::Orientation orientation = resume ? resume->orientation : hud::Orientation::Landscape;
     hud::Settler settler(orientation);
     hud::Pace pace;  // the CPU's clock by motion (HUD-043)
+    // For the debug log (HUD-059): why the device goes to sleep, and the link it last logged.
+    const char *sleep_why = "";
+    [[maybe_unused]] std::optional<hud::Transport> transport_logged;
 #if AHUD_POWER_PROBE
     hud::PowerProbe probe;  // the draw of touch, SD and accelerometer (HUD-043 steps 8 and 9)
     bool touch_asleep = false;
@@ -414,6 +439,27 @@ extern "C" void app_main()
     hud::SleepRule sleep_rule;
     sleep_rule.input(app::now_ms());
     TickType_t drawn = xTaskGetTickCount();
+    // The power log's period (HUD-059): read when it closes, and once more before deep sleep.
+    hud::PowerMeter meter(app::now_ms());
+    const auto power_reading = [&]() {
+        hud::PowerReading reading;
+        reading.utc = device.clock.utc(app::now_ms());
+        reading.ma = app::battery_current_ma();
+        reading.mah = app::battery_remaining_mah();
+        reading.mv = app::battery_voltage_mv();
+        reading.percent = app::battery_percent();
+        bool external = power_shown.external;
+        sticky_charger_read(external);
+        reading.external = external;
+        reading.charging = power_shown.charging;
+        reading.rssi = app::wifi_link_rssi();
+        reading.totals.held_ms = app::awake_held_ms();
+        app::power_polls(reading.totals.polls, reading.totals.failed);
+        reading.totals.touch = app::touch_interrupts();
+        reading.totals.full = static_cast<uint32_t>(full_refreshes);
+        reading.totals.partial = static_cast<uint32_t>(partial_refreshes);
+        return reading;
+    };
     // Why the next draw happens, for the measurement build (HUD-008).
     const char *cause = "boot";
     while (true) {
@@ -461,6 +507,12 @@ extern "C" void app_main()
 #endif
                 hud::render(frame, state, nav.view(state), transport, app::now_ms(), power_shown,
                             device);
+                if (transport != transport_logged) {
+                    transport_logged = transport;
+                    AHUD_EVENT(std::string("link: ") + (transport == hud::Transport::Usb    ? "usb"
+                                                              : transport == hud::Transport::WiFi ? "wifi"
+                                                                                                  : "none"));
+                }
 #if AHUD_MEASURE
                 t_rendered = esp_timer_get_time();
 #endif
@@ -487,6 +539,7 @@ extern "C" void app_main()
                 // No light sleep from the first byte to standby: on battery it cut refreshes short
                 // during the BUSY wait and left the panel grey (HUD-043).
                 const app::Awake awake;
+                [[maybe_unused]] const int64_t refresh_start = esp_timer_get_time();
                 esp_err_t result = ESP_OK;
                 if (plan.kind == hud::Refresh::Full) {
                     result = plan.grey ? sticky_display_refresh() : sticky_display_refresh_monochrome();
@@ -501,6 +554,11 @@ extern "C" void app_main()
                         std::memcpy(upright_shown, upright, frame_size);
                     });
                     orientation_shown = orientation;
+                    AHUD_EVENT(std::string("refresh ") +
+                                     (plan.kind == hud::Refresh::Full ? "full" : "partial") +
+                                     (plan.grey ? " grey " : " ") +
+                                     std::to_string((esp_timer_get_time() - refresh_start) / 1000) + " ms (" +
+                                     cause + ")");
                 } else {
                     ESP_LOGE(kTag, "refresh failed: %s", esp_err_to_name(result));
                     app::debug_problem("panel refresh", result);
@@ -538,6 +596,7 @@ extern "C" void app_main()
             }
             if (device.off) {
                 // OFF SINCE is on the panel: the board lets its power go (HUD-049).
+                app::debug_milestone("off: by hand");
                 const esp_err_t off = app::power_off();
                 app::debug_problem("power off", off);
                 device.off = false;
@@ -546,6 +605,11 @@ extern "C" void app_main()
             }
             if (device.asleep) {
                 // SLEEPING SINCE is on the panel: sleep until a button or the cable, which restarts.
+                app::power_log_add(meter.take(app::now_ms(), power_reading(), true));
+                app::debug_milestone(std::string("sleep: ") + sleep_why);
+#if AHUD_RTC_PATTERN
+                app::debug_rtc_pattern();
+#endif
                 const esp_err_t slept = app::deep_sleep_start(hud::encode_resume({nav.page(), orientation}));
                 // Here only when it could not: stay awake, try again after the quiet minutes.
                 app::debug_problem("deep sleep", slept);
@@ -574,14 +638,16 @@ extern "C" void app_main()
         sticky_charger_read(on_cable);
         // 40 MHz only while the device lies still on battery (HUD-043).
         app::pace_fast(!pace.slow(on_cable, app::now_ms()));
+        // Active or still, into the debug log (HUD-059).
+        const std::string pace_change = pace.take_change(on_cable, app::now_ms());
+        if (!pace_change.empty()) AHUD_EVENT(pace_change);
 #if AHUD_POWER_PROBE
         {
             // The probe build turns through its variants on battery, 4 minutes each; the touch
             // panel sleeps in its period only while the device lies still (HUD-043 steps 8, 9).
             const int64_t now = app::now_ms();
             const bool active = !pace.slow(on_cable, now);
-            if (const std::string change = pace.take_change(on_cable, now); !change.empty())
-                app::debug_problem(change);
+            if (!pace_change.empty()) app::debug_problem(pace_change);
             const hud::ProbeVariant variant =
                 probe.update(now, on_cable, app::battery_current_ma(), app::touch_interrupts(), active);
             const bool sleep_touch = variant == hud::ProbeVariant::TouchOff && !active;
@@ -600,6 +666,11 @@ extern "C" void app_main()
             if (const std::string cycle = probe.take_cycle(); !cycle.empty()) app::debug_problem(cycle);
         }
 #endif
+        // The power log: this wake, whether the device lies still until the next, and the row
+        // when its period is over (HUD-059).
+        app::debug_clock(device.clock.utc(app::now_ms()));
+        meter.pass(app::now_ms(), pace.slow(on_cable, app::now_ms()));
+        if (meter.due(app::now_ms())) app::power_log_add(meter.take(app::now_ms(), power_reading()));
         const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending(), pace.slow(on_cable, app::now_ms()));
         if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
         TickType_t wait = imu ? pdMS_TO_TICKS(turn_poll) : kRedraw;
@@ -611,6 +682,7 @@ extern "C" void app_main()
         if (app_event_wait(event, wait)) {
             draw = true;
             cause = event_name(event);
+            if (event != AppEvent::DataChanged) AHUD_EVENT(std::string("event: ") + cause);
             if (event == AppEvent::DataChanged) {
                 app_event_drop_data_changes();
                 sync_clock(device);
@@ -671,6 +743,7 @@ extern "C" void app_main()
             // SLEEP or POWER OFF confirmed on Settings: the status bar says so, then it acts (HUD-049).
             if (action == hud::Action::Sleep) {
                 device.asleep = true;
+                sleep_why = "by hand";
                 cause = "sleep";
             }
             if (action == hud::Action::PowerOff) {
@@ -707,6 +780,33 @@ extern "C" void app_main()
                     device.provisioned = !app::networks_copy().list.empty();
                 }
             }
+            if (event == AppEvent::Diag) {
+                if (const uint32_t id = app::usb_link_take_diag()) {
+                    // The diagnostics over USB (HUD-059): never a secret or snapshot content.
+                    hud::DiagInput input;
+                    input.id = id;
+                    input.fw = AHUD_FIRMWARE_VERSION;
+                    input.reset = reset_code(esp_reset_reason());
+                    input.local_ms = app::now_ms();
+                    const auto now_utc = device.clock.utc(input.local_ms);
+                    const std::string run = hud::battery_run_line(
+                        battery_run, now_utc.value_or(battery_run ? battery_run->start_utc : 0),
+                        battery_run && !battery_run->end_utc ? app::battery_remaining_mah() : std::nullopt);
+                    fill_debug(input.info, cause, power_shown, run);
+                    input.info.full_refreshes = full_refreshes;
+                    input.info.partial_refreshes = partial_refreshes;
+                    app::model_read([&](const hud::HudState &, hud::Transport transport) {
+                        input.link = transport == hud::Transport::Usb    ? "usb"
+                                     : transport == hud::Transport::WiFi ? "wifi"
+                                                                         : "none";
+                    });
+                    input.token = device.token_set;
+                    app::debug_problems_sent(input.problems, input.problems_total);
+                    input.rows = app::power_log_rows();
+                    for (const std::string &record : hud::diag_records(input))
+                        app::usb_link_send(hud::make_frame(record));
+                }
+            }
             hud::ShowRequest show;
             if (event == AppEvent::Show && app::usb_link_take_show(show)) {
                 if (show.page) nav.show(*show.page);
@@ -726,7 +826,12 @@ extern "C" void app_main()
         StickyImuState reading;
         if (imu && sticky_imu_get_state(reading) == ESP_OK && reading.valid) {
             const hud::Reading g{reading.acceleration_x_g, reading.acceleration_y_g, reading.acceleration_z_g};
-            sensed = settler.feed(g, app::now_ms());
+            // Every sample since the last pass, which the turn detection smooths (HUD-060).
+            StickyImuSample samples[64];
+            const size_t taken = sticky_imu_take_samples(samples, 64);
+            for (size_t i = 0; i < taken; ++i) {
+                sensed = settler.feed(hud::Reading{samples[i].x_g, samples[i].y_g, samples[i].z_g}, samples[i].ms);
+            }
             pace.feed(g, app::now_ms());
             const hud::Orientation turned = hud::shown_orientation(held, sensed);
             if (turned != orientation) {
@@ -789,6 +894,7 @@ extern "C" void app_main()
         });
         if (sleep_due && !device.asleep) {
             device.asleep = true;
+            sleep_why = "out of reach";
             draw = true;
             cause = "sleep";
         }

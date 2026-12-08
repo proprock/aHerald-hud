@@ -4,6 +4,8 @@
 // panel refresh with its BUSY wait, and a beep, whose LEDC clock stops in light sleep. Without
 // power management (CONFIG_PM_ENABLE unset) it does nothing.
 
+#include <cstdint>
+
 #include "esp_err.h"
 
 namespace app {
@@ -26,6 +28,9 @@ public:
     Awake(const Awake &) = delete;
     Awake &operator=(const Awake &) = delete;
 };
+
+// How long Awake held the CPU since boot, in milliseconds (HUD-059).
+int64_t awake_held_ms();
 
 // Holds the APB clock at 80 MHz while it lives, for a beep: the LEDC counts from APB, which follows
 // the CPU down to 40 MHz when nothing holds it (HUD-043). Holds nest.

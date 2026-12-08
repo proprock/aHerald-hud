@@ -16,6 +16,9 @@ esp_err_t usb_link_start();
 // The latest request to show a page (HUD-019), once; false when none waits.
 bool usb_link_take_show(hud::ShowRequest &request);
 
+// The latest request for the diagnostics (HUD-059), once: its id; 0 when none waits.
+uint32_t usb_link_take_diag();
+
 // Sends one frame line to the host; safe from any task (the UART driver writes a line whole).
 void usb_link_send(const std::string &line);
 

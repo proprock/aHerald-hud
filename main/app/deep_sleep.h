@@ -24,6 +24,9 @@ std::optional<uint32_t> deep_sleep_resume();
 // cable powers it), having held its power again.
 esp_err_t power_off();
 
+// What woke the device from deep sleep, in the debug log's words (HUD-059): "up", "down", "ok",
+// "cable", or "none" after any other start.
+const char *deep_sleep_wake_source();
 // After a wake by a button: waits, at most a few seconds, until no button is down, so the press
 // that woke the device only wakes it. Call before the buttons start.
 void deep_sleep_wait_released();

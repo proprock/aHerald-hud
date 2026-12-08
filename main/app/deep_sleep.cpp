@@ -103,6 +103,19 @@ std::optional<uint32_t> deep_sleep_resume()
     return word;
 }
 
+const char *deep_sleep_wake_source()
+{
+    const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+    if (cause == ESP_SLEEP_WAKEUP_EXT0) return "cable";
+    if (cause != ESP_SLEEP_WAKEUP_EXT1) return "none";
+    const uint64_t pins = esp_sleep_get_ext1_wakeup_status();
+    const char *names[] = {"up", "down", "ok"};
+    for (size_t i = 0; i < sizeof kButtons / sizeof kButtons[0]; ++i) {
+        if ((pins & (1ULL << kButtons[i])) != 0) return names[i];
+    }
+    return "button";
+}
+
 void deep_sleep_wait_released()
 {
     if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT1) return;

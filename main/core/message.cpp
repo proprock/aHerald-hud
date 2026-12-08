@@ -222,6 +222,30 @@ Message parse_message(std::string_view json)
     if (const cJSON *show = cJSON_GetObjectItemCaseSensitive(root.get(), "show")) {
         return parse_show(root.get(), show);
     }
+    // Diagnostics over USB (HUD-059, aHerald's AH-367): a whole id and nothing else.
+    if (const cJSON *diag = cJSON_GetObjectItemCaseSensitive(root.get(), "diag")) {
+        int64_t id = 0;
+        if (cJSON_GetArraySize(root.get()) == 1 && cJSON_IsObject(diag) && cJSON_GetArraySize(diag) == 1 &&
+            read_int(diag, "id", id) && id >= 1 && id <= 0xFFFFFFFF) {
+            message.kind = Kind::Diag;
+            message.diag_id = static_cast<uint32_t>(id);
+        }
+        return message;
+    }
+    // A page of the debug log (HUD-059): a whole id, a whole first number and nothing else.
+    if (const cJSON *log = cJSON_GetObjectItemCaseSensitive(root.get(), "log")) {
+        int64_t id = 0;
+        const cJSON *from = cJSON_GetObjectItemCaseSensitive(log, "from");
+        if (cJSON_GetArraySize(root.get()) == 1 && cJSON_IsObject(log) && cJSON_GetArraySize(log) == 2 &&
+            read_int(log, "id", id) && id >= 1 && id <= 0xFFFFFFFF && cJSON_IsNumber(from) &&
+            from->valuedouble >= 0 && from->valuedouble <= 9007199254740991.0 &&
+            from->valuedouble == static_cast<double>(static_cast<uint64_t>(from->valuedouble))) {
+            message.kind = Kind::Log;
+            message.diag_id = static_cast<uint32_t>(id);
+            message.log_from = static_cast<uint64_t>(from->valuedouble);
+        }
+        return message;
+    }
     if (cJSON_GetObjectItemCaseSensitive(root.get(), "shot") != nullptr) {
         int64_t id = 0;
         if (cJSON_GetArraySize(root.get()) == 1 && read_int(root.get(), "shot", id) && id >= 1 &&

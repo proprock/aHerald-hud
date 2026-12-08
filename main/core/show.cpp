@@ -11,10 +11,13 @@ struct Named {
     const char *name;
 };
 
+// The first name of a page is the one the answer gives (HUD-062: the quota page is "usage", as
+// aHerald's AH-368 calls it; "quota" from an older aHerald still finds it).
 constexpr Named kPageNames[] = {
     {Page::Home, "home"},         {Page::Dashboard, "dashboard"}, {Page::Agent, "agent"},
-    {Page::Quota, "quota"},       {Page::Sessions, "sessions"},   {Page::Clock, "clock"},
+    {Page::Quota, "usage"},       {Page::Sessions, "sessions"},   {Page::Clock, "clock"},
     {Page::Weather, "weather"},   {Page::Settings, "settings"},   {Page::About, "about"},
+    {Page::Quota, "quota"},
 };
 
 const char *orientation_name(Orientation orientation)

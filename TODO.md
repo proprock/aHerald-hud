@@ -613,6 +613,78 @@ and polling; and on battery with no saved network in reach.
   SLEEP for about an hour (owner, 2026-12-06): `LAST 1H26M -17MAH -12MA` over the whole battery
   run, the sleep and the time awake around it; at most 12 mA on average (see HUD-044).
 
+- [ ] **HUD-059 — Diagnostics over USB: a power log and a kept problem log.**
+  Agreed by the owner on 2026-12-08, after a night on battery drew `-168MA` against `-73MA`
+  (HUD-043) with About too short-sighted to say why: detailed logs covering 8 to 12 hours at least,
+  up to 24, kept in RTC memory (through deep sleep and restarts, not a power loss), read over USB
+  through a protocol request (aHerald's AH-367, `docs/hud-protocol.md` Diagnostics), not over Wi-Fi.
+  - Power log: a row every 5 minutes, 288 rows, written on a wake the device has anyway: time,
+    minutes since boot, the gauge's average current, remaining capacity and voltage, the charge, %
+    of the period lying still and held awake (`app::Awake`), the display loop's wakes, full and
+    partial refreshes, polls answered and failed, touch interrupts, RSSI; marks for the first row
+    after a start and the last before deep sleep, so a sleep's draw shows as the capacity across the
+    gap. `hud::PowerLog`, `hud::PowerMeter` in `main/core/diag.*`.
+  - Problem log: the last 20 problems in RTC memory with Unix time and time since their boot
+    (`hud::ProblemLog`), shown on LOG as before; EARLIER for one from an earlier boot without a time.
+  - `{"diag":{"id":N}}` over USB, answered by the display loop in parts of at most 3800 bytes
+    (`hud::diag_records`), checked against aHerald's fixture; `"diag"` in the hello's caps.
+  - Agreed by the owner on 2026-12-08 as a split: RTC memory keeps the power log and the problems,
+    with starts ("start: <reset> <wake source>") and sleeps ("sleep: by hand", "sleep: out of
+    reach", "off: by hand") in the same ring; a debug log of about 3400 events (256 KB) in PSRAM
+    left alone at boot (`hud::EventLog`, `.ext_ram_noinit`), kept through a software restart or a
+    panic but not deep sleep, read with `{"log":{"id","from"}}` page by page (`hud::log_records`,
+    up to 320 events a page) and aHerald's `--hud-log`: Wi-Fi scans, joins, failed joins and losses
+    with the reason code, each poll's status and time, each refresh's kind, time and cause, the
+    link shown, active and still, every button, touch, cable and USB request event, problems.
+  - Asked by the owner on 2026-12-08: the debug log is a build option, `-DAHUD_DEBUG_LOG=ON`, off by
+    default and so in releases: every event point is compiled out (`AHUD_EVENT(...)` does not even
+    evaluate its argument), no PSRAM is set aside, and the hello leaves out "log". The power log and
+    the problem log with starts and sleeps stay in every build. CI builds both ways.
+  - Depends on aHerald AH-367 for the command line.
+  Acceptance: host tests for the stores (through a restart, damaged, full), the period's counts,
+  the problem log's times, the answer against the fixture and split over parts, the request's
+  parsing; `idf.py build` (RTC slow memory 7908 of 8192 bytes). Hand check on the Sticky with
+  aHerald from AH-367: (1) `aherald --hud-diag` on the cable writes a document with the firmware's
+  version and rows every 5 minutes; (2) after a night on battery the rows cover the night; (3) after
+  deep sleep and a button wake the rows before the sleep are kept, the last marked 16 and the next
+  8, and the capacity across the gap gives the sleep's draw; (4) a problem logged before a restart
+  still shows on LOG after it; (5) the LOG screens and SYSTEM look as before; (6) `aherald --hud-log`
+  on the cable writes the events since the start, numbered without gaps, `--since` reads on from the
+  given number, and a software restart or a panic keeps them (a reset by the EN line, reported as
+  `power_on`, powers the chip down and clears RTC memory and PSRAM alike); (7) after a deep sleep LOG shows
+  "sleep: out of reach" or "sleep: by hand" and then "start: deep_sleep up" (or the button or
+  cable that woke it).
+  Hand results for the debug log (2026-12-08, firmware `0.35.8+c8e8b10`, aHerald `0.28.5+6af804a`,
+  macOS, USB, on the cable): (6) `aherald --hud-log` wrote 17, then 18 and 20 events numbered from 1
+  without gaps (start, link, refreshes with their times and causes, Wi-Fi scan, join at -75 dBm after
+  4 s, a failed poll while aHerald was stopped, diag requests); `--since 18` read on from 18; the
+  first `--hud-log` right after flashing and starting aHerald timed out once, unexplained, and every
+  later one answered. A hard reset through the port's RTS gave `power_on` and cleared the problem
+  ring and the debug log, as the EN line powers the chip down. Opening the port on macOS did not
+  reset the board this time. Open: (2), (3), (4), (7), and (6)'s software restart.
+  Hand results (2026-12-08, firmware `0.35.8+fdcc9a1`, aHerald `0.28.5+c6ac335`, macOS, on the
+  cable): (1) `aherald --hud-diag` answered with `fw` `0.35.8+fdcc9a1`; its first row after 5 minutes
+  `[1796713131,300,13,0,6289,3942,84,0,5,2847,4,8,0,0,8,-80]` (start, cable and joined marks, still 0
+  and about 2850 wakes as the cable's 100 ms turn reading gives, no polls while USB is fresh, held 5 %);
+  (5) SYSTEM and LOG by screenshot as before, the empty LOG reading NONE. Seen: one restart reported
+  as `power_on` about a minute after flashing and starting aHerald, cause unknown. Open: (2), (3), (4).
+  Hand results for deep sleep (2026-12-08, aHerald `0.28.5+6af804a`, Linux, USB, sleeps on battery,
+  woken by a button or the cable): (7) LOG and the problem log showed `sleep: out of reach` then
+  `start: deep_sleep up` and `start: deep_sleep ok` (firmware `0.35.8+b4fcea2`), `sleep: by hand`
+  then `start: deep_sleep cable` (`0.35.8+b4fcea2`, `+e739efb`). (3) failed until `b14d87e`: after
+  each sleep the power log came back empty while the problem log beside it in RTC memory was kept;
+  `e739efb` reported `power log cleared: crc` (magic kept), and a pattern of counting 16-bit words
+  laid over the store before sleep (`AHUD_RTC_PATTERN`, owner's proposal, `0.35.8+9767cdf`) came
+  back with exactly `PowerStore::rows` zeroed (3456 words, 0x5000000C to 0x50001B0B). Cause:
+  PowerRow's default member initialisers gave the store a constructor, which the start runs on
+  the static object despite `RTC_NOINIT_ATTR`; fixed in `b14d87e` with a host test and
+  `static_assert`s. On `0.35.8+b14d87e` the rows before a 2 min 19 s sleep were kept, the last
+  `[1796728511,480,16,-484,6205,3919,83,0,6,2118,0,14,0,0,52,0]` marked 16, and no `power log
+  cleared` after it. Seen: a 31-minute sleep with a cable wake drew about 4 mAh (`LAST 31M -4MAH
+  -8MA`, about 8 mA, the summary of the battery run). Open: (3)'s first row after the wake marked 8
+  and the sleep's draw from the rows across a sleep of 30 minutes or more; (2), (4), and (6)'s
+  software restart.
+
 - [ ] **HUD-045 — Keep the battery between 60 and 80 % on the cable (eco charge).**
   Asked by the owner on 2026-12-05: the Sticky stands on the cable most of the time, and a battery
   held full ages faster. The BQ25616 charger's EN_BAT_CHGn (GPIO 39, `PIN_BAT_CHG_EN`, active low) is
@@ -688,6 +760,46 @@ and polling; and on battery with no saved network in reach.
   1500 Hz, duty 16. Then (owner, same day) a change of a sound setting plays the choice: the wait
   beep at its new volume, a click when the click sound comes on (`setting_tone()`). Remains: the
   hand check above with these numbers, and hearing each choice as it is made.
+
+- [ ] **HUD-060 — The page turns while the owner walks.**
+  Found by the owner on 2026-12-08: walking with the Sticky in hand, a turn never showed. The
+  `hud::Settler` counts any reading that differs from the one before by more than 0.2 g on an axis
+  as movement and starts its 300 ms again; a step's jolt (about 0.2 to 0.5 g, twice a second) does
+  that to nearly every pair of readings, taken one at a time every 100 or 500 ms.
+  Agreed by the owner on 2026-12-08, without the gyroscope: decide on the direction of gravity in
+  the panel's plane rather than on jumps between raw readings. Smooth the readings at the sensor's
+  rate, compare the smoothed direction with the candidate orientation's axis, and show it once the
+  direction stays close to that axis and has stopped turning for a while, so a step's jitter is
+  ignored and a hand still turning holds the refresh back. Thresholds (angle, turn rate, settle
+  time) come from a recording.
+  - Recording: `idf.py -DAHUD_DEBUG_LOG=ON -DAHUD_IMU_TRACE=ON build` reads the accelerometer
+    every 80 ms (each sample of its 12.5 Hz) and writes `imu x y z` in mg into the debug log; read
+    with `aherald --hud-log` right after the walk (about 4.5 minutes fit).
+  - Depends on HUD-059 (debug log).
+  Acceptance: host tests that replay the recorded walk: no turn while walking in one orientation,
+  each turn the owner made shown once, after the hand stops; the existing turn tests still pass
+  (still device, leaning up to 60 degrees, turning over without stopping at the sideways layout);
+  `idf.py build`. Hand check on battery: walking with several turns, each shown within about
+  1.5 s after the hand stops, and none while walking straight; on the table as before.
+  Progress (2026-12-08, on `feature/HUD-059-diag`): the trace build recorded a walk with 16
+  quarter turns (`test/fixtures/imu/walk.txt`); replayed on the host the old Settler showed 14 of
+  them reading every sample and 12 at the battery's 500 ms, some out of order. The Settler now
+  smooths the direction (0.3 s, 35 degrees, 90 degrees a second, 300 ms) and the driver reads the
+  accelerometer's FIFO, so every sample reaches it with no extra wake (`SampleClock` times them
+  80 ms apart). A second walk on `0.35.8+b6c4879` on battery showed 16 of 18 turns, 13 within 0.7 to
+  1.3 s; the two late ones (5.2 and 3.6 s) leaned far back, about 0.44 g in the panel's plane, so
+  the Settler takes an edge from 0.35 g (`walk-leaning.txt`, `9767cdf`). Open: the hand check above
+  on `9767cdf` or later, with a minute of walking straight.
+
+- [ ] **HUD-061 — The first diagnostics request after a start goes unanswered.**
+  Seen on 2026-12-08 every time (six starts, firmware `0.35.8+b4fcea2` to `+b14d87e`, aHerald
+  `0.28.5+6af804a`, Linux, USB): the first `aherald --hud-diag` after the device starts (flash,
+  deep sleep wake) times out with "the HUD did not answer in time", while the device logs
+  `event: diag`; the second answers at once. Once on macOS too (HUD-059's hand results).
+  - Depends on HUD-059 and aHerald's AH-367.
+  Acceptance: the cause found with the debug log and aHerald's side; a reproducing test (a sequence
+  of events with controlled time) where it lies in this firmware; the first request after a start
+  answered on the Sticky.
 
 ## Text
 

@@ -37,6 +37,25 @@ request and the answer go only over the USB cable (never over Wi-Fi or a relay),
 no data from the page. Nothing is written to flash for the request: a restart returns to the stored
 view and to the accelerometer.
 
+## Diagnostics over USB (HUD-059)
+
+When you run `aherald --hud-diag` on the computer the cable goes to, the device answers with its own
+state: firmware version, why it last started, uptime, memory, refresh counts, battery level, voltage
+and current, whether it charges, which link it uses, whether a HUD token is set (never the token),
+the Wi-Fi signal, the age of its last poll, its log of problems (a stage and an error name each)
+and its power log of five-minute rows of such figures. It never holds the Wi-Fi password, the token,
+aHerald's URL or snapshot content. The answer goes only over the USB cable in reply to that request,
+never over Wi-Fi. The problem log and the power log live in RTC memory, not in flash: a power loss
+clears them. The problem log also records each start and each sleep.
+
+`aherald --hud-log` reads the device's debug log the same way, over the cable only: numbered events
+with their time, such as a Wi-Fi scan's count of networks heard, a join's signal and time
+searching, a loss's reason code, a poll's HTTP status and duration, a refresh's kind and duration,
+the link shown, button presses, touches, the cable and problems. It never holds a network's name,
+the password, the token, aHerald's URL or snapshot content. It lives in the device's PSRAM, not in
+flash: deep sleep and a power loss clear it. Release builds do not have it: only a firmware built
+with `AHUD_DEBUG_LOG` keeps and sends it.
+
 ## Weather (HUD-014)
 
 Off until you choose a city: Settings, CITY, type part of its name, SEARCH, pick it. It works only

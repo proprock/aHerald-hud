@@ -13,7 +13,7 @@ run a command. The wire format is aHerald's
 - **Home**: a launcher, like the stock firmware's, with a tile per page: its icon, its name and a
   live hint (how many sessions, the first session, the first quota, how many wait, the time, the
   temperature and the weather, the link), in
-  the order Dashboard, Agent, Quota, Sessions, Clock, Weather, Settings, About. The selected tile has a
+  the order Dashboard, Agent, Usage, Sessions, Clock, Weather, Settings, About. The selected tile has a
   thick bar down its right side. The About tile shows the version number, and a black disc with a white `!`
   while there is a problem (no data yet, token refused, update firmware).
 - **Agent**: the first session (waiting ones come first). Standing tall: the mascot (Claude's or
@@ -23,7 +23,7 @@ run a command. The wire format is aHerald's
   under it at the left, the rest at the right. The second view halves the page between Claude's and
   Codex's first sessions, each laid out the same way without the agent's name; a half stays empty
   while that agent has no session.
-- **Mascots**, wherever a page draws them (Agent, Sessions, Quota, Dashboard), are in four grey
+- **Mascots**, wherever a page draws them (Agent, Sessions, Usage, Dashboard), are in four grey
   levels (`assets/mascots/`). They appear with a full greyscale refresh, about 2–3 s with a flash;
   text changing beside them gets a partial refresh, which drives only the changed pixels, so the
   greys stay. A change that touches a mascot, a turn or OK redraws the page in full.
@@ -31,7 +31,7 @@ run a command. The wire format is aHerald's
   a row per agent over Clock beside Weather). An agent's block has its mascot at the right, the
   state and how long, the session name and the folder left of it, and its quota bars at the bottom,
   or `NO SESSION`. The second view writes each agent as lines: the agent, name and state (a long name
-  is cut between them, never written smaller than the small text); the folder; then the quota. In both views the quota follows the Quota page's view: its bars; with the pace or
+  is cut between them, never written smaller than the small text); the folder; then the quota. In both views the quota follows the Usage page's view: its bars; with the pace or
   the graph chosen there, the bars marked where the window's time has got to and the pace in place
   of the reset (`27% -1h30m`); with the figures chosen, a line per window. The Clock and Weather
   blocks are those of their pages, smaller; the Weather block leaves out the city, writes the wind
@@ -44,7 +44,8 @@ run a command. The wire format is aHerald's
   ends it; what still does not fit is cut with `..` (HUD-028). Without a mascot, a sign in a thin ring at
   the left, centred in the row, gives the state: `?` waits, a play triangle works, a stop square
   done, a pause sign idle (HUD-040).
-- **Quota**: what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
+- **Usage** (`USAGE` on Home, as Claude Code's `/usage`; `aherald --hud-show usage` from aHerald's
+  AH-368, `quota` from an older aHerald): what aHerald's tray menu shows for each agent, the mascot in place of its name: a line
   per window, `5H [bar] 23% 2h13m`, as the part left or the part used (`[codex.usage] display`,
   marked `% LEFT` or `% USED`); the fetch status (`LOADING`, `UNAVAILABLE`) while there is no current
   quota; and for an account billed without windows, its spend line and percentage, with the plan
@@ -118,10 +119,12 @@ run a command. The wire format is aHerald's
   its lowest, free PSRAM, what last woke the display, refreshes since boot; BATTERY, its charge,
   voltage and current, whether the charger charges or eco charge holds it, the run on battery; LINK,
   the link, whether aHerald's token is set (never the token), the Wi-Fi signal, the data's and the
-  last poll's age. LOG: the last hundred problems since boot, the newest first, each with its age,
-  stage and error, a screen at a time ("LOG 2/4"): DOWN steps to the next screen of older ones, UP
-  back, round as elsewhere. They are redrawn with the minute. They never show the Wi-Fi password, the token, aHerald's
-  URL or snapshot content; the problems live in RAM only, so a restart clears them.
+  last poll's age. LOG: the last twenty problems, the newest first, each with its age, stage and
+  error, a screen at a time ("LOG 2/4"): DOWN steps to the next screen of older ones, UP back, round
+  as elsewhere; one from an earlier start whose time is not known reads EARLIER. They are redrawn with
+  the minute. They never show the Wi-Fi password, the token, aHerald's URL or snapshot content. The
+  problems live in RTC memory (HUD-059), so they outlive deep sleep and restarts, but not a power
+  loss.
 - **Needs you**: when a session starts to wait for a permission or input, a short beep (unless the
   wait sound is off) and this page over whatever was on, black on white like the others: the agent
   (unless its mascot stands for it) and `WAITS` at the left and how long at the right, the session
@@ -140,7 +143,7 @@ run a command. The wire format is aHerald's
   charge holds it off. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
 
-UP and DOWN go round the ring Dashboard, Agent, Quota, Sessions, Clock, Weather; Home and Settings
+UP and DOWN go round the ring Dashboard, Agent, Usage, Sessions, Clock, Weather; Home and Settings
 are not on it.
 
 | Where | UP | DOWN | OK | OK held 0.8 s |
@@ -171,8 +174,11 @@ The touch panel works on the page as it stands, in every orientation:
 While Needs you covers the screen, any gesture only acknowledges it, like a button.
 
 The screen turns with the device: stand it on any edge for landscape (800 x 480) or portrait
-(480 x 800), either way up. The new layout shows once the device stands still for 0.3 s, so turning
-it over does not stop at the sideways one; lying flat keeps the last orientation. The turn redraws
+(480 x 800), either way up. The new layout shows once the device has turned to it and stopped
+turning for 0.3 s, by the direction of gravity smoothed over every sample of the accelerometer
+(HUD-060): turning it over does not stop at the sideways one, and walking with it in hand does not
+hold a turn back; it turns leaning up to about 70 degrees back, and lying flat (within about 20
+degrees) keeps the last orientation. The turn redraws
 with a partial refresh, about 1 s; OK on a page redraws it in full if a trace of the old layout
 stays. Each page lays itself out for the
 space it gets, so portrait rows put the label on a second line. Without the accelerometer the HUD
@@ -227,6 +233,28 @@ stays in landscape.
   `--hud-screenshot` can follow in the same command. On About the views are the screens OK steps
   through: 1 SYSTEM, 2 LOG, 3 and up LOG's later screens (HUD-051, HUD-052, aHerald's AH-361);
   like OK's, they are not kept.
+- **Diagnostics**: with the device on USB, `aherald --hud-diag diag.json` writes what SYSTEM and LOG
+  show and the power log as JSON (HUD-059, aHerald's AH-367; aHerald with AH-367). The power log keeps
+  a row every five minutes for the last 24 hours, through deep sleep and restarts but not a power
+  loss: the time, the gauge's current, remaining capacity and voltage, the charge, the share of the
+  time the device lay still and was held awake, how often the display loop woke, refreshes, polls
+  answered and failed, touch interrupts and the Wi-Fi signal, with marks for a start and for deep
+  sleep. A row is written when the device is awake anyway; nothing wakes it for the log. Each start
+  ("start: <why> <what woke it>") and each sleep ("sleep: by hand", "sleep: out of reach") goes into
+  the problem log as well, so LOG shows them.
+- **Debug log**: `aherald --hud-log log.jsonl` writes the device's debug log, one event a line, and
+  `--since N` reads on from event N (HUD-059). About 3400 events in PSRAM, kept through a restart or
+  a crash but not deep sleep or a power loss: starts and sleeps, Wi-Fi scans, joins (signal, time
+  searching), failed joins and losses (the radio's reason), each poll's HTTP status and time, each
+  refresh's kind, time and cause, the link shown, active and still, buttons, touches, the cable,
+  and problems. Never a network's name, a URL, a secret or snapshot content. Only in a firmware
+  built with `idf.py -DAHUD_DEBUG_LOG=ON build`; releases leave it out, and their hello does not
+  offer it, so `--hud-log` says the firmware is too old.
+  Adding `-DAHUD_IMU_TRACE=ON` also writes every accelerometer sample (about 4.5 minutes fit),
+  for tuning the turn detection (HUD-060).
+  `-DAHUD_RTC_PATTERN=ON` lays 16-bit words counting up over the power log's place before deep sleep
+  and writes after the wake which bytes changed (`rtc: N bad ADDR-ADDR`, each run in the debug
+  log); it wipes the power log at each sleep, so it is for that test only (HUD-059).
 
 ## Install
 

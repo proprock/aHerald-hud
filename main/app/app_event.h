@@ -23,6 +23,8 @@ enum class AppEvent {
     WifiReady,
     // The cable was plugged in while on battery (HUD-043).
     Cable,
+    // aHerald asked over USB for the diagnostics; app::usb_link_take_diag() has it (HUD-059).
+    Diag,
 };
 
 esp_err_t app_event_init();

@@ -8,6 +8,10 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
+# The debug log (HUD-059, a build with AHUD_DEBUG_LOG) lives in PSRAM that boot leaves alone, so it
+# outlives a software restart or a panic; the PSRAM test at boot skips this region. Without the
+# debug log the region is empty.
+CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 CONFIG_FREERTOS_HZ=1000
 CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y

@@ -13,27 +13,11 @@
 
 namespace hud {
 
+// A problem for the debug pages; the log itself is diag.h's ProblemLog (HUD-059).
 struct LoggedProblem {
-    int64_t ms = 0;    // local time it happened
-    std::string what;  // "<stage>: <error>", folded to ASCII and cut
-};
-
-// The latest problems in a small ring in RAM (not NVS, which wears); a restart clears it.
-class ProblemLog {
-public:
-    static constexpr size_t kCapacity = 100;  // RAM allows many (HUD-046)
-    static constexpr size_t kChars = 40;  // a problem's text is cut to this
-
-    void add(int64_t ms, std::string_view what);
-    // The kept problems, the newest first.
-    std::vector<LoggedProblem> newest_first() const;
-    // How many were added since boot, also those the ring let go.
-    size_t total() const { return total_; }
-
-private:
-    std::vector<LoggedProblem> ring_;
-    size_t next_ = 0;
-    size_t total_ = 0;
+    int64_t ms = 0;     // when it happened, on this boot's millisecond counter (earlier: negative)
+    std::string what;   // "<stage>: <error>", folded to ASCII and cut
+    bool known = true;  // false: from an earlier boot whose time is not known
 };
 
 // What the device glue reads for the debug pages, each time one is drawn.
