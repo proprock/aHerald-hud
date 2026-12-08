@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <optional>
 
 namespace hud {
 
@@ -134,22 +135,61 @@ Gravity gravity_of(float x, float y, float z)
     return Gravity::Unknown;
 }
 
+namespace {
+
+// The difference between two directions, -180 to 180 degrees.
+float degrees_between(float a, float b)
+{
+    float d = std::fmod(a - b + 540.0F, 360.0F) - 180.0F;
+    return d;
+}
+
+}  // namespace
+
 Orientation Settler::feed(const Reading &reading, int64_t ms)
 {
-    const bool moving = have_last_ && (std::fabs(reading.x - last_.x) > kMovingG ||
-                                       std::fabs(reading.y - last_.y) > kMovingG ||
-                                       std::fabs(reading.z - last_.z) > kMovingG);
-    last_ = reading;
+    // Seeed's calibration (orientation_for): gravity towards -x is the panel's own landscape.
+    struct Edge {
+        float degrees;
+        Orientation orientation;
+    };
+    static constexpr Edge kEdges[] = {{180, Orientation::Landscape},
+                                      {90, Orientation::Portrait},
+                                      {0, Orientation::LandscapeFlipped},
+                                      {-90, Orientation::PortraitFlipped}};
+    float turning = 0;  // degrees a second
+    if (!have_last_ || ms <= last_ms_) {
+        x_ = reading.x;
+        y_ = reading.y;
+    } else {
+        const float dt = static_cast<float>(ms - last_ms_);
+        const float a = 1.0F - std::exp(-dt / kSmoothingMs);
+        x_ += a * (reading.x - x_);
+        y_ += a * (reading.y - y_);
+    }
+    const float degrees = std::atan2(y_, x_) * 180.0F / 3.14159265F;
+    if (have_last_ && ms > last_ms_) {
+        turning = std::fabs(degrees_between(degrees, degrees_)) * 1000.0F / static_cast<float>(ms - last_ms_);
+    }
+    degrees_ = degrees;
+    last_ms_ = ms;
     have_last_ = true;
-    const Orientation wanted = orientation_for(gravity_of(reading.x, reading.y, reading.z), shown_);
-    if (wanted == shown_) {
+
+    // The edge it stands on, if any; lying flat keeps what is shown.
+    std::optional<Orientation> wanted;
+    if (std::hypot(x_, y_) >= kEdgeG) {
+        for (const Edge &edge : kEdges) {
+            if (std::fabs(degrees_between(degrees, edge.degrees)) <= kConeDegrees) wanted = edge.orientation;
+        }
+    }
+    if (!wanted || *wanted == shown_) {
         pending_ = false;
         return shown_;
     }
-    if (!pending_ || wanted != candidate_ || moving) {
-        // A new candidate, or the device still moves: start counting again.
+    if (!pending_ || *wanted != candidate_ || turning > kTurningDegreesPerS) {
+        // A new candidate, or the hand still turns: start counting again.
         pending_ = true;
-        candidate_ = wanted;
+        candidate_ = *wanted;
         since_ = ms;
         return shown_;
     }

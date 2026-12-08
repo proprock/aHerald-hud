@@ -44,18 +44,27 @@ struct Reading {
     float z = 0;
 };
 
-// Shows a new orientation once the device stands still in it, so turning it over does not stop at
-// the sideways layout on the way: while it moves, the reading keeps changing.
+// Shows a new orientation once the device has turned to it and stopped turning (HUD-060), so
+// turning it over does not stop at the sideways layout on the way, and a walk's jolts do not hold
+// a turn back. Feed it every sample of the accelerometer: the readings are smoothed over about
+// 0.3 s, and only the direction of gravity in the panel's plane counts, not its size, which each
+// step shakes.
 class Settler {
 public:
-    // How long the device must stay still in a new orientation.
+    // How long the smoothed direction must stay near the new orientation's edge and still.
     static constexpr int64_t kSettleMs = 300;
-    // A change of acceleration between readings that counts as movement, in g.
-    static constexpr float kMovingG = 0.2F;
+    // The smoothing's time constant.
+    static constexpr float kSmoothingMs = 300;
+    // How far from an edge's direction still counts as standing on it, degrees.
+    static constexpr float kConeDegrees = 35;
+    // Faster than this the hand still turns, degrees a second.
+    static constexpr float kTurningDegreesPerS = 90;
+    // Less gravity than this in the panel's plane is lying flat (as gravity_of), g.
+    static constexpr float kEdgeG = 0.5F;
 
     explicit Settler(Orientation shown = Orientation::Landscape) : shown_(shown) {}
 
-    // Takes a reading at local time `ms`; returns the orientation to show.
+    // Takes a sample taken at local time `ms`; returns the orientation to show.
     Orientation feed(const Reading &reading, int64_t ms);
     // Whether a new orientation waits to settle, so the caller reads again soon.
     bool pending() const { return pending_; }
@@ -66,7 +75,10 @@ private:
     Orientation candidate_ = Orientation::Landscape;
     int64_t since_ = 0;
     bool have_last_ = false;
-    Reading last_;
+    int64_t last_ms_ = 0;
+    float x_ = 0;  // smoothed, g
+    float y_ = 0;
+    float degrees_ = 0;  // direction of (x_, y_)
 };
 
 // How often to read the accelerometer, ms (HUD-043): every 100 ms on the cable or while a turn
