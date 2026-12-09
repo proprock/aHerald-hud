@@ -292,6 +292,17 @@ EventPage EventLog::page(uint64_t from, size_t most) const
     return page;
 }
 
+// --- the gauge's current on battery (HUD-064) ---------------------------------------------------
+
+std::string CurrentWatch::update(int64_t, bool, std::optional<int>, std::optional<int>)
+{
+    high_ = false;
+    since_ms_ = logged_ms_ = 0;
+    peak_ = 0;
+    start_mah_.reset();
+    return {};
+}
+
 std::vector<std::string> log_records(uint32_t id, const EventPage &page)
 {
     // A part's head with its id, numbers and the page's fields takes under 128 bytes.
