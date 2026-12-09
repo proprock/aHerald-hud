@@ -962,29 +962,6 @@ and polling; and on battery with no saved network in reach.
   Acceptance: host tests for the code (round trip, an unknown code gives Home, the pages not kept)
   and the write delay with controlled time; `idf.py build`. Hand check: open Weather, wait 15 s,
   flash; the device starts on Weather with the view chosen before; the same after POWER OFF and on.
-
-- [ ] **HUD-073 — Say hello again on a heartbeat without data.**
-  Found on 2026-12-09: the cable woke the Sticky from deep sleep, its boot hello went out before
-  aHerald opened the port, and the HUD showed `WAITING FOR AHERALD` under the USB icon for 70 s,
-  until the next `rev` change (unbounded on a quiet host): heartbeats every 20 s kept the 60 s hello
-  from going out. Agreed by the owner on 2026-12-09; the protocol change is aHerald's AH-372.
-  - The device also says hello on a heartbeat while its data did not come over the cable, at most
-    once every 20 s. A pulled cable (HUD-069) also forgets that the data came over it, so a cable put
-    back without a restart asks again.
-  - Depends on AH-372 (doc).
-  Acceptance: host tests for the rule with controlled time and for the pulled cable; `idf.py build`.
-  Hand check: sleep on battery, wake by the cable with aHerald resident; data within one heartbeat.
-
-- [ ] **HUD-074 — Say hello every second on the cable until the data comes over it; the
-  orientation always live.**
-  Decided by the owner on 2026-12-09 after HUD-073: on the cable the battery is not spent, so
-  speed comes first. The device says hello every second while it is on external power and the data
-  shown did not come over USB, instead of on a heartbeat at most every 20 s: the data comes within
-  about a second of aHerald opening the port, also from a host that sends no heartbeat yet. The
-  60 s rule stays. Only the firmware changes; aHerald's `docs/hud-protocol.md` (AH-372) says so.
-  A wake from deep sleep no longer restores the orientation (HUD-049): the accelerometer decides
-  it at every start, as HUD-072 does for the other starts.
-  - Depends on HUD-073, HUD-072.
-  Acceptance: host tests for the rule with controlled time; the resume word keeps the page only;
-  `idf.py build`. Hand check: wake by the cable with aHerald resident, data within a few seconds;
-  wake in portrait, the page turns to portrait without a landscape frame kept.
+  Done (PR #71, 2026-12-09): the code, the keeper, NVS, README; host tests pass. Checked by hand
+  on 2026-12-09 (`0.37.9+5c3c105`): upright on Clock, 15 s, RST: Clock again, upright at once.
+  Remaining: the same after POWER OFF and on, and after a firmware update.
