@@ -54,6 +54,8 @@ void Links::cable_out()
     if (shown_ == Transport::Usb) shown_ = Transport::None;
 }
 
+bool hello_due(int64_t, int64_t, int64_t, bool, bool) { return false; }
+
 int64_t poll_interval_ms(bool external, int failed)
 {
     constexpr int64_t kCableMs = 15'000;
