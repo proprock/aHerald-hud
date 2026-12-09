@@ -6,6 +6,9 @@
 #include "esp_attr.h"
 #include "esp_system.h"
 #include "esp_task_wdt.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "sdkconfig.h"
 #include "model.h"
 
 namespace app {
@@ -17,6 +20,10 @@ RTC_NOINIT_ATTR hud::LoopMark s_mark;
 static_assert(std::is_trivially_default_constructible_v<hud::LoopMark>);
 
 bool s_watched = false;
+
+#if AHUD_DEBUG_LOG
+hud::StackPeak s_stack_peak(CONFIG_ESP_MAIN_TASK_STACK_SIZE);
+#endif
 
 }  // namespace
 
@@ -36,6 +43,12 @@ esp_err_t loop_watch_start()
 void loop_watch_pass()
 {
     if (s_watched) esp_task_wdt_reset();
+#if AHUD_DEBUG_LOG
+    // In ESP-IDF the high-water mark is in bytes: the least stack left free since the start.
+    const uint32_t left = uxTaskGetStackHighWaterMark(nullptr);
+    const std::string peak = s_stack_peak.take(CONFIG_ESP_MAIN_TASK_STACK_SIZE - left);
+    if (!peak.empty()) AHUD_EVENT(peak);
+#endif
 }
 
 void loop_watch_stage(hud::LoopStage stage) { hud::mark_stage(s_mark, stage, now_ms()); }

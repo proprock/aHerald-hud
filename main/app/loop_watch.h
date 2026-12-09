@@ -14,7 +14,7 @@ void loop_watch_report();
 // within CONFIG_ESP_TASK_WDT_TIMEOUT_S restarts the device, keeping the logs.
 esp_err_t loop_watch_start();
 
-// One pass of the loop: feeds the watchdog.
+// One pass of the loop: feeds the watchdog; a debug build logs each new peak of the stack used.
 void loop_watch_pass();
 
 // The stage the loop enters, marked in RTC memory.

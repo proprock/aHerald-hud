@@ -257,6 +257,7 @@ stays in landscape.
   a crash but not deep sleep or a power loss: starts and sleeps, Wi-Fi scans, joins (signal, time
   searching), failed joins and losses (the radio's reason), each poll's HTTP status and time, each
   refresh's kind, time and cause, the link shown, active and still, buttons, touches, the cable,
+  each new peak of the main task's stack (HUD-066),
   problems, and spikes of the gauge's current on battery: from 150 mA, read with each draw about
   once a minute, every 50 s while it lasts and its end below 120 mA with its length, peak and the
   charge used (HUD-064). Never a network's name, a URL, a secret or snapshot content. Only in a firmware

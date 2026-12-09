@@ -49,6 +49,11 @@ std::string watchdog_line(const LoopMark &mark)
     return std::string("watchdog: stuck in ") + name + " at " + std::to_string(mark.since_ms) + " ms";
 }
 
-std::string StackPeak::take(uint32_t) { return ""; }
+std::string StackPeak::take(uint32_t used)
+{
+    if (used <= peak_) return "";
+    peak_ = used;
+    return "stack: main peak " + std::to_string(used) + " of " + std::to_string(size_) + " bytes";
+}
 
 }  // namespace hud
