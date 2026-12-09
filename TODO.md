@@ -946,3 +946,28 @@ and polling; and on battery with no saved network in reach.
   events during the transfer still reach the panel. Record the firmware commit, aHerald version, OS
   and times in `DONE.md` (and AH-347 in aHerald's `DONE.md`).
 
+
+## Code structure
+
+- [ ] **HUD-068 — The display loop in stages; its decisions in core.**
+  Agreed with the owner on 2026-12-09 after HUD-066: `main/main.cpp` is one `app_main()` of about
+  640 lines holding some 40 locals of loop state; its own frame is 4.6 KB (`-fstack-usage`), which
+  with the Dashboard's draw overflowed the 8 KB main task. Small decisions without a host test
+  live inline there.
+  - Step 1 (no behaviour change): `app::DisplayLoop` in `main/app/display_loop.{h,cpp}`, its state
+    as members, one function-local static instance (in `.bss`, off the stack), stages as methods
+    in today's order: draw, sleep or off, power and pace, wait, the event, after the event.
+    `main.cpp` keeps the boot.
+  - Step 2, into `main/core/` with tests, one red/green pair each: the redraw cause and its
+    priority (today the last one set wins: sleep, disarm, power, timer, minute, room, turn) and
+    whether the indoor reading changed as shown (`refresh.*`); how long the loop waits
+    (`refresh.*`); clock sync, the RTC when off by more than 2 s and the UTC offset when changed
+    (`clock.*`); the city actions and weather replies as `WeatherState` changes (`weather.*`).
+  - Step 3: `-fstack-usage` of `app_main` and the stages; the stack peak on the device against
+    HUD-066's 8336 bytes. Trimming the 16 KB stack is a separate decision.
+  - Depends on HUD-066.
+  Acceptance: host tests; `idf.py build` with and without `AHUD_DEBUG_LOG` and with
+  `AHUD_IMU_TRACE`; no new warnings. Hand check on the Sticky (debug build, USB, aHerald
+  resident): every page by buttons and gestures, DEBUG switches, Wi-Fi scan, Weather city search,
+  choose and clear, cable in and out with ECO CHARGE, SLEEP and a button wake, `--hud-diag`,
+  `--hud-log`, `--hud-screenshot`, `--hud-show`, minute redraws; no panic or `start: watchdog`.
