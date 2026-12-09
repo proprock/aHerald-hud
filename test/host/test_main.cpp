@@ -5963,23 +5963,20 @@ void the_status_bar_says_off_when_switching_off()
     CHECK(same(a, b, 0, kStatusBarHeight, kWidth, kHeight - kStatusBarHeight));
 }
 
-// A wake from deep sleep resumes the page and the orientation it fell asleep on (HUD-049).
-void a_wake_resumes_the_page_and_the_orientation()
+// A wake from deep sleep resumes the page it fell asleep on (HUD-049); the orientation is the
+// accelerometer's (HUD-074).
+void a_wake_resumes_the_page()
 {
     const Page pages[] = {Page::Home,  Page::Agent,   Page::Dashboard, Page::Sessions, Page::Quota,
                           Page::Clock, Page::Weather, Page::Settings,  Page::About};
-    const Orientation orientations[] = {Orientation::Landscape, Orientation::Portrait,
-                                        Orientation::LandscapeFlipped, Orientation::PortraitFlipped};
     for (Page page : pages) {
-        for (Orientation orientation : orientations) {
-            const auto back = decode_resume(encode_resume(Resume{page, orientation}));
-            CHECK(back && back->page == page && back->orientation == orientation);
-        }
+        const auto back = decode_resume(encode_resume(Resume{page}));
+        CHECK(back && back->page == page);
     }
     // RTC memory after a power cycle holds anything.
     CHECK(!decode_resume(0));
     CHECK(!decode_resume(0xFFFFFFFFu));
-    CHECK(!decode_resume(encode_resume(Resume{Page::About, Orientation::PortraitFlipped}) + 0x10));
+    CHECK(!decode_resume(encode_resume(Resume{Page::About}) + 0x10));
 }
 
 // --- joining a network from the device (HUD-035) ---------------------------------------------
@@ -6878,7 +6875,7 @@ int main(int argc, char **argv)
         {"the_off_label_names_the_time_it_switched_off", the_off_label_names_the_time_it_switched_off},
         {"the_settings_buttons_sit_in_one_row_at_the_bottom", the_settings_buttons_sit_in_one_row_at_the_bottom},
         {"the_status_bar_says_off_when_switching_off", the_status_bar_says_off_when_switching_off},
-        {"a_wake_resumes_the_page_and_the_orientation", a_wake_resumes_the_page_and_the_orientation},
+        {"a_wake_resumes_the_page", a_wake_resumes_the_page},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

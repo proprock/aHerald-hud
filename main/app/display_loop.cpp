@@ -324,9 +324,9 @@ DisplayLoop::DisplayLoop(const LoopParts &parts)
     // The weather (HUD-014): the chosen city; the room is read at once.
     device.weather.city = app::city_load();
     room_read_ms = -kRoomEveryMs;
-    // A wake from deep sleep comes back on the page and in the orientation it fell asleep on
-    // (HUD-049); any other start on the page kept in NVS (HUD-072), else Home, in landscape until
-    // the accelerometer settles.
+    // A wake from deep sleep comes back on the page it fell asleep on (HUD-049); any other start on
+    // the page kept in NVS (HUD-072), else Home. Every start in landscape until the accelerometer
+    // settles (HUD-074).
     const std::optional<uint32_t> resume_word = app::deep_sleep_resume();
     const std::optional<hud::Resume> resume = resume_word ? hud::decode_resume(*resume_word) : std::nullopt;
     const std::optional<hud::Page> kept = app::page_load();
@@ -336,7 +336,7 @@ DisplayLoop::DisplayLoop(const LoopParts &parts)
     } else if (kept) {
         nav.show(*kept);
     }
-    orientation = resume ? resume->orientation : hud::Orientation::Landscape;
+    orientation = hud::Orientation::Landscape;
     settler = hud::Settler(orientation);
     sensed = orientation;
     // Deep sleep on battery out of reach (HUD-044); the start counts as input.
@@ -535,7 +535,7 @@ void DisplayLoop::sleep_or_off()
 #if AHUD_RTC_PATTERN
         app::debug_rtc_pattern();
 #endif
-        const esp_err_t slept = app::deep_sleep_start(hud::encode_resume({nav.page(), orientation}));
+        const esp_err_t slept = app::deep_sleep_start(hud::encode_resume({nav.page()}));
         // Here only when it could not: stay awake, try again after the quiet minutes.
         app::debug_problem("deep sleep", slept);
         device.asleep = false;
