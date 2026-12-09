@@ -369,6 +369,10 @@ std::vector<std::string> diag_records(const DiagInput &input)
         "\"system\":{\"fw\":" + json_text(input.fw) + ",\"reset\":" + json_text(input.reset) +
         ",\"uptime_s\":" + std::to_string(info.uptime_ms / 1000) + ",\"heap_k\":" + std::to_string(info.heap_k) +
         ",\"heap_min_k\":" + std::to_string(info.heap_min_k) + ",\"psram_k\":" + std::to_string(info.psram_k) +
+        // The main task's stack when known (HUD-071, AH-371).
+        (info.stack_used >= 0 ? ",\"stack_used\":" + std::to_string(info.stack_used) +
+                                    ",\"stack_size\":" + std::to_string(info.stack_size)
+                              : std::string()) +
         ",\"refreshes_full\":" + std::to_string(info.full_refreshes) +
         ",\"refreshes_partial\":" + std::to_string(info.partial_refreshes) + "},\"battery\":{\"percent\":" +
         std::to_string(info.percent) + ",\"mv\":" + json_number(info.mv) + ",\"ma\":" + json_number(info.ma) +
