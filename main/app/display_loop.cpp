@@ -163,7 +163,7 @@ const char *event_name(AppEvent event)
 }
 
 // Keeps the device's clock, the RTC and the stored offset in step with the host's (HUD-013): the
-// RTC is written only when it is off by more than two seconds, the offset only when it changed.
+// rule is hud::clock_sync; this reads the snapshot and writes the RTC and NVS.
 void sync_clock(hud::Device &device)
 {
     const int64_t now = app::now_ms();
@@ -175,13 +175,12 @@ void sync_clock(hud::Device &device)
             offset = snapshot->utc_offset;
         }
     });
-    if (!host) return;
-    const auto kept = device.clock.utc(now);
-    if (!kept || *kept - *host > 2 || *host - *kept > 2) {
+    const hud::ClockSync sync = hud::clock_sync(device.clock.utc(now), host, offset, device.utc_offset);
+    if (sync.set_rtc) {
         device.clock.set(*host, now);
         optional("Setting the RTC", app::rtc_write(*host));
     }
-    if (offset && offset != device.utc_offset) {
+    if (sync.save_offset) {
         device.utc_offset = offset;
         optional("Saving the UTC offset", app::utc_offset_save(*offset));
     }
