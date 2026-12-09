@@ -35,4 +35,17 @@ void clear_mark(LoopMark &mark);
 // damaged.
 std::string watchdog_line(const LoopMark &mark);
 
+// The main task's stack peak since the start (HUD-066): the line for the debug log when a reading
+// of the bytes used beats every earlier one, "stack: main peak 5120 of 16384 bytes"; empty
+// otherwise.
+class StackPeak {
+public:
+    explicit StackPeak(uint32_t size) : size_(size) {}
+    std::string take(uint32_t used);
+
+private:
+    uint32_t size_;
+    uint32_t peak_ = 0;
+};
+
 }  // namespace hud

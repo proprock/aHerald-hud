@@ -6273,6 +6273,18 @@ void a_missing_or_damaged_mark_names_no_stage()
     CHECK(watchdog_line(mark) == "watchdog: stage unknown");
 }
 
+// Each new peak of the main task's stack goes into the debug log once; lower or equal readings
+// add nothing (HUD-066).
+void the_stack_peak_is_logged_only_when_it_rises()
+{
+    StackPeak peak(16384);
+    CHECK(peak.take(3000) == "stack: main peak 3000 of 16384 bytes");
+    CHECK(peak.take(3000).empty());
+    CHECK(peak.take(2500).empty());
+    CHECK(peak.take(5120) == "stack: main peak 5120 of 16384 bytes");
+    CHECK(peak.take(4000).empty());
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -6467,6 +6479,7 @@ int main(int argc, char **argv)
         {"the_watchdog_line_names_the_stage_the_loop_stood_in",
          the_watchdog_line_names_the_stage_the_loop_stood_in},
         {"a_missing_or_damaged_mark_names_no_stage", a_missing_or_damaged_mark_names_no_stage},
+        {"the_stack_peak_is_logged_only_when_it_rises", the_stack_peak_is_logged_only_when_it_rises},
         {"the_timer_redraws_only_without_a_clock", the_timer_redraws_only_without_a_clock},
         {"a_sound_setting_plays_its_choice", a_sound_setting_plays_its_choice},
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},
