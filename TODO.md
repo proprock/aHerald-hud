@@ -946,23 +946,3 @@ and polling; and on battery with no saved network in reach.
   events during the transfer still reach the panel. Record the firmware commit, aHerald version, OS
   and times in `DONE.md` (and AH-347 in aHerald's `DONE.md`).
 
-
-## Tooling
-
-- [ ] **HUD-067 — Build the host tests per file and in parallel.**
-  Asked by the owner on 2026-12-09: `make -C test/host test` compiles every core source, the font
-  and the 6600-line `test_main.cpp` in one `g++` call with ASan and UBSan, so any change rebuilds
-  everything on one core. Measured on 2026-12-09 (12 cores, Linux): the compile took 263 s and up to
-  1.2 GB, the run 3.2 s.
-  - Compile each source to its own object with dependency files (`-MMD -MP`) and link them, so
-    `make -j` builds in parallel and an edit rebuilds only what depends on it; same flags (ASan,
-    UBSan, `-Werror`), same `make -C test/host test` entry point, CI unchanged or given `-j`.
-    Splitting `test_main.cpp` by topic is a possible second step if it alone stays the bottleneck.
-  - Depends on nothing.
-  Acceptance: a clean build and run with `-j` and an incremental rebuild after touching one core
-  file, both timed and recorded against the figures above; the same tests and checks pass; CI green.
-  Done locally (2026-12-09, same machine): per-file objects with `-MMD -MP`, `-j` all cores by
-  default (`make -jN` overrides), `-fno-var-tracking` for `test_main.cpp` alone (variable tracking
-  took 29 s of its 65 s; ASan and UBSan reports keep files and lines). Clean build and run 61 s
-  (was 266 s); a core `.cpp` touched 2.8 s; `test_main.cpp` or a core header touched 36 s; 273
-  tests, 9861 checks, 0 failed. `test_main.cpp` alone now bounds the build. Remains: CI green.
