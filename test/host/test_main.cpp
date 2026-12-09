@@ -4219,7 +4219,7 @@ void a_power_period_counts_wakes_stillness_and_what_happened()
     const PowerRow first = meter.take(boot + kPowerPeriodMs, reading);
     CHECK(first.t == 1'765'170'300 && first.up_min == 5);
     CHECK(first.ma == -82 && first.mah == 6120 && first.mv == 3990 && first.pct == 99);
-    CHECK(first.flags == (kRowStart | kRowCharging | kRowJoined));
+    CHECK(first.flags == (kRowStart | kRowJoined));  // on battery nothing charges (HUD-064)
     CHECK(first.still == 80);  // 240 of 300 s
     CHECK(first.held == 1);    // 3 of 300 s
     CHECK(first.wakes == 3);
@@ -4311,6 +4311,60 @@ DiagInput fixture_diag_input()
     b.still = 100; b.held = 3; b.wakes = 10; b.partial = 5; b.rssi = -73;
     input.rows = {a, b};
     return input;
+}
+
+// On battery nothing charges, whatever eco charge allows: the power row and the diagnostics say
+// charging only on the cable (HUD-064).
+void charging_is_reported_only_on_the_cable()
+{
+    PowerMeter meter(0);
+    PowerReading reading;
+    reading.external = false;
+    reading.charging = true;
+    CHECK((meter.take(kPowerPeriodMs, reading).flags & kRowCharging) == 0);
+    reading.external = true;
+    CHECK((meter.take(2 * kPowerPeriodMs, reading).flags & kRowCharging) != 0);
+    DiagInput input = fixture_diag_input();
+    input.info.external = false;
+    input.info.charging = true;
+    CHECK(diag_records(input).front().find("\"charging\":false") != std::string::npos);
+    input.info.external = true;
+    CHECK(diag_records(input).front().find("\"charging\":true") != std::string::npos);
+}
+
+// A draw from 150 mA on battery starts a spike in the debug log, with the reading (HUD-064).
+void a_current_spike_on_battery_is_logged_from_150_ma()
+{
+    CurrentWatch watch;
+    CHECK(watch.update(0, false, -149, 7000).empty());
+    CHECK(watch.update(60'000, false, -380, 6990) == "current high: -380 mA, 6990 mAh");
+}
+
+// While a spike lasts its readings are logged at most every 50 s, until the draw falls below
+// 120 mA; its end says how long it took, its peak and the charge it used (HUD-064).
+void a_current_spike_is_followed_until_it_ends()
+{
+    CurrentWatch watch;
+    CHECK(watch.update(0, false, -380, 7000) == "current high: -380 mA, 7000 mAh");
+    CHECK(watch.update(30'000, false, -600, 6996).empty());
+    CHECK(watch.update(60'000, false, -636, 6990) == "current: -636 mA, 6990 mAh");
+    CHECK(watch.update(120'000, false, -130, 6982) == "current: -130 mA, 6982 mAh");
+    CHECK(watch.update(180'000, false, -72, 6980) == "current back: -72 mA after 3 min, peak -636, 20 mAh");
+    CHECK(watch.update(240'000, false, -60, 6979).empty());
+    CHECK(watch.update(300'000, false, -200, 6975) == "current high: -200 mA, 6975 mAh");
+}
+
+// On the cable nothing is watched, and plugging in ends a spike; a reading the gauge could not give
+// changes nothing (HUD-064).
+void a_current_spike_ignores_the_cable_and_unknown_readings()
+{
+    CurrentWatch watch;
+    CHECK(watch.update(0, true, -500, 7000).empty());
+    CHECK(watch.update(60'000, false, std::nullopt, std::nullopt).empty());
+    CHECK(watch.update(120'000, false, -400, std::nullopt) == "current high: -400 mA, ? mAh");
+    CHECK(watch.update(180'000, false, std::nullopt, 6990).empty());
+    CHECK(watch.update(240'000, true, 500, 6991) == "current back: cable after 2 min, peak -400");
+    CHECK(watch.update(300'000, true, -500, 6991).empty());
 }
 
 // The answer is aHerald's fixture, part by part (AH-367).
@@ -6285,6 +6339,11 @@ int main(int argc, char **argv)
         {"a_boot_leaves_the_stores_as_they_were", a_boot_leaves_the_stores_as_they_were},
         {"a_power_period_counts_wakes_stillness_and_what_happened",
          a_power_period_counts_wakes_stillness_and_what_happened},
+        {"charging_is_reported_only_on_the_cable", charging_is_reported_only_on_the_cable},
+        {"a_current_spike_on_battery_is_logged_from_150_ma", a_current_spike_on_battery_is_logged_from_150_ma},
+        {"a_current_spike_is_followed_until_it_ends", a_current_spike_is_followed_until_it_ends},
+        {"a_current_spike_ignores_the_cable_and_unknown_readings",
+         a_current_spike_ignores_the_cable_and_unknown_readings},
         {"the_problem_log_keeps_the_latest_through_restarts", the_problem_log_keeps_the_latest_through_restarts},
         {"the_diag_answer_matches_the_fixture", the_diag_answer_matches_the_fixture},
         {"the_diag_answer_splits_a_day_into_parts", the_diag_answer_splits_a_day_into_parts},

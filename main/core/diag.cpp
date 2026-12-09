@@ -152,7 +152,8 @@ PowerRow PowerMeter::take(int64_t local_ms, const PowerReading &reading, bool sl
     row.mah = reading.mah ? clamp_to<uint16_t>(*reading.mah) : 0;
     row.mv = reading.mv ? clamp_to<uint16_t>(*reading.mv) : 0;
     row.pct = clamp_to<uint8_t>(reading.percent);
-    row.flags = static_cast<uint8_t>((reading.external ? kRowCable : 0) | (reading.charging ? kRowCharging : 0) |
+    row.flags = static_cast<uint8_t>((reading.external ? kRowCable : 0) |
+                                     (reading.external && reading.charging ? kRowCharging : 0) |
                                      (reading.rssi ? kRowJoined : 0) | (first_ ? kRowStart : 0) |
                                      (sleeping ? kRowSleep : 0));
     row.still = clamp_to<uint8_t>(still_ms_ * 100 / span);
@@ -292,6 +293,41 @@ EventPage EventLog::page(uint64_t from, size_t most) const
     return page;
 }
 
+// --- the gauge's current on battery (HUD-064) ---------------------------------------------------
+
+std::string CurrentWatch::update(int64_t local_ms, bool external, std::optional<int> ma, std::optional<int> mah)
+{
+    const auto lasted = [&] {
+        return std::to_string((local_ms - since_ms_) / 60'000) + " min, peak " + std::to_string(-peak_);
+    };
+    if (external) {
+        if (!high_) return {};
+        high_ = false;
+        return "current back: cable after " + lasted();
+    }
+    if (!ma) return {};
+    const int draw = -*ma;
+    const std::string charge = mah ? std::to_string(*mah) : std::string("?");
+    if (!high_) {
+        if (draw < kCurrentHighMa) return {};
+        high_ = true;
+        since_ms_ = logged_ms_ = local_ms;
+        peak_ = draw;
+        start_mah_ = mah;
+        return "current high: " + std::to_string(*ma) + " mA, " + charge + " mAh";
+    }
+    peak_ = std::max(peak_, draw);
+    if (draw < kCurrentBackMa) {
+        high_ = false;
+        std::string text = "current back: " + std::to_string(*ma) + " mA after " + lasted();
+        if (start_mah_ && mah) text += ", " + std::to_string(*start_mah_ - *mah) + " mAh";
+        return text;
+    }
+    if (local_ms - logged_ms_ < kCurrentRepeatMs) return {};
+    logged_ms_ = local_ms;
+    return "current: " + std::to_string(*ma) + " mA, " + charge + " mAh";
+}
+
 std::vector<std::string> log_records(uint32_t id, const EventPage &page)
 {
     // A part's head with its id, numbers and the page's fields takes under 128 bytes.
@@ -336,7 +372,7 @@ std::vector<std::string> diag_records(const DiagInput &input)
         ",\"refreshes_full\":" + std::to_string(info.full_refreshes) +
         ",\"refreshes_partial\":" + std::to_string(info.partial_refreshes) + "},\"battery\":{\"percent\":" +
         std::to_string(info.percent) + ",\"mv\":" + json_number(info.mv) + ",\"ma\":" + json_number(info.ma) +
-        ",\"external\":" + json_bool(info.external) + ",\"charging\":" + json_bool(info.charging) +
+        ",\"external\":" + json_bool(info.external) + ",\"charging\":" + json_bool(info.external && info.charging) +
         ",\"run\":" + json_text(info.run) + "},\"link\":{\"link\":" + json_text(input.link) +
         ",\"token\":" + json_bool(input.token) + ",\"rssi\":" + json_number(info.rssi) + ",\"poll_age_s\":" +
         json_number(info.poll_ms ? std::optional<int64_t>((input.local_ms - *info.poll_ms) / 1000) : std::nullopt) +

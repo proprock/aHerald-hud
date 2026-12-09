@@ -239,7 +239,7 @@ stays in landscape.
   loss: the time, the gauge's current, remaining capacity and voltage, the charge, the share of the
   time the device lay still and was held awake, how often the display loop woke, refreshes, polls
   answered and failed, touch interrupts and the Wi-Fi signal, with marks for a start and for deep
-  sleep. A row is written when the device is awake anyway; nothing wakes it for the log. Each start
+  sleep; it says charging only on the cable (HUD-064). A row is written when the device is awake anyway; nothing wakes it for the log. Each start
   ("start: <why> <what woke it>") and each sleep ("sleep: by hand", "sleep: out of reach") goes into
   the problem log as well, so LOG shows them.
 - **Debug log**: `aherald --hud-log log.jsonl` writes the device's debug log, one event a line, and
@@ -247,7 +247,9 @@ stays in landscape.
   a crash but not deep sleep or a power loss: starts and sleeps, Wi-Fi scans, joins (signal, time
   searching), failed joins and losses (the radio's reason), each poll's HTTP status and time, each
   refresh's kind, time and cause, the link shown, active and still, buttons, touches, the cable,
-  and problems. Never a network's name, a URL, a secret or snapshot content. Only in a firmware
+  problems, and spikes of the gauge's current on battery: from 150 mA, read with each draw about
+  once a minute, every 50 s while it lasts and its end below 120 mA with its length, peak and the
+  charge used (HUD-064). Never a network's name, a URL, a secret or snapshot content. Only in a firmware
   built with `idf.py -DAHUD_DEBUG_LOG=ON build`; releases leave it out, and their hello does not
   offer it, so `--hud-log` says the firmware is too old.
   Adding `-DAHUD_IMU_TRACE=ON` also writes every accelerometer sample (about 4.5 minutes fit),

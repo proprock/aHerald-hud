@@ -124,6 +124,30 @@ private:
     PowerTotals before_;
 };
 
+// --- the gauge's current on battery, for the debug log (HUD-064) ------------------------------
+
+// A draw from this many mA on battery starts a spike; it ends below kCurrentBackMa.
+constexpr int kCurrentHighMa = 150;
+constexpr int kCurrentBackMa = 120;
+// While a spike lasts, a reading is logged at most this often.
+constexpr int64_t kCurrentRepeatMs = 50'000;
+
+// Watches the gauge's average current, read about once a minute, for draws the power log's
+// five-minute rows only show as an average: the start of a spike, its readings while it lasts and
+// its end with how long it took, its peak and the charge it used.
+class CurrentWatch {
+public:
+    // A reading at `local_ms`; the event to log, or an empty string.
+    std::string update(int64_t local_ms, bool external, std::optional<int> ma, std::optional<int> mah);
+
+private:
+    bool high_ = false;
+    int64_t since_ms_ = 0;
+    int64_t logged_ms_ = 0;
+    int peak_ = 0;
+    std::optional<int> start_mah_;
+};
+
 // --- a pattern over RTC memory across deep sleep (HUD-059) ------------------------------------
 
 // Fills `size` bytes with 16-bit words counting up from 1, little-endian: 01 00 02 00 03 00 ...
