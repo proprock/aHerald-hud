@@ -945,5 +945,3 @@ and polling; and on battery with no saved network in reach.
   device turned to portrait: each PNG matches the panel, upright, in under about 5 s, while agent
   events during the transfer still reach the panel. Record the firmware commit, aHerald version, OS
   and times in `DONE.md` (and AH-347 in aHerald's `DONE.md`).
-
-## Links, touch and About
