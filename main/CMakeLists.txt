@@ -32,6 +32,7 @@ idf_component_register(
         "core/sleep.cpp"
         "core/show.cpp"
         "core/text.cpp"
+        "core/watchdog.cpp"
         "core/weather.cpp"
         "core/touch.cpp"
         # Device glue
