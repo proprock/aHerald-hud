@@ -53,6 +53,23 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-09 — pull requests #67, #68, #69, #72
+
+- **HUD-069 — The USB icon goes when the cable is pulled.** PR #67 (`7a5b127`): `Links::cable_out`,
+  called by the display loop when it sees the cable go; `NO LINK` at once, Wi-Fi after its first
+  poll, the data ages to `STALE` as before. Test `a_pulled_cable_ends_usb_at_once`.
+- **HUD-070 — Settings' bottom buttons take taps within their borders.** PR #68 (`6f14c28`):
+  HUD-049's wider zones changed by the owner; the tests check a pixel outside each border.
+- **HUD-071 — The main task's stack on About's SYSTEM view and in the diagnostics.** PR #69
+  (`ef52653`): `STACK 4.2K OF 16K` after PSRAM, every build; PR #72: `stack_used` and `stack_size`
+  in the diagnostics' `system` section (aHerald AH-371, PR proprock/aHerald#233).
+- Ran locally: `make -C test/host test` 0 failed at each step; `idf.py build` with and without
+  `AHUD_DEBUG_LOG`. CI passed on each pull request.
+- Checked by hand on the Sticky, 2026-12-09, debug builds `0.37.9+ef52653` and `0.37.9+0ed4a97`, aHerald
+  resident on USB: the cable pulled gives `NO LINK` at once; Settings' buttons answer inside their
+  borders only; SYSTEM shows `STACK`; `aherald --hud-diag` wrote `"stack_used": 3056,
+  "stack_size": 16384`.
+
 ## 2026-12-09 — branch `feature/HUD-068-display-loop`
 
 - **HUD-068 — The display loop in stages; its decisions in core.** Agreed with the owner on
