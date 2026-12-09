@@ -15,6 +15,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "frame.h"
+#include "links.h"
 #include "message.h"
 #include "model.h"
 #include "screen.h"
@@ -28,7 +29,6 @@ namespace {
 
 constexpr char kTag[] = "usb_link";
 constexpr uart_port_t kPort = UART_NUM_0;
-constexpr int64_t kHelloAfterMs = 60'000;  // Three missed 20-second heartbeats.
 
 void send_line(const std::string &line)
 {
@@ -151,6 +151,7 @@ void task(void *)
     Shot shot;
     send_hello();
     while (true) {
+        bool heartbeat = false;
         // Take everything that has come; while a screenshot goes out, without waiting for more.
         TickType_t wait = shot.sending() ? 0 : pdMS_TO_TICKS(1000);
         int n = 0;
@@ -160,6 +161,7 @@ void task(void *)
                 if (!json) return;
                 const hud::Message message = hud::parse_message(*json);
                 last_frame = now_ms();
+                if (message.kind == hud::Kind::Heartbeat) heartbeat = true;
                 if (message.kind == hud::Kind::Provision) {
                     provision(message.provision);
                 } else if (message.kind == hud::Kind::Networks) {
@@ -193,7 +195,8 @@ void task(void *)
         }
         shot.send_next();
         const int64_t now = now_ms();
-        if (now - last_frame > kHelloAfterMs && now - last_hello > kHelloAfterMs) {
+        // Again after silence, or on a heartbeat while the data did not come over the cable (HUD-073).
+        if (hud::hello_due(now, last_frame, last_hello, heartbeat, model_usb_data())) {
             send_hello();
             last_hello = now;
         }

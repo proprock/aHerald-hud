@@ -987,3 +987,30 @@ and polling; and on battery with no saved network in reach.
   orientations (`.pgm`); `idf.py build`; after the AH change, the diagnostics fixture and
   `aherald --hud-diag` show the field. Hand check: SYSTEM shows the stack; it grows after the
   Dashboard is opened.
+
+- [ ] **HUD-072 — The page shown comes back after a restart.**
+  Agreed with the owner on 2026-12-09: after any start (a flash, RST, power lost, POWER OFF and on,
+  a wake from deep sleep) the device opens the page it last showed. The view OK chose on each page
+  is already kept in NVS (`Prefs::views`) and survives a firmware update.
+  - The page is kept in NVS as a stable code (not the enum's order), so a firmware with other pages
+    opens Home for one it does not know. Only ordinary pages are kept; the "needs you" takeover,
+    the Wi-Fi and city pickers and the DEBUG screen are not.
+  - Written once the page has stayed about 10 s, so paging through does not wear the flash.
+  - On start: the deep sleep resume word (RTC) first, else the page from NVS, else Home.
+  - The orientation is not kept: the accelerometer decides it at each start.
+  - Depends on nothing.
+  Acceptance: host tests for the code (round trip, an unknown code gives Home, the pages not kept)
+  and the write delay with controlled time; `idf.py build`. Hand check: open Weather, wait 15 s,
+  flash; the device starts on Weather with the view chosen before; the same after POWER OFF and on.
+
+- [ ] **HUD-073 — Say hello again on a heartbeat without data.**
+  Found on 2026-12-09: the cable woke the Sticky from deep sleep, its boot hello went out before
+  aHerald opened the port, and the HUD showed `WAITING FOR AHERALD` under the USB icon for 70 s,
+  until the next `rev` change (unbounded on a quiet host): heartbeats every 20 s kept the 60 s hello
+  from going out. Agreed by the owner on 2026-12-09; the protocol change is aHerald's AH-372.
+  - The device also says hello on a heartbeat while its data did not come over the cable, at most
+    once every 20 s. A pulled cable (HUD-069) also forgets that the data came over it, so a cable put
+    back without a restart asks again.
+  - Depends on AH-372 (doc).
+  Acceptance: host tests for the rule with controlled time and for the pulled cable; `idf.py build`.
+  Hand check: sleep on battery, wake by the cable with aHerald resident; data within one heartbeat.

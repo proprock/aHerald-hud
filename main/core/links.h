@@ -39,6 +39,8 @@ public:
     // The cable was pulled (HUD-069): USB is gone at once, not when its data stops being fresh, so
     // the status bar drops its icon and Wi-Fi may take over; the data stays shown and ages.
     void cable_out();
+    // Whether the data shown came over USB; a pulled cable forgets it (HUD-073).
+    bool usb_data() const { return data_ == Transport::Usb; }
     // The link shown in the status bar; None before anything was taken.
     Transport shown() const { return shown_; }
 
@@ -49,6 +51,11 @@ private:
     int64_t usb_ms_ = -1;
     uint32_t usb_stale_after_ = 60;
 };
+
+// When the device says hello again (HUD-073, AH-372): after 60 s without a frame (three missed
+// heartbeats), or on a heartbeat while the data shown did not come over USB, at most once every
+// 20 s, since a hello sent before the host opened the port is lost.
+bool hello_due(int64_t now_ms, int64_t last_frame_ms, int64_t last_hello_ms, bool heartbeat, bool usb_data);
 
 // How long the Wi-Fi task sleeps before it looks again: its poll interval, or less, to poll as soon
 // as USB stops being fresh.

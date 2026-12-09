@@ -27,6 +27,8 @@ bool model_polling_stopped();
 int64_t model_usb_fresh_left_ms();
 // The cable was pulled: USB is gone at once (HUD-069); the caller redraws.
 void model_cable_out();
+// Whether the data shown came over USB (HUD-073).
+bool model_usb_data();
 // True once after a session started to need you.
 bool model_take_cue();
 void model_read(const std::function<void(const hud::HudState &, hud::Transport)> &reader);
