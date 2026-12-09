@@ -971,3 +971,41 @@ and polling; and on battery with no saved network in reach.
   resident): every page by buttons and gestures, DEBUG switches, Wi-Fi scan, Weather city search,
   choose and clear, cable in and out with ECO CHARGE, SLEEP and a button wake, `--hud-diag`,
   `--hud-log`, `--hud-screenshot`, `--hud-show`, minute redraws; no panic or `start: watchdog`.
+
+- [ ] **HUD-069 — The USB icon goes when the cable is pulled.**
+  Seen by the owner on 2026-12-09 (debug build `0.37.9+b50df65`, Wi-Fi not joined): after the
+  cable was pulled, Settings' SLEEP and POWER OFF came alive at once but the status bar kept the
+  USB icon until the data went stale (`STALE 1m`). That is the documented rule (README: USB stays
+  the shown link while its data is fresh), not a regression; the owner decided on 2026-12-09 that
+  external power gone means the USB link is gone.
+  - On cable out the shown link changes at once: Wi-Fi when joined, else `NO LINK`; the data stays
+    on screen and ages to `STALE` as now. The decision lives in `main/core/links.*` (Links), fed
+    with external power by the display loop.
+  - Depends on nothing.
+  Acceptance: a host test (a sequence with controlled time: USB data, cable out, the shown link);
+  README's link paragraph updated; `idf.py build`. Hand check: cable out with Wi-Fi off gives
+  `NO LINK` at once and `STALE` after `stale_after`; with Wi-Fi joined the Wi-Fi icon at once.
+
+- [ ] **HUD-070 — Settings' bottom buttons take taps only within their borders.**
+  Asked by the owner on 2026-12-09: the SLEEP, POWER OFF and DEBUG buttons (and BACK on the DEBUG
+  screen) take the room above them up to the rows and below them down to the panel's edge
+  (HUD-049); taps land reliably now, so the zones shrink to the drawn buttons.
+  - `hud::tap_target` in `main/core/render.cpp`. This changes HUD-049's agreed hit zones; tests that
+    pinned the larger zone are reduced to taps inside and just outside each button.
+  - Depends on nothing.
+  Acceptance: host tests (inside, just outside each border, both orientations); `idf.py build`.
+  Hand check: each button answers inside its border and not in the gap above or below.
+
+- [ ] **HUD-071 — The main task's stack on About's SYSTEM view and in the diagnostics.**
+  Asked by the owner on 2026-12-09 after HUD-066/068: SYSTEM shows the main task's stack, the most
+  used since the start and its size (e.g. `STACK 8.3K / 16K`), in every build; the diagnostics
+  send the same over the cable when asked.
+  - The peak is FreeRTOS' high-water mark, read when About is drawn and when the diagnostics are
+    asked, so nothing runs per pass for it.
+  - The diagnostics field belongs to aHerald's HUD protocol: it needs an `AH-NNN` in aHerald first
+    (`docs/hud-protocol.md`, `src/hud_diag.rs`, fixtures), then the firmware sends it.
+  - Depends on HUD-068; the diagnostics part on that AH ticket.
+  Acceptance: a host test for the line and the SYSTEM view drawn inside the frame in both
+  orientations (`.pgm`); `idf.py build`; after the AH change, the diagnostics fixture and
+  `aherald --hud-diag` show the field. Hand check: SYSTEM shows the stack; it grows after the
+  Dashboard is opened.
