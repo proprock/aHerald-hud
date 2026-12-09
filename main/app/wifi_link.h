@@ -7,6 +7,7 @@
 
 #include "esp_err.h"
 #include "networks.h"
+#include "prefs.h"
 
 namespace app {
 
@@ -36,6 +37,9 @@ struct WifiReply {
 // A swipe down (HUD-056): joins or polls now, and polls as if none had failed; nothing while the
 // radio is off.
 void wifi_link_refresh();
+// The DEBUG screen's switches (HUD-065): whether to poll aHerald, whether the radio runs (stopped
+// and started again by the task), and its power save. All on at a start.
+void wifi_link_switches(bool polls, bool radio, hud::WifiSave save);
 // The latest answer, once; false when none waits.
 bool wifi_link_take(WifiReply &reply);
 // The network joined; empty when none.

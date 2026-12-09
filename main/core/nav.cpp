@@ -45,6 +45,7 @@ void Nav::move_to(Page page)
     debug_ = -1;
     log_ = 0;
     close_wifi();
+    debug_screen_ = false;
     if (page == Page::Home) tile_ = tile_index(page_);
     if (page == Page::Settings) setting_ = 0;
     armed_ = -1;
@@ -66,6 +67,7 @@ Action Nav::press(Button button, const HudState &state, int settings)
     case Page::Settings:
         if (city_) return city_press(button, step);
         if (wifi_ != WifiStep::Off) return wifi_press(button, step);
+        if (debug_screen_) return switch_press(button, step);
         if (button == Button::Ok && (setting_ == kSleepItem || setting_ == kPowerOffItem)) {
             // A first press arms the button, a second acts; on the cable neither (HUD-049).
             if (external_) return Action::None;
@@ -78,6 +80,11 @@ Action Nav::press(Button button, const HudState &state, int settings)
             return Action::None;
         }
         armed_ = -1;  // any other press lets a first one go
+        if (button == Button::Ok && debug_menu_ && setting_ == kDebugItem) {
+            debug_screen_ = true;
+            switch_item_ = 0;
+            return Action::None;
+        }
         if (button == Button::Ok && setting_ == kWifiItem) return open_wifi();
         if (button == Button::Ok && setting_ == kCityItem) {
             open_city();
@@ -146,6 +153,12 @@ Action Nav::tap(int tile, const HudState &state, int settings)
             entry_ = tile;
         }
         return wifi_press(Button::Ok, 0);
+    }
+    if (page_ == Page::Settings && debug_screen_) {
+        if (acknowledged(state)) return Action::None;
+        if (tile < 0 || tile >= kSwitchEntries) return Action::None;
+        switch_item_ = tile;
+        return switch_press(Button::Ok, 0);
     }
     // Settings acts on the row tapped; beside the rows nothing (HUD-036).
     if (page_ == Page::Settings && !city_) {
@@ -343,6 +356,17 @@ Action Nav::wifi_press(Button button, int step)
     return Action::None;
 }
 
+Action Nav::switch_press(Button button, int step)
+{
+    if (button == Button::LongOk || (button == Button::Ok && switch_item_ == kSwitchBack)) {
+        debug_screen_ = false;
+        return Action::None;
+    }
+    if (button == Button::Ok) return Action::ChangeSwitch;
+    switch_item_ = wrap(switch_item_ + step, kSwitchEntries);
+    return Action::None;
+}
+
 void Nav::on_wifi_scan(std::vector<Listed> heard)
 {
     if (wifi_ == WifiStep::Off) return;
@@ -386,7 +410,7 @@ View Nav::view(const HudState &state) const
     if (page_ == Page::Settings) view.armed = armed_;
     view.unplug = external_;
     view.debug_menu = debug_menu_;
-    view.debug_screen = debug_screen_;
+    view.debug_screen = page_ == Page::Settings && debug_screen_;
     view.switch_item = switch_item_;
     if (page_ == Page::About) {
         view.debug = debug_;

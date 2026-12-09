@@ -153,12 +153,41 @@ std::vector<std::string> settings_lines(const Device &device, int selected, int 
                                                   : (sleep ? "SLEEP" : "POWER OFF");
         lines.push_back((item == selected ? "> " : "  ") + label);
     }
+    if (device.debug_menu) lines.push_back(kDebugItem == selected ? "> DEBUG" : "  DEBUG");  // HUD-065
     return lines;
 }
 
-Switches change_switch(Switches switches, int) { return switches; }
+Switches change_switch(Switches switches, int item)
+{
+    switch (item) {
+    case kPollsSwitch: switches.polls = !switches.polls; break;
+    case kWeatherSwitch: switches.weather = !switches.weather; break;
+    case kWifiSwitch: switches.wifi = !switches.wifi; break;
+    case kSaveSwitch:
+        switches.save = switches.save == WifiSave::Auto  ? WifiSave::Min
+                        : switches.save == WifiSave::Min ? WifiSave::None
+                                                         : WifiSave::Auto;
+        break;
+    case kImuSwitch: switches.imu = !switches.imu; break;
+    case kMinuteSwitch: switches.minute = !switches.minute; break;
+    default: break;
+    }
+    return switches;
+}
 
-std::vector<std::string> switch_lines(const Switches &, int) { return {}; }
+std::vector<std::string> switch_lines(const Switches &switches, int selected)
+{
+    const char *save = switches.save == WifiSave::Auto ? "AUTO" : switches.save == WifiSave::Min ? "MIN" : "NONE";
+    const std::string items[kSwitchEntries] = {
+        std::string("POLLS: ") + on_off(switches.polls),   std::string("WEATHER: ") + on_off(switches.weather),
+        std::string("WI-FI: ") + on_off(switches.wifi),    std::string("WI-FI SAVE: ") + save,
+        std::string("IMU: ") + on_off(switches.imu),       std::string("MINUTE: ") + on_off(switches.minute),
+        "BACK",
+    };
+    std::vector<std::string> lines;
+    for (int i = 0; i < kSwitchEntries; ++i) lines.push_back((i == selected ? "> " : "  ") + items[i]);
+    return lines;
+}
 
 std::vector<std::string> link_lines(const HudState &state, Transport transport, int64_t local_ms,
                                     const Device &device)

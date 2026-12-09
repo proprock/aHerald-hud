@@ -148,6 +148,7 @@ private:
     void open_city();
     Action city_press(Button button, int step);
     Action wifi_press(Button button, int step);
+    Action switch_press(Button button, int step);
     Action open_wifi();
     void close_wifi();
     Action pick_network();

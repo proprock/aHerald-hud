@@ -93,7 +93,13 @@ run a command. The wire format is aHerald's
   turns one into `SLEEP? OK` or `OFF? OK`, a second within 5 s acts, anything else lets it go.
   SLEEP sleeps as on battery out of reach (UP, DOWN, OK or the cable wake it); POWER OFF shows
   `OFF SINCE HH:MM` and lets the board's power go. On external power both read `UNPLUG FIRST` and do
-  nothing.
+  nothing. A debug build (`-DAHUD_DEBUG_LOG=ON`) adds DEBUG at the right of that row, the last item
+  (HUD-065): it opens a screen of switches for measuring the draw on battery, one turned off at a
+  time: POLLS (aHerald's polls over Wi-Fi), WEATHER (Open-Meteo's forecast), WI-FI (the radio,
+  stopped and started again), WI-FI SAVE (AUTO, MIN every beacon, NONE the radio awake), IMU (the
+  accelerometer, so no turns) and MINUTE (the redraw each minute for the status bar's time); OK or a
+  tap changes one, BACK or OK held returns. They are not kept: a start turns them all on, and each
+  change goes into the debug log.
   Laid out after pocketplay's settings screen (HUD-036): a framed row each under the status bar, the
   name at the left and the value at the right, the selected item dark; a tap acts on the row it
   hits, a tap beside the rows does nothing; what is wrong shows below. The link and the token are on
