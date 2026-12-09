@@ -1747,6 +1747,23 @@ void usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale()
     CHECK(links.usb_fresh(75'000) && !links.usb_fresh(75'001));
 }
 
+// HUD-069: a pulled cable ends USB at once: no USB icon, Wi-Fi data is taken without waiting for
+// the USB window; a cable pulled while Wi-Fi is shown changes nothing.
+void a_pulled_cable_ends_usb_at_once()
+{
+    Links links;
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 0));
+    links.cable_out();
+    CHECK(links.shown() == Transport::None);
+    CHECK(!links.usb_fresh(1'000) && links.usb_fresh_left_ms(1'000) == 0);
+    CHECK(links.take(Transport::WiFi, Delivery::Snapshot, 2'000));
+    CHECK(links.shown() == Transport::WiFi);
+    links.cable_out();
+    CHECK(links.shown() == Transport::WiFi);
+    CHECK(links.take(Transport::Usb, Delivery::Snapshot, 3'000));
+    CHECK(links.shown() == Transport::Usb && links.usb_fresh(3'000));
+}
+
 // A heartbeat confirms only the data of its own link; a snapshot on the other link takes over.
 void a_heartbeat_counts_only_on_the_link_the_data_came_from()
 {
@@ -6581,6 +6598,7 @@ int main(int argc, char **argv)
         {"agent_second_view_halves_claude_and_codex", agent_second_view_halves_claude_and_codex},
         {"usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale",
          usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale},
+        {"a_pulled_cable_ends_usb_at_once", a_pulled_cable_ends_usb_at_once},
         {"a_heartbeat_counts_only_on_the_link_the_data_came_from",
          a_heartbeat_counts_only_on_the_link_the_data_came_from},
         {"a_wifi_poll_after_usb_went_stale_shows_wifi", a_wifi_poll_after_usb_went_stale_shows_wifi},
