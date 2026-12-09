@@ -21,6 +21,7 @@
 #include "screen.h"
 #include "settings.h"
 #include "shot.h"
+#include "sticky_charger.h"
 #include "wifi_link.h"
 
 namespace app {
@@ -151,7 +152,6 @@ void task(void *)
     Shot shot;
     send_hello();
     while (true) {
-        bool heartbeat = false;
         // Take everything that has come; while a screenshot goes out, without waiting for more.
         TickType_t wait = shot.sending() ? 0 : pdMS_TO_TICKS(1000);
         int n = 0;
@@ -161,7 +161,6 @@ void task(void *)
                 if (!json) return;
                 const hud::Message message = hud::parse_message(*json);
                 last_frame = now_ms();
-                if (message.kind == hud::Kind::Heartbeat) heartbeat = true;
                 if (message.kind == hud::Kind::Provision) {
                     provision(message.provision);
                 } else if (message.kind == hud::Kind::Networks) {
@@ -195,8 +194,10 @@ void task(void *)
         }
         shot.send_next();
         const int64_t now = now_ms();
-        // Again after silence, or on a heartbeat while the data did not come over the cable (HUD-073).
-        if (hud::hello_due(now, last_frame, last_hello, heartbeat, model_usb_data())) {
+        // Again after silence, or every second on the cable until the data comes over it (HUD-074).
+        bool external = false;
+        sticky_charger_read(external);
+        if (hud::hello_due(now, last_frame, last_hello, external, model_usb_data())) {
             send_hello();
             last_hello = now;
         }

@@ -55,12 +55,12 @@ void Links::cable_out()
     if (shown_ == Transport::Usb) shown_ = Transport::None;
 }
 
-bool hello_due(int64_t now_ms, int64_t last_frame_ms, int64_t last_hello_ms, bool heartbeat, bool usb_data)
+bool hello_due(int64_t now_ms, int64_t last_frame_ms, int64_t last_hello_ms, bool external, bool usb_data)
 {
     constexpr int64_t kSilentMs = 60'000;  // three missed 20-second heartbeats
-    constexpr int64_t kRepeatMs = 20'000;  // one heartbeat
+    constexpr int64_t kCableMs = 1'000;    // on the cable, until the data comes over it
     if (now_ms - last_frame_ms > kSilentMs && now_ms - last_hello_ms > kSilentMs) return true;
-    return heartbeat && !usb_data && now_ms - last_hello_ms >= kRepeatMs;
+    return external && !usb_data && now_ms - last_hello_ms >= kCableMs;
 }
 
 int64_t poll_interval_ms(bool external, int failed)
