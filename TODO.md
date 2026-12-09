@@ -791,6 +791,25 @@ and polling; and on battery with no saved network in reach.
   the Settler takes an edge from 0.35 g (`walk-leaning.txt`, `9767cdf`). Open: the hand check above
   on `9767cdf` or later, with a minute of walking straight.
 
+- [ ] **HUD-064 — Spikes of the gauge's current in the debug log; charging only on the cable.**
+  Asked by the owner on 2026-12-09, after the night of 2026-12-08 on battery (release
+  `0.37.9+5372f23`, still, aHerald answering over Wi-Fi): 96 mA on average, about 80 mA without one
+  half hour (00:36 to 01:06) that drew about 380 mA, peaking near 640 mA, while the power log's
+  counters (wakes, refreshes, polls, held) did not change. The power log's five-minute rows only
+  show such a spike as an average, and the release has no debug log.
+  - With each draw (about once a minute) a debug build reads the gauge's average current; on battery
+    a draw from 150 mA starts a spike (`current high: -380 mA, 7189 mAh`), its readings follow at
+    most every 50 s, and below 120 mA or on the cable it ends with its length, its peak and the
+    charge used (`hud::CurrentWatch`). Release builds neither read nor log it.
+  - The power row's flag 2 and the diagnostics' `charging` held eco charge's decision even on
+    battery, so a night on battery read as charging; they now say charging only on the cable, as
+    About's `CHARGER:` line already does. A change of the value on battery, not of the fields; the
+    wording in `../aHerald/docs/hud-protocol.md` goes with aHerald.
+  - Depends on HUD-059.
+  Acceptance: host tests; `idf.py build`. Hand check: a night on battery with the debug build, then
+  `aherald --hud-log` before `--hud-diag`: a spike, if one comes, shows with its readings and its
+  end; the power rows on battery carry no flag 2.
+
 - [ ] **HUD-063 — Say that a release build has no debug log.** Depends on nothing; may need an
   aHerald change (AH-NNN) if the wording comes from there. Found on 2026-12-08: `aherald --hud-log`
   against release firmware 0.37.9 says "the HUD firmware is too old for this request (update it)",
