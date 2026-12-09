@@ -54,6 +54,12 @@ constexpr char kTag[] = "ahud";
 // Durations and countdowns are drawn to the minute: without a clock a timer keeps them current
 // (with one, each new minute redraws, HUD-043).
 constexpr TickType_t kRedraw = pdMS_TO_TICKS(hud::kTimerRedrawMs);
+// A DEBUG screen switch (HUD-065); always on in a release build, which leaves the screen out.
+#if AHUD_SWITCHES
+#define AHUD_SWITCH(name) (device.switches.name)
+#else
+#define AHUD_SWITCH(name) true
+#endif
 // How often the accelerometer's latest reading is looked at for a turn.
 // How often the SHT40 is read for the Weather page.
 constexpr int64_t kRoomEveryMs = 60'000;
@@ -325,8 +331,12 @@ extern "C" void app_main()
     // Without the accelerometer the HUD stays in landscape.
     const bool imu_found = sticky_imu_init(board_sensor_i2c_bus()) == ESP_OK &&
                            sticky_imu_start_monitoring() == ESP_OK;
+#if AHUD_SWITCHES
     // Read while the DEBUG screen's IMU switch is on (HUD-065).
     bool imu = imu_found;
+#else
+    const bool imu = imu_found;
+#endif
     if (!imu) {
         ESP_LOGW(kTag, "Accelerometer unavailable: landscape only");
         app::debug_problem("accelerometer: unavailable");
@@ -370,8 +380,8 @@ extern "C" void app_main()
 
     hud::Nav nav;
     hud::Device device;
-#if AHUD_DEBUG_LOG
-    // The DEBUG screen of switches, last on Settings (HUD-065).
+#if AHUD_SWITCHES
+    // The DEBUG screen of switches, last on Settings (HUD-065); a release build leaves it out.
     nav.set_debug_menu(true);
     device.debug_menu = true;
 #endif
@@ -695,7 +705,7 @@ extern "C" void app_main()
         if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
         TickType_t wait = imu ? pdMS_TO_TICKS(turn_poll) : kRedraw;
         const auto utc = device.clock.utc(app::now_ms());
-        if (utc && device.switches.minute) {
+        if (utc && AHUD_SWITCH(minute)) {
             wait = std::min(wait, pdMS_TO_TICKS(hud::ms_to_next_minute(*utc) + 20));
         }
         AppEvent event;
@@ -778,6 +788,7 @@ extern "C" void app_main()
                 full = true;
             }
             apply_city_action(action, after, device, weather_poll);
+#if AHUD_SWITCHES
             // The DEBUG screen (HUD-065): a switch changed, into the debug log, and applied.
             if (action == hud::Action::ChangeSwitch) {
                 device.switches = hud::change_switch(device.switches, after.switch_item);
@@ -791,6 +802,7 @@ extern "C" void app_main()
                     imu = device.switches.imu;
                 }
             }
+#endif
             // A swipe down (HUD-056): aHerald is polled and the forecast asked for now.
             if (action == hud::Action::Refresh) {
                 app::wifi_link_refresh();
@@ -876,7 +888,7 @@ extern "C" void app_main()
             }
         }
         // The forecast when due, once Wi-Fi is up; the worker takes one request at a time.
-        if (!forecast_asked && device.switches.weather && device.provisioned &&
+        if (!forecast_asked && AHUD_SWITCH(weather) && device.provisioned &&
             app::wifi_link_connected() && weather_poll.due(device.weather.city.has_value(), app::now_ms()) && device.weather.city &&
             app::weather_link_forecast(*device.weather.city)) {
             // Not again until the reply tells WeatherPoll when.
@@ -898,7 +910,7 @@ extern "C" void app_main()
             }
         }
         if (const auto now_utc = device.clock.utc(app::now_ms());
-            now_utc && device.switches.minute && *now_utc / 60 != minute_shown) {
+            now_utc && AHUD_SWITCH(minute) && *now_utc / 60 != minute_shown) {
             draw = true;
             cause = "minute";
         }

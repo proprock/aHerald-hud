@@ -67,7 +67,9 @@ Action Nav::press(Button button, const HudState &state, int settings)
     case Page::Settings:
         if (city_) return city_press(button, step);
         if (wifi_ != WifiStep::Off) return wifi_press(button, step);
+#if AHUD_SWITCHES
         if (debug_screen_) return switch_press(button, step);
+#endif
         if (button == Button::Ok && (setting_ == kSleepItem || setting_ == kPowerOffItem)) {
             // A first press arms the button, a second acts; on the cable neither (HUD-049).
             if (external_) return Action::None;
@@ -80,11 +82,13 @@ Action Nav::press(Button button, const HudState &state, int settings)
             return Action::None;
         }
         armed_ = -1;  // any other press lets a first one go
+#if AHUD_SWITCHES
         if (button == Button::Ok && debug_menu_ && setting_ == kDebugItem) {
             debug_screen_ = true;
             switch_item_ = 0;
             return Action::None;
         }
+#endif
         if (button == Button::Ok && setting_ == kWifiItem) return open_wifi();
         if (button == Button::Ok && setting_ == kCityItem) {
             open_city();
@@ -154,12 +158,14 @@ Action Nav::tap(int tile, const HudState &state, int settings)
         }
         return wifi_press(Button::Ok, 0);
     }
+#if AHUD_SWITCHES
     if (page_ == Page::Settings && debug_screen_) {
         if (acknowledged(state)) return Action::None;
         if (tile < 0 || tile >= kSwitchEntries) return Action::None;
         switch_item_ = tile;
         return switch_press(Button::Ok, 0);
     }
+#endif
     // Settings acts on the row tapped; beside the rows nothing (HUD-036).
     if (page_ == Page::Settings && !city_) {
         if (acknowledged(state)) return Action::None;
@@ -356,6 +362,7 @@ Action Nav::wifi_press(Button button, int step)
     return Action::None;
 }
 
+#if AHUD_SWITCHES
 Action Nav::switch_press(Button button, int step)
 {
     if (button == Button::LongOk || (button == Button::Ok && switch_item_ == kSwitchBack)) {
@@ -366,6 +373,7 @@ Action Nav::switch_press(Button button, int step)
     switch_item_ = wrap(switch_item_ + step, kSwitchEntries);
     return Action::None;
 }
+#endif
 
 void Nav::on_wifi_scan(std::vector<Listed> heard)
 {

@@ -1357,7 +1357,9 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
         break;
     case Screen::Switches:
+#if AHUD_SWITCHES
         settings_page(canvas, area, state, switch_lines(device.switches, view.switch_item), false);
+#endif
         break;
     case Screen::Settings:
         settings_page(canvas, area, state, settings_lines(device, view.setting, view.armed, view.unplug));

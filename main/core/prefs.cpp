@@ -153,10 +153,13 @@ std::vector<std::string> settings_lines(const Device &device, int selected, int 
                                                   : (sleep ? "SLEEP" : "POWER OFF");
         lines.push_back((item == selected ? "> " : "  ") + label);
     }
+#if AHUD_SWITCHES
     if (device.debug_menu) lines.push_back(kDebugItem == selected ? "> DEBUG" : "  DEBUG");  // HUD-065
+#endif
     return lines;
 }
 
+#if AHUD_SWITCHES
 Switches change_switch(Switches switches, int item)
 {
     switch (item) {
@@ -188,6 +191,7 @@ std::vector<std::string> switch_lines(const Switches &switches, int selected)
     for (int i = 0; i < kSwitchEntries; ++i) lines.push_back((i == selected ? "> " : "  ") + items[i]);
     return lines;
 }
+#endif
 
 std::vector<std::string> link_lines(const HudState &state, Transport transport, int64_t local_ms,
                                     const Device &device)

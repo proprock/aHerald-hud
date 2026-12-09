@@ -63,6 +63,15 @@ constexpr int kEcoItem = 3;  // eco charge on or off (HUD-045)
 constexpr int kCityItem = 4;
 constexpr int kWifiItem = 5;  // opens the Wi-Fi screen (HUD-035)
 
+// The DEBUG screen (HUD-065) is compiled into a debug build (AHUD_DEBUG_LOG=1) and the host tests,
+// which do not set it; a release build (AHUD_DEBUG_LOG=0) leaves it out, as it leaves out the debug
+// log's events.
+#if !defined(AHUD_DEBUG_LOG) || AHUD_DEBUG_LOG
+#define AHUD_SWITCHES 1
+#else
+#define AHUD_SWITCHES 0
+#endif
+
 // In a debug build Settings has a third button, DEBUG, the last item (HUD-065).
 constexpr int kDebugItem = 8;
 
@@ -91,11 +100,13 @@ constexpr int kSwitchBack = 6;
 constexpr int kSwitchEntries = 7;
 static_assert(kSwitchBack == kSettingRows, "the switches take Settings' rows");
 
+#if AHUD_SWITCHES
 // `switches` with switch `item` changed; any other item leaves them as they are.
 Switches change_switch(Switches switches, int item);
 // The DEBUG screen's lines as settings_lines() gives them: the switches, the one selected marked
 // with '>', then BACK.
 std::vector<std::string> switch_lines(const Switches &switches, int selected);
+#endif
 
 // `prefs` with item `item` switched; any other item leaves them as they are.
 Prefs change_setting(Prefs prefs, int item);
