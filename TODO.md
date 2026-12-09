@@ -946,18 +946,3 @@ and polling; and on battery with no saved network in reach.
   events during the transfer still reach the panel. Record the firmware commit, aHerald version, OS
   and times in `DONE.md` (and AH-347 in aHerald's `DONE.md`).
 
-
-## Tooling
-
-- [ ] **HUD-067 — Build the host tests per file and in parallel.**
-  Asked by the owner on 2026-12-09: `make -C test/host test` compiles every core source, the font
-  and the 6600-line `test_main.cpp` in one `g++` call with ASan and UBSan, so any change rebuilds
-  everything on one core. Measured on 2026-12-09 (12 cores, Linux): the compile took 263 s and up to
-  1.2 GB, the run 3.2 s.
-  - Compile each source to its own object with dependency files (`-MMD -MP`) and link them, so
-    `make -j` builds in parallel and an edit rebuilds only what depends on it; same flags (ASan,
-    UBSan, `-Werror`), same `make -C test/host test` entry point, CI unchanged or given `-j`.
-    Splitting `test_main.cpp` by topic is a possible second step if it alone stays the bottleneck.
-  - Depends on nothing.
-  Acceptance: a clean build and run with `-j` and an incremental rebuild after touching one core
-  file, both timed and recorded against the figures above; the same tests and checks pass; CI green.
