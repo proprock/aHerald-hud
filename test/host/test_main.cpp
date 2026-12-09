@@ -5827,6 +5827,8 @@ void the_debug_button_and_screen_take_taps_where_drawn()
         const Rect back = settings_button(area, 0, 1);
         CHECK(inside(back, area) && back.y > last.y + last.h);
         CHECK(tap_target(screen, area, back.x + back.w / 2, back.y + back.h / 2) == kSwitchBack);
+        CHECK(tap_target(screen, area, back.x + 4, back.y - 1) == -1);  // within its border (HUD-070)
+        CHECK(tap_target(screen, area, back.x + 4, back.y + back.h) == -1);
         Image switches(w, h);
         render(switches.canvas, state, screen, Transport::Usb, kNow, {}, device);
         switches.save(w > h ? "debug-switches" : "debug-switches-portrait");
@@ -5876,15 +5878,17 @@ void the_settings_buttons_sit_in_one_row_at_the_bottom()
         CHECK(tap_target(view, area, sleep.x + sleep.w / 2, sleep.y + sleep.h / 2) == kSleepItem);
         CHECK(tap_target(view, area, off.x + off.w / 2, off.y + off.h / 2) == kPowerOffItem);
         CHECK(tap_target(view, area, last.x + 4, last.y + last.h / 2) == kSettingRows - 1);
-        // The room between the rows and the buttons counts for the button under it, so a tap
-        // a little high still presses it.
-        const int gap = (last.y + last.h + sleep.y) / 2;
-        CHECK(tap_target(view, area, sleep.x + 4, gap) == kSleepItem);
-        CHECK(tap_target(view, area, off.x + off.w - 4, gap) == kPowerOffItem);
-        CHECK(tap_target(view, area, sleep.x + 4, last.y + last.h + 2) == kSleepItem);
-        // And the margin under them down to the panel's edge, where a tap at the bottom lands.
-        CHECK(tap_target(view, area, sleep.x + 4, h - 1) == kSleepItem);
-        CHECK(tap_target(view, area, off.x + off.w - 4, h - 1) == kPowerOffItem);
+        // A button takes taps within its border only (HUD-070, replacing HUD-049's wider zones):
+        // its corners count, a pixel outside on any side does not.
+        for (const auto &[button, item] : {std::pair{sleep, kSleepItem}, std::pair{off, kPowerOffItem}}) {
+            CHECK(tap_target(view, area, button.x, button.y) == item);
+            CHECK(tap_target(view, area, button.x + button.w - 1, button.y + button.h - 1) == item);
+            CHECK(tap_target(view, area, button.x + 4, button.y - 1) == -1);
+            CHECK(tap_target(view, area, button.x + 4, button.y + button.h) == -1);
+            CHECK(tap_target(view, area, button.x - 1, button.y + 4) == -1);
+            CHECK(tap_target(view, area, button.x + button.w, button.y + 4) == -1);
+        }
+        CHECK(tap_target(view, area, sleep.x + 4, h - 1) == -1);
         Image plain(w, h);
         Image selected(w, h);
         render(plain.canvas, state, View{Page::Settings, false, 0}, Transport::Usb, kNow);

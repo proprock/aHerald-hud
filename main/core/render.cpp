@@ -694,14 +694,11 @@ int tap_target(const View &view, const Rect &area, int x, int y)
         for (int i = 0; i < kSettingRows; ++i) {
             if (contains(settings_row(area, i), x, y)) return i;
         }
-        // A button takes the room above it up to the rows and under it down to the panel's edge too
-        // (HUD-049). The DEBUG screen has BACK alone; a debug build's Settings DEBUG too (HUD-065).
-        const Rect last = settings_row(area, kSettingRows - 1);
+        // A button takes taps within its border (HUD-070). The DEBUG screen has BACK alone; a debug
+        // build's Settings DEBUG too (HUD-065).
         const int buttons = view.debug_screen ? 1 : view.debug_menu ? 3 : 2;
         for (int i = 0; i < buttons; ++i) {
-            const Rect button = settings_button(area, i, buttons);
-            const int top = last.y + last.h + 1;
-            if (contains(Rect{button.x, top, button.w, area.y + area.h - top}, x, y))
+            if (contains(settings_button(area, i, buttons), x, y))
                 return view.debug_screen ? kSwitchBack : kSleepItem + i;
         }
         return -1;
