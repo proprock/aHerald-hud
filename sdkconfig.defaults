@@ -16,6 +16,10 @@ CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
 # with 8 KB the Dashboard's draw after a touch overflowed it. 16 KB of the ~176 KB internal RAM
 # left free; the debug log records each new peak ("stack: main peak N of 16384 bytes").
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
+# A hardware watchpoint on the last 32 bytes of the running task's stack (HUD-066): an overflow
+# panics at the writing instruction with its backtrace, instead of being found at the next task
+# switch with the memory past the stack already damaged. Takes one of the CPU's two watchpoints.
+CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK=y
 CONFIG_FREERTOS_HZ=1000
 CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
