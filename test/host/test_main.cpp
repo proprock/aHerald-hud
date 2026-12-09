@@ -1765,17 +1765,18 @@ void a_pulled_cable_ends_usb_at_once()
     CHECK(links.shown() == Transport::Usb && links.usb_fresh(3'000));
 }
 
-// HUD-073: the device says hello after 60 s without a frame, and on a heartbeat while its data did
-// not come over USB, at most once every 20 s.
-void the_device_says_hello_again_on_a_heartbeat_without_data()
+// The device says hello after 60 s without a frame, and every second on the cable while its data
+// did not come over USB (HUD-074; HUD-073 waited for a heartbeat and allowed one in 20 s).
+void the_device_says_hello_every_second_on_the_cable_without_usb_data()
 {
     CHECK(!hello_due(60'000, 0, 0, false, false));
     CHECK(hello_due(60'001, 0, 0, false, true));
     CHECK(!hello_due(60'001, 0, 50'000, false, true));  // and not within 60 s of the last hello
-    CHECK(hello_due(20'000, 20'000, 0, true, false));
-    CHECK(!hello_due(19'999, 19'999, 0, true, false));
-    CHECK(!hello_due(40'000, 40'000, 0, true, true));    // the data came over USB
-    CHECK(!hello_due(40'000, 40'000, 0, false, false));  // no heartbeat
+    CHECK(hello_due(1'000, 1'000, 0, true, false));
+    CHECK(!hello_due(999, 999, 0, true, false));
+    CHECK(hello_due(5'000, 0, 4'000, true, false));      // no frame needed
+    CHECK(!hello_due(5'000, 5'000, 0, true, true));      // the data came over USB
+    CHECK(!hello_due(5'000, 5'000, 0, false, false));    // on battery: no cable, no host
 }
 
 // HUD-073: data that came over USB is known as such until the cable is pulled.
@@ -6677,8 +6678,8 @@ int main(int argc, char **argv)
         {"usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale",
          usb_wins_while_fresh_and_wifi_takes_over_once_it_is_stale},
         {"a_pulled_cable_ends_usb_at_once", a_pulled_cable_ends_usb_at_once},
-        {"the_device_says_hello_again_on_a_heartbeat_without_data",
-         the_device_says_hello_again_on_a_heartbeat_without_data},
+        {"the_device_says_hello_every_second_on_the_cable_without_usb_data",
+         the_device_says_hello_every_second_on_the_cable_without_usb_data},
         {"a_pulled_cable_forgets_the_usb_data", a_pulled_cable_forgets_the_usb_data},
         {"a_heartbeat_counts_only_on_the_link_the_data_came_from",
          a_heartbeat_counts_only_on_the_link_the_data_came_from},

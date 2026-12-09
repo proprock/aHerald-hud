@@ -52,10 +52,10 @@ private:
     uint32_t usb_stale_after_ = 60;
 };
 
-// When the device says hello again (HUD-073, AH-372): after 60 s without a frame (three missed
-// heartbeats), or on a heartbeat while the data shown did not come over USB, at most once every
-// 20 s, since a hello sent before the host opened the port is lost.
-bool hello_due(int64_t now_ms, int64_t last_frame_ms, int64_t last_hello_ms, bool heartbeat, bool usb_data);
+// When the device says hello again: after 60 s without a frame (three missed heartbeats), or
+// every second on the cable while the data shown did not come over USB (HUD-074, AH-372), since a
+// hello sent before the host opened the port is lost.
+bool hello_due(int64_t now_ms, int64_t last_frame_ms, int64_t last_hello_ms, bool external, bool usb_data);
 
 // How long the Wi-Fi task sleeps before it looks again: its poll interval, or less, to poll as soon
 // as USB stops being fresh.

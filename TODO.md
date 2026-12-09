@@ -1014,3 +1014,17 @@ and polling; and on battery with no saved network in reach.
   - Depends on AH-372 (doc).
   Acceptance: host tests for the rule with controlled time and for the pulled cable; `idf.py build`.
   Hand check: sleep on battery, wake by the cable with aHerald resident; data within one heartbeat.
+
+- [ ] **HUD-074 — Say hello every second on the cable until the data comes over it; the
+  orientation always live.**
+  Decided by the owner on 2026-12-09 after HUD-073: on the cable the battery is not spent, so
+  speed comes first. The device says hello every second while it is on external power and the data
+  shown did not come over USB, instead of on a heartbeat at most every 20 s: the data comes within
+  about a second of aHerald opening the port, also from a host that sends no heartbeat yet. The
+  60 s rule stays. Only the firmware changes; aHerald's `docs/hud-protocol.md` (AH-372) says so.
+  A wake from deep sleep no longer restores the orientation (HUD-049): the accelerometer decides
+  it at every start, as HUD-072 does for the other starts.
+  - Depends on HUD-073, HUD-072.
+  Acceptance: host tests for the rule with controlled time; the resume word keeps the page only;
+  `idf.py build`. Hand check: wake by the cable with aHerald resident, data within a few seconds;
+  wake in portrait, the page turns to portrait without a landscape frame kept.
