@@ -790,6 +790,7 @@ void DisplayLoop::answer_diag()
 
 void DisplayLoop::after_event()
 {
+    hud::RedrawInput redraw;
     StickyImuState reading;
     if (imu && sticky_imu_get_state(reading) == ESP_OK && reading.valid) {
         const hud::Reading g{reading.acceleration_x_g, reading.acceleration_y_g, reading.acceleration_z_g};
@@ -805,8 +806,7 @@ void DisplayLoop::after_event()
             orientation = turned;
             // A partial refresh: about 1 s instead of 2 s, and no ghost of the old layout was
             // seen on the Sticky (AH-338). Every 20th is full anyway, and OK forces one.
-            draw = true;
-            cause = "turn";
+            redraw.turned = true;
         }
     }
     // The forecast when due, once Wi-Fi is up; the worker takes one request at a time.
@@ -820,40 +820,23 @@ void DisplayLoop::after_event()
         room_read_ms = app::now_ms();
         Sht40Reading room;
         if (sticky_sht40_read(room) == ESP_OK) {
-            const auto before = device.weather.indoor;
-            device.weather.indoor = hud::Indoor{room.temperature_c, room.humidity_percent};
-            const bool shown_changed =
-                !before || std::lround(before->temperature * 10) != std::lround(room.temperature_c * 10) ||
-                std::lround(before->humidity) != std::lround(room.humidity_percent);
-            if (nav.page() == hud::Page::Weather && shown_changed) {
-                draw = true;
-                cause = "room";
-            }
+            const hud::Indoor now{room.temperature_c, room.humidity_percent};
+            redraw.room_changed =
+                nav.page() == hud::Page::Weather && hud::indoor_changed(device.weather.indoor, now);
+            device.weather.indoor = now;
         }
     }
-    if (const auto now_utc = device.clock.utc(app::now_ms());
-        now_utc && AHUD_SWITCH(minute) && *now_utc / 60 != minute_shown) {
-        draw = true;
-        cause = "minute";
-    }
-    if (hud::timer_redraw_due(device.clock.utc(app::now_ms()).has_value(),
-                              static_cast<int64_t>(pdTICKS_TO_MS(xTaskGetTickCount() - drawn)))) {
-        draw = true;
-        cause = "timer";
-    }
+    redraw.utc = device.clock.utc(app::now_ms());
+    redraw.minute_on = AHUD_SWITCH(minute);
+    redraw.minute_shown = minute_shown;
+    redraw.since_drawn_ms = static_cast<int64_t>(pdTICKS_TO_MS(xTaskGetTickCount() - drawn));
     track_battery_run();
     // The bolt follows the cable at once; the charge itself changes slowly and waits for the next minute's redraw.
     bool external = power_shown.external;
-    if (sticky_charger_read(external) == ESP_OK && external != power_shown.external) {
-        draw = true;
-        cause = "power";
-    }
+    redraw.cable_changed = sticky_charger_read(external) == ESP_OK && external != power_shown.external;
     // SLEEP and POWER OFF are off on the cable; a first press runs out after 5 s (HUD-049).
     nav.on_power(external);
-    if (nav.tick(app::now_ms())) {
-        draw = true;
-        cause = "disarm";
-    }
+    redraw.disarmed = nav.tick(app::now_ms());
     // On battery with no network in reach and nobody at it: say so on the panel, then sleep.
     bool sleep_due = false;
     app::model_read([&](const hud::HudState &state, hud::Transport) {
@@ -862,8 +845,11 @@ void DisplayLoop::after_event()
     if (sleep_due && !device.asleep) {
         device.asleep = true;
         sleep_why = "out of reach";
+        redraw.falls_asleep = true;
+    }
+    if (const auto why = hud::redraw_cause(redraw)) {
         draw = true;
-        cause = "sleep";
+        cause = *why;
     }
 }
 

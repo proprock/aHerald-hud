@@ -1,5 +1,7 @@
 #include "refresh.h"
 
+#include <cmath>
+
 namespace hud {
 
 namespace {
@@ -67,8 +69,22 @@ bool timer_redraw_due(bool clock_known, int64_t since_drawn_ms)
     return !clock_known && since_drawn_ms >= kTimerRedrawMs;
 }
 
-std::optional<const char *> redraw_cause(const RedrawInput &) { return std::nullopt; }
+std::optional<const char *> redraw_cause(const RedrawInput &input)
+{
+    if (input.falls_asleep) return "sleep";
+    if (input.disarmed) return "disarm";
+    if (input.cable_changed) return "power";
+    if (timer_redraw_due(input.utc.has_value(), input.since_drawn_ms)) return "timer";
+    if (input.utc && input.minute_on && *input.utc / 60 != input.minute_shown) return "minute";
+    if (input.room_changed) return "room";
+    if (input.turned) return "turn";
+    return std::nullopt;
+}
 
-bool indoor_changed(const std::optional<Indoor> &, const Indoor &) { return false; }
+bool indoor_changed(const std::optional<Indoor> &before, const Indoor &now)
+{
+    return !before || std::lround(before->temperature * 10) != std::lround(now.temperature * 10) ||
+           std::lround(before->humidity) != std::lround(now.humidity);
+}
 
 }  // namespace hud
