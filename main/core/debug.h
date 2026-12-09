@@ -28,6 +28,8 @@ struct DebugInfo {
     int heap_k = -1;      // free internal heap, KiB; -1 unknown
     int heap_min_k = -1;  // its lowest since boot
     int psram_k = -1;     // free PSRAM, KiB
+    int stack_used = -1;  // the main task's stack, the most used since the start, bytes; -1 unknown
+    int stack_size = -1;  // and its size (HUD-071)
     std::string woke;     // what last woke the display loop ("minute", "button", ...)
     int full_refreshes = 0;
     int partial_refreshes = 0;

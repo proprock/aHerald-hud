@@ -96,6 +96,10 @@ void fill_debug(hud::DebugInfo &info, const char *cause, const hud::Power &power
     info.heap_k = static_cast<int>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024);
     info.heap_min_k = static_cast<int>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024);
     info.psram_k = static_cast<int>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
+    // The display loop runs in the main task: in ESP-IDF the high-water mark is the least stack
+    // left free since the start, in bytes (HUD-071).
+    info.stack_size = CONFIG_ESP_MAIN_TASK_STACK_SIZE;
+    info.stack_used = info.stack_size - static_cast<int>(uxTaskGetStackHighWaterMark(nullptr));
     info.woke = cause;
     info.rssi = app::wifi_link_rssi();
     info.poll_ms = app::wifi_link_last_poll_ms();
