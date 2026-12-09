@@ -441,6 +441,9 @@ extern "C" void app_main()
     TickType_t drawn = xTaskGetTickCount();
     // The power log's period (HUD-059): read when it closes, and once more before deep sleep.
     hud::PowerMeter meter(app::now_ms());
+#if AHUD_DEBUG_LOG
+    hud::CurrentWatch current_watch;  // HUD-064
+#endif
     const auto power_reading = [&]() {
         hud::PowerReading reading;
         reading.utc = device.clock.utc(app::now_ms());
@@ -487,6 +490,15 @@ extern "C" void app_main()
             bool external = false;
             if (sticky_charger_read(external) == ESP_OK) power_shown.external = external;
             nav.on_power(power_shown.external);  // UNPLUG FIRST drawn as it is (HUD-049)
+#if AHUD_DEBUG_LOG
+            // Spikes of the gauge's current on battery, about once a minute (HUD-064).
+            {
+                const std::string spike =
+                    current_watch.update(app::now_ms(), power_shown.external, app::battery_current_ma(),
+                                         app::battery_remaining_mah());
+                if (!spike.empty()) AHUD_EVENT(spike);
+            }
+#endif
             // Eco charge (HUD-045): decided with each draw, at least once a minute.
             const bool may_charge = charge_gate.update(
                 device.prefs.eco,

@@ -6,6 +6,17 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+### Added
+
+- The debug log follows spikes of the gauge's current on battery from 150 mA: their start, a
+  reading every 50 s while they last and their end with its length, peak and the charge used
+  (HUD-064). Debug builds only.
+
+### Fixed
+
+- The diagnostics' `charging` and the power log's charging mark no longer hold on battery, where
+  nothing charges; they held eco charge's decision (HUD-064).
+
 ## [0.37.9] - 2026-12-08
 
 Needs aHerald 0.21.0 or newer; aHerald 0.27.3 or newer for the screenshot, the show request,
