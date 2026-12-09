@@ -186,36 +186,22 @@ void sync_clock(hud::Device &device)
     }
 }
 
-// What the city picker asked (HUD-014): a search, a city chosen from the last one, or none.
+// What the city picker asked (HUD-014): a search, a city chosen from the last one, or none. The
+// state changes are hud's (HUD-068); here the request and NVS.
 void apply_city_action(hud::Action action, const hud::View &view, hud::Device &device, hud::WeatherPoll &poll)
 {
     hud::WeatherState &weather = device.weather;
     if (action == hud::Action::SearchCity) {
-        if (!device.provisioned) {
-            weather.search = hud::SearchStatus::Failed;
-            weather.search_problem = "NO WI-FI";
-        } else if (app::weather_link_search(view.typed)) {
-            weather.search = hud::SearchStatus::Searching;
-            weather.found.clear();
-        } else {
-            // The forecast is being fetched; the worker takes one request at a time.
-            weather.search = hud::SearchStatus::Failed;
-            weather.search_problem = "BUSY, TRY AGAIN";
-        }
+        hud::on_search(weather, !device.provisioned                    ? hud::SearchStart::NoWifi
+                                : app::weather_link_search(view.typed) ? hud::SearchStart::Started
+                                                                       : hud::SearchStart::Busy);
     } else if (action == hud::Action::ChooseCity) {
-        if (view.choice >= 0 && view.choice < static_cast<int>(weather.found.size())) {
-            weather.city = weather.found[static_cast<size_t>(view.choice)];
-            optional("Saving the city", app::city_save(*weather.city));
-            weather.weather.reset();
-            weather.problem.clear();
+        if (const std::optional<hud::City> city = hud::choose_city(weather, view.choice)) {
+            optional("Saving the city", app::city_save(*city));
             poll.on_city_changed();
         }
-        weather.search = hud::SearchStatus::Idle;
-        weather.found.clear();
     } else if (action == hud::Action::ClearCity) {
-        weather.city.reset();
-        weather.weather.reset();
-        weather.problem.clear();
+        hud::clear_city(weather);
         optional("Clearing the city", app::city_erase());
         poll.on_city_changed();
     }
@@ -228,21 +214,16 @@ bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll)
     app::WeatherReply reply;
     if (!app::weather_link_take(reply)) return false;
     hud::WeatherState &weather = device.weather;
-    const int64_t now = app::now_ms();
     if (reply.search) {
-        weather.search = reply.ok ? hud::SearchStatus::Found : hud::SearchStatus::Failed;
-        weather.found = reply.cities;
-        weather.search_problem = reply.problem;
+        hud::on_search_reply(weather, reply.ok, reply.cities, reply.problem);
         nav.on_search_result(static_cast<int>(weather.found.size()));
         return false;
     }
+    const int64_t now = app::now_ms();
+    hud::on_forecast(weather, reply.ok, reply.weather, reply.problem, now);
     if (reply.ok) {
-        weather.weather = reply.weather;
-        weather.fetched_ms = now;
-        weather.problem.clear();
         poll.on_success(now);
     } else {
-        weather.problem = reply.problem;
         poll.on_failure(now);
     }
     return true;
