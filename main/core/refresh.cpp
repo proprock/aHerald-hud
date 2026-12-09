@@ -1,6 +1,9 @@
 #include "refresh.h"
 
+#include <algorithm>
 #include <cmath>
+
+#include "clock.h"
 
 namespace hud {
 
@@ -87,6 +90,11 @@ bool indoor_changed(const std::optional<Indoor> &before, const Indoor &now)
            std::lround(before->humidity) != std::lround(now.humidity);
 }
 
-int64_t loop_wait_ms(bool, int, std::optional<int64_t>, bool) { return 0; }
+int64_t loop_wait_ms(bool imu, int turn_poll_ms, std::optional<int64_t> utc, bool minute_on)
+{
+    int64_t wait = imu ? turn_poll_ms : kTimerRedrawMs;
+    if (utc && minute_on) wait = std::min(wait, ms_to_next_minute(*utc) + 20);
+    return wait;
+}
 
 }  // namespace hud

@@ -56,9 +56,6 @@ using app::optional;
 
 
 constexpr char kTag[] = "ahud";
-// Durations and countdowns are drawn to the minute: without a clock a timer keeps them current
-// (with one, each new minute redraws, HUD-043).
-constexpr TickType_t kRedraw = pdMS_TO_TICKS(hud::kTimerRedrawMs);
 // A DEBUG screen switch (HUD-065); always on in a release build, which leaves the screen out.
 #if AHUD_SWITCHES
 #define AHUD_SWITCH(name) (device.switches.name)
@@ -615,12 +612,8 @@ TickType_t DisplayLoop::power_and_pace()
     if (meter.due(app::now_ms())) app::power_log_add(meter.take(app::now_ms(), power_reading()));
     const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending(), pace.slow(on_cable, app::now_ms()));
     if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
-    TickType_t wait = imu ? pdMS_TO_TICKS(turn_poll) : kRedraw;
-    const auto utc = device.clock.utc(app::now_ms());
-    if (utc && AHUD_SWITCH(minute)) {
-        wait = std::min(wait, pdMS_TO_TICKS(hud::ms_to_next_minute(*utc) + 20));
-    }
-    return wait;
+    return pdMS_TO_TICKS(
+        hud::loop_wait_ms(imu, turn_poll, device.clock.utc(app::now_ms()), AHUD_SWITCH(minute)));
 }
 
 void DisplayLoop::on_event(AppEvent event)
