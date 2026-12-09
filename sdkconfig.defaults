@@ -12,7 +12,10 @@ CONFIG_SPIRAM_SPEED_80M=y
 # outlives a software restart or a panic; the PSRAM test at boot skips this region. Without the
 # debug log the region is empty.
 CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
-CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# The display loop runs in the main task (HUD-066): app_main's own frame takes about 4.6 KB, and
+# with 8 KB the Dashboard's draw after a touch overflowed it. 16 KB of the ~176 KB internal RAM
+# left free; the debug log records each new peak ("stack: main peak N of 16384 bytes").
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
 CONFIG_FREERTOS_HZ=1000
 CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
