@@ -312,4 +312,63 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
     return lines;
 }
 
+void on_search(WeatherState &state, SearchStart start)
+{
+    switch (start) {
+    case SearchStart::NoWifi:
+        state.search = SearchStatus::Failed;
+        state.search_problem = "NO WI-FI";
+        break;
+    case SearchStart::Busy:
+        // The forecast is being fetched; the worker takes one request at a time.
+        state.search = SearchStatus::Failed;
+        state.search_problem = "BUSY, TRY AGAIN";
+        break;
+    case SearchStart::Started:
+        state.search = SearchStatus::Searching;
+        state.found.clear();
+        break;
+    }
+}
+
+std::optional<City> choose_city(WeatherState &state, int choice)
+{
+    std::optional<City> chosen;
+    if (choice >= 0 && choice < static_cast<int>(state.found.size())) {
+        chosen = state.found[static_cast<size_t>(choice)];
+        state.city = chosen;
+        state.weather.reset();
+        state.problem.clear();
+    }
+    state.search = SearchStatus::Idle;
+    state.found.clear();
+    return chosen;
+}
+
+void clear_city(WeatherState &state)
+{
+    state.city.reset();
+    state.weather.reset();
+    state.problem.clear();
+}
+
+void on_search_reply(WeatherState &state, bool ok, const std::vector<City> &cities, const std::string &problem)
+{
+    state.search = ok ? SearchStatus::Found : SearchStatus::Failed;
+    state.found = cities;
+    state.search_problem = problem;
+}
+
+void on_forecast(WeatherState &state, bool ok, const std::optional<Weather> &weather, const std::string &problem,
+                 int64_t local_ms)
+{
+    if (ok) {
+        state.weather = weather;
+        state.fetched_ms = local_ms;
+        state.problem.clear();
+    } else {
+        state.problem = problem;
+    }
+}
+
 }  // namespace hud

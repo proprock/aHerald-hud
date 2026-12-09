@@ -53,6 +53,34 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-09 — branch `feature/HUD-068-display-loop`
+
+- **HUD-068 — The display loop in stages; its decisions in core.** Agreed with the owner on
+  2026-12-09 after HUD-066 (choices S1, F1, L1–L5).
+  - Step 1 (`9f5030f`, no behaviour change): `app::DisplayLoop` in `main/app/display_loop.{h,cpp}`,
+    the loop state as members of one function-local static (in `.bss`), the stages as methods
+    in the old order (draw, sleep or off, power and pace, wait, the event, after the event);
+    `main/main.cpp` is the boot, 103 lines.
+  - Step 2, red/green pairs: the redraw cause and the room's change (`hud::redraw_cause`,
+    `indoor_changed`, `7b563b0`); the loop's wait (`hud::loop_wait_ms`, `f16c059`); the clock sync
+    (`hud::clock_sync`, `a6f5f28`); the city picker's and the forecast's state changes
+    (`hud::on_search`, `choose_city`, `clear_city`, `on_search_reply`, `on_forecast`, `b50df65`).
+    Eight new tests.
+  - Ran locally: `make -C test/host test` 281 tests, 9905 checks, 0 failed; `idf.py build` for
+    release, `AHUD_DEBUG_LOG`, `AHUD_DEBUG_LOG`+`AHUD_IMU_TRACE`, `AHUD_MEASURE`,
+    `AHUD_POWER_PROBE`, `AHUD_DEBUG_LOG`+`AHUD_RTC_PATTERN`; no new warnings.
+  - Stack (`-fstack-usage`, firmware flags): `app_main` 4608 → 192 bytes; `after_event` 1712
+    (about 1 KB of it the accelerometer's 64 samples, off the draw path), `on_event` 736,
+    `draw_frame` 528 + 272 for the render lambda, `answer_diag` 496.
+  - Checked by hand on the Sticky, 2026-12-09, debug build `0.37.9+b50df65`, aHerald resident on
+    USB, battery and cable: the owner went through every page by buttons and gestures, DEBUG
+    switches, Wi-Fi scan, Weather city search, choose and clear, cable in and out, SLEEP and a
+    wake; all worked. `--hud-diag` (reset `deep_sleep`, wake by the cable, problems log without
+    `panic` or `start: watchdog`), `--hud-log`, `--hud-screenshot`, `--hud-show dashboard` with a
+    screenshot and `--hud-show home` answered. Stack peak after the Dashboard 4344 of 16384 bytes
+    (HUD-066 saw 8336 with the old 4.6 KB `app_main` frame). Findings from the check are HUD-069
+    to HUD-071.
+
 ## 2026-12-09 — branch `feature/HUD-067-parallel-host-build`
 
 - [x] **HUD-067 — Build the host tests per file and in parallel.**

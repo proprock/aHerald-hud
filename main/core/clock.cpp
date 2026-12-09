@@ -109,4 +109,14 @@ int64_t ms_to_next_minute(int64_t utc_seconds)
     return (60 - (utc_seconds % 60 + 60) % 60) * 1000;
 }
 
+ClockSync clock_sync(std::optional<int64_t> kept, std::optional<int64_t> host, std::optional<int> offset,
+                     std::optional<int> saved_offset)
+{
+    ClockSync sync;
+    if (!host) return sync;
+    sync.set_rtc = !kept || *kept - *host > 2 || *host - *kept > 2;
+    sync.save_offset = offset && offset != saved_offset;
+    return sync;
+}
+
 }  // namespace hud
