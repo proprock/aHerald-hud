@@ -247,7 +247,11 @@ stays in landscape.
   answered and failed, touch interrupts and the Wi-Fi signal, with marks for a start and for deep
   sleep; it says charging only on the cable (HUD-064). A row is written when the device is awake anyway; nothing wakes it for the log. Each start
   ("start: <why> <what woke it>") and each sleep ("sleep: by hand", "sleep: out of reach") goes into
-  the problem log as well, so LOG shows them.
+  the problem log as well, so LOG shows them. A display loop that has not passed for 60 s (buttons
+  and the panel stuck) is restarted by the task watchdog, which keeps these logs; the start after
+  it logs `start: watchdog` and where the loop stood, `watchdog: stuck in <stage> at <ms> ms`
+  (draw, sleep, power, wait or event; milliseconds since that boot, as the debug log counts)
+  (HUD-066). The board's RST button, by contrast, counts as a power loss and clears them.
 - **Debug log**: `aherald --hud-log log.jsonl` writes the device's debug log, one event a line, and
   `--since N` reads on from event N (HUD-059). About 3400 events in PSRAM, kept through a restart or
   a crash but not deep sleep or a power loss: starts and sleeps, Wi-Fi scans, joins (signal, time

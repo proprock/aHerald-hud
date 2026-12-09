@@ -27,3 +27,8 @@ CONFIG_APP_REPRODUCIBLE_BUILD=y
 # releases every GPIO in light sleep; app::keep_outputs_in_sleep() exempts the board's outputs.
 CONFIG_PM_ENABLE=y
 CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+# The display loop subscribes to the task watchdog (HUD-066): a loop stuck for 60 s restarts the
+# device, which keeps the problem, power and debug logs, instead of hanging until RST clears them.
+# 60 s covers its longest pass: a 30 s wait for an event and a panel refresh.
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=60

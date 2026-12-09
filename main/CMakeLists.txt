@@ -43,6 +43,7 @@ idf_component_register(
         "app/deep_sleep.cpp"
         "app/cable.cpp"
         "app/firmware_info.cpp"
+        "app/loop_watch.cpp"
         "app/model.cpp"
         "app/rtc.cpp"
         "app/screen.cpp"
