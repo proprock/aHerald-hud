@@ -4600,6 +4600,8 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     info.heap_k = 191;
     info.heap_min_k = 150;
     info.psram_k = 7800;
+    info.stack_used = 4344;
+    info.stack_size = 16384;
     info.woke = "minute";
     info.full_refreshes = 12;
     info.partial_refreshes = 340;
@@ -4614,16 +4616,16 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     const int64_t now = 10'000'000;
     const auto system = debug_lines(info, 0, {"LINK: WI-FI", "TOKEN: SET"}, 12'000, now);
     CHECK((system == std::vector<std::string>{"SYSTEM", "RESET: PANIC", "UP 2H05M", "HEAP 191K, MIN 150K",
-                                             "PSRAM 7800K FREE", "WOKE: MINUTE", "REFRESHES: 12 FULL, 340 PARTIAL",
+                                             "PSRAM 7800K FREE", "STACK 4.2K OF 16K", "WOKE: MINUTE", "REFRESHES: 12 FULL, 340 PARTIAL",
                                              battery, "BATTERY: 78%, 3950 MV, -25 MA", "CHARGER: HELD BY ECO CHARGE",
                                              "LAST 2H24M -254MAH -105MA", link, "LINK: WI-FI", "TOKEN: SET",
                                              "WI-FI: -55 DBM", "DATA: 12S AGO", "POLL: 30S AGO"}));
     DebugInfo bare;
     const auto unknown = debug_lines(bare, 0, {"LINK: NONE", "TOKEN: NOT SET"}, std::nullopt, now);
-    CHECK((std::vector<std::string>(unknown.begin() + 7, unknown.end()) ==
+    CHECK((std::vector<std::string>(unknown.begin() + 8, unknown.end()) ==
            std::vector<std::string>{battery, "BATTERY: --%, -- MV, -- MA", "CHARGER: ON BATTERY", link,
                                     "LINK: NONE", "TOKEN: NOT SET", "WI-FI: NOT JOINED", "DATA: NONE", "POLL: NONE"}));
-    CHECK(unknown.size() > 3 && unknown[3] == "HEAP --K, MIN --K");
+    CHECK(unknown.size() > 5 && unknown[3] == "HEAP --K, MIN --K" && unknown[5] == "STACK --K OF --K");
     CHECK(debug_lines(bare, 1, {"LINK: USB"}, std::nullopt, now) ==
           (std::vector<std::string>{"LOG", "NONE"}));
     bare.problems = {{now - 90'000, "http: open ESP_FAIL"}, {now - 3 * 3600 * 1000, "INT unused"}};
