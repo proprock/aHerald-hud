@@ -807,6 +807,9 @@ void DisplayLoop::after_event()
     // The bolt follows the cable at once; the charge itself changes slowly and waits for the next minute's redraw.
     bool external = power_shown.external;
     redraw.cable_changed = sticky_charger_read(external) == ESP_OK && external != power_shown.external;
+    // No cable, no USB link: its icon goes now, not when its data stops being fresh (HUD-069). The
+    // Wi-Fi task still polls when the USB window would have ended.
+    if (redraw.cable_changed && !external) app::model_cable_out();
     // SLEEP and POWER OFF are off on the cable; a first press runs out after 5 s (HUD-049).
     nav.on_power(external);
     redraw.disarmed = nav.tick(app::now_ms());

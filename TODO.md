@@ -960,7 +960,9 @@ and polling; and on battery with no saved network in reach.
   - Depends on nothing.
   Acceptance: a host test (a sequence with controlled time: USB data, cable out, the shown link);
   README's link paragraph updated; `idf.py build`. Hand check: cable out with Wi-Fi off gives
-  `NO LINK` at once and `STALE` after `stale_after`; with Wi-Fi joined the Wi-Fi icon at once.
+  `NO LINK` at once and `STALE` after `stale_after`; with Wi-Fi joined `NO LINK`, then the Wi-Fi
+  icon after the first poll (at most half of `stale_after`; the Wi-Fi task's timing is unchanged,
+  as the owner keeps Wi-Fi as it is).
 
 - [ ] **HUD-070 — Settings' bottom buttons take taps only within their borders.**
   Asked by the owner on 2026-12-09: the SLEEP, POWER OFF and DEBUG buttons (and BACK on the DEBUG
