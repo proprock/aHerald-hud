@@ -947,21 +947,3 @@ and polling; and on battery with no saved network in reach.
   and times in `DONE.md` (and AH-347 in aHerald's `DONE.md`).
 
 ## Links, touch and About
-
-- [ ] **HUD-072 — The page shown comes back after a restart.**
-  Agreed with the owner on 2026-12-09: after any start (a flash, RST, power lost, POWER OFF and on,
-  a wake from deep sleep) the device opens the page it last showed. The view OK chose on each page
-  is already kept in NVS (`Prefs::views`) and survives a firmware update.
-  - The page is kept in NVS as a stable code (not the enum's order), so a firmware with other pages
-    opens Home for one it does not know. Only ordinary pages are kept; the "needs you" takeover,
-    the Wi-Fi and city pickers and the DEBUG screen are not.
-  - Written once the page has stayed about 10 s, so paging through does not wear the flash.
-  - On start: the deep sleep resume word (RTC) first, else the page from NVS, else Home.
-  - The orientation is not kept: the accelerometer decides it at each start.
-  - Depends on nothing.
-  Acceptance: host tests for the code (round trip, an unknown code gives Home, the pages not kept)
-  and the write delay with controlled time; `idf.py build`. Hand check: open Weather, wait 15 s,
-  flash; the device starts on Weather with the view chosen before; the same after POWER OFF and on.
-  Done (PR #71, 2026-12-09): the code, the keeper, NVS, README; host tests pass. Checked by hand
-  on 2026-12-09 (`0.37.9+5c3c105`): upright on Clock, 15 s, RST: Clock again, upright at once.
-  Remaining: the same after POWER OFF and on, and after a firmware update.
