@@ -23,6 +23,16 @@ void IRAM_ATTR on_cable(void *)
 
 }  // namespace
 
+void gpio_interrupts_off()
+{
+    for (int pin = 0; pin < GPIO_NUM_MAX; ++pin) {
+        const auto gpio = static_cast<gpio_num_t>(pin);
+        if (!GPIO_IS_VALID_GPIO(gpio)) continue;
+        gpio_intr_disable(gpio);
+        gpio_wakeup_disable(gpio);
+    }
+}
+
 esp_err_t cable_watch_start()
 {
     esp_err_t result = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);

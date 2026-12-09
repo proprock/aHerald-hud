@@ -44,6 +44,7 @@
 #include "sleep.h"
 #include "text.h"
 #include "touch.h"
+#include "watchdog.h"
 #include "weather.h"
 
 using namespace hud;
@@ -6245,6 +6246,45 @@ void the_wifi_screen_draws_each_step_without_the_password()
     }
 }
 
+// The display loop's mark (HUD-066): after the watchdog restarts the device, the next start says
+// in which stage the loop stood and since when, in the debug log's milliseconds.
+void the_watchdog_line_names_the_stage_the_loop_stood_in()
+{
+    LoopMark mark{};
+    mark_stage(mark, LoopStage::Wait, 1200);
+    mark_stage(mark, LoopStage::Draw, 63021);
+    CHECK(watchdog_line(mark) == "watchdog: stuck in draw at 63021 ms");
+    mark_stage(mark, LoopStage::Power, 70000);
+    CHECK(watchdog_line(mark) == "watchdog: stuck in power at 70000 ms");
+}
+
+// A mark that is not ours (RTC memory after a power loss), damaged, or cleared names no stage.
+void a_missing_or_damaged_mark_names_no_stage()
+{
+    LoopMark garbage;
+    std::memset(&garbage, 0xA5, sizeof garbage);
+    CHECK(watchdog_line(garbage) == "watchdog: stage unknown");
+    LoopMark mark{};
+    mark_stage(mark, LoopStage::Event, 5000);
+    mark.since_ms ^= 1;
+    CHECK(watchdog_line(mark) == "watchdog: stage unknown");
+    mark_stage(mark, LoopStage::Event, 5000);
+    clear_mark(mark);
+    CHECK(watchdog_line(mark) == "watchdog: stage unknown");
+}
+
+// Each new peak of the main task's stack goes into the debug log once; lower or equal readings
+// add nothing (HUD-066).
+void the_stack_peak_is_logged_only_when_it_rises()
+{
+    StackPeak peak(16384);
+    CHECK(peak.take(3000) == "stack: main peak 3000 of 16384 bytes");
+    CHECK(peak.take(3000).empty());
+    CHECK(peak.take(2500).empty());
+    CHECK(peak.take(5120) == "stack: main peak 5120 of 16384 bytes");
+    CHECK(peak.take(4000).empty());
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -6436,6 +6476,10 @@ int main(int argc, char **argv)
         {"ok_on_the_wait_sound_steps_it_round", ok_on_the_wait_sound_steps_it_round},
         {"eco_charge_is_a_setting_on_by_default", eco_charge_is_a_setting_on_by_default},
         {"eco_charge_holds_the_battery_between_60_and_80", eco_charge_holds_the_battery_between_60_and_80},
+        {"the_watchdog_line_names_the_stage_the_loop_stood_in",
+         the_watchdog_line_names_the_stage_the_loop_stood_in},
+        {"a_missing_or_damaged_mark_names_no_stage", a_missing_or_damaged_mark_names_no_stage},
+        {"the_stack_peak_is_logged_only_when_it_rises", the_stack_peak_is_logged_only_when_it_rises},
         {"the_timer_redraws_only_without_a_clock", the_timer_redraws_only_without_a_clock},
         {"a_sound_setting_plays_its_choice", a_sound_setting_plays_its_choice},
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},

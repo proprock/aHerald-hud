@@ -10,6 +10,7 @@
 #include "buttons.h"
 #include "charge.h"
 #include "debug_log.h"
+#include "loop_watch.h"
 #include "deep_sleep.h"
 #include "driver/gpio.h"
 #include "esp_system.h"
@@ -320,9 +321,14 @@ extern "C" void app_main()
 {
     ESP_LOGI(kTag, "aHerald HUD %s", AHUD_FIRMWARE_VERSION);
     // The kept logs first, so this boot is counted before anything is logged (HUD-059).
+    // Before anything installs the GPIO ISR service: no interrupt left from before a software
+    // restart may fire (HUD-066).
+    app::gpio_interrupts_off();
     app::debug_log_open();
     app::debug_milestone(std::string("start: ") + reset_code(esp_reset_reason()) + " " +
                          app::deep_sleep_wake_source());
+    // Where the display loop stood, after a restart by the watchdog (HUD-066).
+    app::loop_watch_report();
     ESP_ERROR_CHECK(board_init());
     ESP_ERROR_CHECK(app::settings_init());
     optional("SHT40", sticky_sht40_init(board_sensor_i2c_bus()));
@@ -483,7 +489,12 @@ extern "C" void app_main()
     };
     // Why the next draw happens, for the measurement build (HUD-008).
     const char *cause = "boot";
+    // A display loop that does not pass within the task watchdog's timeout restarts the device,
+    // keeping the logs; its stages are marked so the next start says where it stood (HUD-066).
+    optional("Loop watchdog", app::loop_watch_start());
     while (true) {
+        app::loop_watch_pass();
+        app::loop_watch_stage(hud::LoopStage::Draw);
         if (draw) {
             // Settings saved since boot change NVS's use, which About shows (HUD-023).
             if (nav.page() == hud::Page::About) {
@@ -624,6 +635,7 @@ extern "C" void app_main()
                     !held.has_value())));
                 answer_show = 0;
             }
+            app::loop_watch_stage(hud::LoopStage::Sleep);
             if (device.off) {
                 // OFF SINCE is on the panel: the board lets its power go (HUD-049).
                 app::debug_milestone("off: by hand");
@@ -656,6 +668,7 @@ extern "C" void app_main()
             cause = "wait";
             if (nav.on_new_wait(device.prefs)) beep(hud::wait_tone(device.prefs.sound));
         }
+        app::loop_watch_stage(hud::LoopStage::Power);
         power.update();
 
         // With the accelerometer, its latest reading is looked at as often as Seeed's task takes
@@ -709,7 +722,9 @@ extern "C" void app_main()
             wait = std::min(wait, pdMS_TO_TICKS(hud::ms_to_next_minute(*utc) + 20));
         }
         AppEvent event;
+        app::loop_watch_stage(hud::LoopStage::Wait);
         if (app_event_wait(event, wait)) {
+            app::loop_watch_stage(hud::LoopStage::Event);
             draw = true;
             cause = event_name(event);
             if (event != AppEvent::DataChanged) AHUD_EVENT(std::string("event: ") + cause);

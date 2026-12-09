@@ -12,7 +12,14 @@ CONFIG_SPIRAM_SPEED_80M=y
 # outlives a software restart or a panic; the PSRAM test at boot skips this region. Without the
 # debug log the region is empty.
 CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
-CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# The display loop runs in the main task (HUD-066): app_main's own frame takes about 4.6 KB, and
+# with 8 KB the Dashboard's draw after a touch overflowed it. 16 KB of the ~176 KB internal RAM
+# left free; the debug log records each new peak ("stack: main peak N of 16384 bytes").
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
+# A hardware watchpoint on the last 32 bytes of the running task's stack (HUD-066): an overflow
+# panics at the writing instruction with its backtrace, instead of being found at the next task
+# switch with the memory past the stack already damaged. Takes one of the CPU's two watchpoints.
+CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK=y
 CONFIG_FREERTOS_HZ=1000
 CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
@@ -27,3 +34,8 @@ CONFIG_APP_REPRODUCIBLE_BUILD=y
 # releases every GPIO in light sleep; app::keep_outputs_in_sleep() exempts the board's outputs.
 CONFIG_PM_ENABLE=y
 CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+# The display loop subscribes to the task watchdog (HUD-066): a loop stuck for 60 s restarts the
+# device, which keeps the problem, power and debug logs, instead of hanging until RST clears them.
+# 60 s covers its longest pass: a 30 s wait for an event and a panel refresh.
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=60

@@ -848,6 +848,56 @@ and polling; and on battery with no saved network in reach.
   OFF asks no forecast, IMU OFF no turns, MINUTE OFF no `(minute)` refreshes; (3) runs of 20 to 30
   minutes on battery, still, one switch off at a time, each compared by the gauge's mAh.
 
+- [ ] **HUD-066 — The device hung when the cable came after a button wake; a watchdog that logs.**
+  Seen by the owner on 2026-12-09 (debug build `0.37.9+4e07587`, Wi-Fi switched off on the DEBUG
+  screen, ECO CHARGE on, Linux host with aHerald resident): the Sticky lay on battery, was woken
+  with a button, drew Home, and the cable went in at 10:23:40 (kernel log). From then on the panel
+  stayed on Home with the clock at 10:23, buttons did nothing, `aherald --hud-diag` and
+  `--hud-log` timed out (aHerald held the current port), and the charge LED stayed on until the
+  battery was full (100 % after the reset, so ECO CHARGE's 80 % stop was not applied: the display
+  loop, which runs the charge gate, did not run). Nothing restarted it for about 20 minutes. The
+  RST button then started it as `power_on`, which cleared the RTC problem and power logs and the
+  PSRAM debug log, so the hang left no trace.
+  - Facts from the code: `CONFIG_ESP_TASK_WDT_PANIC` is not set and no task subscribes to the task
+    watchdog, so a blocked display loop is never noticed; automatic light sleep is on
+    (`CONFIG_PM_ENABLE`) and only `PowerPolicy::update()` in the display loop takes the no-sleep
+    lock once the cable is in, so with that loop stuck the UART may never receive (which would also
+    explain the silent USB). `on_cable()` disables the pin's interrupt but leaves its level-high
+    light-sleep wakeup enabled until the loop re-arms. Neither is shown to be the cause.
+  - Part 1 (this branch): the task watchdog restarts the device when the display loop does not
+    pass for 60 s (a software restart keeps all three logs); the loop leaves a mark of its stage in
+    RTC memory, and the next start logs `watchdog: stuck in <stage> at <ms> ms`
+    (milliseconds since that boot, matching the debug log's times) next to `start: watchdog`.
+  - Part 2: reproduce (on battery, woken by a button, cable in; with Wi-Fi on and off) and fix the
+    cause with a test where it lies in `main/core/`.
+  - Depends on HUD-059 (logs) and HUD-065 (switches).
+  Acceptance: host tests for the mark and its line; `idf.py build`. Hand check on the Sticky (debug
+  build): (1) a normal day on battery and on the cable gives no `start: watchdog`; (2) the hang
+  reproduced, or at least one watchdog restart read back with `aherald --hud-diag` and `--hud-log`,
+  its stage line present; then the cause, its regression test and fix.
+  Hand results (owner, 2026-12-09, debug build `0.37.9+7299ae5`, Linux, aHerald resident, USB):
+  two rounds of SLEEP by hand, a button wake and the cable put in on Home (the second 8 s after the
+  wake: `event: cable`, `refresh partial (power)`, `link: usb` 30 s later) did not hang and gave no
+  `start: watchdog`. Both rounds ran with Wi-Fi on: the DEBUG switches are not kept over deep sleep,
+  so turning WI-FI off before SLEEP does not carry over (no `switch:` event after the wake; Wi-Fi
+  scans every 4 to 10 s). Not reproduced yet; a round with WI-FI turned off after the wake, and a
+  longer sleep as on 2026-12-09 morning, remain.
+  Cause found (2026-12-09, UART logged through a pty proxy with aHerald resident): opening the
+  Dashboard by touch overflowed the 8 KB main task ("A stack overflow in task main has been
+  detected"); the software restart kept the GPIO matrix, so with the cable in the cable pin's
+  level-high interrupt fired at once when boot installed the ISR service, and the interrupt
+  watchdog restarted the device 70+ times in a row (`gpio_intr_service` in every backtrace) until
+  RST. That is the morning's picture: frozen panel, silent USB, charger unmanaged; the task watchdog
+  of part 1 cannot help, the loop is in boot. Fixed: boot turns off every GPIO interrupt and
+  wakeup first (after it, the same overflow gave one restart, `start: panic` and the logs kept);
+  the main task has 16 KB; a debug build logs each new stack peak; the end-of-stack watchpoint is
+  on in every build. Hand check (debug build `0.37.9+b646817`, USB, aHerald resident, on the
+  cable, 19 min, 25 touch gestures over all pages): peak 6704 bytes at boot, 7200 on Home, 8192 at
+  the first Dashboard, 8336 at most; no panic or restart. What crashed in the morning is not
+  proven to be this overflow.
+  Remain: buttons over all pages; a day of ordinary use on battery and on the cable with no
+  `start: watchdog` or `start: panic`, and the stack peak read back.
+
 - [ ] **HUD-063 — Say that a release build has no debug log.** Depends on nothing; may need an
   aHerald change (AH-NNN) if the wording comes from there. Found on 2026-12-08: `aherald --hud-log`
   against release firmware 0.37.9 says "the HUD firmware is too old for this request (update it)",
@@ -896,3 +946,18 @@ and polling; and on battery with no saved network in reach.
   events during the transfer still reach the panel. Record the firmware commit, aHerald version, OS
   and times in `DONE.md` (and AH-347 in aHerald's `DONE.md`).
 
+
+## Tooling
+
+- [ ] **HUD-067 — Build the host tests per file and in parallel.**
+  Asked by the owner on 2026-12-09: `make -C test/host test` compiles every core source, the font
+  and the 6600-line `test_main.cpp` in one `g++` call with ASan and UBSan, so any change rebuilds
+  everything on one core. Measured on 2026-12-09 (12 cores, Linux): the compile took 263 s and up to
+  1.2 GB, the run 3.2 s.
+  - Compile each source to its own object with dependency files (`-MMD -MP`) and link them, so
+    `make -j` builds in parallel and an edit rebuilds only what depends on it; same flags (ASan,
+    UBSan, `-Werror`), same `make -C test/host test` entry point, CI unchanged or given `-j`.
+    Splitting `test_main.cpp` by topic is a possible second step if it alone stays the bottleneck.
+  - Depends on nothing.
+  Acceptance: a clean build and run with `-j` and an incremental rebuild after touching one core
+  file, both timed and recorded against the figures above; the same tests and checks pass; CI green.
