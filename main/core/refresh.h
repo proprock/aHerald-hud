@@ -54,4 +54,9 @@ std::optional<const char *> redraw_cause(const RedrawInput &input);
 // humidity to 1 %. The first reading is a change.
 bool indoor_changed(const std::optional<Indoor> &before, const Indoor &now);
 
+// How long the display loop waits for the next event (HUD-068): the accelerometer's poll with it,
+// else the timer redraw; with a clock and the MINUTE switch on, no later than 20 ms past the next
+// minute, so the status bar's time turns over on time (HUD-015).
+int64_t loop_wait_ms(bool imu, int turn_poll_ms, std::optional<int64_t> utc, bool minute_on);
+
 }  // namespace hud

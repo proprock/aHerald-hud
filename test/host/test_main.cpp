@@ -6345,6 +6345,19 @@ void the_room_reading_changes_only_as_the_page_shows_it()
     CHECK(indoor_changed(was, Indoor{21.04, 40.6}));
 }
 
+// The loop waits the accelerometer's poll with one, else the timer redraw, and with a clock and the
+// MINUTE switch no later than 20 ms past the next minute (HUD-068).
+void the_loop_waits_for_the_poll_or_the_next_minute()
+{
+    CHECK(loop_wait_ms(false, 100, std::nullopt, true) == kTimerRedrawMs);
+    CHECK(loop_wait_ms(true, 500, std::nullopt, true) == 500);
+    CHECK(loop_wait_ms(false, 100, 59, true) == 1'020);   // one second before the minute
+    CHECK(loop_wait_ms(true, 2'000, 59, true) == 1'020);
+    CHECK(loop_wait_ms(true, 100, 59, true) == 100);
+    CHECK(loop_wait_ms(false, 100, 59, false) == kTimerRedrawMs);  // MINUTE off
+    CHECK(loop_wait_ms(false, 100, 60, true) == kTimerRedrawMs);   // a minute away: the timer first
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -6546,6 +6559,7 @@ int main(int argc, char **argv)
          a_new_minute_redraws_only_with_a_clock_and_the_switch_on},
         {"the_room_reading_changes_only_as_the_page_shows_it",
          the_room_reading_changes_only_as_the_page_shows_it},
+        {"the_loop_waits_for_the_poll_or_the_next_minute", the_loop_waits_for_the_poll_or_the_next_minute},
         {"the_timer_redraws_only_without_a_clock", the_timer_redraws_only_without_a_clock},
         {"a_sound_setting_plays_its_choice", a_sound_setting_plays_its_choice},
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},

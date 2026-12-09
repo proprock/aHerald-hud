@@ -87,4 +87,6 @@ bool indoor_changed(const std::optional<Indoor> &before, const Indoor &now)
            std::lround(before->humidity) != std::lround(now.humidity);
 }
 
+int64_t loop_wait_ms(bool, int, std::optional<int64_t>, bool) { return 0; }
+
 }  // namespace hud
