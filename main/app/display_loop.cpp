@@ -337,6 +337,20 @@ DisplayLoop::DisplayLoop(const LoopParts &parts)
         nav.show(*kept);
     }
     orientation = hud::Orientation::Landscape;
+    // The first frame stands as the device does (HUD-074): wait for the accelerometer's first
+    // reading, at most half a second, rather than draw in landscape and turn after it settles.
+    if (imu) {
+        StickyImuState first;
+        for (int waited = 0; waited < 500; waited += 20) {
+            if (sticky_imu_get_state(first) == ESP_OK && first.valid) {
+                orientation = hud::orientation_for(
+                    hud::gravity_of(first.acceleration_x_g, first.acceleration_y_g, first.acceleration_z_g),
+                    orientation);
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+    }
     settler = hud::Settler(orientation);
     sensed = orientation;
     // Deep sleep on battery out of reach (HUD-044); the start counts as input.
