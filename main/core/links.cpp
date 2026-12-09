@@ -48,6 +48,12 @@ bool Links::take(Transport link, Delivery delivery, int64_t local_ms)
     return true;
 }
 
+void Links::cable_out()
+{
+    usb_ms_ = -1;
+    if (shown_ == Transport::Usb) shown_ = Transport::None;
+}
+
 int64_t poll_interval_ms(bool external, int failed)
 {
     constexpr int64_t kCableMs = 15'000;

@@ -105,6 +105,12 @@ int64_t model_usb_fresh_left_ms()
     return s_links.usb_fresh_left_ms(now_ms());
 }
 
+void model_cable_out()
+{
+    Lock lock;
+    s_links.cable_out();
+}
+
 uint64_t model_poll_rev()
 {
     Lock lock;

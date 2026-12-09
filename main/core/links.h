@@ -36,6 +36,9 @@ public:
     uint64_t poll_rev(uint64_t shown_rev) const { return data_ == Transport::WiFi ? shown_rev : 0; }
     // True once a refusal was taken: Wi-Fi stops polling until the device is provisioned again.
     bool polling_stopped() const { return refused_; }
+    // The cable was pulled (HUD-069): USB is gone at once, not when its data stops being fresh, so
+    // the status bar drops its icon and Wi-Fi may take over; the data stays shown and ages.
+    void cable_out();
     // The link shown in the status bar; None before anything was taken.
     Transport shown() const { return shown_; }
 

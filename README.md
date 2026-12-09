@@ -140,8 +140,8 @@ run a command. The wire format is aHerald's
   aHerald's AH-355, which marks the session dismissed; such a wait does not take the screen over). Any button acknowledges it and brings that page back; the same wait
   going on does not cover the screen or beep again.
 - The status bar is white, like the stock firmware's. At its left, an icon shows the link the data
-  last came over (Wi-Fi or USB; after the cable is pulled, the first Wi-Fi poll turns it to Wi-Fi even
-  when nothing changed), or `NO LINK`. Once nothing arrived for `stale_after` seconds no link is live:
+  last came over (Wi-Fi or USB), or `NO LINK`. Pulling the cable ends USB at once: the USB icon gives
+  way to `NO LINK` until the first Wi-Fi poll, which turns it to Wi-Fi even when nothing changed. Once nothing arrived for `stale_after` seconds no link is live:
   **STALE** and how long take the icon's place, the Settings tile says `NO LINK` and the Settings
   page names the last link. In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
   every page; falling asleep, `SLEEPING SINCE HH:MM` instead (just `SLEEPING` without a clock). At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot

@@ -25,6 +25,8 @@ uint64_t model_poll_rev();
 bool model_polling_stopped();
 // Milliseconds until the last USB snapshot or heartbeat stops being fresh; 0 when it is not.
 int64_t model_usb_fresh_left_ms();
+// The cable was pulled: USB is gone at once (HUD-069); the caller redraws.
+void model_cable_out();
 // True once after a session started to need you.
 bool model_take_cue();
 void model_read(const std::function<void(const hud::HudState &, hud::Transport)> &reader);
