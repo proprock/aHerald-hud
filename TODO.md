@@ -948,46 +948,6 @@ and polling; and on battery with no saved network in reach.
 
 ## Links, touch and About
 
-- [ ] **HUD-069 — The USB icon goes when the cable is pulled.**
-  Seen by the owner on 2026-12-09 (debug build `0.37.9+b50df65`, Wi-Fi not joined): after the
-  cable was pulled, Settings' SLEEP and POWER OFF came alive at once but the status bar kept the
-  USB icon until the data went stale (`STALE 1m`). That is the documented rule (README: USB stays
-  the shown link while its data is fresh), not a regression; the owner decided on 2026-12-09 that
-  external power gone means the USB link is gone.
-  - On cable out the shown link changes at once: Wi-Fi when joined, else `NO LINK`; the data stays
-    on screen and ages to `STALE` as now. The decision lives in `main/core/links.*` (Links), fed
-    with external power by the display loop.
-  - Depends on nothing.
-  Acceptance: a host test (a sequence with controlled time: USB data, cable out, the shown link);
-  README's link paragraph updated; `idf.py build`. Hand check: cable out with Wi-Fi off gives
-  `NO LINK` at once and `STALE` after `stale_after`; with Wi-Fi joined `NO LINK`, then the Wi-Fi
-  icon after the first poll (at most half of `stale_after`; the Wi-Fi task's timing is unchanged,
-  as the owner keeps Wi-Fi as it is).
-
-- [ ] **HUD-070 — Settings' bottom buttons take taps only within their borders.**
-  Asked by the owner on 2026-12-09: the SLEEP, POWER OFF and DEBUG buttons (and BACK on the DEBUG
-  screen) take the room above them up to the rows and below them down to the panel's edge
-  (HUD-049); taps land reliably now, so the zones shrink to the drawn buttons.
-  - `hud::tap_target` in `main/core/render.cpp`. This changes HUD-049's agreed hit zones; tests that
-    pinned the larger zone are reduced to taps inside and just outside each button.
-  - Depends on nothing.
-  Acceptance: host tests (inside, just outside each border, both orientations); `idf.py build`.
-  Hand check: each button answers inside its border and not in the gap above or below.
-
-- [ ] **HUD-071 — The main task's stack on About's SYSTEM view and in the diagnostics.**
-  Asked by the owner on 2026-12-09 after HUD-066/068: SYSTEM shows the main task's stack, the most
-  used since the start and its size (e.g. `STACK 8.3K / 16K`), in every build; the diagnostics
-  send the same over the cable when asked.
-  - The peak is FreeRTOS' high-water mark, read when About is drawn and when the diagnostics are
-    asked, so nothing runs per pass for it.
-  - The diagnostics field belongs to aHerald's HUD protocol: it needs an `AH-NNN` in aHerald first
-    (`docs/hud-protocol.md`, `src/hud_diag.rs`, fixtures), then the firmware sends it.
-  - Depends on HUD-068; the diagnostics part on that AH ticket.
-  Acceptance: a host test for the line and the SYSTEM view drawn inside the frame in both
-  orientations (`.pgm`); `idf.py build`; after the AH change, the diagnostics fixture and
-  `aherald --hud-diag` show the field. Hand check: SYSTEM shows the stack; it grows after the
-  Dashboard is opened.
-
 - [ ] **HUD-072 — The page shown comes back after a restart.**
   Agreed with the owner on 2026-12-09: after any start (a flash, RST, power lost, POWER OFF and on,
   a wake from deep sleep) the device opens the page it last showed. The view OK chose on each page
@@ -1014,3 +974,17 @@ and polling; and on battery with no saved network in reach.
   - Depends on AH-372 (doc).
   Acceptance: host tests for the rule with controlled time and for the pulled cable; `idf.py build`.
   Hand check: sleep on battery, wake by the cable with aHerald resident; data within one heartbeat.
+
+- [ ] **HUD-074 — Say hello every second on the cable until the data comes over it; the
+  orientation always live.**
+  Decided by the owner on 2026-12-09 after HUD-073: on the cable the battery is not spent, so
+  speed comes first. The device says hello every second while it is on external power and the data
+  shown did not come over USB, instead of on a heartbeat at most every 20 s: the data comes within
+  about a second of aHerald opening the port, also from a host that sends no heartbeat yet. The
+  60 s rule stays. Only the firmware changes; aHerald's `docs/hud-protocol.md` (AH-372) says so.
+  A wake from deep sleep no longer restores the orientation (HUD-049): the accelerometer decides
+  it at every start, as HUD-072 does for the other starts.
+  - Depends on HUD-073, HUD-072.
+  Acceptance: host tests for the rule with controlled time; the resume word keeps the page only;
+  `idf.py build`. Hand check: wake by the cable with aHerald resident, data within a few seconds;
+  wake in portrait, the page turns to portrait without a landscape frame kept.

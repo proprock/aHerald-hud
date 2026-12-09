@@ -40,11 +40,11 @@ private:
 // "SLEEPING" when the time is unknown.
 std::string sleeping_label(const std::optional<WallTime> &time);
 
-// What a wake from deep sleep resumes (HUD-049): the page and the orientation it showed, kept in
-// one word of RTC memory, which deep sleep keeps and a power cycle does not.
+// What a wake from deep sleep resumes (HUD-049): the page it showed, kept in one word of RTC
+// memory, which deep sleep keeps and a power cycle does not. The orientation is the
+// accelerometer's at every start (HUD-074).
 struct Resume {
     Page page = Page::Home;
-    Orientation orientation = Orientation::Landscape;
 };
 uint32_t encode_resume(const Resume &resume);
 // Empty for a word that encode_resume() did not make (RTC memory after a power cycle).
