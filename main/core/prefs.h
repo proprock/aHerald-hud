@@ -63,6 +63,51 @@ constexpr int kEcoItem = 3;  // eco charge on or off (HUD-045)
 constexpr int kCityItem = 4;
 constexpr int kWifiItem = 5;  // opens the Wi-Fi screen (HUD-035)
 
+// The DEBUG screen (HUD-065) is compiled into a debug build (AHUD_DEBUG_LOG=1) and the host tests,
+// which do not set it; a release build (AHUD_DEBUG_LOG=0) leaves it out, as it leaves out the debug
+// log's events.
+#if !defined(AHUD_DEBUG_LOG) || AHUD_DEBUG_LOG
+#define AHUD_SWITCHES 1
+#else
+#define AHUD_SWITCHES 0
+#endif
+
+// In a debug build Settings has a third button, DEBUG, the last item (HUD-065).
+constexpr int kDebugItem = 8;
+
+// The DEBUG screen's WI-FI SAVE (HUD-065): the radio's power save as HUD-043 sets it, every beacon,
+// or none.
+enum class WifiSave { Auto, Min, None };
+
+// The DEBUG screen over Settings (HUD-065): switches for measuring what draws current on battery,
+// turned off one at a time. Not kept: a start turns them all on.
+struct Switches {
+    bool polls = true;               // aHerald's polls over Wi-Fi
+    bool weather = true;             // Open-Meteo's forecast
+    bool wifi = true;                // the radio
+    WifiSave save = WifiSave::Auto;  // the radio's power save
+    bool imu = true;                 // the accelerometer, and so turns
+    bool minute = true;              // the redraw each minute for the status bar's time
+};
+// Its rows, drawn as Settings' rows, then BACK as a button below them.
+constexpr int kPollsSwitch = 0;
+constexpr int kWeatherSwitch = 1;
+constexpr int kWifiSwitch = 2;
+constexpr int kSaveSwitch = 3;  // steps AUTO, MIN, NONE
+constexpr int kImuSwitch = 4;
+constexpr int kMinuteSwitch = 5;
+constexpr int kSwitchBack = 6;
+constexpr int kSwitchEntries = 7;
+static_assert(kSwitchBack == kSettingRows, "the switches take Settings' rows");
+
+#if AHUD_SWITCHES
+// `switches` with switch `item` changed; any other item leaves them as they are.
+Switches change_switch(Switches switches, int item);
+// The DEBUG screen's lines as settings_lines() gives them: the switches, the one selected marked
+// with '>', then BACK.
+std::vector<std::string> switch_lines(const Switches &switches, int selected);
+#endif
+
 // `prefs` with item `item` switched; any other item leaves them as they are.
 Prefs change_setting(Prefs prefs, int item);
 
@@ -85,12 +130,15 @@ struct Device {
     DebugInfo debug;                // for the debug pages, read while one shows (HUD-046)
     bool asleep = false;            // the device is falling asleep: the status bar says so (HUD-044)
     bool off = false;               // the device is switching off: the status bar says so (HUD-049)
+    bool debug_menu = false;        // a debug build: Settings offers DEBUG (HUD-065)
+    Switches switches;              // the DEBUG screen's switches
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with
 // '>' (the last names the Wi-Fi network joined, HUD-035).
 // Then the buttons: "SLEEP" and "POWER OFF"; the one armed by a first press "SLEEP? OK" or
-// "OFF? OK"; both "UNPLUG FIRST" on external power (HUD-049).
+// "OFF? OK"; both "UNPLUG FIRST" on external power (HUD-049). In a debug build "DEBUG" last
+// (HUD-065).
 std::vector<std::string> settings_lines(const Device &device, int selected, int armed = -1,
                                         bool unplug = false);
 

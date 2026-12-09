@@ -36,6 +36,11 @@ constexpr EventBits_t kConnected = BIT0;
 constexpr EventBits_t kDropped = BIT1;  // the link went down, or a join failed
 constexpr EventBits_t kRequest = BIT2;  // the Wi-Fi screen asked for a scan or a join (HUD-035)
 constexpr EventBits_t kRefresh = BIT3;  // a swipe down asked for fresh data now (HUD-056)
+#if AHUD_SWITCHES
+constexpr EventBits_t kSwitch = BIT4;  // the DEBUG screen changed a switch (HUD-065)
+#else
+constexpr EventBits_t kSwitch = 0;
+#endif
 constexpr int kTimeoutMs = 5000;
 constexpr int kJoinMs = 15'000;
 constexpr uint16_t kMaxHeard = 32;
@@ -49,6 +54,15 @@ char s_problem[64] = "";
 std::atomic<int64_t> s_poll_ms{-1};
 std::atomic<int> s_failed_rounds{0};  // the task's count, for the sleep rule (HUD-044)  // local time of the last poll aHerald answered (HUD-046)
 bool s_started = false;
+#if AHUD_SWITCHES
+// The DEBUG screen's switches (HUD-065), set by the display task, read by the Wi-Fi task.
+std::atomic<bool> s_polls{true};
+std::atomic<bool> s_radio{true};
+std::atomic<int> s_save{static_cast<int>(hud::WifiSave::Auto)};
+bool s_radio_running = true;  // the Wi-Fi task's own view: started or stopped by the switch
+#endif
+// The power save last set; none after the radio starts again, which resets it.
+std::optional<hud::WifiSleep> s_sleep_set;
 
 // The Wi-Fi screen's request and its answer, guarded by s_lock (HUD-035).
 enum class Ask { None, Scan, Join };
@@ -131,20 +145,61 @@ esp_err_t failed(Started &started, const char *stage, esp_err_t result)
 }
 
 // How the radio sleeps between beacons: every one on the cable, by the listen interval on battery
-// (HUD-043); set only when it changes.
+// (HUD-043), or as the DEBUG screen's WI-FI SAVE forces it (HUD-065); set only when it changes.
 void set_sleep(bool external)
 {
-    static std::optional<hud::WifiSleep> s_set;
+#if AHUD_SWITCHES
+    const hud::WifiSleep sleep = hud::wifi_sleep(external, static_cast<hud::WifiSave>(s_save.load()));
+#else
     const hud::WifiSleep sleep = hud::wifi_sleep(external);
-    if (s_set == sleep) return;
-    const esp_err_t result =
-        esp_wifi_set_ps(sleep == hud::WifiSleep::EveryBeacon ? WIFI_PS_MIN_MODEM : WIFI_PS_MAX_MODEM);
+#endif
+    if (s_sleep_set == sleep) return;
+    const esp_err_t result = esp_wifi_set_ps(sleep == hud::WifiSleep::EveryBeacon ? WIFI_PS_MIN_MODEM
+                                             : sleep == hud::WifiSleep::Awake     ? WIFI_PS_NONE
+                                                                                  : WIFI_PS_MAX_MODEM);
     if (result != ESP_OK) {
         debug_problem("wifi power save", result);
         return;
     }
-    s_set = sleep;
+    s_sleep_set = sleep;
+    AHUD_EVENT(std::string("wifi save: ") + (sleep == hud::WifiSleep::EveryBeacon ? "every beacon"
+                                             : sleep == hud::WifiSleep::Awake     ? "none"
+                                                                                  : "listen interval"));
 }
+
+#if AHUD_SWITCHES
+// The DEBUG screen's WI-FI switch (HUD-065): stops the radio while it is off, waiting for the
+// next change, and starts it again; true while it is off and the task has nothing else to do.
+bool radio_switched_off()
+{
+    if (s_radio.load()) {
+        if (s_radio_running) return false;
+        const esp_err_t result = esp_wifi_start();
+        if (result != ESP_OK) {
+            debug_problem("wifi switch on", result);
+            xEventGroupWaitBits(s_events, kSwitch, pdTRUE, pdFALSE, pdMS_TO_TICKS(10'000));
+            return true;
+        }
+        s_radio_running = true;
+        s_sleep_set.reset();
+        esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+        AHUD_EVENT("wifi: radio on");
+        return false;
+    }
+    if (s_radio_running) {
+        esp_wifi_disconnect();
+        const esp_err_t result = esp_wifi_stop();
+        if (result != ESP_OK) debug_problem("wifi switch off", result);
+        s_radio_running = false;
+        s_sleep_set.reset();
+        xEventGroupClearBits(s_events, kConnected);
+        set_joined("");
+        AHUD_EVENT("wifi: radio off");
+    }
+    xEventGroupWaitBits(s_events, kSwitch, pdTRUE, pdFALSE, portMAX_DELAY);
+    return true;
+}
+#endif
 
 // One poll; the body is bounded by the snapshot cap. True when aHerald answered with data or a
 // confirmation.
@@ -332,6 +387,10 @@ void task(void *)
     // Polls in a row that aHerald did not answer: on battery they come less often (HUD-043).
     hud::PollBackoff polls;
     while (true) {
+#if AHUD_SWITCHES
+        xEventGroupClearBits(s_events, kSwitch);
+        if (radio_switched_off()) continue;
+#endif
         serve_request();
         if ((xEventGroupClearBits(s_events, kRefresh) & kRefresh) != 0) {
             // A swipe down: join or poll now, and from then on as if nothing had failed.
@@ -351,21 +410,27 @@ void task(void *)
 #endif
             if (networks_copy().list.empty()) {
                 // Started for the Wi-Fi screen with nothing saved: only its requests wake it.
-                xEventGroupWaitBits(s_events, kRequest, pdFALSE, pdFALSE, portMAX_DELAY);
+                xEventGroupWaitBits(s_events, kRequest | kSwitch, pdFALSE, pdFALSE, portMAX_DELAY);
                 continue;
             }
             if (!join_one()) {
                 const int64_t delay = hud::reconnect_delay_ms(failures);
                 failures = failures < 1000 ? failures + 1 : failures;
                 s_failed_rounds.store(failures);
-                xEventGroupWaitBits(s_events, kRequest | kRefresh, pdFALSE, pdFALSE, pdMS_TO_TICKS(delay));
+                xEventGroupWaitBits(s_events, kRequest | kRefresh | kSwitch, pdFALSE, pdFALSE,
+                                    pdMS_TO_TICKS(delay));
                 continue;
             }
         }
         // Joined, here or from the Wi-Fi screen: the next loss starts counting again.
         failures = 0;
         s_failed_rounds.store(0);
-        if (model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty() &&
+#if AHUD_SWITCHES
+        const bool polls_on = s_polls.load();
+#else
+        const bool polls_on = true;
+#endif
+        if (polls_on && model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty() &&
             !s_token.empty()) {
             // A network joined from the device before aHerald was provisioned over USB: no poll.
             const bool answered = poll_once();
@@ -379,7 +444,8 @@ void task(void *)
         // then confirms the data before it goes stale (AH-342). A dropped link wakes it at once.
         const int64_t wait =
             hud::next_poll_in_ms(model_usb_fresh_left_ms(), polls.interval_ms(external));
-        xEventGroupWaitBits(s_events, kDropped | kRequest | kRefresh, pdFALSE, pdFALSE, pdMS_TO_TICKS(wait));
+        xEventGroupWaitBits(s_events, kDropped | kRequest | kRefresh | kSwitch, pdFALSE, pdFALSE,
+                            pdMS_TO_TICKS(wait));
         xEventGroupClearBits(s_events, kDropped);
     }
 }
@@ -446,6 +512,16 @@ bool ask(Ask what, const std::string &ssid, std::optional<std::string> psk)
 }
 
 }  // namespace
+
+#if AHUD_SWITCHES
+void wifi_link_switches(bool polls, bool radio, hud::WifiSave save)
+{
+    s_polls.store(polls);
+    s_radio.store(radio);
+    s_save.store(static_cast<int>(save));
+    if (s_started) xEventGroupSetBits(s_events, kSwitch);
+}
+#endif
 
 void wifi_link_refresh()
 {

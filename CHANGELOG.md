@@ -8,6 +8,10 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ### Added
 
+- In a debug build Settings ends with DEBUG, a screen of switches for measuring the draw on
+  battery: aHerald's polls, the weather, the Wi-Fi radio, its power save, the accelerometer and the
+  minute redraw, each turned off by hand until the next start (HUD-065).
+
 - The debug log follows spikes of the gauge's current on battery from 150 mA: their start, a
   reading every 50 s while they last and their end with its length, peak and the charge used
   (HUD-064). Debug builds only.

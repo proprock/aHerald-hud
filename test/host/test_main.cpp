@@ -5674,6 +5674,164 @@ void settings_lines_name_the_buttons()
     CHECK(unplug.size() == 8 && unplug[kSleepItem] == "  UNPLUG FIRST" && unplug[kPowerOffItem] == "  UNPLUG FIRST");
 }
 
+// --- the DEBUG screen of switches (HUD-065) ------------------------------------------------------
+
+// Each switch changes alone; WI-FI SAVE steps AUTO, MIN, NONE and round; BACK changes nothing.
+void the_debug_switches_change_one_at_a_time()
+{
+    const Switches on;
+    CHECK(!change_switch(on, kPollsSwitch).polls && change_switch(on, kPollsSwitch).weather);
+    CHECK(!change_switch(on, kWeatherSwitch).weather && change_switch(on, kWeatherSwitch).polls);
+    CHECK(!change_switch(on, kWifiSwitch).wifi);
+    CHECK(!change_switch(on, kImuSwitch).imu);
+    CHECK(!change_switch(on, kMinuteSwitch).minute);
+    CHECK(change_switch(change_switch(on, kMinuteSwitch), kMinuteSwitch).minute);
+    Switches save = change_switch(on, kSaveSwitch);
+    CHECK(save.save == WifiSave::Min);
+    save = change_switch(save, kSaveSwitch);
+    CHECK(save.save == WifiSave::None);
+    CHECK(change_switch(save, kSaveSwitch).save == WifiSave::Auto);
+    const Switches back = change_switch(on, kSwitchBack);
+    CHECK(back.polls && back.weather && back.wifi && back.imu && back.minute && back.save == WifiSave::Auto);
+}
+
+// The screen names each switch and its state, the selected one marked, then BACK.
+void the_debug_screen_lists_the_switches_and_back()
+{
+    const std::vector<std::string> lines = switch_lines(Switches{}, 0);
+    const std::vector<std::string> expected = {"> POLLS: ON", "  WEATHER: ON", "  WI-FI: ON", "  WI-FI SAVE: AUTO",
+                                               "  IMU: ON",   "  MINUTE: ON",  "  BACK"};
+    CHECK(lines == expected);
+    Switches off;
+    off.wifi = false;
+    off.save = WifiSave::None;
+    const std::vector<std::string> changed = switch_lines(off, kSwitchBack);
+    CHECK(line_at(changed, kWifiSwitch) == "  WI-FI: OFF");
+    CHECK(line_at(changed, kSaveSwitch) == "  WI-FI SAVE: NONE");
+    CHECK(line_at(changed, kSwitchBack) == "> BACK");
+}
+
+// Settings ends with DEBUG only in a debug build.
+void settings_offers_debug_last_only_in_a_debug_build()
+{
+    Device device;
+    CHECK(int(settings_lines(device, 0).size()) == kSettingItems);
+    device.debug_menu = true;
+    const std::vector<std::string> lines = settings_lines(device, kDebugItem);
+    CHECK(int(lines.size()) == kSettingItems + 1);
+    CHECK(line_at(lines, kDebugItem) == "> DEBUG" && line_at(lines, kPowerOffItem) == "  POWER OFF");
+}
+
+// DEBUG, the last item, opens the screen; UP and DOWN step its switches and BACK; OK changes one,
+// BACK or OK held returns to Settings at DEBUG; leaving Settings closes it.
+void debug_on_settings_opens_the_switches_and_back_returns()
+{
+    const HudState state = with_data();
+    const int items = kSettingItems + 1;
+    Nav nav;
+    nav.set_debug_menu(true);
+    open_from_home(nav, state, Page::Settings);
+    nav.press(Button::Up, state, items);
+    CHECK(nav.view(state).setting == kDebugItem && nav.view(state).debug_menu);
+    CHECK(nav.press(Button::Ok, state, items) == Action::None);
+    CHECK(nav.view(state).debug_screen && nav.view(state).switch_item == 0);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Switches);
+    nav.press(Button::Down, state, items);
+    CHECK(nav.press(Button::Ok, state, items) == Action::ChangeSwitch);
+    CHECK(nav.view(state).switch_item == kWeatherSwitch && nav.view(state).debug_screen);
+    nav.press(Button::Up, state, items);
+    nav.press(Button::Up, state, items);
+    CHECK(nav.view(state).switch_item == kSwitchBack);
+    CHECK(nav.press(Button::Ok, state, items) == Action::None);
+    CHECK(!nav.view(state).debug_screen && nav.page() == Page::Settings && nav.view(state).setting == kDebugItem);
+    nav.press(Button::Ok, state, items);
+    nav.press(Button::LongOk, state, items);
+    CHECK(!nav.view(state).debug_screen && nav.page() == Page::Settings);
+    nav.press(Button::Ok, state, items);
+    nav.show(Page::Clock);
+    nav.show(Page::Settings);
+    CHECK(!nav.view(state).debug_screen);
+}
+
+// On the DEBUG screen a tap changes the switch it hits or goes BACK; elsewhere nothing.
+void taps_on_the_debug_screen_change_a_switch_or_go_back()
+{
+    const HudState state = with_data();
+    const int items = kSettingItems + 1;
+    Nav nav;
+    nav.set_debug_menu(true);
+    open_from_home(nav, state, Page::Settings);
+    CHECK(nav.tap(kDebugItem, state, items) == Action::None);
+    CHECK(nav.view(state).debug_screen);
+    CHECK(nav.tap(kSaveSwitch, state, items) == Action::ChangeSwitch);
+    CHECK(nav.view(state).switch_item == kSaveSwitch);
+    CHECK(nav.tap(-1, state, items) == Action::None && nav.tap(kSwitchEntries, state, items) == Action::None);
+    CHECK(nav.tap(kSwitchBack, state, items) == Action::None);
+    CHECK(!nav.view(state).debug_screen);
+}
+
+// In a debug build the bottom row holds three buttons, DEBUG at the right; the DEBUG screen draws
+// its switches in Settings' rows and BACK below them; a tap hits what it lands on; inside the frame
+// in both orientations.
+void the_debug_button_and_screen_take_taps_where_drawn()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    Device device;
+    device.debug_menu = true;
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect area{0, 0, w, h};
+        View settings{Page::Settings, false, kDebugItem};
+        settings.debug_menu = true;
+        const Rect last = settings_row(area, kSettingRows - 1);
+        for (int i = 0; i < 3; ++i) {
+            const Rect button = settings_button(area, i, 3);
+            CHECK(button.w > 0 && inside(button, area) && button.y > last.y + last.h);
+            if (i > 0) CHECK(settings_button(area, i - 1, 3).x + settings_button(area, i - 1, 3).w < button.x);
+            CHECK(tap_target(settings, area, button.x + button.w / 2, button.y + button.h / 2) == kSleepItem + i);
+        }
+        Image page(w, h);
+        render(page.canvas, state, settings, Transport::Usb, kNow, {}, device);
+        page.save(w > h ? "settings-debug" : "settings-debug-portrait");
+        const Rect debug = settings_button(area, 2, 3);
+        CHECK(page.black(debug.x, debug.y, debug.w, debug.h) > debug.w * debug.h / 2);  // selected: dark
+
+        View screen = settings;
+        screen.debug_screen = true;
+        screen.switch_item = kSaveSwitch;
+        CHECK(screen_for(state, screen) == Screen::Switches);
+        for (int i = 0; i < kSettingRows; ++i) {
+            const Rect row = settings_row(area, i);
+            CHECK(tap_target(screen, area, row.x + 4, row.y + row.h / 2) == i);
+        }
+        const Rect back = settings_button(area, 0, 1);
+        CHECK(inside(back, area) && back.y > last.y + last.h);
+        CHECK(tap_target(screen, area, back.x + back.w / 2, back.y + back.h / 2) == kSwitchBack);
+        Image switches(w, h);
+        render(switches.canvas, state, screen, Transport::Usb, kNow, {}, device);
+        switches.save(w > h ? "debug-switches" : "debug-switches-portrait");
+        CHECK(switches.only_black_and_white());
+        CHECK(switches.buffer != page.buffer);
+        const Rect save = settings_row(area, kSaveSwitch);
+        CHECK(switches.black(save.x, save.y, save.w, save.h) > save.w * save.h / 2);  // selected: dark
+        CHECK(switches.black(back.x, back.y, back.w, back.h) > 0);
+    }
+}
+
+// WI-FI SAVE overrides how the radio sleeps: AUTO by the power (HUD-043), MIN every beacon, NONE
+// awake.
+void wifi_save_overrides_the_radios_power_save()
+{
+    CHECK(wifi_sleep(true, WifiSave::Auto) == WifiSleep::EveryBeacon);
+    CHECK(wifi_sleep(false, WifiSave::Auto) == WifiSleep::ListenInterval);
+    CHECK(wifi_sleep(false, WifiSave::Min) == WifiSleep::EveryBeacon);
+    CHECK(wifi_sleep(true, WifiSave::Min) == WifiSleep::EveryBeacon);
+    CHECK(wifi_sleep(false, WifiSave::None) == WifiSleep::Awake);
+    CHECK(wifi_sleep(true, WifiSave::None) == WifiSleep::Awake);
+}
+
 void the_off_label_names_the_time_it_switched_off()
 {
     CHECK(off_label(WallTime{12 * 3600 + 34 * 60, 0}) == "OFF SINCE 12:34");
@@ -6407,6 +6565,13 @@ int main(int argc, char **argv)
         {"sleep_and_power_off_do_nothing_on_the_cable", sleep_and_power_off_do_nothing_on_the_cable},
         {"taps_press_sleep_and_power_off", taps_press_sleep_and_power_off},
         {"settings_lines_name_the_buttons", settings_lines_name_the_buttons},
+        {"the_debug_switches_change_one_at_a_time", the_debug_switches_change_one_at_a_time},
+        {"the_debug_screen_lists_the_switches_and_back", the_debug_screen_lists_the_switches_and_back},
+        {"settings_offers_debug_last_only_in_a_debug_build", settings_offers_debug_last_only_in_a_debug_build},
+        {"debug_on_settings_opens_the_switches_and_back_returns", debug_on_settings_opens_the_switches_and_back_returns},
+        {"taps_on_the_debug_screen_change_a_switch_or_go_back", taps_on_the_debug_screen_change_a_switch_or_go_back},
+        {"the_debug_button_and_screen_take_taps_where_drawn", the_debug_button_and_screen_take_taps_where_drawn},
+        {"wifi_save_overrides_the_radios_power_save", wifi_save_overrides_the_radios_power_save},
         {"the_off_label_names_the_time_it_switched_off", the_off_label_names_the_time_it_switched_off},
         {"the_settings_buttons_sit_in_one_row_at_the_bottom", the_settings_buttons_sit_in_one_row_at_the_bottom},
         {"the_status_bar_says_off_when_switching_off", the_status_bar_says_off_when_switching_off},

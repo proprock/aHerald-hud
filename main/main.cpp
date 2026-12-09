@@ -54,6 +54,12 @@ constexpr char kTag[] = "ahud";
 // Durations and countdowns are drawn to the minute: without a clock a timer keeps them current
 // (with one, each new minute redraws, HUD-043).
 constexpr TickType_t kRedraw = pdMS_TO_TICKS(hud::kTimerRedrawMs);
+// A DEBUG screen switch (HUD-065); always on in a release build, which leaves the screen out.
+#if AHUD_SWITCHES
+#define AHUD_SWITCH(name) (device.switches.name)
+#else
+#define AHUD_SWITCH(name) true
+#endif
 // How often the accelerometer's latest reading is looked at for a turn.
 // How often the SHT40 is read for the Weather page.
 constexpr int64_t kRoomEveryMs = 60'000;
@@ -323,8 +329,14 @@ extern "C" void app_main()
     optional("Fuel gauge", app::battery_init(board_sensor_i2c_bus()));
     optional("RTC", app::rtc_init(board_sensor_i2c_bus()));
     // Without the accelerometer the HUD stays in landscape.
-    const bool imu = sticky_imu_init(board_sensor_i2c_bus()) == ESP_OK &&
-                     sticky_imu_start_monitoring() == ESP_OK;
+    const bool imu_found = sticky_imu_init(board_sensor_i2c_bus()) == ESP_OK &&
+                           sticky_imu_start_monitoring() == ESP_OK;
+#if AHUD_SWITCHES
+    // Read while the DEBUG screen's IMU switch is on (HUD-065).
+    bool imu = imu_found;
+#else
+    const bool imu = imu_found;
+#endif
     if (!imu) {
         ESP_LOGW(kTag, "Accelerometer unavailable: landscape only");
         app::debug_problem("accelerometer: unavailable");
@@ -368,6 +380,12 @@ extern "C" void app_main()
 
     hud::Nav nav;
     hud::Device device;
+#if AHUD_SWITCHES
+    // The DEBUG screen of switches, last on Settings (HUD-065); a release build leaves it out.
+    nav.set_debug_menu(true);
+    device.debug_menu = true;
+#endif
+    const int setting_items = hud::kSettingItems + (device.debug_menu ? 1 : 0);
     device.prefs = app::prefs_load();
     device.firmware = app::firmware_info();
     device.provisioned = !app::networks_copy().list.empty();
@@ -687,7 +705,7 @@ extern "C" void app_main()
         if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
         TickType_t wait = imu ? pdMS_TO_TICKS(turn_poll) : kRedraw;
         const auto utc = device.clock.utc(app::now_ms());
-        if (utc) {
+        if (utc && AHUD_SWITCH(minute)) {
             wait = std::min(wait, pdMS_TO_TICKS(hud::ms_to_next_minute(*utc) + 20));
         }
         AppEvent event;
@@ -710,7 +728,7 @@ extern "C" void app_main()
             if (const auto button = button_of(event)) {
                 click(hud::click_for(device.prefs, *button));
                 app::model_read([&](const hud::HudState &state, hud::Transport) {
-                    action = nav.press(*button, state, hud::kSettingItems);
+                    action = nav.press(*button, state, setting_items);
                     after = nav.view(state);
                 });
             }
@@ -729,18 +747,18 @@ extern "C" void app_main()
                     switch (gesture.kind) {
                     case hud::GestureKind::Tap:
                         action = nav.tap(hud::tap_target(nav.view(state), page, gesture.at.x, gesture.at.y),
-                                         state, hud::kSettingItems);
+                                         state, setting_items);
                         break;
                     case hud::GestureKind::Home: nav.go_home(state); break;
                     case hud::GestureKind::Hold:
-                        action = nav.press(hud::Button::LongOk, state, hud::kSettingItems);
+                        action = nav.press(hud::Button::LongOk, state, setting_items);
                         break;
                     case hud::GestureKind::Refresh: action = nav.refresh(state); break;
                     case hud::GestureKind::Next:
-                        action = nav.press(hud::Button::Down, state, hud::kSettingItems);
+                        action = nav.press(hud::Button::Down, state, setting_items);
                         break;
                     case hud::GestureKind::Previous:
-                        action = nav.press(hud::Button::Up, state, hud::kSettingItems);
+                        action = nav.press(hud::Button::Up, state, setting_items);
                         break;
                     case hud::GestureKind::None: break;
                     }
@@ -770,6 +788,21 @@ extern "C" void app_main()
                 full = true;
             }
             apply_city_action(action, after, device, weather_poll);
+#if AHUD_SWITCHES
+            // The DEBUG screen (HUD-065): a switch changed, into the debug log, and applied.
+            if (action == hud::Action::ChangeSwitch) {
+                device.switches = hud::change_switch(device.switches, after.switch_item);
+                const auto lines = hud::switch_lines(device.switches, -1);
+                if (after.switch_item >= 0 && after.switch_item < static_cast<int>(lines.size()))
+                    AHUD_EVENT("switch: " + lines[static_cast<size_t>(after.switch_item)].substr(2));
+                app::wifi_link_switches(device.switches.polls, device.switches.wifi, device.switches.save);
+                if (imu_found && device.switches.imu != imu) {
+                    optional("IMU switch", device.switches.imu ? sticky_imu_start_monitoring()
+                                                               : sticky_imu_stop_monitoring());
+                    imu = device.switches.imu;
+                }
+            }
+#endif
             // A swipe down (HUD-056): aHerald is polled and the forecast asked for now.
             if (action == hud::Action::Refresh) {
                 app::wifi_link_refresh();
@@ -855,8 +888,8 @@ extern "C" void app_main()
             }
         }
         // The forecast when due, once Wi-Fi is up; the worker takes one request at a time.
-        if (!forecast_asked && device.provisioned && app::wifi_link_connected() &&
-            weather_poll.due(device.weather.city.has_value(), app::now_ms()) && device.weather.city &&
+        if (!forecast_asked && AHUD_SWITCH(weather) && device.provisioned &&
+            app::wifi_link_connected() && weather_poll.due(device.weather.city.has_value(), app::now_ms()) && device.weather.city &&
             app::weather_link_forecast(*device.weather.city)) {
             // Not again until the reply tells WeatherPoll when.
             forecast_asked = true;
@@ -877,7 +910,7 @@ extern "C" void app_main()
             }
         }
         if (const auto now_utc = device.clock.utc(app::now_ms());
-            now_utc && *now_utc / 60 != minute_shown) {
+            now_utc && AHUD_SWITCH(minute) && *now_utc / 60 != minute_shown) {
             draw = true;
             cause = "minute";
         }

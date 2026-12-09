@@ -504,15 +504,17 @@ const char *problem_line(const HudState &state)
 // a framed row each, the name at the left and the value at the right, the selected item dark; what
 // is wrong below the items. The lines about the links moved to About (HUD-048).
 void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
-                   const std::vector<std::string> &lines)
+                   const std::vector<std::string> &lines, bool problems = true)
 {
     int bottom = area.y + kStatusBarHeight;
+    // SLEEP and POWER OFF, DEBUG in a debug build (HUD-065); BACK alone on the DEBUG screen.
+    const int buttons = std::max(1, static_cast<int>(lines.size()) - kSettingRows);
     for (size_t i = 0; i < lines.size(); ++i) {
         const bool selected = lines[i].rfind("> ", 0) == 0;
         const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
         if (static_cast<int>(i) >= kSettingRows) {
             // SLEEP and POWER OFF (HUD-049): a framed button each, the label centred.
-            const Rect button = settings_button(area, static_cast<int>(i) - kSettingRows);
+            const Rect button = settings_button(area, static_cast<int>(i) - kSettingRows, buttons);
             const std::string label = lines[i].substr(2);
             fill(canvas, button, GrayLevel::Black);
             if (!selected) fill(canvas, Rect{button.x + 2, button.y + 2, button.w - 4, button.h - 4}, GrayLevel::White);
@@ -537,7 +539,7 @@ void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
              row.y + (row.h - kFontHeight * value_scale) / 2, shown, value_scale, ink);
         bottom = row.y + row.h;
     }
-    const std::string problem = problem_line(state);
+    const std::string problem = problems ? problem_line(state) : std::string();
     if (!problem.empty()) {
         const int y = bottom + 12;
         const Rect box{area.x + kMargin, y, area.w - 2 * kMargin, 0};
@@ -598,11 +600,11 @@ Rect settings_row(const Rect &area, int i)
     return Rect{area.x + kMargin, area.y + kStatusBarHeight + 12 + i * kRow, area.w - 2 * kMargin, kRow - 6};
 }
 
-Rect settings_button(const Rect &area, int i)
+Rect settings_button(const Rect &area, int i, int count)
 {
     // As tall as a row, side by side at the bottom of the page.
     const int h = settings_row(area, 0).h;
-    const int w = (area.w - 3 * kMargin) / 2;
+    const int w = (area.w - (count + 1) * kMargin) / count;
     return Rect{area.x + kMargin + i * (w + kMargin), area.y + area.h - kMargin - h, w, h};
 }
 
@@ -693,12 +695,14 @@ int tap_target(const View &view, const Rect &area, int x, int y)
             if (contains(settings_row(area, i), x, y)) return i;
         }
         // A button takes the room above it up to the rows and under it down to the panel's edge too
-        // (HUD-049).
+        // (HUD-049). The DEBUG screen has BACK alone; a debug build's Settings DEBUG too (HUD-065).
         const Rect last = settings_row(area, kSettingRows - 1);
-        for (int i = 0; i < 2; ++i) {
-            const Rect button = settings_button(area, i);
+        const int buttons = view.debug_screen ? 1 : view.debug_menu ? 3 : 2;
+        for (int i = 0; i < buttons; ++i) {
+            const Rect button = settings_button(area, i, buttons);
             const int top = last.y + last.h + 1;
-            if (contains(Rect{button.x, top, button.w, area.y + area.h - top}, x, y)) return kSleepItem + i;
+            if (contains(Rect{button.x, top, button.w, area.y + area.h - top}, x, y))
+                return view.debug_screen ? kSwitchBack : kSleepItem + i;
         }
         return -1;
     }
@@ -1291,6 +1295,7 @@ Screen screen_for(const HudState &state, const View &view)
     if (view.takeover && problem == Problem::None && state.any_needs_you()) return Screen::NeedsYou;
     if (view.page == Page::Settings) {
         if (view.city) return Screen::City;
+        if (view.debug_screen) return Screen::Switches;
         return view.wifi != WifiStep::Off ? Screen::Wifi : Screen::Settings;
     }
     // About says what is wrong, so it shows over every problem too (HUD-023).
@@ -1350,6 +1355,11 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         break;
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
+        break;
+    case Screen::Switches:
+#if AHUD_SWITCHES
+        settings_page(canvas, area, state, switch_lines(device.switches, view.switch_item), false);
+#endif
         break;
     case Screen::Settings:
         settings_page(canvas, area, state, settings_lines(device, view.setting, view.armed, view.unplug));
