@@ -325,10 +325,17 @@ DisplayLoop::DisplayLoop(const LoopParts &parts)
     device.weather.city = app::city_load();
     room_read_ms = -kRoomEveryMs;
     // A wake from deep sleep comes back on the page and in the orientation it fell asleep on
-    // (HUD-049); any other start on Home in landscape until the accelerometer settles.
+    // (HUD-049); any other start on the page kept in NVS (HUD-072), else Home, in landscape until
+    // the accelerometer settles.
     const std::optional<uint32_t> resume_word = app::deep_sleep_resume();
     const std::optional<hud::Resume> resume = resume_word ? hud::decode_resume(*resume_word) : std::nullopt;
-    if (resume) nav.show(resume->page);
+    const std::optional<hud::Page> kept = app::page_load();
+    page_keeper = hud::PageKeeper(kept.value_or(hud::Page::Home));
+    if (resume) {
+        nav.show(resume->page);
+    } else if (kept) {
+        nav.show(*kept);
+    }
     orientation = resume ? resume->orientation : hud::Orientation::Landscape;
     settler = hud::Settler(orientation);
     sensed = orientation;
@@ -512,6 +519,7 @@ void DisplayLoop::sleep_or_off()
 {
     if (device.off) {
         // OFF SINCE is on the panel: the board lets its power go (HUD-049).
+        keep_page(true);
         app::debug_milestone("off: by hand");
         const esp_err_t off = app::power_off();
         app::debug_problem("power off", off);
@@ -521,6 +529,7 @@ void DisplayLoop::sleep_or_off()
     }
     if (device.asleep) {
         // SLEEPING SINCE is on the panel: sleep until a button or the cable, which restarts.
+        keep_page(true);
         app::power_log_add(meter.take(app::now_ms(), power_reading(), true));
         app::debug_milestone(std::string("sleep: ") + sleep_why);
 #if AHUD_RTC_PATTERN
@@ -827,6 +836,7 @@ void DisplayLoop::after_event()
         sleep_why = "out of reach";
         redraw.falls_asleep = true;
     }
+    keep_page(false);
     if (const auto why = hud::redraw_cause(redraw)) {
         draw = true;
         cause = *why;
@@ -843,6 +853,18 @@ void DisplayLoop::track_battery_run()
                                 app::battery_remaining_mah())) {
         optional("Saving the battery run", app::battery_run_save(*battery_run));
     }
+}
+
+// The page shown goes to NVS once it stayed (HUD-072), or at once before the device sleeps or
+// switches off.
+void DisplayLoop::keep_page(bool now)
+{
+    const hud::Page shown = nav.page();
+    std::optional<hud::Page> due = page_keeper.due(shown, app::now_ms());
+    if (now && shown != page_keeper.written_page()) due = shown;
+    if (!due) return;
+    optional("Saving the page", app::page_save(*due));
+    page_keeper.written(*due);
 }
 
 hud::PowerReading DisplayLoop::power_reading()

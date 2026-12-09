@@ -78,6 +78,7 @@ private:
     void answer_diag();
     void after_event();
     void track_battery_run();
+    void keep_page(bool now);
     hud::PowerReading power_reading();
 
     Canvas *canvas;
@@ -128,6 +129,7 @@ private:
     int partial_refreshes = 0;
     // Deep sleep on battery out of reach (HUD-044); the start counts as input.
     hud::SleepRule sleep_rule;
+    hud::PageKeeper page_keeper{hud::Page::Home};  // the page kept in NVS (HUD-072)
     TickType_t drawn = 0;
     // The power log's period (HUD-059): read when it closes, and once more before deep sleep.
     hud::PowerMeter meter{0};

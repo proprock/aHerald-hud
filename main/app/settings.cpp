@@ -6,6 +6,7 @@
 #include "freertos/semphr.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "sleep.h"
 
 namespace app {
 
@@ -227,6 +228,29 @@ esp_err_t utc_offset_save(int minutes)
     esp_err_t result = nvs_open(kPrefsNamespace, NVS_READWRITE, &handle);
     if (result != ESP_OK) return result;
     result = nvs_set_i32(handle, "utc_offset", minutes);
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
+std::optional<hud::Page> page_load()
+{
+    nvs_handle_t handle;
+    if (nvs_open(kPrefsNamespace, NVS_READONLY, &handle) != ESP_OK) return std::nullopt;
+    char stored[16] = {};
+    size_t size = sizeof stored;
+    const bool found = nvs_get_str(handle, "page", stored, &size) == ESP_OK;
+    nvs_close(handle);
+    if (!found) return std::nullopt;
+    return hud::page_from_code(stored);
+}
+
+esp_err_t page_save(hud::Page page)
+{
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(kPrefsNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    result = nvs_set_str(handle, "page", hud::page_code(page).c_str());
     if (result == ESP_OK) result = nvs_commit(handle);
     nvs_close(handle);
     return result;

@@ -215,6 +215,11 @@ stays in landscape.
   UP, DOWN or OK (the press only wakes it) or plugging the cable in wakes it; touch does not. Waking is
   a restart: it searches for its networks again and, still out of reach, sleeps again by the same
   rule. Never on external power, nor while the Wi-Fi screen waits for a scan or a join.
+- **The page after a start** (HUD-072): the device opens the page it last showed after any start,
+  a firmware update, RST, a power loss or POWER OFF and on alike; the view OK chose on each page is
+  kept as before. The page goes to NVS once it stayed 10 s, and at once before sleep or POWER OFF.
+  The orientation is not kept: the accelerometer decides it (a wake from deep sleep keeps it, as
+  HUD-049 did).
 - `aherald --hud-networks` lists the saved networks (name, address, open; never a password) and
   `aherald --hud-forget-wifi NAME` removes one; a network the device is on is left at once (HUD-034,
   aHerald's AH-356). Firmware before HUD-034 kept one network; the first boot moves it into the list.

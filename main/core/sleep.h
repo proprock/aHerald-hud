@@ -50,6 +50,29 @@ uint32_t encode_resume(const Resume &resume);
 // Empty for a word that encode_resume() did not make (RTC memory after a power cycle).
 std::optional<Resume> decode_resume(uint32_t word);
 
+// The page shown, kept in NVS across any start (HUD-072): a stable code per page, so a firmware
+// with other pages opens Home for a code it does not know; nothing for one it does not know.
+std::string page_code(Page page);
+std::optional<Page> page_from_code(const std::string &code);
+
+// When to write the page shown to NVS (HUD-072): once it has stayed kSettleMs and differs from the
+// one written, so paging through does not wear the flash.
+class PageKeeper {
+public:
+    static constexpr int64_t kSettleMs = 10'000;
+    explicit PageKeeper(Page written) : written_(written), shown_(written) {}
+    // The page to write now, if any; call with the page shown at each pass.
+    std::optional<Page> due(Page shown, int64_t local_ms);
+    // The page was written.
+    void written(Page page) { written_ = page; }
+    Page written_page() const { return written_; }
+
+private:
+    Page written_;
+    Page shown_;
+    int64_t since_ = 0;
+};
+
 // The same when switching off (HUD-049): "OFF SINCE HH:MM", "OFF" when the time is unknown.
 std::string off_label(const std::optional<WallTime> &time);
 

@@ -54,6 +54,47 @@ std::optional<Resume> decode_resume(uint32_t word)
     return Resume{static_cast<Page>(page), static_cast<Orientation>(orientation)};
 }
 
+namespace {
+
+// Never reuse or change a code: a device keeps it across firmware updates.
+struct PageName {
+    Page page;
+    const char *code;
+};
+constexpr PageName kPageCodes[] = {
+    {Page::Home, "home"},   {Page::Agent, "agent"},     {Page::Dashboard, "dashboard"},
+    {Page::Sessions, "sessions"}, {Page::Quota, "quota"}, {Page::Clock, "clock"},
+    {Page::Weather, "weather"}, {Page::Settings, "settings"}, {Page::About, "about"},
+};
+
+}  // namespace
+
+std::string page_code(Page page)
+{
+    for (const PageName &name : kPageCodes) {
+        if (name.page == page) return name.code;
+    }
+    return "home";
+}
+
+std::optional<Page> page_from_code(const std::string &code)
+{
+    for (const PageName &name : kPageCodes) {
+        if (code == name.code) return name.page;
+    }
+    return std::nullopt;
+}
+
+std::optional<Page> PageKeeper::due(Page shown, int64_t local_ms)
+{
+    if (shown != shown_) {
+        shown_ = shown;
+        since_ = local_ms;
+    }
+    if (shown_ == written_ || local_ms - since_ < kSettleMs) return std::nullopt;
+    return shown_;
+}
+
 std::string off_label(const std::optional<WallTime> &time)
 {
     if (!time) return "OFF";
