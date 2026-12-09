@@ -848,6 +848,34 @@ and polling; and on battery with no saved network in reach.
   OFF asks no forecast, IMU OFF no turns, MINUTE OFF no `(minute)` refreshes; (3) runs of 20 to 30
   minutes on battery, still, one switch off at a time, each compared by the gauge's mAh.
 
+- [ ] **HUD-066 — The device hung when the cable came after a button wake; a watchdog that logs.**
+  Seen by the owner on 2026-12-09 (debug build `0.37.9+4e07587`, Wi-Fi switched off on the DEBUG
+  screen, ECO CHARGE on, Linux host with aHerald resident): the Sticky lay on battery, was woken
+  with a button, drew Home, and the cable went in at 10:23:40 (kernel log). From then on the panel
+  stayed on Home with the clock at 10:23, buttons did nothing, `aherald --hud-diag` and
+  `--hud-log` timed out (aHerald held the current port), and the charge LED stayed on until the
+  battery was full (100 % after the reset, so ECO CHARGE's 80 % stop was not applied: the display
+  loop, which runs the charge gate, did not run). Nothing restarted it for about 20 minutes. The
+  RST button then started it as `power_on`, which cleared the RTC problem and power logs and the
+  PSRAM debug log, so the hang left no trace.
+  - Facts from the code: `CONFIG_ESP_TASK_WDT_PANIC` is not set and no task subscribes to the task
+    watchdog, so a blocked display loop is never noticed; automatic light sleep is on
+    (`CONFIG_PM_ENABLE`) and only `PowerPolicy::update()` in the display loop takes the no-sleep
+    lock once the cable is in, so with that loop stuck the UART may never receive (which would also
+    explain the silent USB). `on_cable()` disables the pin's interrupt but leaves its level-high
+    light-sleep wakeup enabled until the loop re-arms. Neither is shown to be the cause.
+  - Part 1 (this branch): the task watchdog restarts the device when the display loop does not
+    pass for 60 s (a software restart keeps all three logs); the loop leaves a mark of its stage in
+    RTC memory, and the next start logs `watchdog: stuck in <stage> at <ms> ms`
+    (milliseconds since that boot, matching the debug log's times) next to `start: watchdog`.
+  - Part 2: reproduce (on battery, woken by a button, cable in; with Wi-Fi on and off) and fix the
+    cause with a test where it lies in `main/core/`.
+  - Depends on HUD-059 (logs) and HUD-065 (switches).
+  Acceptance: host tests for the mark and its line; `idf.py build`. Hand check on the Sticky (debug
+  build): (1) a normal day on battery and on the cable gives no `start: watchdog`; (2) the hang
+  reproduced, or at least one watchdog restart read back with `aherald --hud-diag` and `--hud-log`,
+  its stage line present; then the cause, its regression test and fix.
+
 - [ ] **HUD-063 — Say that a release build has no debug log.** Depends on nothing; may need an
   aHerald change (AH-NNN) if the wording comes from there. Found on 2026-12-08: `aherald --hud-log`
   against release firmware 0.37.9 says "the HUD firmware is too old for this request (update it)",
