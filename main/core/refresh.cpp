@@ -67,4 +67,8 @@ bool timer_redraw_due(bool clock_known, int64_t since_drawn_ms)
     return !clock_known && since_drawn_ms >= kTimerRedrawMs;
 }
 
+std::optional<const char *> redraw_cause(const RedrawInput &) { return std::nullopt; }
+
+bool indoor_changed(const std::optional<Indoor> &, const Indoor &) { return false; }
+
 }  // namespace hud

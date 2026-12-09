@@ -6,6 +6,9 @@
 // the SSD1677, seen on the Sticky), so greys survive it as long as none of them changes.
 
 #include <cstdint>
+#include <optional>
+
+#include "weather.h"
 
 namespace hud {
 
@@ -28,5 +31,27 @@ RefreshPlan plan_refresh(const uint8_t *shown, const uint8_t *next, int width, i
 // needless).
 constexpr int64_t kTimerRedrawMs = 30'000;
 bool timer_redraw_due(bool clock_known, int64_t since_drawn_ms);
+
+// What may ask the display loop for a redraw after an event, once a pass (HUD-068).
+struct RedrawInput {
+    bool turned = false;               // the orientation shown changed
+    bool room_changed = false;         // the room's reading changed as the Weather page shows it
+    std::optional<int64_t> utc;        // the wall clock in seconds, when known
+    bool minute_on = true;             // the DEBUG screen's MINUTE switch (HUD-065)
+    int64_t minute_shown = -1;         // the minute the page was last drawn in
+    int64_t since_drawn_ms = 0;
+    bool cable_changed = false;        // external power came or went
+    bool disarmed = false;             // a first press on SLEEP or POWER OFF ran out (HUD-049)
+    bool falls_asleep = false;         // the sleep rule is due and the device is not asleep yet
+};
+
+// Why to redraw, for the debug log and the debug pages, or nothing. When several hold, the later
+// one in this order wins, as each used to overwrite the one before: turn, room, minute, timer,
+// power, disarm, sleep.
+std::optional<const char *> redraw_cause(const RedrawInput &input);
+
+// Whether the room's reading changed as the Weather page shows it: temperature to 0.1 degree,
+// humidity to 1 %. The first reading is a change.
+bool indoor_changed(const std::optional<Indoor> &before, const Indoor &now);
 
 }  // namespace hud

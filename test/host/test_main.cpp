@@ -6285,6 +6285,66 @@ void the_stack_peak_is_logged_only_when_it_rises()
     CHECK(peak.take(4000).empty());
 }
 
+// After an event the loop redraws for at most one cause; when several hold, the later one in the
+// tail's order wins, as each overwrote the one before: turn, room, minute, timer, power, disarm,
+// sleep (HUD-068).
+// The cause as text, "" for none.
+std::string cause_of(const RedrawInput &input)
+{
+    const std::optional<const char *> cause = redraw_cause(input);
+    return cause ? std::string(*cause) : std::string();
+}
+
+void the_redraw_cause_takes_the_latest_of_those_that_hold()
+{
+    RedrawInput quiet;
+    quiet.utc = 600;
+    quiet.minute_shown = 10;
+    CHECK(cause_of(quiet).empty());
+    RedrawInput all = quiet;
+    all.turned = all.room_changed = all.cable_changed = all.disarmed = all.falls_asleep = true;
+    all.utc = 660;
+    all.since_drawn_ms = kTimerRedrawMs;
+    CHECK(cause_of(all) == "sleep");
+    all.falls_asleep = false;
+    CHECK(cause_of(all) == "disarm");
+    all.disarmed = false;
+    CHECK(cause_of(all) == "power");
+    all.cable_changed = false;
+    all.utc.reset();  // without a clock the timer redraws
+    CHECK(cause_of(all) == "timer");
+    all.since_drawn_ms = 0;
+    all.utc = 660;
+    CHECK(cause_of(all) == "minute");
+    all.minute_on = false;
+    CHECK(cause_of(all) == "room");
+    all.room_changed = false;
+    CHECK(cause_of(all) == "turn");
+}
+
+// A new minute redraws only with a clock and the MINUTE switch on; the same minute does not.
+void a_new_minute_redraws_only_with_a_clock_and_the_switch_on()
+{
+    RedrawInput input;
+    input.utc = 659;
+    input.minute_shown = 10;
+    CHECK(cause_of(input).empty());
+    input.utc = 660;
+    CHECK(cause_of(input) == "minute");
+    input.minute_on = false;
+    CHECK(cause_of(input).empty());
+}
+
+// The room's reading changes the Weather page only as drawn: 0.1 degree, 1 % (HUD-068).
+void the_room_reading_changes_only_as_the_page_shows_it()
+{
+    const Indoor was{21.04, 40.4};
+    CHECK(indoor_changed(std::nullopt, was));
+    CHECK(!indoor_changed(was, Indoor{21.0, 40.0}));
+    CHECK(indoor_changed(was, Indoor{21.06, 40.4}));
+    CHECK(indoor_changed(was, Indoor{21.04, 40.6}));
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -6480,6 +6540,12 @@ int main(int argc, char **argv)
          the_watchdog_line_names_the_stage_the_loop_stood_in},
         {"a_missing_or_damaged_mark_names_no_stage", a_missing_or_damaged_mark_names_no_stage},
         {"the_stack_peak_is_logged_only_when_it_rises", the_stack_peak_is_logged_only_when_it_rises},
+        {"the_redraw_cause_takes_the_latest_of_those_that_hold",
+         the_redraw_cause_takes_the_latest_of_those_that_hold},
+        {"a_new_minute_redraws_only_with_a_clock_and_the_switch_on",
+         a_new_minute_redraws_only_with_a_clock_and_the_switch_on},
+        {"the_room_reading_changes_only_as_the_page_shows_it",
+         the_room_reading_changes_only_as_the_page_shows_it},
         {"the_timer_redraws_only_without_a_clock", the_timer_redraws_only_without_a_clock},
         {"a_sound_setting_plays_its_choice", a_sound_setting_plays_its_choice},
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},
