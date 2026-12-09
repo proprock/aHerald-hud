@@ -810,6 +810,29 @@ and polling; and on battery with no saved network in reach.
   `aherald --hud-log` before `--hud-diag`: a spike, if one comes, shows with its readings and its
   end; the power rows on battery carry no flag 2.
 
+- [ ] **HUD-065 — A DEBUG screen of switches for measuring the draw on battery.**
+  Asked by the owner on 2026-12-09, after a 28-minute run on battery with the debug build
+  `0.37.9+fdccd0e` drew 157 mA on average (`LAST 28M -75MAH -157MA`, rows of 108 to 288 mA) against
+  about 80 mA through the night before, with the power log's counters as usual: the owner turns
+  things off one at a time and measures.
+  - In a debug build (`-DAHUD_DEBUG_LOG=ON`) Settings gets a third button in its bottom row, DEBUG,
+    the last item UP and DOWN reach; it opens a screen over Settings with six switches and BACK,
+    drawn as Settings' rows: `POLLS` (aHerald's polls over Wi-Fi), `WEATHER` (Open-Meteo's
+    forecast), `WI-FI` (the radio: stopped, and started again), `WI-FI SAVE` (`AUTO` as HUD-043
+    sets it, `MIN` every beacon, `NONE` the radio awake), `IMU` (the accelerometer and so turns),
+    `MINUTE` (the redraw each minute for the status bar's time). OK or a tap changes one; BACK or
+    OK held goes back to Settings. They are not kept: a start turns them all on. Each change goes
+    into the debug log. Release builds have neither the button nor the screen.
+  - The choice of the radio's power save lives in `hud::wifi_sleep`; the switches and their lines
+    in `main/core/prefs.*`; the screen in Nav.
+  - Depends on HUD-059 (debug log) and HUD-064.
+  Acceptance: host tests (Nav, the lines, the power save's choice, taps; the screen drawn inside
+  the frame in both orientations, `.pgm` pages); `idf.py build`. Hand check on the Sticky (debug
+  build): (1) DEBUG opens the screen, each switch changes and BACK returns; (2) each switch acts:
+  POLLS OFF stops `poll:` events, WI-FI OFF gives no RSSI and no polls and ON joins again, WEATHER
+  OFF asks no forecast, IMU OFF no turns, MINUTE OFF no `(minute)` refreshes; (3) runs of 20 to 30
+  minutes on battery, still, one switch off at a time, each compared by the gauge's mAh.
+
 - [ ] **HUD-063 — Say that a release build has no debug log.** Depends on nothing; may need an
   aHerald change (AH-NNN) if the wording comes from there. Found on 2026-12-08: `aherald --hud-log`
   against release firmware 0.37.9 says "the HUD firmware is too old for this request (update it)",
