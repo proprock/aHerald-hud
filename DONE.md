@@ -5,6 +5,16 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
 
 ## Releases
 
+- **0.42.12 — 2026-12-09.** From pull request #75 (merge commit `b93e3b9`), tag `v0.42.12`,
+  published by the owner's go-ahead on 2026-12-09. Needs aHerald 0.30.5 for the diagnostics, as
+  0.37.9 did. Contains 5 features (HUD-064, HUD-065, HUD-070, HUD-071, HUD-072) and 3 fixes
+  (HUD-066, HUD-069, HUD-073 with HUD-074) since 0.37.9. The `Release` workflow on `b93e3b9` passed
+  and drafted `aherald-hud-v0.42.12.bin` (1 453 328 bytes, `sha256sum -c` OK). NVS saved to
+  `sticky-nvs-20261209.bin` first, then the image flashed by hand on the Sticky (Linux, USB, aHerald
+  resident): `0.42.12+b93e3b9` booted, data over USB, buttons and touch answered (owner), the token,
+  both saved networks and the city kept, and the page kept from before the update came back
+  (HUD-072).
+
 - **0.37.9 — 2026-12-08.** From pull request #59 (merge commit `5372f23`), tag `v0.37.9`, published
   by the owner's go-ahead on 2026-12-08 together with aHerald 0.30.5. Needs aHerald 0.30.5 for the
   diagnostics, the debug log and `--hud-show usage`. Contains 2 features (HUD-059, HUD-062) and 1
@@ -55,6 +65,12 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   on hardware (HUD-001, HUD-002).
 ## 2026-12-09 — pull requests #70, #73, #74
 
+- **HUD-072 — The page shown comes back after a restart.** PR #71 (`d65c9fa`): the page in NVS by
+  `hud::page_code` once it stayed 10 s and before sleep or POWER OFF; a start opens the deep sleep
+  page, else the kept page, else Home. Host tests `a_kept_page_comes_back_from_its_code`,
+  `the_page_is_written_once_it_stayed`. Checked by hand on 2026-12-09: RST on Clock
+  (`0.37.9+5c3c105`), the update to 0.42.12 on the quota page, and POWER OFF and on (owner): each
+  came back on its page, upright at once.
 - **HUD-073 — Say hello again on a heartbeat without data.** PR #70 (`d8a4589`): `hud::hello_due`,
   `Links::usb_data`; a pulled cable forgets that the data came over USB. Its rule was replaced by
   HUD-074's in the same release.
