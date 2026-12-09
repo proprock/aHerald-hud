@@ -6,6 +6,13 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+## [0.42.12] - 2026-12-09
+
+Needs aHerald 0.21.0 or newer; aHerald 0.27.3 or newer for the screenshot, the show request,
+dismissed waits and the networks' list and forget; aHerald 0.30.5 or newer for the diagnostics, the
+debug log and `--hud-show usage`. Known limitation: the first diagnostics request after the device
+starts may go unanswered; asking again answers (HUD-061).
+
 ### Added
 
 - In a debug build Settings ends with DEBUG, a screen of switches for measuring the draw on
@@ -16,10 +23,35 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
   reading every 50 s while they last and their end with its length, peak and the charge used
   (HUD-064). Debug builds only.
 
+- The device opens the page it last showed after any start: a firmware update, RST, a power loss,
+  POWER OFF and on, a wake from deep sleep; the page is kept in NVS once it stayed 10 s (HUD-072).
+  The first frame stands as the device does: a start waits up to half a second for the
+  accelerometer instead of drawing in landscape and turning (HUD-074).
+
+- About's SYSTEM view shows the main task's stack, the most used since the start of its size
+  (`STACK 4.2K OF 16K`), and the diagnostics send `stack_used` and `stack_size` (HUD-071).
+
+- Settings' SLEEP, POWER OFF, DEBUG and BACK take taps only within their borders (HUD-070).
+
+- A task watchdog on the display loop: a loop stuck for 60 s restarts the device and the problem
+  log names the stage it was in; a debug build logs each new peak of the main task's stack, and
+  every build stops at the first write past the stack's end (HUD-066).
+
 ### Fixed
 
 - The diagnostics' `charging` and the power log's charging mark no longer hold on battery, where
   nothing charges; they held eco charge's decision (HUD-064).
+
+- A crash with the cable in no longer restarts the device in a loop until RST: interrupts left
+  armed by the crashed run are cleared at boot. The Dashboard no longer overflows the display
+  loop's stack, now 16 KB (HUD-066).
+
+- Pulling the cable drops the USB icon at once: `NO LINK`, or Wi-Fi after its first poll, instead
+  of USB until the data went stale (HUD-069).
+
+- A device the cable woke no longer waits for aHerald's next change once aHerald has the port open:
+  on the cable it says hello every second until the data comes over it (HUD-073, HUD-074). aHerald
+  itself may take a while to open a port that appeared (aHerald's AH-373).
 
 ## [0.37.9] - 2026-12-08
 
@@ -230,7 +262,8 @@ status, the spend line and the left-or-used display, which older versions do not
   black and white (HUD-010, HUD-011).
 - Wi-Fi has not been checked on hardware yet (HUD-001, HUD-002 in `TODO.md`).
 
-[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.37.9...HEAD
+[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.42.12...HEAD
+[0.42.12]: https://github.com/proprock/aHerald-hud/compare/v0.37.9...v0.42.12
 [0.37.9]: https://github.com/proprock/aHerald-hud/compare/v0.35.8...v0.37.9
 [0.35.8]: https://github.com/proprock/aHerald-hud/compare/v0.20.2...v0.35.8
 [0.20.2]: https://github.com/proprock/aHerald-hud/compare/v0.20.1...v0.20.2

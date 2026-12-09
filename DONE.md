@@ -53,6 +53,24 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-09 — pull requests #70, #73, #74
+
+- **HUD-073 — Say hello again on a heartbeat without data.** PR #70 (`d8a4589`): `hud::hello_due`,
+  `Links::usb_data`; a pulled cable forgets that the data came over USB. Its rule was replaced by
+  HUD-074's in the same release.
+- **HUD-074 — Say hello every second on the cable until the data comes over it; the orientation
+  always live.** PR #73 (`930501f`, `7c20860`): the hello every second on external power while the
+  data did not come over USB (aHerald AH-372, proprock/aHerald#234 and #235); the deep sleep resume
+  word keeps the page only. PR #74 (`5c3c105`): the first frame waits up to 500 ms for the
+  accelerometer.
+- Ran locally: `make -C test/host test` 287 tests, 0 failed; `idf.py build` with and without
+  `AHUD_DEBUG_LOG`. CI passed on each pull request.
+- Checked by hand on the Sticky, 2026-12-09, debug build `0.37.9+5c3c105`, aHerald resident on USB
+  (Linux): upright on Clock, RST: Clock upright at once, no landscape frame. A wake by the cable
+  from deep sleep: the hello every second, the data as soon as aHerald opened the port (`link: usb`
+  at 22.6 s, the frame with it at 24.3 s). aHerald opened the port only 22 s after the cable came, as it does
+  not retry a missing port on a timer: aHerald's AH-373.
+
 ## 2026-12-09 — pull requests #67, #68, #69, #72
 
 - **HUD-069 — The USB icon goes when the cable is pulled.** PR #67 (`7a5b127`): `Links::cable_out`,
