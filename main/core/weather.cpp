@@ -312,4 +312,14 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
     return lines;
 }
 
+void on_search(WeatherState &, SearchStart) {}
+
+std::optional<City> choose_city(WeatherState &, int) { return std::nullopt; }
+
+void clear_city(WeatherState &) {}
+
+void on_search_reply(WeatherState &, bool, const std::vector<City> &, const std::string &) {}
+
+void on_forecast(WeatherState &, bool, const std::optional<Weather> &, const std::string &, int64_t) {}
+
 }  // namespace hud

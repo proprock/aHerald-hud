@@ -6378,6 +6378,58 @@ void the_clock_follows_the_host_beyond_two_seconds()
     CHECK(sync(1000, std::nullopt, 120, 60) == "-");  // no snapshot: nothing
 }
 
+// A city search: without Wi-Fi it fails at once, a busy worker turns it down, else it runs with the
+// last cities cleared; its reply lists the cities or says why it failed (HUD-068).
+void a_city_search_starts_fails_or_lists_cities()
+{
+    WeatherState state;
+    on_search(state, SearchStart::NoWifi);
+    CHECK(state.search == SearchStatus::Failed && state.search_problem == "NO WI-FI");
+    on_search(state, SearchStart::Busy);
+    CHECK(state.search == SearchStatus::Failed && state.search_problem == "BUSY, TRY AGAIN");
+    state.found = {City{"OLD", "", "", 0, 0}};
+    on_search(state, SearchStart::Started);
+    CHECK(state.search == SearchStatus::Searching && state.found.empty());
+    on_search_reply(state, true, {City{"WARSAW", "", "PL", 52.2, 21.0}}, "");
+    CHECK(state.search == SearchStatus::Found && state.found.size() == 1);
+    on_search_reply(state, false, {}, "NO NETWORK");
+    CHECK(state.search == SearchStatus::Failed && state.found.empty() && state.search_problem == "NO NETWORK");
+}
+
+// Choosing a city sets it and drops the old forecast; a choice out of range sets nothing; either
+// way the search is over. Clearing drops the city and its forecast (HUD-068).
+void choosing_or_clearing_a_city_drops_the_old_forecast()
+{
+    WeatherState state;
+    state.weather = Weather{};
+    state.problem = "TIMEOUT";
+    state.search = SearchStatus::Found;
+    state.found = {City{"WARSAW", "", "PL", 52.2, 21.0}};
+    CHECK(!choose_city(state, 1));
+    CHECK(!state.city && state.weather && state.search == SearchStatus::Idle && state.found.empty());
+    state.found = {City{"WARSAW", "", "PL", 52.2, 21.0}};
+    const std::optional<City> chosen = choose_city(state, 0);
+    CHECK(chosen && chosen->name == "WARSAW" && state.city && state.city->name == "WARSAW");
+    CHECK(!state.weather && state.problem.empty() && state.found.empty());
+    state.weather = Weather{};
+    state.problem = "TIMEOUT";
+    clear_city(state);
+    CHECK(!state.city && !state.weather && state.problem.empty());
+}
+
+// A forecast replaces the one shown and clears the problem; a failure keeps it and says why.
+void a_failed_forecast_keeps_the_one_shown()
+{
+    WeatherState state;
+    Weather warm;
+    warm.temperature = 21;
+    on_forecast(state, true, warm, "", 5'000);
+    CHECK(state.weather && state.weather->temperature == 21 && state.fetched_ms == 5'000 && state.problem.empty());
+    on_forecast(state, false, std::nullopt, "TIMEOUT", 9'000);
+    CHECK(state.weather && state.weather->temperature == 21 && state.fetched_ms == 5'000);
+    CHECK(state.problem == "TIMEOUT");
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -6581,6 +6633,9 @@ int main(int argc, char **argv)
          the_room_reading_changes_only_as_the_page_shows_it},
         {"the_loop_waits_for_the_poll_or_the_next_minute", the_loop_waits_for_the_poll_or_the_next_minute},
         {"the_clock_follows_the_host_beyond_two_seconds", the_clock_follows_the_host_beyond_two_seconds},
+        {"a_city_search_starts_fails_or_lists_cities", a_city_search_starts_fails_or_lists_cities},
+        {"choosing_or_clearing_a_city_drops_the_old_forecast", choosing_or_clearing_a_city_drops_the_old_forecast},
+        {"a_failed_forecast_keeps_the_one_shown", a_failed_forecast_keeps_the_one_shown},
         {"the_timer_redraws_only_without_a_clock", the_timer_redraws_only_without_a_clock},
         {"a_sound_setting_plays_its_choice", a_sound_setting_plays_its_choice},
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},

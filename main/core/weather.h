@@ -102,6 +102,22 @@ struct WeatherState {
     std::optional<Indoor> indoor;
 };
 
+// The city picker's and the forecast's changes to the state (HUD-014, HUD-068); the device glue
+// makes the requests and keeps the city in NVS.
+// A search asked for: without Wi-Fi it fails at once; a busy worker turns it down.
+enum class SearchStart { NoWifi, Busy, Started };
+void on_search(WeatherState &state, SearchStart start);
+// A city chosen from the last search: the city, or nothing for a choice out of range. Either way
+// the search is over.
+std::optional<City> choose_city(WeatherState &state, int choice);
+// The city cleared, with its forecast.
+void clear_city(WeatherState &state);
+// A search's reply: its cities, or why it failed.
+void on_search_reply(WeatherState &state, bool ok, const std::vector<City> &cities, const std::string &problem);
+// A forecast's reply at `local_ms`: a failure keeps the forecast shown and says why.
+void on_forecast(WeatherState &state, bool ok, const std::optional<Weather> &weather, const std::string &problem,
+                 int64_t local_ms);
+
 // After this long without a new forecast the page says how old it is.
 constexpr int64_t kWeatherOldAfterMs = 3 * 60 * 60 * 1000;
 
