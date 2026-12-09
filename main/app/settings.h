@@ -42,6 +42,10 @@ esp_err_t prefs_save(const hud::Prefs &prefs);
 std::optional<int> utc_offset_load();
 esp_err_t utc_offset_save(int minutes);
 
+// The page last shown (HUD-072), by hud::page_code; none when none was kept or its code is unknown.
+std::optional<hud::Page> page_load();
+esp_err_t page_save(hud::Page page);
+
 // The city chosen for the weather (HUD-014); none when none was chosen or it was cleared.
 std::optional<hud::City> city_load();
 esp_err_t city_save(const hud::City &city);

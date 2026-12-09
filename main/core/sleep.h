@@ -65,6 +65,7 @@ public:
     std::optional<Page> due(Page shown, int64_t local_ms);
     // The page was written.
     void written(Page page) { written_ = page; }
+    Page written_page() const { return written_; }
 
 private:
     Page written_;
