@@ -875,6 +875,13 @@ and polling; and on battery with no saved network in reach.
   build): (1) a normal day on battery and on the cable gives no `start: watchdog`; (2) the hang
   reproduced, or at least one watchdog restart read back with `aherald --hud-diag` and `--hud-log`,
   its stage line present; then the cause, its regression test and fix.
+  Hand results (owner, 2026-12-09, debug build `0.37.9+7299ae5`, Linux, aHerald resident, USB):
+  two rounds of SLEEP by hand, a button wake and the cable put in on Home (the second 8 s after the
+  wake: `event: cable`, `refresh partial (power)`, `link: usb` 30 s later) did not hang and gave no
+  `start: watchdog`. Both rounds ran with Wi-Fi on: the DEBUG switches are not kept over deep sleep,
+  so turning WI-FI off before SLEEP does not carry over (no `switch:` event after the wake; Wi-Fi
+  scans every 4 to 10 s). Not reproduced yet; a round with WI-FI turned off after the wake, and a
+  longer sleep as on 2026-12-09 morning, remain.
 
 - [ ] **HUD-063 — Say that a release build has no debug log.** Depends on nothing; may need an
   aHerald change (AH-NNN) if the wording comes from there. Found on 2026-12-08: `aherald --hud-log`
