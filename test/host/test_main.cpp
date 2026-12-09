@@ -4640,7 +4640,7 @@ void the_debug_pages_list_the_system_the_link_and_the_problems()
     DebugInfo cable;
     cable.external = true;
     const auto charging = debug_lines(cable, 0, {"LINK: USB"}, std::nullopt, now);
-    CHECK(charging.size() > 9 && charging[9] == "CHARGER: CHARGING");
+    CHECK(charging.size() > 10 && charging[10] == "CHARGER: CHARGING");
 }
 
 // A debug page writes its lines inside the frame below the status bar, black and white, in both

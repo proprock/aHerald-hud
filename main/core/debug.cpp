@@ -21,6 +21,14 @@ std::string kib(int value)
     return (value >= 0 ? std::to_string(value) : std::string("--")) + "K";
 }
 
+// Bytes as KiB with one decimal ("4.2K"), "--K" when unknown.
+std::string kib_tenths(int bytes)
+{
+    if (bytes < 0) return "--K";
+    const int tenths = bytes * 10 / 1024;
+    return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + "K";
+}
+
 }  // namespace
 
 std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std::vector<std::string> &links,
@@ -33,6 +41,8 @@ std::vector<std::string> debug_lines(const DebugInfo &info, int page, const std:
         lines.push_back("UP " + upper(format_duration(info.uptime_ms / 1000)));
         lines.push_back("HEAP " + kib(info.heap_k) + ", MIN " + kib(info.heap_min_k));
         lines.push_back("PSRAM " + kib(info.psram_k) + " FREE");
+        lines.push_back("STACK " + kib_tenths(info.stack_used) + " OF " +
+                        kib(info.stack_size >= 0 ? info.stack_size / 1024 : -1));
         lines.push_back("WOKE: " + upper(info.woke));
         lines.push_back("REFRESHES: " + std::to_string(info.full_refreshes) + " FULL, " +
                         std::to_string(info.partial_refreshes) + " PARTIAL");
