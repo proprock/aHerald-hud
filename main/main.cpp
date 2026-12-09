@@ -321,6 +321,9 @@ extern "C" void app_main()
 {
     ESP_LOGI(kTag, "aHerald HUD %s", AHUD_FIRMWARE_VERSION);
     // The kept logs first, so this boot is counted before anything is logged (HUD-059).
+    // Before anything installs the GPIO ISR service: no interrupt left from before a software
+    // restart may fire (HUD-066).
+    app::gpio_interrupts_off();
     app::debug_log_open();
     app::debug_milestone(std::string("start: ") + reset_code(esp_reset_reason()) + " " +
                          app::deep_sleep_wake_source());
