@@ -54,6 +54,12 @@ std::optional<Resume> decode_resume(uint32_t word)
     return Resume{static_cast<Page>(page), static_cast<Orientation>(orientation)};
 }
 
+std::string page_code(Page) { return ""; }
+
+std::optional<Page> page_from_code(const std::string &) { return std::nullopt; }
+
+std::optional<Page> PageKeeper::due(Page, int64_t) { return std::nullopt; }
+
 std::string off_label(const std::optional<WallTime> &time)
 {
     if (!time) return "OFF";

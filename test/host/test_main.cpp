@@ -8,6 +8,7 @@
 #include <new>
 #include <functional>
 #include <sstream>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -6479,6 +6480,39 @@ void a_failed_forecast_keeps_the_one_shown()
     CHECK(state.problem == "TIMEOUT");
 }
 
+// The page shown is kept by a stable code (HUD-072): each page has its own and comes back from it;
+// a code this firmware does not know gives nothing, so the device opens Home.
+void a_kept_page_comes_back_from_its_code()
+{
+    std::set<std::string> codes;
+    for (Page page : {Page::Home, Page::Agent, Page::Dashboard, Page::Sessions, Page::Quota, Page::Clock,
+                      Page::Weather, Page::Settings, Page::About}) {
+        const std::string code = page_code(page);
+        CHECK(!code.empty() && codes.insert(code).second);
+        CHECK(page_from_code(code) == page);
+    }
+    CHECK(!page_from_code("") && !page_from_code("radar") && !page_from_code("0"));
+}
+
+// The page is written once it stayed 10 s and differs from the one written; paging on starts over.
+void the_page_is_written_once_it_stayed()
+{
+    PageKeeper keeper(Page::Home);
+    CHECK(!keeper.due(Page::Home, 0));
+    CHECK(!keeper.due(Page::Weather, 1'000));
+    CHECK(!keeper.due(Page::Weather, 10'999));
+    CHECK(keeper.due(Page::Weather, 11'000) == Page::Weather);
+    keeper.written(Page::Weather);
+    CHECK(!keeper.due(Page::Weather, 30'000));
+    CHECK(!keeper.due(Page::Clock, 31'000));
+    CHECK(!keeper.due(Page::Weather, 35'000));  // back before 10 s: nothing to write
+    CHECK(!keeper.due(Page::Weather, 60'000));
+    CHECK(!keeper.due(Page::Clock, 61'000));
+    CHECK(!keeper.due(Page::Dashboard, 65'000));
+    CHECK(!keeper.due(Page::Dashboard, 74'999));
+    CHECK(keeper.due(Page::Dashboard, 75'000) == Page::Dashboard);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -6687,6 +6721,8 @@ int main(int argc, char **argv)
         {"the_loop_waits_for_the_poll_or_the_next_minute", the_loop_waits_for_the_poll_or_the_next_minute},
         {"the_clock_follows_the_host_beyond_two_seconds", the_clock_follows_the_host_beyond_two_seconds},
         {"a_city_search_starts_fails_or_lists_cities", a_city_search_starts_fails_or_lists_cities},
+        {"a_kept_page_comes_back_from_its_code", a_kept_page_comes_back_from_its_code},
+        {"the_page_is_written_once_it_stayed", the_page_is_written_once_it_stayed},
         {"choosing_or_clearing_a_city_drops_the_old_forecast", choosing_or_clearing_a_city_drops_the_old_forecast},
         {"a_failed_forecast_keeps_the_one_shown", a_failed_forecast_keeps_the_one_shown},
         {"the_timer_redraws_only_without_a_clock", the_timer_redraws_only_without_a_clock},
