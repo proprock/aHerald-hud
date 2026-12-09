@@ -4422,6 +4422,18 @@ void the_diag_answer_matches_the_fixture()
 
 // A day of rows at their widest goes in parts that each fit a line, all of one count, every row
 // once and in order; nothing unknown is sent as a number.
+// The system section carries the main task's stack when it is known (HUD-071, AH-371): the most
+// used since the start and the size, in bytes, after psram_k.
+void the_diag_answer_carries_the_stack()
+{
+    DiagInput input = fixture_diag_input();
+    input.info.stack_used = 4344;
+    input.info.stack_size = 16384;
+    const std::vector<std::string> records = diag_records(input);
+    CHECK(!records.empty() &&
+          records.front().find("\"psram_k\":7616,\"stack_used\":4344,\"stack_size\":16384,") != std::string::npos);
+}
+
 void the_diag_answer_splits_a_day_into_parts()
 {
     DiagInput input = fixture_diag_input();
@@ -6793,6 +6805,7 @@ int main(int argc, char **argv)
          a_current_spike_ignores_the_cable_and_unknown_readings},
         {"the_problem_log_keeps_the_latest_through_restarts", the_problem_log_keeps_the_latest_through_restarts},
         {"the_diag_answer_matches_the_fixture", the_diag_answer_matches_the_fixture},
+        {"the_diag_answer_carries_the_stack", the_diag_answer_carries_the_stack},
         {"the_diag_answer_splits_a_day_into_parts", the_diag_answer_splits_a_day_into_parts},
         {"the_diag_request_needs_an_id", the_diag_request_needs_an_id},
         {"the_log_page_marks_problems_of_an_earlier_boot", the_log_page_marks_problems_of_an_earlier_boot},
