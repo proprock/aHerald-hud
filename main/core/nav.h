@@ -43,6 +43,7 @@ enum class Action {
     Refresh,     // poll aHerald and ask for the forecast now (HUD-056)
     Sleep,       // deep sleep now, confirmed on Settings (HUD-049)
     PowerOff,    // switch the board off, confirmed on Settings
+    ChangeSwitch,  // change View::switch_item on the DEBUG screen (HUD-065)
 };
 
 // How long a first press on SLEEP or POWER OFF waits for the second (HUD-049).
@@ -81,6 +82,9 @@ struct View {
     int log = 0;                    // the problems' screen, taken modulo their count
     int armed = -1;                 // SLEEP or POWER OFF after a first press, -1 none (HUD-049)
     bool unplug = false;            // on external power: both are off
+    bool debug_menu = false;        // Settings offers DEBUG, a debug build (HUD-065)
+    bool debug_screen = false;      // the DEBUG screen covers Settings
+    int switch_item = 0;            // its selected switch, or kSwitchBack
 
     View() = default;
     View(Page page_) : page(page_) {}  // NOLINT: a page alone is a view without takeover
@@ -98,6 +102,8 @@ public:
         takeover_ = true;
         return prefs.sound != Volume::Off;
     }
+    // A debug build: Settings offers DEBUG as its last item (HUD-065).
+    void set_debug_menu(bool on) { debug_menu_ = on; }
     // A press of `button`; `settings` is the number of items on Settings. A press while a wait
     // covers the screen only acknowledges it.
     Action press(Button button, const HudState &state, int settings);
@@ -169,6 +175,9 @@ private:
     int64_t armed_ms_ = 0;
     int64_t now_ms_ = 0;
     bool external_ = false;
+    bool debug_menu_ = false;
+    bool debug_screen_ = false;
+    int switch_item_ = 0;
 };
 
 }  // namespace hud

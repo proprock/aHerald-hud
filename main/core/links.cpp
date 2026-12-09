@@ -72,4 +72,6 @@ WifiSleep wifi_sleep(bool external)
     return external ? WifiSleep::EveryBeacon : WifiSleep::ListenInterval;
 }
 
+WifiSleep wifi_sleep(bool external, WifiSave) { return wifi_sleep(external); }
+
 }  // namespace hud

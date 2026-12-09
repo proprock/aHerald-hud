@@ -598,7 +598,7 @@ Rect settings_row(const Rect &area, int i)
     return Rect{area.x + kMargin, area.y + kStatusBarHeight + 12 + i * kRow, area.w - 2 * kMargin, kRow - 6};
 }
 
-Rect settings_button(const Rect &area, int i)
+Rect settings_button(const Rect &area, int i, int)
 {
     // As tall as a row, side by side at the bottom of the page.
     const int h = settings_row(area, 0).h;
@@ -1350,6 +1350,8 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         break;
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
+        break;
+    case Screen::Switches:
         break;
     case Screen::Settings:
         settings_page(canvas, area, state, settings_lines(device, view.setting, view.armed, view.unplug));

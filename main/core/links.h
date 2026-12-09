@@ -74,8 +74,10 @@ int64_t reconnect_delay_ms(int failures);
 // How the joined radio sleeps between beacons (HUD-043): on the cable it listens to every one
 // (quick answers to a poll), on battery to one in kListenBeacons, about once a second, since the
 // device only polls and receives nothing unasked.
-enum class WifiSleep { EveryBeacon, ListenInterval };
+enum class WifiSleep { EveryBeacon, ListenInterval, Awake };
 constexpr int kListenBeacons = 10;  // beacons of 102.4 ms: about a second
 WifiSleep wifi_sleep(bool external);
+// With the DEBUG screen's WI-FI SAVE (HUD-065): AUTO as above, MIN every beacon, NONE awake.
+WifiSleep wifi_sleep(bool external, WifiSave save);
 
 }  // namespace hud

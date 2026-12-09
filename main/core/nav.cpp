@@ -385,6 +385,9 @@ View Nav::view(const HudState &state) const
     view.joined = joined_;
     if (page_ == Page::Settings) view.armed = armed_;
     view.unplug = external_;
+    view.debug_menu = debug_menu_;
+    view.debug_screen = debug_screen_;
+    view.switch_item = switch_item_;
     if (page_ == Page::About) {
         view.debug = debug_;
         view.log = log_;

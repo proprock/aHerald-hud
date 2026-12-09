@@ -156,6 +156,10 @@ std::vector<std::string> settings_lines(const Device &device, int selected, int 
     return lines;
 }
 
+Switches change_switch(Switches switches, int) { return switches; }
+
+std::vector<std::string> switch_lines(const Switches &, int) { return {}; }
+
 std::vector<std::string> link_lines(const HudState &state, Transport transport, int64_t local_ms,
                                     const Device &device)
 {
