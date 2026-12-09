@@ -68,4 +68,14 @@ std::optional<CivilTime> local_time(const std::optional<WallTime> &time);
 // Milliseconds from `utc_seconds` to the next whole minute.
 int64_t ms_to_next_minute(int64_t utc_seconds);
 
+// What keeping the device's clock in step with the host's asks (HUD-013, HUD-068): set the clock
+// and the RTC when the kept time is unknown or off by more than two seconds; save the UTC offset
+// when it changed. Nothing without the host's time (no snapshot yet).
+struct ClockSync {
+    bool set_rtc = false;
+    bool save_offset = false;
+};
+ClockSync clock_sync(std::optional<int64_t> kept, std::optional<int64_t> host, std::optional<int> offset,
+                     std::optional<int> saved_offset);
+
 }  // namespace hud

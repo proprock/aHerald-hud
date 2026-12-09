@@ -6358,6 +6358,26 @@ void the_loop_waits_for_the_poll_or_the_next_minute()
     CHECK(loop_wait_ms(false, 100, 60, true) == kTimerRedrawMs);   // a minute away: the timer first
 }
 
+// The clock follows the host's: the RTC is written when the kept time is unknown or more than two
+// seconds off, the UTC offset saved when it changed; nothing before a snapshot (HUD-068).
+void the_clock_follows_the_host_beyond_two_seconds()
+{
+    const auto sync = [](std::optional<int64_t> kept, std::optional<int64_t> host, std::optional<int> offset,
+                         std::optional<int> saved) {
+        const ClockSync s = clock_sync(kept, host, offset, saved);
+        return std::string(s.set_rtc ? "rtc" : "-") + (s.save_offset ? "+offset" : "");
+    };
+    CHECK(sync(1000, 1002, 60, 60) == "-");
+    CHECK(sync(1000, 998, 60, 60) == "-");
+    CHECK(sync(1000, 1003, 60, 60) == "rtc");
+    CHECK(sync(1000, 997, 60, 60) == "rtc");
+    CHECK(sync(std::nullopt, 1000, 60, 60) == "rtc");
+    CHECK(sync(1000, 1000, 120, 60) == "-+offset");
+    CHECK(sync(1000, 1000, 120, std::nullopt) == "-+offset");
+    CHECK(sync(1000, 1000, std::nullopt, 60) == "-");
+    CHECK(sync(1000, std::nullopt, 120, 60) == "-");  // no snapshot: nothing
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -6560,6 +6580,7 @@ int main(int argc, char **argv)
         {"the_room_reading_changes_only_as_the_page_shows_it",
          the_room_reading_changes_only_as_the_page_shows_it},
         {"the_loop_waits_for_the_poll_or_the_next_minute", the_loop_waits_for_the_poll_or_the_next_minute},
+        {"the_clock_follows_the_host_beyond_two_seconds", the_clock_follows_the_host_beyond_two_seconds},
         {"the_timer_redraws_only_without_a_clock", the_timer_redraws_only_without_a_clock},
         {"a_sound_setting_plays_its_choice", a_sound_setting_plays_its_choice},
         {"the_wait_beep_follows_its_volume_and_clicks_stay_quiet", the_wait_beep_follows_its_volume_and_clicks_stay_quiet},

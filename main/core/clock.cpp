@@ -109,4 +109,9 @@ int64_t ms_to_next_minute(int64_t utc_seconds)
     return (60 - (utc_seconds % 60 + 60) % 60) * 1000;
 }
 
+ClockSync clock_sync(std::optional<int64_t>, std::optional<int64_t>, std::optional<int>, std::optional<int>)
+{
+    return {};
+}
+
 }  // namespace hud
