@@ -882,6 +882,21 @@ and polling; and on battery with no saved network in reach.
   so turning WI-FI off before SLEEP does not carry over (no `switch:` event after the wake; Wi-Fi
   scans every 4 to 10 s). Not reproduced yet; a round with WI-FI turned off after the wake, and a
   longer sleep as on 2026-12-09 morning, remain.
+  Cause found (2026-12-09, UART logged through a pty proxy with aHerald resident): opening the
+  Dashboard by touch overflowed the 8 KB main task ("A stack overflow in task main has been
+  detected"); the software restart kept the GPIO matrix, so with the cable in the cable pin's
+  level-high interrupt fired at once when boot installed the ISR service, and the interrupt
+  watchdog restarted the device 70+ times in a row (`gpio_intr_service` in every backtrace) until
+  RST. That is the morning's picture: frozen panel, silent USB, charger unmanaged; the task watchdog
+  of part 1 cannot help, the loop is in boot. Fixed: boot turns off every GPIO interrupt and
+  wakeup first (after it, the same overflow gave one restart, `start: panic` and the logs kept);
+  the main task has 16 KB; a debug build logs each new stack peak; the end-of-stack watchpoint is
+  on in every build. Hand check (debug build `0.37.9+b646817`, USB, aHerald resident, on the
+  cable, 19 min, 25 touch gestures over all pages): peak 6704 bytes at boot, 7200 on Home, 8192 at
+  the first Dashboard, 8336 at most; no panic or restart. What crashed in the morning is not
+  proven to be this overflow.
+  Remain: buttons over all pages; a day of ordinary use on battery and on the cable with no
+  `start: watchdog` or `start: panic`, and the stack peak read back.
 
 - [ ] **HUD-063 — Say that a release build has no debug log.** Depends on nothing; may need an
   aHerald change (AH-NNN) if the wording comes from there. Found on 2026-12-08: `aherald --hud-log`
