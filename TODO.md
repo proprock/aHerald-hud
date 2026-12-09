@@ -961,3 +961,8 @@ and polling; and on battery with no saved network in reach.
   - Depends on nothing.
   Acceptance: a clean build and run with `-j` and an incremental rebuild after touching one core
   file, both timed and recorded against the figures above; the same tests and checks pass; CI green.
+  Done locally (2026-12-09, same machine): per-file objects with `-MMD -MP`, `-j` all cores by
+  default (`make -jN` overrides), `-fno-var-tracking` for `test_main.cpp` alone (variable tracking
+  took 29 s of its 65 s; ASan and UBSan reports keep files and lines). Clean build and run 61 s
+  (was 266 s); a core `.cpp` touched 2.8 s; `test_main.cpp` or a core header touched 36 s; 273
+  tests, 9861 checks, 0 failed. `test_main.cpp` alone now bounds the build. Remains: CI green.
