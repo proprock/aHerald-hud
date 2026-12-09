@@ -355,7 +355,8 @@ scripts/sync-fixtures.sh      # refresh test/fixtures from ../aHerald
 | Path | What |
 | --- | --- |
 | `main/core/` | Pure C++: framing, records, state, text and rendering; built on the host too |
-| `main/app/` | Device glue: event queue, shared model, NVS settings, USB and Wi-Fi links |
+| `main/main.cpp` | Boot: starts the board, sensors, display and links, then runs the display loop |
+| `main/app/` | Device glue: the display loop in stages (`display_loop.*`), event queue, shared model, NVS settings, USB and Wi-Fi links |
 | `main/seeed/`, `components/` | Board, display, buttons and buzzer code from Seeed (see [NOTICE.md](NOTICE.md)) |
 | `test/` | Host tests and the protocol fixtures |
 
