@@ -111,6 +111,12 @@ void model_cable_out()
     s_links.cable_out();
 }
 
+bool model_usb_data()
+{
+    Lock lock;
+    return s_links.usb_data();
+}
+
 uint64_t model_poll_rev()
 {
     Lock lock;

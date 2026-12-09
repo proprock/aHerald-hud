@@ -40,7 +40,7 @@ public:
     // the status bar drops its icon and Wi-Fi may take over; the data stays shown and ages.
     void cable_out();
     // Whether the data shown came over USB; a pulled cable forgets it (HUD-073).
-    bool usb_data() const { return false; }
+    bool usb_data() const { return data_ == Transport::Usb; }
     // The link shown in the status bar; None before anything was taken.
     Transport shown() const { return shown_; }
 
