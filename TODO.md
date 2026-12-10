@@ -305,6 +305,43 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   unplug and restart: the city is kept and the forecast comes back; CLEAR stops the requests (none in
   half an hour); with the access point off the page says why and retries later.
 
+- [ ] **HUD-077 — The Weather page's now view in detail, with symbols.**
+  Asked by the owner on 2026-12-10. The now view's lines, top to bottom: the city, the weather's
+  word and, when today brings any, the precipitation (a drop, a flake or both, today's sum in mm and
+  its chance: `LODZ, FOG` or `WARSAW, DRIZZLE, <drop> 3MM 100%`); the symbol and the temperature
+  large; the day's high with what it feels like in brackets, the night's low, and the wind with a
+  symbol (`<sun> 3° (0°) • <moon> -1°  <wind> 12 KM/H`); the pressure, the visibility and the UV
+  index, each after a symbol, not a word; sunrise, sunset and the day's length, then the room after a
+  house in place of `ROOM`. A line too wide for the page breaks between its parts. The Dashboard's
+  block keeps fewer: the word and the precipitation, the range and the wind, the room. The request
+  asks for the fields it shows (`pressure_msl`, `visibility`, `apparent_temperature_max`, `sunrise`,
+  `sunset`, `daylight_duration`, `uv_index_max`, `precipitation_sum`, `snowfall_sum`,
+  `precipitation_probability_max`); a field missing from the reply leaves its part out.
+  - Depends on nothing (HUD-014 for the page).
+  Acceptance: host tests for reading the fields, the lines and how a line breaks between its parts;
+  `.pgm` pages of the now view and the Dashboard in both orientations; `idf.py build`. On the
+  Sticky: the now view and the Dashboard in both orientations shot over USB and seen by the owner,
+  each symbol told apart at the page's size.
+
+- [ ] **HUD-078 — Seven days in the Weather page's forecast view, with their precipitation.**
+  Asked by the owner on 2026-12-10: the forecast view lists seven days, each with its weather symbol,
+  the word, the high and low, and the precipitation (a drop or a flake, the sum in mm and the
+  chance) where the day brings any; a column that does not fit the width (the words in portrait) is
+  left out before the text gets smaller.
+  - Depends on HUD-077 (the request and the symbols).
+  Acceptance: host tests for the rows and which columns fit; `.pgm` pages in both orientations;
+  `idf.py build`. On the Sticky: the view in both orientations shot over USB and seen by the owner.
+
+- [ ] **HUD-079 — The air quality for today.**
+  Agreed by the owner on 2026-12-10: with a city chosen, each forecast request is followed by one to
+  Open-Meteo's air quality API for the current European AQI, shown after a leaf on the now view's
+  pressure line, in the forecast view and in the Dashboard's block. A failed or refused air quality
+  request leaves the number out and does not fail the forecast. A new outbound request, so
+  `docs/privacy.md` lists it in the same change.
+  - Depends on HUD-077.
+  Acceptance: host tests for the URL, reading the reply and the lines; `idf.py build`; on the
+  Sticky with Wi-Fi the number shows and matches Open-Meteo's for the city within the hour.
+
 - [ ] **HUD-054 — Quota's pace and burn graph; the Dashboard follows the Quota view.**
   Asked by the owner on 2026-12-06, the choices made the same day: Quota gets four views, bars, bars
   with the pace (a thin bar of the window's time gone under each bar, and `0`, `-1h30m` or `~60%`
