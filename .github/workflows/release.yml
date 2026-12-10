@@ -47,8 +47,9 @@ jobs:
         shell: bash
         run: |
           . "$IDF_PATH/export.sh"
-          idf.py set-target esp32s3
-          idf.py build
+          # An official release leaves the debug log out (HUD-075); every other build keeps it.
+          idf.py -DAHUD_DEBUG_LOG=OFF set-target esp32s3
+          idf.py -DAHUD_DEBUG_LOG=OFF build
           mkdir -p release
           (cd build && esptool.py --chip esp32s3 merge_bin -o "../release/aherald-hud-$RELEASE_TAG.bin" @flash_args)
           (cd release && sha256sum "aherald-hud-$RELEASE_TAG.bin" > "aherald-hud-$RELEASE_TAG.bin.sha256")

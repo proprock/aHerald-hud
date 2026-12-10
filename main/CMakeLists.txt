@@ -115,10 +115,12 @@ if(AHUD_POWER_PROBE)
 else()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_POWER_PROBE=0)
 endif()
-# `idf.py -DAHUD_DEBUG_LOG=ON build` keeps the debug log (HUD-059): about 256 KB of PSRAM of events
-# read over USB with aHerald's `--hud-log`. Off, as release builds are, every event point is compiled
-# out and the hello does not offer "log"; the power log and the problem log in RTC memory stay.
-option(AHUD_DEBUG_LOG "Keep the debug log in PSRAM" OFF)
+# The debug log (HUD-059): about 256 KB of PSRAM of events read over USB with aHerald's `--hud-log`,
+# with the debug-only features built on it (HUD-064, HUD-065). On by default, so every build but an
+# official release has it (owner, 2026-12-10, HUD-075); the `Release` workflow builds with
+# `-DAHUD_DEBUG_LOG=OFF`, which compiles every event point out and leaves "log" out of the hello; the
+# power log and the problem log in RTC memory stay.
+option(AHUD_DEBUG_LOG "Keep the debug log in PSRAM" ON)
 if(AHUD_DEBUG_LOG)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_DEBUG_LOG=1)
 else()

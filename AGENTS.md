@@ -127,6 +127,12 @@ make -C test/host test            # ASan + UBSan, -Werror; needs IDF_PATH for cJ
   workflows must pass actionlint and zizmor.
 - Builds are reproducible (`CONFIG_APP_REPRODUCIBLE_BUILD=y`); the Playground registry requires it.
   Put build options in `sdkconfig.defaults` with a comment why; `sdkconfig` is generated and ignored.
+- **Debug by default (owner, 2026-12-10, HUD-075).** Every firmware keeps the debug log
+  (`AHUD_DEBUG_LOG`, with DEBUG in Settings and what else is built on it) except an official
+  release: the option defaults to ON, only the `Release` workflow builds with
+  `-DAHUD_DEBUG_LOG=OFF`. Images built for a hand check, a night's run or a CI artifact are debug
+  builds; never pass OFF for them, and never drop OFF from the release build. A build that adds
+  another diagnostic switch follows the same rule unless the owner says otherwise.
 - The version is in `version.txt`; releases follow `RELEASE.md` and are recorded in `CHANGELOG.md`. A firmware that needs a newer protocol than aHerald sends shows
   "update firmware"; note in the changelog which aHerald version a release needs.
 - Never tag, publish a release, or open the Sticky Playground registry pull request (AH-332) without

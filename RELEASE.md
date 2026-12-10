@@ -22,7 +22,8 @@ nothing. Example: 0.2.0 with eighteen features and one fix becomes 0.20.1.
    ```
 
 3. The `Release` workflow checks that the tag is on `master` and matches `version.txt` and a
-   `CHANGELOG.md` section, runs the host tests, builds the firmware and drafts a GitHub release with
+   `CHANGELOG.md` section, runs the host tests, builds the firmware without the debug log (`-DAHUD_DEBUG_LOG=OFF`; every
+   other build keeps it, HUD-075) and drafts a GitHub release with
    `aherald-hud-vX.Y.Z.bin` (bootloader, partition table and app merged from 0x0; NVS lies after
    the app at 0x800000, so the image never covers it, HUD-039) and its `.sha256`, with the
    changelog section as notes.

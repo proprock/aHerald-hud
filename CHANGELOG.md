@@ -6,6 +6,12 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+### Changed
+
+- The debug log, with DEBUG in Settings and the current's spikes, is on in every build but an
+  official release: a plain `idf.py build` keeps it, the `Release` workflow leaves it out with
+  `-DAHUD_DEBUG_LOG=OFF` (HUD-075). Released images are unchanged.
+
 ## [0.42.12] - 2026-12-09
 
 Needs aHerald 0.21.0 or newer; aHerald 0.27.3 or newer for the screenshot, the show request,
