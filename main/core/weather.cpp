@@ -8,6 +8,7 @@
 
 #include "cJSON.h"
 #include "clock.h"
+#include "font.h"
 #include "text.h"
 
 namespace hud {
@@ -293,7 +294,7 @@ std::string forecast_url(const City &city)
            "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,pressure_msl,visibility"
            "&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,sunrise,sunset,"
            "daylight_duration,uv_index_max,precipitation_sum,snowfall_sum,precipitation_probability_max"
-           "&forecast_days=4&timezone=auto";
+           "&forecast_days=7&timezone=auto";
 }
 
 std::string weather_word(int code)
@@ -381,9 +382,45 @@ std::vector<std::string> weather_block_lines(const WeatherState &state, bool wif
     return lines;
 }
 
-std::vector<ForecastRow> forecast_rows(const Weather &) { return {}; }
+std::vector<ForecastRow> forecast_rows(const Weather &weather)
+{
+    std::vector<ForecastRow> rows;
+    for (size_t i = 0; i < weather.days.size(); ++i) {
+        const WeatherDay &day = weather.days[i];
+        rows.push_back(ForecastRow{day_name(day.date, i == 0), day.code, weather_word(day.code),
+                                   degrees(day.high) + kDegree + "/" + degrees(day.low) + kDegree,
+                                   precipitation_text(day)});
+    }
+    return rows;
+}
 
-ForecastFit forecast_fit(const std::vector<ForecastRow> &, int) { return {}; }
+ForecastFit forecast_fit(const std::vector<ForecastRow> &rows, int width)
+{
+    size_t day = 0, word = 0, range = 0, rain = 0;
+    for (const ForecastRow &row : rows) {
+        day = std::max(day, row.day.size());
+        word = std::max(word, row.word.size());
+        range = std::max(range, row.range.size());
+        rain = std::max(rain, row.rain.size());
+    }
+    // The characters the table takes: its columns, the symbol's, one between each.
+    const auto chars = [&](bool words) {
+        size_t total = 0;
+        int columns = 0;
+        for (const size_t column : {day, size_t{kForecastSymbolChars}, words ? word : size_t{0}, range, rain}) {
+            if (column == 0) continue;
+            total += column;
+            ++columns;
+        }
+        return static_cast<int>(total) + std::max(0, columns - 1);
+    };
+    for (const int scale : {3, 2}) {
+        const int cell = (kFontWidth + kFontSpacing) * scale;
+        if (chars(true) * cell <= width) return {scale, true};
+        if (chars(false) * cell <= width) return {scale, false};
+    }
+    return {1, false};
+}
 
 std::string precipitation_text(const WeatherDay &day)
 {

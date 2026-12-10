@@ -4883,29 +4883,28 @@ void the_forecast_table_has_a_row_per_day()
     CHECK(rows[6].day == "WED" && rows[6].word == "LIGHT DRIZZLE");
 }
 
-// The table keeps its larger size and leaves the words out before it gets smaller; at the smaller
-// size the words come back where they fit (HUD-078).
+// The table keeps its larger size and leaves the words out before it gets smaller (HUD-078).
 void the_forecast_table_leaves_the_words_out_before_shrinking()
 {
     std::vector<ForecastRow> rows(2);
     rows[0] = ForecastRow{"TODAY", 3, "LIGHT DRIZZLE", "-1/-5", "x 10MM 100%"};  // 5, 13, 5, 11
     rows[1] = ForecastRow{"FRI", 0, "CLEAR", "2/1", ""};
-    // With words: 5 + 2 + 13 + 5 + 11 characters and 4 between = 40; without: 26.
+    // With words: 5 + 3 + 13 + 5 + 11 characters and 4 between = 41; without: 27.
     const int at3 = (kFontWidth + kFontSpacing) * 3;
     const int at2 = (kFontWidth + kFontSpacing) * 2;
     const auto fits = [&](int width, int scale, bool words) {
         const ForecastFit fit = forecast_fit(rows, width);
         return fit.scale == scale && fit.words == words;
     };
-    CHECK(fits(40 * at3, 3, true));
-    CHECK(fits(40 * at3 - 1, 3, false));
-    CHECK(fits(26 * at3, 3, false));
-    CHECK(fits(26 * at3 - 1, 2, true));
-    CHECK(fits(26 * at2, 2, false));
-    CHECK(fits(26 * at2 - 1, 1, false));
+    CHECK(fits(41 * at3, 3, true));
+    CHECK(fits(41 * at3 - 1, 3, false));
+    CHECK(fits(27 * at3, 3, false));
+    CHECK(fits(27 * at3 - 1, 2, false));
+    CHECK(fits(27 * at2, 2, false));
+    CHECK(fits(27 * at2 - 1, 1, false));
     // A column empty in every row takes no room.
     rows[0].rain.clear();
-    CHECK(fits(28 * at3, 3, true));
+    CHECK(fits(29 * at3, 3, true));
 }
 
 // A line too wide breaks between its parts, as many on a row as fit; a part wider than a row
@@ -5254,13 +5253,14 @@ void the_weather_page_draws_in_both_views()
     }
 }
 
-// Heights of the bands of rows with ink between `top` and `bottom`.
-std::vector<int> ink_bands(const Image &image, int top, int bottom)
+// Heights of the bands of rows with ink between `top` and `bottom`, in the leftmost `width` columns.
+std::vector<int> ink_bands(const Image &image, int top, int bottom, int width = -1)
 {
+    if (width < 0) width = image.w;
     std::vector<int> bands;
     bool in = false;
     for (int y = top; y < bottom; ++y) {
-        const bool ink = image.black(0, y, image.w, 1) > 0;
+        const bool ink = image.black(0, y, width, 1) > 0;
         if (ink && !in) bands.push_back(0);
         if (ink) ++bands.back();
         in = ink;
@@ -5269,7 +5269,7 @@ std::vector<int> ink_bands(const Image &image, int top, int bottom)
 }
 
 // The days of the forecast view share one size: a line too long for the width makes them all
-// smaller, not only itself (HUD-017).
+// smaller, not only itself (HUD-017, HUD-078).
 void the_forecast_days_share_one_size()
 {
     for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
@@ -5283,9 +5283,10 @@ void the_forecast_days_share_one_size()
         Image image(w, h);
         render(image.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, device);
         image.save(std::string("weather-days-size-") + std::to_string(w));
-        // Below the city (scale 4) and above the source line: the days.
+        // Below the city (scale 4) and above the source line, in the left quarter where the days'
+        // names are (the symbols beside them differ in height): a band per day.
         const std::vector<int> bands = ink_bands(image, kStatusBarHeight + 2 * kMargin + kFontHeight * 4 + 1,
-                                                 h - kFontHeight * 2 - kMargin - 1);
+                                                 h - kFontHeight * 2 - kMargin - 1, w / 4);
         CHECK(bands.size() == device.weather.weather->days.size());
         for (const int band : bands) CHECK(band == bands.front());
     }

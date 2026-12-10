@@ -160,7 +160,8 @@ struct ForecastRow {
 std::vector<ForecastRow> forecast_rows(const Weather &weather);
 // How the table fits `width` pixels: the largest scale from 3 down to 2 at which it fits, with the
 // words where they fit at that scale and without them where only that fits; scale 1 without words
-// when nothing does. The symbol takes two characters' width; one character between columns.
+// when nothing does. The symbol takes three characters' width; one character between columns.
+constexpr int kForecastSymbolChars = 3;
 struct ForecastFit {
     int scale = 1;
     bool words = false;

@@ -64,7 +64,7 @@ on a device provisioned for Wi-Fi.
 | When | Request | What the service learns |
 | --- | --- | --- |
 | You press SEARCH in the city picker | `GET http://geocoding-api.open-meteo.com/v1/search?name=<what you typed>&count=5&language=en&format=json` | The letters you typed and the device's public IP address |
-| With a city chosen: at once, then every 30 minutes (after a failure 1 minute, doubling to an hour) | `GET http://api.open-meteo.com/v1/forecast?latitude=<city>&longitude=<city>&current=…&daily=…&forecast_days=4&timezone=auto` | The city's coordinates (to four decimals, as the search gave them) and the device's public IP address |
+| With a city chosen: at once, then every 30 minutes (after a failure 1 minute, doubling to an hour) | `GET http://api.open-meteo.com/v1/forecast?latitude=<city>&longitude=<city>&current=…&daily=…&forecast_days=7&timezone=auto` | The city's coordinates (to four decimals, as the search gave them) and the device's public IP address |
 
 - The requests go to [Open-Meteo](https://open-meteo.com/) over plain HTTP, unencrypted: anyone on
   the path (the Wi-Fi network, its provider) can read the typed letters and the city's coordinates

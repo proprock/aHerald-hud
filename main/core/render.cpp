@@ -1081,18 +1081,63 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
             y += kFontHeight * 4 + 16;
             first = 1;
         }
-        // The days of the second view in one size, that of the longest (HUD-017).
+        // The days as a table in one size (HUD-017, HUD-078), centred, its rows spread over the
+        // height the lines under it leave.
         const size_t days = state.weather && device.provisioned && state.city ? state.weather->days.size() : 0;
-        int days_scale = 3;
-        for (size_t i = first; i < first + days && i < end; ++i)
-            days_scale = std::min(days_scale, fit(lines[i], 3, width));
-        for (size_t i = first; i < end; ++i) {
-            const int scale = i < first + days ? days_scale : 3;
+        if (days > 0) {
+            const std::vector<ForecastRow> rows = forecast_rows(*state.weather);
+            const ForecastFit fit = forecast_fit(rows, width);
+            const int cell = (kFontWidth + kFontSpacing) * fit.scale;
+            const int text_h = kFontHeight * fit.scale;
+            size_t day = 0, word = 0, range = 0, rain = 0;
+            for (const ForecastRow &row : rows) {
+                day = std::max(day, row.day.size());
+                word = std::max(word, row.word.size());
+                range = std::max(range, row.range.size());
+                rain = std::max(rain, row.rain.size());
+            }
+            if (!fit.words) word = 0;
+            int below = 0;
+            for (size_t i = first + days; i < end; ++i) below += kFontHeight * 3 * 3 / 2 + 16;
+            const int symbol = kForecastSymbolChars * cell - fit.scale;
+            const int room = bottom - kMargin - below - y;
+            const int pitch = std::clamp(room / static_cast<int>(rows.size()), text_h + 4, symbol + 16);
+            const int row_h = std::max(text_h, std::min(symbol, pitch - 6));
+            int total = static_cast<int>(day) + kForecastSymbolChars + static_cast<int>(range);
+            int columns = 3;
+            for (const size_t column : {word, rain})
+                if (column > 0) {
+                    total += static_cast<int>(column);
+                    ++columns;
+                }
+            total += columns - 1;
+            const int left = body.x + std::max(kMargin, (body.w - total * cell) / 2);
+            for (const ForecastRow &row : rows) {
+                if (y + row_h > bottom - below) break;
+                const int ty = y + (row_h - text_h) / 2;
+                int x = left;
+                text(canvas, x, ty, row.day, fit.scale);
+                x += static_cast<int>(day + 1) * cell;
+                weather_icon(canvas, x + (symbol - row_h) / 2, y, row_h, row.code);
+                x += (kForecastSymbolChars + 1) * cell;
+                if (word > 0) {
+                    text(canvas, x, ty, row.word, fit.scale);
+                    x += static_cast<int>(word + 1) * cell;
+                }
+                // The high and low right-aligned in their column, so the slashes line up roughly.
+                text(canvas, x + static_cast<int>(range - row.range.size()) * cell, ty, row.range, fit.scale);
+                x += static_cast<int>(range + 1) * cell;
+                if (rain > 0) text(canvas, x, ty, row.rain, fit.scale);
+                y += pitch;
+            }
+            y += 16 - (pitch - row_h);
+        }
+        for (size_t i = first + days; i < end; ++i) {
             // The room half a line apart from the weather above it (HUD-017).
-            if (i > first && is_room(lines[i])) y += kFontHeight * scale / 2;
-            if (y + kFontHeight * scale > bottom) break;
-            centered(canvas, body, y, lines[i], scale);
-            y += kFontHeight * scale + 16;
+            if (i > first && is_room(lines[i])) y += kFontHeight * 3 / 2;
+            if (y + kFontHeight * 3 > bottom) break;
+            centered(canvas, body, y, lines[i], 3);
+            y += kFontHeight * 3 + 16;
         }
     }
     if (source) centered(canvas, body, bottom, "WEATHER: OPEN-METEO.COM", 2);
