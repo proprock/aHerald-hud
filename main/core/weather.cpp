@@ -381,6 +381,10 @@ std::vector<std::string> weather_block_lines(const WeatherState &state, bool wif
     return lines;
 }
 
+std::vector<ForecastRow> forecast_rows(const Weather &) { return {}; }
+
+ForecastFit forecast_fit(const std::vector<ForecastRow> &, int) { return {}; }
+
 std::string precipitation_text(const WeatherDay &day)
 {
     if (day.precipitation < 0.05) return {};

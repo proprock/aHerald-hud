@@ -4864,6 +4864,50 @@ void precipitation_says_its_kind_sum_and_chance()
     CHECK(precipitation_text(day(-1, -1, 90)).empty());
 }
 
+// The forecast view has a row per day: its name, symbol, word, high and low, and precipitation,
+// none on a dry day (HUD-078).
+void the_forecast_table_has_a_row_per_day()
+{
+    const auto weather = parse_weather(read_fixture("weather/forecast-warsaw-full.json"));
+    CHECK(weather.has_value());
+    if (!weather) return;
+    const auto rows = forecast_rows(*weather);
+    CHECK(rows.size() == 7);
+    if (rows.size() != 7) return;
+    const std::string deg(1, kDegree);
+    CHECK(rows[0].day == "TODAY" && rows[0].code == 53 && rows[0].word == "DRIZZLE");
+    CHECK(rows[0].range == "3" + deg + "/-1" + deg && rows[0].rain == std::string(1, kDrop) + " 3MM 100%");
+    CHECK(rows[1].day == "FRI" && rows[1].word == "LIGHT SNOW");
+    CHECK((rows[2].rain == std::string{kDrop, kFlake} + " 2MM 70%"));
+    CHECK(rows[3].day == "SUN" && rows[3].range == "-1" + deg + "/-5" + deg && rows[3].rain.empty());
+    CHECK(rows[6].day == "WED" && rows[6].word == "LIGHT DRIZZLE");
+}
+
+// The table keeps its larger size and leaves the words out before it gets smaller; at the smaller
+// size the words come back where they fit (HUD-078).
+void the_forecast_table_leaves_the_words_out_before_shrinking()
+{
+    std::vector<ForecastRow> rows(2);
+    rows[0] = ForecastRow{"TODAY", 3, "LIGHT DRIZZLE", "-1/-5", "x 10MM 100%"};  // 5, 13, 5, 11
+    rows[1] = ForecastRow{"FRI", 0, "CLEAR", "2/1", ""};
+    // With words: 5 + 2 + 13 + 5 + 11 characters and 4 between = 40; without: 26.
+    const int at3 = (kFontWidth + kFontSpacing) * 3;
+    const int at2 = (kFontWidth + kFontSpacing) * 2;
+    const auto fits = [&](int width, int scale, bool words) {
+        const ForecastFit fit = forecast_fit(rows, width);
+        return fit.scale == scale && fit.words == words;
+    };
+    CHECK(fits(40 * at3, 3, true));
+    CHECK(fits(40 * at3 - 1, 3, false));
+    CHECK(fits(26 * at3, 3, false));
+    CHECK(fits(26 * at3 - 1, 2, true));
+    CHECK(fits(26 * at2, 2, false));
+    CHECK(fits(26 * at2 - 1, 1, false));
+    // A column empty in every row takes no room.
+    rows[0].rain.clear();
+    CHECK(fits(28 * at3, 3, true));
+}
+
 // A line too wide breaks between its parts, as many on a row as fit; a part wider than a row
 // keeps a row to itself (HUD-077).
 void a_line_breaks_between_its_parts()
@@ -4933,7 +4977,7 @@ void the_requests_ask_for_what_the_page_shows()
           "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,pressure_msl,visibility"
           "&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,sunrise,sunset,"
           "daylight_duration,uv_index_max,precipitation_sum,snowfall_sum,precipitation_probability_max"
-          "&forecast_days=4&timezone=auto");
+          "&forecast_days=7&timezone=auto");
     CHECK(forecast_url(City{"LIMA", "", "PE", -12.04318, -77.02824}).find("latitude=-12.0432&longitude=-77.0282") !=
           std::string::npos);
 }
@@ -7052,6 +7096,8 @@ int main(int argc, char **argv)
         {"the_full_forecast_reply_is_read_field_by_field", the_full_forecast_reply_is_read_field_by_field},
         {"precipitation_says_its_kind_sum_and_chance", precipitation_says_its_kind_sum_and_chance},
         {"a_line_breaks_between_its_parts", a_line_breaks_between_its_parts},
+        {"the_forecast_table_has_a_row_per_day", the_forecast_table_has_a_row_per_day},
+        {"the_forecast_table_leaves_the_words_out_before_shrinking", the_forecast_table_leaves_the_words_out_before_shrinking},
         {"the_dashboard_weather_block_keeps_fewer_parts", the_dashboard_weather_block_keeps_fewer_parts},
         {"the_weather_symbols_draw_inside_their_cells_and_differ", the_weather_symbols_draw_inside_their_cells_and_differ},
         {"the_weather_page_draws_in_both_views", the_weather_page_draws_in_both_views},

@@ -148,6 +148,25 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
 // and today's precipitation, the day's high and low (without what it feels like) and the wind, the
 // room, the age when old. Empty without a forecast to show.
 std::vector<std::string> weather_block_lines(const WeatherState &state, bool wifi, int64_t local_ms);
+// The forecast view's table (HUD-078): a row per day, its columns the day's name ("TODAY", "FRI"),
+// the weather symbol, the word, the high and low ("3°/-1°") and the precipitation_text.
+struct ForecastRow {
+    std::string day;
+    int code = -1;
+    std::string word;
+    std::string range;
+    std::string rain;
+};
+std::vector<ForecastRow> forecast_rows(const Weather &weather);
+// How the table fits `width` pixels: the largest scale from 3 down to 2 at which it fits, with the
+// words where they fit at that scale and without them where only that fits; scale 1 without words
+// when nothing does. The symbol takes two characters' width; one character between columns.
+struct ForecastFit {
+    int scale = 1;
+    bool words = false;
+};
+ForecastFit forecast_fit(const std::vector<ForecastRow> &rows, int width);
+
 // A day's precipitation: a drop for rain, a flake for snow (both for a mix), the sum in mm ("0.4MM",
 // "3MM", "12MM") and the chance ("80%") when known; empty when the day brings none (under 0.1 mm)
 // or its sum is unknown.
