@@ -305,6 +305,32 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   unplug and restart: the city is kept and the forecast comes back; CLEAR stops the requests (none in
   half an hour); with the access point off the page says why and retries later.
 
+- [ ] **HUD-080 — Choose the agents shown: an AGENTS screen over Settings.**
+  Asked by the owner on 2026-12-10, choices made the same day. AGENTS becomes Settings' first item
+  and opens a screen like DEBUG with two groups of switches: EVENTS (the harnesses the protocol
+  names: Claude, Codex, OpenCode, Pi, Goose, Crush, other) and USAGE (Claude and Codex, plus each
+  further agent a snapshot's `usage` brings, kept). In landscape the groups are two columns, in
+  portrait one above the other; BACK below. At most two are on in each group: turning on a third is
+  refused with a warning on the screen. The choice is kept in NVS; by default Claude and Codex in
+  both, as before. Chosen on the device only (no protocol change: the device stays read-only).
+  - Depends on nothing.
+  Acceptance: host tests for the choice (toggles, the limit, the list learnt from snapshots, NVS
+  encoding), the screen's navigation and taps; `.pgm` pages in both orientations; `idf.py build`. On
+  the Sticky: the screen in both orientations shot over USB and seen by the owner; the choice kept
+  over a restart.
+
+- [ ] **HUD-081 — The pages show the agents chosen.**
+  The owner's choices (2026-12-10): the Dashboard's agent blocks and the Agent page's second view
+  take the chosen in list order, block N the N-th chosen harness's session and the N-th chosen usage
+  (so OpenCode on Anthropic's API reads as OpenCode's events with Claude's usage); one chosen in
+  both groups, or none, gives one block across the width. The Usage page shows the chosen usage;
+  Agent and Sessions list only the chosen harnesses' sessions. A wait still beeps and takes the
+  screen over whatever its harness (only what is shown is filtered).
+  - Depends on HUD-080.
+  Acceptance: host tests for the slots and the filter; `.pgm` pages of the Dashboard, Agent and
+  Usage with two, one and no agents chosen in both orientations; `idf.py build`. On the Sticky with
+  aHerald: a choice of OpenCode with Claude's usage shows as such on the Dashboard.
+
 - [ ] **HUD-054 — Quota's pace and burn graph; the Dashboard follows the Quota view.**
   Asked by the owner on 2026-12-06, the choices made the same day: Quota gets four views, bars, bars
   with the pace (a thin bar of the window's time gone under each bar, and `0`, `-1h30m` or `~60%`
