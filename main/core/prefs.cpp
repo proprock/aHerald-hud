@@ -178,6 +178,13 @@ Switches change_switch(Switches switches, int item)
     return switches;
 }
 
+std::array<SwitchMark, kSwitchMarks> switch_marks(const Switches &)
+{
+    std::array<SwitchMark, kSwitchMarks> marks{};
+    marks.fill(SwitchMark::On);
+    return marks;
+}
+
 std::vector<std::string> switch_lines(const Switches &switches, int selected)
 {
     const char *save = switches.save == WifiSave::Auto ? "AUTO" : switches.save == WifiSave::Min ? "MIN" : "NONE";

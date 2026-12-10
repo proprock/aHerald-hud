@@ -106,6 +106,11 @@ Switches change_switch(Switches switches, int item);
 // The DEBUG screen's lines as settings_lines() gives them: the switches, the one selected marked
 // with '>', then BACK.
 std::vector<std::string> switch_lines(const Switches &switches, int selected);
+// Each switch's mark in a debug build's status bar (HUD-076), in the DEBUG screen's order: On
+// while on, Off while off; WI-FI SAVE On at AUTO, Half at MIN, Off at NONE.
+enum class SwitchMark { On, Half, Off };
+constexpr int kSwitchMarks = kSwitchBack;
+std::array<SwitchMark, kSwitchMarks> switch_marks(const Switches &switches);
 #endif
 
 // `prefs` with item `item` switched; any other item leaves them as they are.
