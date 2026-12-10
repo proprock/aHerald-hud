@@ -53,8 +53,8 @@ with their time, such as a Wi-Fi scan's count of networks heard, a join's signal
 searching, a loss's reason code, a poll's HTTP status and duration, a refresh's kind and duration,
 the link shown, button presses, touches, the cable and problems. It never holds a network's name,
 the password, the token, aHerald's URL or snapshot content. It lives in the device's PSRAM, not in
-flash: deep sleep and a power loss clear it. Release builds do not have it: only a firmware built
-with `AHUD_DEBUG_LOG` keeps and sends it.
+flash: deep sleep and a power loss clear it. Official releases do not have it: every other
+firmware, a plain `idf.py build` included, keeps and sends it (HUD-075).
 
 ## Weather (HUD-014)
 

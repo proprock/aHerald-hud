@@ -93,13 +93,15 @@ run a command. The wire format is aHerald's
   turns one into `SLEEP? OK` or `OFF? OK`, a second within 5 s acts, anything else lets it go.
   SLEEP sleeps as on battery out of reach (UP, DOWN, OK or the cable wake it); POWER OFF shows
   `OFF SINCE HH:MM` and lets the board's power go. On external power both read `UNPLUG FIRST` and do
-  nothing. A debug build (`-DAHUD_DEBUG_LOG=ON`) adds DEBUG at the right of that row, the last item
+  nothing. A debug build (any but an official release, HUD-075) adds DEBUG at the right of that row, the last item
   (HUD-065): it opens a screen of switches for measuring the draw on battery, one turned off at a
   time: POLLS (aHerald's polls over Wi-Fi), WEATHER (Open-Meteo's forecast), WI-FI (the radio,
   stopped and started again), WI-FI SAVE (AUTO, MIN every beacon, NONE the radio awake), IMU (the
   accelerometer, so no turns) and MINUTE (the redraw each minute for the status bar's time); OK or a
   tap changes one, BACK or OK held returns. They are not kept: a start turns them all on, and each
-  change goes into the debug log.
+  change goes into the debug log. The status bar shows them on every page, right of the time
+  (HUD-076): six squares in this order, filled while on, an empty frame while off; WI-FI SAVE's
+  filled at AUTO, half filled at MIN, empty at NONE.
   Laid out after pocketplay's settings screen (HUD-036): a framed row each under the status bar, the
   name at the left and the value at the right, the selected item dark; a tap acts on the row it
   hits, a tap beside the rows does nothing; what is wrong shows below. The link and the token are on
@@ -144,7 +146,8 @@ run a command. The wire format is aHerald's
   way to `NO LINK` until the first Wi-Fi poll, which turns it to Wi-Fi even when nothing changed. Once nothing arrived for `stale_after` seconds no link is live:
   **STALE** and how long take the icon's place, the Settings tile says `NO LINK` and the Settings
   page names the last link. In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
-  every page; falling asleep, `SLEEPING SINCE HH:MM` instead (just `SLEEPING` without a clock). At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
+  every page; falling asleep, `SLEEPING SINCE HH:MM` instead (just `SLEEPING` without a clock). A debug build adds the DEBUG switches' six squares
+  before the battery (HUD-076, see Settings). At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
   be read), with a bolt while external power is in and the battery may charge, a plug while eco
   charge holds it off. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).
@@ -265,9 +268,10 @@ stays in landscape.
   each new peak of the main task's stack (HUD-066),
   problems, and spikes of the gauge's current on battery: from 150 mA, read with each draw about
   once a minute, every 50 s while it lasts and its end below 120 mA with its length, peak and the
-  charge used (HUD-064). Never a network's name, a URL, a secret or snapshot content. Only in a firmware
-  built with `idf.py -DAHUD_DEBUG_LOG=ON build`; releases leave it out, and their hello does not
-  offer it, so `--hud-log` says the firmware is too old.
+  charge used (HUD-064). Never a network's name, a URL, a secret or snapshot content. Every firmware
+  keeps it except an official release (HUD-075): a plain `idf.py build` has it, the `Release`
+  workflow builds with `-DAHUD_DEBUG_LOG=OFF`, and a release's hello does not offer it, so
+  `--hud-log` says the firmware is too old.
   Adding `-DAHUD_IMU_TRACE=ON` also writes every accelerometer sample (about 4.5 minutes fit),
   for tuning the turn detection (HUD-060).
   `-DAHUD_RTC_PATTERN=ON` lays 16-bit words counting up over the power log's place before deep sleep

@@ -5755,6 +5755,95 @@ void the_debug_switches_change_one_at_a_time()
     CHECK(back.polls && back.weather && back.wifi && back.imu && back.minute && back.save == WifiSave::Auto);
 }
 
+// Each switch's mark follows it alone; WI-FI SAVE is half at MIN and off at NONE (HUD-076).
+void the_debug_switches_have_a_mark_each()
+{
+    const Switches on;
+    for (const SwitchMark mark : switch_marks(on)) CHECK(mark == SwitchMark::On);
+    for (const int item : {kPollsSwitch, kWeatherSwitch, kWifiSwitch, kImuSwitch, kMinuteSwitch}) {
+        const std::array<SwitchMark, kSwitchMarks> marks = switch_marks(change_switch(on, item));
+        for (int i = 0; i < kSwitchMarks; ++i) CHECK(marks[i] == (i == item ? SwitchMark::Off : SwitchMark::On));
+    }
+    Switches save = on;
+    save.save = WifiSave::Min;
+    CHECK(switch_marks(save)[kSaveSwitch] == SwitchMark::Half && switch_marks(save)[kPollsSwitch] == SwitchMark::On);
+    save.save = WifiSave::None;
+    CHECK(switch_marks(save)[kSaveSwitch] == SwitchMark::Off);
+}
+
+// Pixels that differ between two images of one size, with the rectangle around them.
+struct Difference {
+    int count = 0;
+    Rect bounds;
+};
+Difference difference(const Image &a, const Image &b, int w, int h)
+{
+    Difference d;
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            if (a.pixel(x, y) == b.pixel(x, y)) continue;
+            ++d.count;
+            x0 = std::min(x0, x);
+            y0 = std::min(y0, y);
+            x1 = std::max(x1, x);
+            y1 = std::max(y1, y);
+        }
+    if (d.count > 0) d.bounds = Rect{x0, y0, x1 - x0 + 1, y1 - y0 + 1};
+    return d;
+}
+
+// A debug build marks its switches in the status bar, right of the time and clear of it and of
+// the ends; a switch changed changes only the bar; a release build draws none (HUD-076). The
+// battery's end at its widest (100 %, on the cable) in both orientations.
+void a_debug_build_marks_its_switches_in_the_status_bar()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    const Power power{100, true, false};
+    Switches off;
+    off.polls = off.weather = off.wifi = off.imu = off.minute = false;
+    off.save = WifiSave::None;
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const auto draw = [&](bool debug, const Switches &switches) {
+            Device device;
+            device.debug_menu = debug;
+            device.switches = switches;
+            Image image(w, h);
+            render(image.canvas, state, View{Page::Home}, Transport::Usb, kNow, power, device);
+            return image;
+        };
+        Switches changed;
+        changed.polls = false;
+        changed.save = WifiSave::Min;
+        const Image release = draw(false, Switches{});
+        const Image release_off = draw(false, off);
+        const Image debug = draw(true, Switches{});
+        const Image debug_changed = draw(true, changed);
+        const Image debug_off = draw(true, off);
+        debug_changed.save(orientation == Orientation::Landscape ? "status-switches-landscape"
+                                                                 : "status-switches-portrait");
+        CHECK(difference(release, release_off, w, h).count == 0);
+        const Difference marked = difference(release, debug, w, h);
+        CHECK(marked.count > 0);
+        CHECK(marked.bounds.y + marked.bounds.h <= kStatusBarHeight - 2);
+        const Difference switched = difference(debug, debug_changed, w, h);
+        CHECK(switched.count > 0 && switched.bounds.y + switched.bounds.h <= kStatusBarHeight - 2);
+        // The marks lie where turning every switch off changes the bar: clear of both ends.
+        const Difference marks = difference(debug, debug_off, w, h);
+        constexpr int kEnds = 128;  // the link's icon at the left, the battery's end at the right
+        CHECK(marks.count > 0 && marks.bounds.x >= kEnds && marks.bounds.x + marks.bounds.w <= w - kEnds);
+        // The time stays whole, at its size, left of them: as many black pixels there as the
+        // release build's time has.
+        const int bar = kStatusBarHeight - 2;
+        const int time_release = release.black(kEnds / 2, 0, w - kEnds - kEnds / 2, bar);
+        const int time_debug = debug.black(kEnds / 2, 0, marks.bounds.x - 4 - kEnds / 2, bar);
+        CHECK(time_release > 50 && time_debug == time_release);
+    }
+}
+
 // The screen names each switch and its state, the selected one marked, then BACK.
 void the_debug_screen_lists_the_switches_and_back()
 {
@@ -6866,6 +6955,8 @@ int main(int argc, char **argv)
         {"taps_press_sleep_and_power_off", taps_press_sleep_and_power_off},
         {"settings_lines_name_the_buttons", settings_lines_name_the_buttons},
         {"the_debug_switches_change_one_at_a_time", the_debug_switches_change_one_at_a_time},
+        {"the_debug_switches_have_a_mark_each", the_debug_switches_have_a_mark_each},
+        {"a_debug_build_marks_its_switches_in_the_status_bar", a_debug_build_marks_its_switches_in_the_status_bar},
         {"the_debug_screen_lists_the_switches_and_back", the_debug_screen_lists_the_switches_and_back},
         {"settings_offers_debug_last_only_in_a_debug_build", settings_offers_debug_last_only_in_a_debug_build},
         {"debug_on_settings_opens_the_switches_and_back_returns", debug_on_settings_opens_the_switches_and_back_returns},

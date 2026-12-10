@@ -945,3 +945,13 @@ and polling; and on battery with no saved network in reach.
   device turned to portrait: each PNG matches the panel, upright, in under about 5 s, while agent
   events during the transfer still reach the panel. Record the firmware commit, aHerald version, OS
   and times in `DONE.md` (and AH-347 in aHerald's `DONE.md`).
+
+- [ ] **HUD-075 — The debug log in every build but an official release.**
+  Asked by the owner on 2026-12-10, after a night's run read with a release image whose
+  `--hud-log` answered "firmware is too old": firmware for hand checks and night runs should always
+  carry the debug log. `AHUD_DEBUG_LOG` defaults to ON; the `Release` workflow alone builds with
+  `-DAHUD_DEBUG_LOG=OFF`; CI's second build checks that release variant compiles and uploads the
+  default, debug, build as its artifact. The rule is in `AGENTS.md` (CI and release).
+  Acceptance: CI passes (`build/` with the debug log, `build-release/` without). Open: at the next
+  release, the drafted image's hello does not offer `log` (`aherald --hud-log` says the firmware is
+  too old) and Settings has no DEBUG; record it with that release in `DONE.md`.
