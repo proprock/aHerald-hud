@@ -4920,6 +4920,17 @@ void a_line_breaks_between_its_parts()
     CHECK(break_line("", "  ", 6).empty());
 }
 
+// A line with groups is one row where it fits, else it breaks between groups first, a group too
+// long for a row between its parts (the owner, 2026-12-10, HUD-077).
+void a_line_breaks_between_its_groups_first()
+{
+    using Rows = std::vector<std::string>;
+    CHECK((break_line("A  B   C  D", "  ", 10) == Rows{"A  B  C  D"}));
+    CHECK((break_line("AB  CD   EF  GH", "  ", 8) == Rows{"AB  CD", "EF  GH"}));
+    CHECK((break_line("AB  CD   EF   GH", "  ", 10) == Rows{"AB  CD  EF", "GH"}));
+    CHECK((break_line("AB  CD  EF   G", "  ", 6) == Rows{"AB  CD", "EF", "G"}));
+}
+
 // A forecast reply that is an error, too large, not JSON or without the current temperature and
 // code is refused; one with unequal daily arrays is cut to the shortest, one without them has no
 // days.
@@ -5007,7 +5018,7 @@ void the_air_quality_shows_with_today()
     const std::string leaf = std::string(1, kLeaf) + " 45";
     const std::string room = std::string(1, kHouse) + " 22.4" + deg + "C 41%";
     const auto now = weather_lines(warsaw, true, 1000, 0);
-    CHECK(now.size() > 3 && now[3] == kPressure + std::string(" 1004 HPA  ") + kEye + " 50 KM  " + kUv + " 0  " + leaf);
+    CHECK(now.size() > 3 && now[3] == kPressure + std::string(" 1004 HPA  ") + kEye + " 50 KM   " + kUv + " 0  " + leaf);
     const auto days = weather_lines(warsaw, true, 1000, 1);
     CHECK(days.size() > 2 && days[days.size() - 2] == leaf + "  " + room);
     const auto block = weather_block_lines(warsaw, true, 1000);
@@ -5071,8 +5082,9 @@ void a_refresh_asks_for_the_forecast()
 }
 
 // The now view writes the city with the word and today's precipitation, the temperature, the range
-// with what the day feels like and the wind, the pressure, visibility and UV index, sunrise, sunset,
-// the day's length and the room, each part after its symbol (HUD-077); the second view one line per
+// with what the day feels like and the wind, the pressure and visibility apart from the UV index,
+// sunrise, sunset and the day's length ("7:49") apart from the room, each part after its symbol
+// (HUD-077); the second view one line per
 // day; without a city or Wi-Fi it says what to do. A reply without the newer fields leaves their
 // parts out.
 void the_weather_page_says_what_it_knows()
@@ -5086,8 +5098,8 @@ void the_weather_page_says_what_it_knows()
            Lines{"WARSAW, OVERCAST, " + std::string(1, kDrop) + " 3MM 100%", "1" + deg + "C",
                  kSun + std::string(" 3") + deg + " (0" + deg + ") " + dot + " " + kMoon + " -1" + deg + "  " + kWind +
                      " 12 KM/H",
-                 kPressure + std::string(" 1004 HPA  ") + kEye + " 50 KM  " + kUv + " 0",
-                 kSunrise + std::string(" 07:33  ") + kSunset + " 15:23  " + kDaylight + " 7H49M  " + room,
+                 kPressure + std::string(" 1004 HPA  ") + kEye + " 50 KM   " + kUv + " 0",
+                 kSunrise + std::string(" 07:33  ") + kSunset + " 15:23  " + kDaylight + " 7:49   " + room,
                  "OPEN-METEO.COM"}));
     CHECK((weather_lines(warsaw, true, 1000, 1) ==
            Lines{"WARSAW", "TODAY DRIZZLE 3" + deg + "/-1" + deg, "FRI LIGHT SNOW 4" + deg + "/0" + deg,
@@ -7132,6 +7144,7 @@ int main(int argc, char **argv)
         {"the_full_forecast_reply_is_read_field_by_field", the_full_forecast_reply_is_read_field_by_field},
         {"precipitation_says_its_kind_sum_and_chance", precipitation_says_its_kind_sum_and_chance},
         {"a_line_breaks_between_its_parts", a_line_breaks_between_its_parts},
+        {"a_line_breaks_between_its_groups_first", a_line_breaks_between_its_groups_first},
         {"the_forecast_table_has_a_row_per_day", the_forecast_table_has_a_row_per_day},
         {"the_forecast_table_leaves_the_words_out_before_shrinking", the_forecast_table_leaves_the_words_out_before_shrinking},
         {"the_dashboard_weather_block_keeps_fewer_parts", the_dashboard_weather_block_keeps_fewer_parts},

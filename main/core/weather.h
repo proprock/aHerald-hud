@@ -148,6 +148,10 @@ constexpr int64_t kWeatherOldAfterMs = 3 * 60 * 60 * 1000;
 // "FRI LIGHT RAIN 1°/-1°"), the room, the attribution. Without a city: what to do, the room.
 // `wifi` is whether the device has Wi-Fi provisioned.
 constexpr const char *kPartGap = "  ";
+// Between groups of parts that keep to one row when the line breaks (the owner, 2026-12-10): the
+// pressure with the visibility, the UV index with the air quality; the sun's times apart from the
+// room. Drawn as kPartGap where the line fits whole.
+constexpr const char *kGroupGap = "   ";
 constexpr const char *kTitleGap = ", ";
 std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int64_t local_ms, int view);
 // The Dashboard's weather block (HUD-077): the temperature, then fewer parts than the page: the word
@@ -179,7 +183,9 @@ ForecastFit forecast_fit(const std::vector<ForecastRow> &rows, int width);
 // or its sum is unknown.
 std::string precipitation_text(const WeatherDay &day);
 // `line` broken between its parts (split at `gap`) into rows of at most `max_chars` characters, as
-// many parts on a row as fit; a part longer than `max_chars` has a row to itself.
+// many parts on a row as fit; a part longer than `max_chars` has a row to itself. A line with groups
+// (split at kGroupGap) is one row joined by `gap` where it fits; else it breaks between groups, as
+// many whole groups on a row as fit, and a group too long for a row between its parts.
 std::vector<std::string> break_line(const std::string &line, const std::string &gap, size_t max_chars);
 
 // A temperature rounded to whole degrees with its unit: "6°C", "-1°C" (the degree sign is kDegree,
