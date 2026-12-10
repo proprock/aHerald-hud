@@ -190,6 +190,17 @@ void sync_clock(hud::Device &device)
     }
 }
 
+// The usage agents a snapshot brings join the AGENTS screen's list, kept in NVS (HUD-080).
+void learn_agents(hud::Device &device, hud::Nav &nav)
+{
+    bool learnt = false;
+    app::model_read([&](const hud::HudState &state, hud::Transport) {
+        if (const hud::Snapshot *snapshot = state.snapshot()) learnt = hud::learn_usage(device.agents, *snapshot);
+    });
+    nav.set_agent_entries(hud::agent_entries(device.agents));
+    if (learnt) optional("Saving the agents", app::agents_save(device.agents));
+}
+
 // What the city picker asked (HUD-014): a search, a city chosen from the last one, or none. The
 // state changes are hud's (HUD-068); here the request and NVS.
 void apply_city_action(hud::Action action, const hud::View &view, hud::Device &device, hud::WeatherPoll &poll)
@@ -304,6 +315,8 @@ DisplayLoop::DisplayLoop(const LoopParts &parts)
 #endif
     setting_items = hud::kSettingItems + (device.debug_menu ? 1 : 0);
     device.prefs = app::prefs_load();
+    device.agents = app::agents_load();
+    nav.set_agent_entries(hud::agent_entries(device.agents));
     device.firmware = app::firmware_info();
     device.provisioned = !app::networks_copy().list.empty();
     device.token_set = !app::hud_token().empty();
@@ -631,6 +644,7 @@ void DisplayLoop::on_event(AppEvent event)
     if (event == AppEvent::DataChanged) {
         app_event_drop_data_changes();
         sync_clock(device);
+        learn_agents(device, nav);
     }
     // What a press or a stroke asks besides redrawing; `selected` is the Settings item.
     hud::Action action = hud::Action::None;
@@ -679,6 +693,14 @@ void DisplayLoop::on_event(AppEvent event)
             }
             after = nav.view(state);
         });
+    }
+    // The AGENTS screen (HUD-080): a switch changed and kept, or a third refused with a warning
+    // that the next press or tap takes away.
+    if (button_of(event) || event == AppEvent::Touched) device.agents_refused = false;
+    if (action == hud::Action::ChangeAgent) {
+        const hud::Toggle toggle = hud::toggle_agent(device.agents, after.agent_item);
+        device.agents_refused = toggle == hud::Toggle::TooMany;
+        if (toggle == hud::Toggle::Changed) optional("Saving the agents", app::agents_save(device.agents));
     }
     if (action == hud::Action::ChangeSetting) {
         device.prefs = hud::change_setting(device.prefs, after.setting);

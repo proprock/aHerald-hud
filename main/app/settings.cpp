@@ -256,6 +256,28 @@ esp_err_t page_save(hud::Page page)
     return result;
 }
 
+hud::AgentChoice agents_load()
+{
+    nvs_handle_t handle;
+    if (nvs_open(kPrefsNamespace, NVS_READONLY, &handle) != ESP_OK) return hud::AgentChoice{};
+    char stored[128] = "";
+    size_t size = sizeof stored;
+    const bool found = nvs_get_str(handle, "agents", stored, &size) == ESP_OK;
+    nvs_close(handle);
+    return hud::decode_agents(found ? std::optional<std::string_view>(stored) : std::nullopt);
+}
+
+esp_err_t agents_save(const hud::AgentChoice &choice)
+{
+    nvs_handle_t handle;
+    esp_err_t result = nvs_open(kPrefsNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) return result;
+    result = nvs_set_str(handle, "agents", hud::encode_agents(choice).c_str());
+    if (result == ESP_OK) result = nvs_commit(handle);
+    nvs_close(handle);
+    return result;
+}
+
 std::optional<hud::City> city_load()
 {
     nvs_handle_t handle;

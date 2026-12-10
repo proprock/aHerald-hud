@@ -88,6 +88,7 @@ struct View {
     int switch_item = 0;            // its selected switch, or kSwitchBack
     bool agents = false;            // the AGENTS screen covers Settings (HUD-080)
     int agent_item = 0;             // its selected entry (agents.h), BACK last
+    int agent_entries = 10;         // its entries, BACK included (agent_entries())
 
     View() = default;
     View(Page page_) : page(page_) {}  // NOLINT: a page alone is a view without takeover
@@ -154,6 +155,8 @@ private:
     Action city_press(Button button, int step);
     Action wifi_press(Button button, int step);
     Action switch_press(Button button, int step);
+    // The AGENTS screen (HUD-080): UP and DOWN step its entries, OK switches one or takes BACK.
+    Action agent_press(Button button, int step);
     Action open_wifi();
     void close_wifi();
     Action pick_network();

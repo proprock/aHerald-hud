@@ -88,7 +88,11 @@ run a command. The wire format is aHerald's
   [docs/privacy.md](docs/privacy.md). Weather data by Open-Meteo.com, place names by GeoNames, both
   CC BY 4.0.
 - **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
-  refused or aHerald needs newer firmware, and says which of those it is. Six items and two buttons: the mascots on
+  refused or aHerald needs newer firmware, and says which of those it is. Seven items and two buttons: AGENTS
+  (the harnesses whose sessions and the agents whose usage the pages show, on a screen of two
+  groups, EVENTS and USAGE, side by side in landscape; at most two on in each, a third refused with
+  a warning; Claude and Codex in both by default; USAGE lists Claude and Codex and each further
+  agent aHerald's usage brings); the mascots on
   the pages, on by default; the wait sound, which OK steps round OFF, LOW, MID, HIGH, HIGH by
   default (OFF keeps the Needs-you page, only without the beep), each step playing its beep; the click
   sound, off by default (on: a soft, short tick for each press of UP, DOWN or OK and each tap or

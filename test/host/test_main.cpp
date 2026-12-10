@@ -2941,7 +2941,7 @@ void ok_on_settings_switches_the_selected_item_only()
 {
     // The owner's order (2026-12-04, HUD-042): mascots, wait sound, click sound, city, Wi-Fi.
     const Prefs on;
-    const Prefs plain = change_setting(on, 0);
+    const Prefs plain = change_setting(on, kMascotsItem);
     CHECK(plain.sound == Volume::High && !plain.mascots && !plain.click);
     const Prefs clicking = change_setting(on, kClickItem);
     CHECK(clicking.sound == Volume::High && clicking.mascots && clicking.click);
@@ -3072,8 +3072,8 @@ void settings_lists_the_items_and_the_link()
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     const Device device = device_with(Prefs{Volume::Off, true, true}, true, "");
     // The items only; the lines about the links are on About (HUD-048).
-    const std::vector<std::string> items = settings_lines(device, 1);
-    const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
+    const std::vector<std::string> items = settings_lines(device, kSoundItem);
+    const std::vector<std::string> expected = {"  AGENTS: CLAUDE+CODEX", "  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
                                                "  ECO CHARGE: ON", "  CITY: NONE", "  WI-FI: NOT JOINED",
                                                "  SLEEP",          "  POWER OFF"};
     CHECK(items == expected);
@@ -3383,7 +3383,7 @@ void a_tap_opens_a_tile_on_home_and_is_ok_elsewhere()
     nav.tap(kTileCount - 2, state, kSettingItems);
     CHECK(nav.page() == Page::Settings);
     // On Settings a tap acts on the row it hits (HUD-036).
-    CHECK(nav.tap(0, state, kSettingItems) == Action::ChangeSetting);
+    CHECK(nav.tap(kMascotsItem, state, kSettingItems) == Action::ChangeSetting);
     if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
     CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
     CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
@@ -5943,12 +5943,13 @@ void settings_lines_name_the_buttons()
     const Device device;
     const std::vector<std::string> lines = settings_lines(device, kSleepItem);
     CHECK(int(lines.size()) == kSettingItems);
-    CHECK(lines.size() == 8 && lines[kSleepItem] == "> SLEEP" && lines[kPowerOffItem] == "  POWER OFF");
+    CHECK(lines[kSleepItem] == "> SLEEP" && lines[kPowerOffItem] == "  POWER OFF");
     CHECK(settings_lines(device, kSleepItem, kSleepItem).back() == "  POWER OFF");
     CHECK(line_at(settings_lines(device, kSleepItem, kSleepItem), kSleepItem) == "> SLEEP? OK");
     CHECK(line_at(settings_lines(device, kPowerOffItem, kPowerOffItem), kPowerOffItem) == "> OFF? OK");
     const std::vector<std::string> unplug = settings_lines(device, 0, -1, true);
-    CHECK(unplug.size() == 8 && unplug[kSleepItem] == "  UNPLUG FIRST" && unplug[kPowerOffItem] == "  UNPLUG FIRST");
+    CHECK(int(unplug.size()) == kSettingItems && unplug[kSleepItem] == "  UNPLUG FIRST" &&
+          unplug[kPowerOffItem] == "  UNPLUG FIRST");
 }
 
 // --- the DEBUG screen of switches (HUD-065) ------------------------------------------------------
@@ -6219,6 +6220,7 @@ void the_agents_screen_takes_taps_where_drawn()
             const int entries = static_cast<int>(kHarnesses.size()) + usage;
             View view{Page::Settings};
             view.agents = true;
+            view.agent_entries = entries + 1;
             const Rect back = settings_button(area, 0, 1);
             for (int i = 0; i < entries; ++i) {
                 const Rect row = agent_row(area, i, usage);
@@ -6363,7 +6365,7 @@ void the_debug_button_and_screen_take_taps_where_drawn()
         screen.debug_screen = true;
         screen.switch_item = kSaveSwitch;
         CHECK(screen_for(state, screen) == Screen::Switches);
-        for (int i = 0; i < kSettingRows; ++i) {
+        for (int i = 0; i < kSwitchBack; ++i) {
             const Rect row = settings_row(area, i);
             CHECK(tap_target(screen, area, row.x + 4, row.y + row.h / 2) == i);
         }

@@ -106,7 +106,7 @@ void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional
 
 Prefs change_setting(Prefs prefs, int item)
 {
-    if (item == 0) prefs.mascots = !prefs.mascots;
+    if (item == kMascotsItem) prefs.mascots = !prefs.mascots;
     if (item == kSoundItem) prefs.sound = next_sound(prefs.sound);
     if (item == kClickItem) prefs.click = !prefs.click;
     if (item == kEcoItem) prefs.eco = !prefs.eco;
@@ -134,6 +134,7 @@ std::vector<std::string> settings_lines(const Device &device, int selected, int 
 {
     std::vector<std::string> lines;
     const std::string items[kSettingRows] = {
+        "AGENTS: " + agents_summary(device.agents),
         std::string("MASCOTS: ") + on_off(device.prefs.mascots),
         std::string("WAIT SOUND: ") + sound_name(device.prefs.sound),
         std::string("CLICK SOUND: ") + on_off(device.prefs.click),

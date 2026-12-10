@@ -46,6 +46,7 @@ void Nav::move_to(Page page)
     log_ = 0;
     close_wifi();
     debug_screen_ = false;
+    agents_ = false;
     if (page == Page::Home) tile_ = tile_index(page_);
     if (page == Page::Settings) setting_ = 0;
     armed_ = -1;
@@ -70,6 +71,7 @@ Action Nav::press(Button button, const HudState &state, int settings)
 #if AHUD_SWITCHES
         if (debug_screen_) return switch_press(button, step);
 #endif
+        if (agents_) return agent_press(button, step);
         if (button == Button::Ok && (setting_ == kSleepItem || setting_ == kPowerOffItem)) {
             // A first press arms the button, a second acts; on the cable neither (HUD-049).
             if (external_) return Action::None;
@@ -89,6 +91,11 @@ Action Nav::press(Button button, const HudState &state, int settings)
             return Action::None;
         }
 #endif
+        if (button == Button::Ok && setting_ == kAgentsItem) {
+            agents_ = true;
+            agent_item_ = 0;
+            return Action::None;
+        }
         if (button == Button::Ok && setting_ == kWifiItem) return open_wifi();
         if (button == Button::Ok && setting_ == kCityItem) {
             open_city();
@@ -166,6 +173,12 @@ Action Nav::tap(int tile, const HudState &state, int settings)
         return switch_press(Button::Ok, 0);
     }
 #endif
+    if (page_ == Page::Settings && agents_) {
+        if (acknowledged(state)) return Action::None;
+        if (tile < 0 || tile >= agent_entries_) return Action::None;
+        agent_item_ = tile;
+        return agent_press(Button::Ok, 0);
+    }
     // Settings acts on the row tapped; beside the rows nothing (HUD-036).
     if (page_ == Page::Settings && !city_) {
         if (acknowledged(state)) return Action::None;
@@ -362,6 +375,17 @@ Action Nav::wifi_press(Button button, int step)
     return Action::None;
 }
 
+Action Nav::agent_press(Button button, int step)
+{
+    if (button == Button::LongOk || (button == Button::Ok && agent_item_ == agent_entries_ - 1)) {
+        agents_ = false;
+        return Action::None;
+    }
+    if (button == Button::Ok) return Action::ChangeAgent;
+    agent_item_ = wrap(agent_item_ + step, agent_entries_);
+    return Action::None;
+}
+
 #if AHUD_SWITCHES
 Action Nav::switch_press(Button button, int step)
 {
@@ -420,6 +444,9 @@ View Nav::view(const HudState &state) const
     view.debug_menu = debug_menu_;
     view.debug_screen = page_ == Page::Settings && debug_screen_;
     view.switch_item = switch_item_;
+    view.agents = page_ == Page::Settings && agents_;
+    view.agent_item = agent_item_;
+    view.agent_entries = agent_entries_;
     if (page_ == Page::About) {
         view.debug = debug_;
         view.log = log_;
