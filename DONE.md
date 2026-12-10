@@ -63,6 +63,33 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-10 — branch `feature/HUD-080-agents-choice`
+
+- **HUD-080 — Choose the agents shown: an AGENTS screen over Settings.** `80473fe` (red),
+  `66aca28` (green): `hud::AgentChoice` (`agents.cpp`): the harnesses' and usage agents' masks,
+  usage agents learnt from snapshots (Claude and Codex, then up to six in all), at most two on in a
+  group, a third refused with a warning; NVS `ahud_prefs/agents` as `<events>|<usage>|<learnt>`.
+  AGENTS is Settings' first item (seven rows, nine items); its screen draws EVENTS and USAGE side by
+  side in landscape and stacked in portrait, BACK below. Host tests
+  `the_agent_choice_starts_as_before_and_keeps_two_at_most`, `the_usage_list_learns_new_agents`,
+  `the_agent_choice_is_kept`, `the_agents_screen_lists_both_groups_and_back`,
+  `agents_on_settings_opens_the_screen_and_back_returns`, `the_agents_screen_takes_taps_where_drawn`,
+  `the_agents_screen_draws_and_warns`.
+- **HUD-081 — The pages show the agents chosen.** `a3107ba` (red), `0c2ca66` (green):
+  `hud::agent_slots` pairs the chosen in list order, `hud::shown_snapshot` filters sessions and
+  orders usage; the Dashboard draws a block per slot (one takes both blocks' room, "CLAUDE USAGE"
+  over another agent's bars), Agent, Usage and Home's Agent and Usage hints follow; Sessions lists
+  every session and a wait of any harness still takes the screen over (the owner, 2026-12-10). Host
+  tests `the_agent_blocks_pair_the_chosen_in_order`, `the_pages_show_only_the_chosen`,
+  `one_agent_block_takes_both_blocks_room`, `the_pages_draw_the_chosen_agents`.
+- Ran locally (Linux): `make -C test/host test` 310 tests, 0 failed; `idf.py -DAHUD_DEBUG_LOG=ON
+  build` (app 1 415 248 bytes).
+- Checked by hand on the Sticky, 2026-12-10 (Linux, aHerald 0.30.5 resident, USB; debug build
+  app-flashed, settings kept): Settings shot over USB in both orientations with AGENTS first; the
+  owner used the AGENTS screen in both orientations, the warning on a third, another harness with
+  Claude's usage on the Dashboard and Agent, and after a reset the same screen came back with the
+  choice kept.
+
 ## 2026-12-10 — branch `feature/HUD-077-weather-details`
 
 - **HUD-077 — The Weather page's now view in detail, with symbols.** `68b3e65` (red), `bf6a873`
