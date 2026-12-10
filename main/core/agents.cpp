@@ -142,9 +142,43 @@ AgentChoice decode_agents(std::optional<std::string_view> stored)
     return choice;
 }
 
-// HUD-081.
-std::vector<AgentSlot> agent_slots(const AgentChoice &) { return {}; }
-bool shows_harness(const AgentChoice &, std::string_view) { return true; }
-Snapshot shown_snapshot(const Snapshot &snapshot, const AgentChoice &) { return snapshot; }
+std::vector<AgentSlot> agent_slots(const AgentChoice &choice)
+{
+    const std::vector<std::string> events = chosen_events(choice);
+    const std::vector<std::string> usage = chosen_usage(choice);
+    const size_t count = std::max<size_t>({events.size(), usage.size(), 1});
+    std::vector<AgentSlot> slots(count);
+    for (size_t i = 0; i < count; ++i) {
+        if (i < events.size()) slots[i].harness = events[i];
+        if (i < usage.size()) slots[i].usage = usage[i];
+    }
+    return slots;
+}
+
+bool shows_harness(const AgentChoice &choice, std::string_view harness)
+{
+    int index = kHarnessCount - 1;  // "other"
+    for (int i = 0; i < kHarnessCount; ++i)
+        if (harness == kHarnesses[static_cast<size_t>(i)]) index = i;
+    return ((choice.events >> index) & 1U) != 0;
+}
+
+Snapshot shown_snapshot(const Snapshot &snapshot, const AgentChoice &choice)
+{
+    Snapshot shown = snapshot;
+    shown.sessions.clear();
+    for (const Session &session : snapshot.sessions)
+        if (shows_harness(choice, session.harness)) shown.sessions.push_back(session);
+    shown.usage.clear();
+    for (const std::string &agent : chosen_usage(choice)) {
+        for (const Quota &quota : snapshot.usage) {
+            if (quota.agent == agent) {
+                shown.usage.push_back(quota);
+                break;
+            }
+        }
+    }
+    return shown;
+}
 
 }  // namespace hud

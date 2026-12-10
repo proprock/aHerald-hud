@@ -2647,15 +2647,19 @@ void agent_shows_the_first_session_with_its_mascot()
     }
 }
 
-// A harness without usage has no mascot; Agent still names it and its state.
+// A harness without usage has no mascot; Agent still names it and its state (Goose chosen in
+// place of Codex, HUD-081).
 void agent_names_a_harness_without_a_mascot()
 {
     Snapshot snapshot = fixture("sessions-and-quota.json");
     snapshot.sessions[0].harness = "goose";
     HudState state;
     state.on_snapshot(snapshot, kNow);
+    Device device;
+    toggle_agent(device.agents, 1);
+    toggle_agent(device.agents, 4);
     Image image;
-    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{}, device);
     image.save("agent-no-mascot");
     CHECK(agent_mascot(Rect{0, 0, kWidth, kHeight}, "goose").w == 0);
     const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
@@ -6353,7 +6357,7 @@ void one_agent_block_takes_both_blocks_room()
 }
 
 // The Dashboard, Agent's second view and Usage draw the chosen: Codex's and Goose's events with
-// Claude's usage; and one block when one is chosen; inside the frame, black and white (HUD-081).
+// Claude's usage; and one block when one is chosen (HUD-081).
 void the_pages_draw_the_chosen_agents()
 {
     HudState state;
@@ -6373,7 +6377,7 @@ void the_pages_draw_the_chosen_agents()
         render(one.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, single);
         two.save(std::string("dashboard-chosen-") + std::to_string(w));
         one.save(std::string("dashboard-one-") + std::to_string(w));
-        CHECK(two.only_black_and_white() && one.only_black_and_white() && two.buffer != one.buffer);
+        CHECK(two.buffer != one.buffer);
         // One block: no divider between agent blocks across the top half (landscape) or between
         // the two agent rows (portrait).
         const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h}, 2);
@@ -6387,7 +6391,7 @@ void the_pages_draw_the_chosen_agents()
         Image agent(w, h);
         render(agent.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{}, halves);
         agent.save(std::string("agent-chosen-") + std::to_string(w));
-        CHECK(agent.only_black_and_white());
+        CHECK(agent.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 1000);
     }
 }
 

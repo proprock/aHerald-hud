@@ -324,8 +324,9 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   take the chosen in list order, block N the N-th chosen harness's session and the N-th chosen usage
   (so OpenCode on Anthropic's API reads as OpenCode's events with Claude's usage); one chosen in
   both groups, or none, gives one block across the width. The Usage page shows the chosen usage;
-  Agent and Sessions list only the chosen harnesses' sessions. A wait still beeps and takes the
-  screen over whatever its harness (only what is shown is filtered).
+  Agent shows only the chosen harnesses' sessions, and Home's hints for Agent and Usage follow;
+  the Sessions page still lists every session (the owner, 2026-12-10, so the default stays as
+  before). A wait still beeps and takes the screen over whatever its harness.
   - Depends on HUD-080.
   Acceptance: host tests for the slots and the filter; `.pgm` pages of the Dashboard, Agent and
   Usage with two, one and no agents chosen in both orientations; `idf.py build`. On the Sticky with

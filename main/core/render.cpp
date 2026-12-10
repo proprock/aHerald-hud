@@ -379,7 +379,7 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
 // the state and how long, its name and folder, and how many others wait; the second view halves the
 // page between Claude's and Codex's first sessions, without the agents' names (HUD-016, HUD-030).
 void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
-           bool mascots, int view)
+           bool mascots, int view, const std::vector<std::string> &harnesses)
 {
     if (snapshot.sessions.empty()) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO SESSIONS", 5);
@@ -390,10 +390,16 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
         return;
     }
     if (view == 1) {
+        // The chosen harnesses' first sessions in list order, one taking the page (HUD-081).
+        if (harnesses.size() < 2) {
+            const std::string harness = harnesses.empty() ? std::string() : harnesses.front();
+            agent_half_card(canvas, body, harness, first_session(snapshot, harness), now, mascots);
+            return;
+        }
         const Rect first = agent_half(area, 0);
         const Rect second = agent_half(area, 1);
-        agent_half_card(canvas, first, "claude", first_session(snapshot, "claude"), now, mascots);
-        agent_half_card(canvas, second, "codex", first_session(snapshot, "codex"), now, mascots);
+        agent_half_card(canvas, first, harnesses[0], first_session(snapshot, harnesses[0]), now, mascots);
+        agent_half_card(canvas, second, harnesses[1], first_session(snapshot, harnesses[1]), now, mascots);
         if (second.x > first.x) {
             const int x = (first.x + first.w + second.x) / 2;
             canvas.draw_line(x, first.y + kMargin, x, first.y + first.h - kMargin);
@@ -851,8 +857,11 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport, 
                               weather_word(device.weather.weather->code);
     const Snapshot *snapshot = state.snapshot();
     if (snapshot == nullptr) return hints;
-    if (!snapshot->sessions.empty()) {
-        const Session &first = snapshot->sessions.front();
+    // Agent's and Usage's hints follow the agents chosen; the counts are of every session, as the
+    // Sessions page lists them all (the owner, 2026-12-10, HUD-081).
+    const Snapshot shown = shown_snapshot(*snapshot, device.agents);
+    if (!shown.sessions.empty()) {
+        const Session &first = shown.sessions.front();
         hint(Page::Agent) = upper(ascii_fold(first.harness, 8)) + " " + state_word(first.state);
     }
     const size_t total = snapshot->sessions.size() + snapshot->more;
@@ -860,8 +869,8 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport, 
     const auto waiting = std::count_if(snapshot->sessions.begin(), snapshot->sessions.end(),
                                        [](const Session &s) { return s.state == State::NeedsYou; });
     hint(Page::Sessions) = std::to_string(waiting) + " WAITS";
-    if (!snapshot->usage.empty()) {
-        const Quota &q = snapshot->usage.front();
+    if (!shown.usage.empty()) {
+        const Quota &q = shown.usage.front();
         std::string text = upper(ascii_fold(q.agent, 8)) + " ";
         const Window &window = q.five_hour.present ? q.five_hour : q.seven_day;
         if (window.present) {
@@ -1513,8 +1522,8 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
         settings_page(canvas, area, state, settings_lines(device, view.setting, view.armed, view.unplug));
         break;
     case Screen::Agent:
-        agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots,
-              device.prefs.view(Page::Agent, stand_of(area)));
+        agent(canvas, area, body, shown_snapshot(*state.snapshot(), device.agents), now, device.prefs.mascots,
+              device.prefs.view(Page::Agent, stand_of(area)), chosen_events(device.agents));
         break;
     case Screen::Dashboard:
         draw_dashboard(canvas, area, state, device, local_ms);
@@ -1524,7 +1533,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
                  device.prefs.mascots && device.prefs.view(Page::Sessions, stand_of(area)) == 1);
         break;
     case Screen::Quota:
-        quota(canvas, body, *state.snapshot(), state.burn(), now, device.prefs.mascots,
+        quota(canvas, body, shown_snapshot(*state.snapshot(), device.agents), state.burn(), now, device.prefs.mascots,
               device.prefs.view(Page::Quota, stand_of(area)));
         break;
     case Screen::Debug: {

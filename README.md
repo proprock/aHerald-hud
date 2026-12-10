@@ -27,8 +27,12 @@ run a command. The wire format is aHerald's
   levels (`assets/mascots/`). They appear with a full greyscale refresh, about 2–3 s with a flash;
   text changing beside them gets a partial refresh, which drives only the changed pixels, so the
   greys stay. A change that touches a mascot, a turn or OK redraws the page in full.
-- **Dashboard**: four blocks, Claude, Codex, Clock and Weather (two by two in landscape; in portrait
-  a row per agent over Clock beside Weather). An agent's block has its mascot at the right, the
+- **Dashboard**: four blocks, two agents, Clock and Weather (two by two in landscape; in portrait
+  a row per agent over Clock beside Weather). The agents are those chosen on Settings' AGENTS screen,
+  Claude and Codex by default: block N shows the N-th chosen harness's session with the N-th chosen
+  usage (`CLAUDE USAGE` over the bars when it is another agent's); with one chosen in each group one
+  block takes both blocks' room. Agent and Usage follow the same choice; Sessions lists every
+  session, and a wait of any harness still beeps and takes the screen over. An agent's block has its mascot at the right, the
   state and how long, the session name and the folder left of it, and its quota bars at the bottom,
   or `NO SESSION`. The second view writes each agent as lines: the agent, name and state (a long name
   is cut between them, never written smaller than the small text); the folder; then the quota. In both views the quota follows the Usage page's view: its bars; with the pace or
