@@ -325,7 +325,9 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   Implemented (`68b3e65` red, `bf6a873` green); ran locally: host tests 298, 0 failed; `idf.py
   build`. Shot over USB on 2026-12-10 (Linux, aHerald 0.30.5 resident, USB, on the cable; debug
   build app-flashed, settings kept) with live data for Lodz: the now view and the Dashboard in both
-  orientations draw every part. Remains: the owner's look at the panel.
+  orientations draw every part. The owner saw the landscape pages on the panel the same day: in
+  order. Remains: the portrait pages on the panel (the shots had held landscape, released with
+  `aherald --hud-show current --orientation auto`).
 
 - [ ] **HUD-078 — Seven days in the Weather page's forecast view, with their precipitation.**
   Asked by the owner on 2026-12-10: the forecast view lists seven days, each with its weather symbol,
@@ -350,8 +352,8 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   Sticky with Wi-Fi the number shows and matches Open-Meteo's for the city within the hour.
   Implemented (`git log --grep HUD-079`); ran locally as HUD-077; on the Sticky over Wi-Fi on
   2026-12-10 the now view, the forecast view and the Dashboard showed 28 for Lodz. Remains: compare
-  with Open-Meteo's number within the hour; the read-only contract in `AGENTS.md` still lists only
-  the search and forecast requests (needs the owner's edit or go-ahead).
+  with Open-Meteo's number within the hour. The read-only contract in `AGENTS.md` lists the request
+  (the owner's go-ahead, 2026-12-10).
 
 - [ ] **HUD-054 — Quota's pace and burn graph; the Dashboard follows the Quota view.**
   Asked by the owner on 2026-12-06, the choices made the same day: Quota gets four views, bars, bars
