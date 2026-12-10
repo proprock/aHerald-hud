@@ -92,8 +92,8 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
 - Checked by hand on the Sticky, 2026-12-10 (Linux, aHerald 0.30.5 resident, USB, on the cable,
   Wi-Fi provisioned, city Lodz; debug build app-flashed, settings kept): screenshots over USB of the
   now and forecast views in both orientations and the Dashboard drew every part with live data; the
-  owner saw the landscape pages on the panel and asked for the portrait rows, which the final
-  build's portrait shot shows (pressure and visibility, UV and AQI, sunrise, sunset and 7:53 on
+  owner saw the landscape pages on the panel and asked for the portrait rows; on the final build
+  the owner saw the portrait pages on the panel too, in order. Its portrait shot shows (pressure and visibility, UV and AQI, sunrise, sunset and 7:53 on
   one row each). The AQI on the device, 28, matched Open-Meteo's for Lodz at 12:46 CET.
 
 ## 2026-12-10 — pull request #77 (`chore/debug-log-by-default`)
