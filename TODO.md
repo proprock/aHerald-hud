@@ -955,3 +955,18 @@ and polling; and on battery with no saved network in reach.
   Acceptance: CI passes (`build/` with the debug log, `build-release/` without). Open: at the next
   release, the drafted image's hello does not offer `log` (`aherald --hud-log` says the firmware is
   too old) and Settings has no DEBUG; record it with that release in `DONE.md`.
+
+- [ ] **HUD-076 — The DEBUG switches marked in the status bar.**
+  Asked by the owner on 2026-12-10: in a debug build the status bar shows, right of the time, the
+  state of each of the six DEBUG switches, so a measurement's setup is seen at a glance on any
+  page. Agreed the same day: six squares in the DEBUG screen's order (POLLS, WEATHER, WI-FI,
+  WI-FI SAVE, IMU, MINUTE), filled while on, an empty frame while off; WI-FI SAVE filled at AUTO,
+  half filled at MIN, empty at NONE. They stand against the battery's side of the room between the
+  ends, the time centred in what is left; a release build draws none.
+  - `hud::switch_marks()` in `main/core/` gives each switch's mark.
+  - Depends on HUD-065, HUD-075.
+  Acceptance: host tests (the marks; in a debug build a switch turned off changes only the status
+  bar, a release build draws none, in both orientations); `.pgm` pages; `idf.py build`.
+  Hand check: debug build on the Sticky, landscape and portrait: six filled squares right of the
+  time, clear of it and of the battery; turning POLLS off empties the first, WI-FI SAVE half fills
+  the fourth at MIN and empties it at NONE; after a start all six are filled again.
