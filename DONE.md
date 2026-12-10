@@ -63,6 +63,39 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-10 — branch `feature/HUD-077-weather-details`
+
+- **HUD-077 — The Weather page's now view in detail, with symbols.** `68b3e65` (red), `bf6a873`
+  (green); grouped rows `6e856cc` (red), `b244337` (green), asked by the owner after the portrait
+  page. The request asks for the pressure, visibility, apparent high, sunrise, sunset, day length,
+  UV index and precipitation; the now view writes the city with the word and today's
+  precipitation, the symbol and temperature, the range with what the day feels like and the wind,
+  the pressure and visibility, the UV index and air quality, the sun's times ("7:53") and the room,
+  each part after one of eleven new drawn symbols (`text.h`). `hud::break_line` breaks a line
+  between groups, then parts; `hud::weather_block_lines` gives the Dashboard fewer parts. Host
+  tests `the_full_forecast_reply_is_read_field_by_field`,
+  `precipitation_says_its_kind_sum_and_chance`, `a_line_breaks_between_its_parts`,
+  `a_line_breaks_between_its_groups_first`, `the_dashboard_weather_block_keeps_fewer_parts`,
+  `the_weather_symbols_draw_inside_their_cells_and_differ`, `the_weather_page_says_what_it_knows`.
+- **HUD-078 — Seven days in the forecast view, with their precipitation.** `7b2df12` (red),
+  `2df0241` (green): a table per day (name, symbol, word, high/low, precipitation);
+  `hud::forecast_fit` leaves the words out before going below scale 3, so this week both
+  orientations show no words (landscape needed 44 characters, 42 fit). Host tests
+  `the_forecast_table_has_a_row_per_day`, `the_forecast_table_leaves_the_words_out_before_shrinking`.
+- **HUD-079 — The air quality for today.** `b7cc5a1` (red), `5b76748` (green), contract `6870803`:
+  after each forecast the device asks `air-quality-api.open-meteo.com` for the current European AQI;
+  a failure leaves the number out and logs why. `docs/privacy.md` and the read-only contract in
+  `AGENTS.md` list it (the owner, 2026-12-10). Host tests `the_air_quality_is_asked_for_and_read`,
+  `the_air_quality_shows_with_today`.
+- Ran locally (Linux): `make -C test/host test` 299 tests, 0 failed; `idf.py build` (debug, app
+  1 400 496 bytes).
+- Checked by hand on the Sticky, 2026-12-10 (Linux, aHerald 0.30.5 resident, USB, on the cable,
+  Wi-Fi provisioned, city Lodz; debug build app-flashed, settings kept): screenshots over USB of the
+  now and forecast views in both orientations and the Dashboard drew every part with live data; the
+  owner saw the landscape pages on the panel and asked for the portrait rows, which the final
+  build's portrait shot shows (pressure and visibility, UV and AQI, sunrise, sunset and 7:53 on
+  one row each). The AQI on the device, 28, matched Open-Meteo's for Lodz at 12:46 CET.
+
 ## 2026-12-10 — pull request #77 (`chore/debug-log-by-default`)
 
 - **HUD-076 — The DEBUG switches marked in the status bar.** `61cc378` (red), `020f253` (green):
