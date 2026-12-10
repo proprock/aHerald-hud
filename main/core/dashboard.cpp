@@ -131,7 +131,7 @@ void agent_lines(Canvas &canvas, const Rect &block, std::string_view harness, co
 
 }  // namespace
 
-DashboardLayout dashboard_layout(const Rect &area)
+DashboardLayout dashboard_layout(const Rect &area, int)
 {
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
     const int half = (body.w - kGap) / 2;
@@ -170,7 +170,7 @@ void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, con
     const int64_t now = state.host_now(local_ms);
     const bool lines = device.prefs.view(Page::Dashboard, stand_of(area)) == 1;
     const QuotaStyle style = dashboard_quota_style(device.prefs.view(Page::Quota, stand_of(area)));
-    for (const auto &[block, harness] : {std::pair{l.claude, "claude"}, std::pair{l.codex, "codex"}}) {
+    for (const auto &[block, harness] : {std::pair{l.first, "claude"}, std::pair{l.second, "codex"}}) {
         const Session *session = first_session(snapshot, harness);
         const Quota *quota = quota_of(snapshot, harness);
         if (lines) agent_lines(canvas, block, harness, session, quota, snapshot.show_remaining, now, style);
@@ -189,12 +189,12 @@ void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, con
         const int x = left.x + left.w + kGap / 2;
         canvas.draw_line(x, left.y + kInset, x, left.y + left.h - kInset);
     };
-    if (l.codex.x > l.claude.x) {
-        down(l.claude);
-        across(Rect{area.x, l.claude.y, area.w, l.claude.h});
+    if (l.second.x > l.first.x) {
+        down(l.first);
+        across(Rect{area.x, l.first.y, area.w, l.first.h});
     } else {
-        across(l.claude);
-        across(l.codex);
+        across(l.first);
+        across(l.second);
     }
     down(l.clock);
 }

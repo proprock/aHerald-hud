@@ -66,5 +66,9 @@ struct AgentSlot {
 std::vector<AgentSlot> agent_slots(const AgentChoice &choice);
 // Whether a session of `harness` is listed.
 bool shows_harness(const AgentChoice &choice, std::string_view harness);
+// What the pages show of `snapshot`: the chosen harnesses' sessions in its order, and the chosen
+// usage agents' quotas in the choice's order (those it lacks left out). A wait's takeover reads the
+// whole snapshot.
+Snapshot shown_snapshot(const Snapshot &snapshot, const AgentChoice &choice);
 
 }  // namespace hud

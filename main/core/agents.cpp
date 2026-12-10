@@ -145,5 +145,6 @@ AgentChoice decode_agents(std::optional<std::string_view> stored)
 // HUD-081.
 std::vector<AgentSlot> agent_slots(const AgentChoice &) { return {}; }
 bool shows_harness(const AgentChoice &, std::string_view) { return true; }
+Snapshot shown_snapshot(const Snapshot &snapshot, const AgentChoice &) { return snapshot; }
 
 }  // namespace hud
