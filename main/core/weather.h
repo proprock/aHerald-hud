@@ -25,11 +25,20 @@ struct City {
     double longitude = 0;
 };
 
+// A field missing from the reply is -1 (an empty text) and its part of the page is left out.
 struct WeatherDay {
     std::string date;  // "2026-12-03", the place's own date
     int code = -1;     // WMO weather code
     double high = 0;   // degrees Celsius
     double low = 0;
+    std::optional<double> feels_high;  // the day's highest apparent temperature (HUD-077)
+    std::string sunrise;               // "07:33", the place's own time
+    std::string sunset;
+    int daylight = -1;          // seconds from sunrise to sunset
+    double uv = -1;             // the day's highest UV index
+    double precipitation = -1;  // the day's sum, mm of water
+    double snowfall = -1;       // the day's snow, cm
+    int chance = -1;            // the day's highest chance of precipitation, percent
 };
 
 struct Weather {
@@ -37,6 +46,8 @@ struct Weather {
     int humidity = -1;       // percent; -1 when absent
     int code = -1;           // WMO weather code
     double wind = -1;        // km/h; -1 when absent
+    double pressure = -1;    // hPa at sea level (HUD-077)
+    double visibility = -1;  // metres
     std::vector<WeatherDay> days;  // today first
 };
 
@@ -121,13 +132,29 @@ void on_forecast(WeatherState &state, bool ok, const std::optional<Weather> &wea
 // After this long without a new forecast the page says how old it is.
 constexpr int64_t kWeatherOldAfterMs = 3 * 60 * 60 * 1000;
 
-// The page's lines below its title (tests check these; the page draws the temperature large).
-// View 0: the city, the temperature ("6°C"), the word, today's high and low (a sun, "7°", a bullet, a moon, "1°"),
-// the wind, the room ("ROOM 21.9°C 34%"), the age when old, the attribution. View 1: the city, one
-// line per day ("TODAY OVERCAST 7°/1°", "FRI LIGHT RAIN 1°/-1°"), the room, the attribution. Without a
-// city: what to do, the room.
+// The page's lines (tests check these; the page draws the temperature large). Parts of a line are
+// joined by kPartGap, the title's by kTitleGap; a line too wide breaks between them (break_line).
+// View 0 (HUD-077): the city, the word and today's precipitation ("WARSAW, DRIZZLE, <drop> 3MM 100%");
+// the temperature ("6°C"); the day's high with what it feels like and the night's low (a sun, "7°
+// (4°)", a bullet, a moon, "1°"), the wind ("<wind> 12 KM/H"); the pressure, the visibility and the
+// UV index after their symbols; sunrise, sunset, the day's length and the room ("<house> 21.9°C 34%");
+// the age when old; the attribution. View 1: the city, one line per day ("TODAY OVERCAST 7°/1°",
+// "FRI LIGHT RAIN 1°/-1°"), the room, the attribution. Without a city: what to do, the room.
 // `wifi` is whether the device has Wi-Fi provisioned.
+constexpr const char *kPartGap = "  ";
+constexpr const char *kTitleGap = ", ";
 std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int64_t local_ms, int view);
+// The Dashboard's weather block (HUD-077): the temperature, then fewer parts than the page: the word
+// and today's precipitation, the day's high and low (without what it feels like) and the wind, the
+// room, the age when old. Empty without a forecast to show.
+std::vector<std::string> weather_block_lines(const WeatherState &state, bool wifi, int64_t local_ms);
+// A day's precipitation: a drop for rain, a flake for snow (both for a mix), the sum in mm ("0.4MM",
+// "3MM", "12MM") and the chance ("80%") when known; empty when the day brings none (under 0.1 mm)
+// or its sum is unknown.
+std::string precipitation_text(const WeatherDay &day);
+// `line` broken between its parts (split at `gap`) into rows of at most `max_chars` characters, as
+// many parts on a row as fit; a part longer than `max_chars` has a row to itself.
+std::vector<std::string> break_line(const std::string &line, const std::string &gap, size_t max_chars);
 
 // A temperature rounded to whole degrees with its unit: "6°C", "-1°C" (the degree sign is kDegree,
 // the bullet kBullet, both from text.h).

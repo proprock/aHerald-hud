@@ -131,8 +131,12 @@ std::optional<Weather> parse_weather(std::string_view json)
                 !cJSON_IsNumber(low)) {
                 break;
             }
-            weather.days.push_back({ascii_fold(date->valuestring, 10), day_code->valueint, high->valuedouble,
-                                    low->valuedouble});
+            WeatherDay day;
+            day.date = ascii_fold(date->valuestring, 10);
+            day.code = day_code->valueint;
+            day.high = high->valuedouble;
+            day.low = low->valuedouble;
+            weather.days.push_back(day);
         }
     }
     return weather;
@@ -272,6 +276,12 @@ void WeatherPoll::on_refresh(int64_t local_ms)
 }
 
 std::string format_temperature(double celsius) { return degrees(celsius) + kDegree + "C"; }
+
+std::vector<std::string> weather_block_lines(const WeatherState &, bool, int64_t) { return {}; }
+
+std::string precipitation_text(const WeatherDay &) { return {}; }
+
+std::vector<std::string> break_line(const std::string &line, const std::string &, size_t) { return {line}; }
 
 std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int64_t local_ms, int view)
 {

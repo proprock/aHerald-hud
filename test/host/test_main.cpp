@@ -4792,7 +4792,7 @@ WeatherState warsaw_weather()
 {
     WeatherState state;
     state.city = City{"WARSAW", "MAZOVIA", "PL", 52.22977, 21.01178};
-    state.weather = parse_weather(read_fixture("weather/forecast-warsaw.json"));
+    state.weather = parse_weather(read_fixture("weather/forecast-warsaw-full.json"));
     state.fetched_ms = 0;
     state.indoor = Indoor{22.36, 41.2};
     return state;
@@ -4812,6 +4812,63 @@ void the_forecast_reply_is_read_field_by_field()
     CHECK(weather->days[0].high == 1.8 && weather->days[0].low == -4.7);
     CHECK(weather->days[3].date == "2026-12-06" && weather->days[3].code == 51);
     CHECK(weather->days[3].high == 0.4 && weather->days[3].low == -1.1);
+}
+
+// The reply with what the now view shows (HUD-077; a real one for Warsaw) is read field by field;
+// the older reply without those fields leaves them unknown.
+void the_full_forecast_reply_is_read_field_by_field()
+{
+    const auto weather = parse_weather(read_fixture("weather/forecast-warsaw-full.json"));
+    CHECK(weather.has_value());
+    if (!weather) return;
+    CHECK(weather->pressure == 1003.7 && weather->visibility == 50000);
+    CHECK(weather->days.size() == 7);
+    if (weather->days.size() != 7) return;
+    const WeatherDay &today = weather->days[0];
+    CHECK(today.feels_high && *today.feels_high == -0.4);
+    CHECK(today.sunrise == "07:33" && today.sunset == "15:23" && today.daylight == 28160);
+    CHECK(today.uv == 0.25 && today.precipitation == 3.0 && today.snowfall == 0 && today.chance == 100);
+    CHECK(weather->days[2].snowfall == 0.91 && weather->days[2].chance == 70);
+
+    const auto older = parse_weather(read_fixture("weather/forecast-warsaw.json"));
+    CHECK(older && older->pressure == -1 && older->visibility == -1);
+    if (!older || older->days.empty()) return;
+    const WeatherDay &day = older->days[0];
+    CHECK(!day.feels_high && day.sunrise.empty() && day.sunset.empty() && day.daylight == -1);
+    CHECK(day.uv == -1 && day.precipitation == -1 && day.snowfall == -1 && day.chance == -1);
+}
+
+// A day's precipitation is a drop for rain, a flake for snow, both for a mix, with the sum and the
+// chance; a dry day or an unknown sum says nothing (HUD-077).
+void precipitation_says_its_kind_sum_and_chance()
+{
+    const auto day = [](double sum, double snow, int chance) {
+        WeatherDay d;
+        d.precipitation = sum;
+        d.snowfall = snow;
+        d.chance = chance;
+        return d;
+    };
+    CHECK(precipitation_text(day(3.0, 0, 100)) == std::string(1, kDrop) + " 3MM 100%");
+    CHECK((precipitation_text(day(1.98, 0.91, 70)) == std::string{kDrop, kFlake} + " 2MM 70%"));
+    CHECK(precipitation_text(day(0.7, 1.0, 40)) == std::string(1, kFlake) + " 0.7MM 40%");
+    CHECK(precipitation_text(day(10.1, 0, -1)) == std::string(1, kDrop) + " 10MM");
+    CHECK(precipitation_text(day(2.0, -1, 55)) == std::string(1, kDrop) + " 2MM 55%");
+    CHECK(precipitation_text(day(0.04, 0, 20)).empty());
+    CHECK(precipitation_text(day(-1, -1, 90)).empty());
+}
+
+// A line too wide breaks between its parts, as many on a row as fit; a part wider than a row
+// keeps a row to itself (HUD-077).
+void a_line_breaks_between_its_parts()
+{
+    using Rows = std::vector<std::string>;
+    CHECK((break_line("AB  CD  EF", "  ", 10) == Rows{"AB  CD  EF"}));
+    CHECK((break_line("AB  CD  EF", "  ", 6) == Rows{"AB  CD", "EF"}));
+    CHECK((break_line("AB  CD  EF", "  ", 3) == Rows{"AB", "CD", "EF"}));
+    CHECK((break_line("ABCDEFGH  IJ  KL", "  ", 6) == Rows{"ABCDEFGH", "IJ  KL"}));
+    CHECK((break_line("WARSAW, DRIZZLE, X 3MM", ", ", 16) == Rows{"WARSAW, DRIZZLE", "X 3MM"}));
+    CHECK(break_line("", "  ", 6).empty());
 }
 
 // A forecast reply that is an error, too large, not JSON or without the current temperature and
@@ -4867,8 +4924,10 @@ void the_requests_ask_for_what_the_page_shows()
           "http://geocoding-api.open-meteo.com/v1/search?name=A%26B%3DC&count=5&language=en&format=json");
     CHECK(forecast_url(City{"WARSAW", "", "PL", 52.22977, 21.01178}) ==
           "http://api.open-meteo.com/v1/forecast?latitude=52.2298&longitude=21.0118"
-          "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
-          "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=4&timezone=auto");
+          "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,pressure_msl,visibility"
+          "&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,sunrise,sunset,"
+          "daylight_duration,uv_index_max,precipitation_sum,snowfall_sum,precipitation_probability_max"
+          "&forecast_days=4&timezone=auto");
     CHECK(forecast_url(City{"LIMA", "", "PE", -12.04318, -77.02824}).find("latitude=-12.0432&longitude=-77.0282") !=
           std::string::npos);
 }
@@ -4929,29 +4988,46 @@ void a_refresh_asks_for_the_forecast()
     CHECK(poll.due(true, 3 * kMinute));
 }
 
-// The page writes the city, the weather, today's range, the wind, the room and the source; the
-// second view one line per day; without a city or Wi-Fi it says what to do.
+// The now view writes the city with the word and today's precipitation, the temperature, the range
+// with what the day feels like and the wind, the pressure, visibility and UV index, sunrise, sunset,
+// the day's length and the room, each part after its symbol (HUD-077); the second view one line per
+// day; without a city or Wi-Fi it says what to do. A reply without the newer fields leaves their
+// parts out.
 void the_weather_page_says_what_it_knows()
 {
     using Lines = std::vector<std::string>;
     const WeatherState warsaw = warsaw_weather();
     const std::string deg(1, kDegree);
     const std::string dot(1, kBullet);
+    const std::string room = std::string(1, kHouse) + " 22.4" + deg + "C 41%";
     CHECK((weather_lines(warsaw, true, 1000, 0) ==
-           Lines{"WARSAW", "1" + deg + "C", "OVERCAST", kSun + std::string(" 2") + deg + " " + dot + " " + kMoon + " -5" + deg, "WIND 11 KM/H",
-                 "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
+           Lines{"WARSAW, DRIZZLE, " + std::string(1, kDrop) + " 3MM 100%", "1" + deg + "C",
+                 kSun + std::string(" 3") + deg + " (0" + deg + ") " + dot + " " + kMoon + " -1" + deg + "  " + kWind +
+                     " 12 KM/H",
+                 kPressure + std::string(" 1004 HPA  ") + kEye + " 50 KM  " + kUv + " 0",
+                 kSunrise + std::string(" 07:33  ") + kSunset + " 15:23  " + kDaylight + " 7H49M  " + room,
+                 "OPEN-METEO.COM"}));
     CHECK((weather_lines(warsaw, true, 1000, 1) ==
-           Lines{"WARSAW", "TODAY LIGHT DRIZZLE 2" + deg + "/-5" + deg, "FRI FOG 2" + deg + "/0" + deg,
-                 "SAT LIGHT DRIZZLE 4" + deg + "/0" + deg, "SUN LIGHT DRIZZLE 0" + deg + "/-1" + deg,
-                 "ROOM 22.4" + deg + "C 41%", "OPEN-METEO.COM"}));
+           Lines{"WARSAW", "TODAY DRIZZLE 3" + deg + "/-1" + deg, "FRI LIGHT SNOW 4" + deg + "/0" + deg,
+                 "SAT SNOW 2" + deg + "/-1" + deg, "SUN OVERCAST -1" + deg + "/-5" + deg,
+                 "MON OVERCAST 0" + deg + "/-5" + deg, "TUE LIGHT SNOW 5" + deg + "/-2" + deg,
+                 "WED LIGHT DRIZZLE 7" + deg + "/3" + deg, room, "OPEN-METEO.COM"}));
     const int64_t old = kWeatherOldAfterMs + 60 * 1000;
     const Lines aged = weather_lines(warsaw, true, old, 0);
-    CHECK(aged.size() == 8 && aged[6] == "UPDATED 3h01m AGO" && aged[7] == "OPEN-METEO.COM");
+    CHECK(aged.size() == 7 && aged[5] == "UPDATED 3h01m AGO" && aged[6] == "OPEN-METEO.COM");
+
+    WeatherState older = warsaw;
+    older.weather = parse_weather(read_fixture("weather/forecast-warsaw.json"));
+    CHECK((weather_lines(older, true, 1000, 0) ==
+           Lines{"WARSAW, OVERCAST", "1" + deg + "C",
+                 kSun + std::string(" 2") + deg + " " + dot + " " + kMoon + " -5" + deg + "  " + kWind + " 11 KM/H",
+                 room, "OPEN-METEO.COM"}));
 
     WeatherState none;
     none.indoor = Indoor{19.04, 55.6};
-    CHECK((weather_lines(none, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS", "ROOM 19.0" + deg + "C 56%"}));
-    CHECK((weather_lines(none, false, 0, 0) == Lines{"NO WI-FI: RUN AHERALD --HUD-PROVISION", "ROOM 19.0" + deg + "C 56%"}));
+    const std::string cool = std::string(1, kHouse) + " 19.0" + deg + "C 56%";
+    CHECK((weather_lines(none, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS", cool}));
+    CHECK((weather_lines(none, false, 0, 0) == Lines{"NO WI-FI: RUN AHERALD --HUD-PROVISION", cool}));
     CHECK((weather_lines(WeatherState{}, true, 0, 0) == Lines{"CHOOSE A CITY IN SETTINGS"}));
 
     WeatherState waiting;
@@ -4961,6 +5037,51 @@ void the_weather_page_says_what_it_knows()
     CHECK((weather_lines(waiting, true, 0, 0) == Lines{"WARSAW", "FORECAST FAILED: HTTP 503"}));
     CHECK(format_temperature(-0.4) == "0" + deg + "C" && format_temperature(-0.6) == "-1" + deg + "C" &&
           format_temperature(6.5) == "7" + deg + "C");
+}
+
+// The Dashboard's block keeps fewer parts than the page: the word with today's precipitation, the
+// range without what it feels like and the wind, the room, the age when old; nothing without a
+// forecast (HUD-077).
+void the_dashboard_weather_block_keeps_fewer_parts()
+{
+    using Lines = std::vector<std::string>;
+    const WeatherState warsaw = warsaw_weather();
+    const std::string deg(1, kDegree);
+    const std::string room = std::string(1, kHouse) + " 22.4" + deg + "C 41%";
+    const std::string range = kSun + std::string(" 3") + deg + " " + kBullet + " " + kMoon + " -1" + deg;
+    CHECK((weather_block_lines(warsaw, true, 1000) ==
+           Lines{"1" + deg + "C", "DRIZZLE, " + std::string(1, kDrop) + " 3MM 100%",
+                 range + "  " + kWind + " 12 KM/H", room}));
+    const Lines aged = weather_block_lines(warsaw, true, kWeatherOldAfterMs + 60 * 1000);
+    CHECK(aged.size() == 5 && aged[4] == "UPDATED 3h01m AGO");
+    WeatherState none;
+    none.indoor = warsaw.indoor;
+    CHECK(weather_block_lines(none, true, 1000).empty());
+    CHECK(weather_block_lines(warsaw, false, 1000).empty());
+}
+
+// Each of the Weather page's symbols draws inside its cell at the page's sizes, and no two look
+// alike (HUD-077).
+void the_weather_symbols_draw_inside_their_cells_and_differ()
+{
+    const char symbols[] = {kWind, kPressure, kEye, kUv, kHouse, kSunrise, kSunset, kDaylight, kDrop, kFlake,
+                            kLeaf, kSun, kMoon};
+    for (const int scale : {2, 3, 4}) {
+        const int cell = (kFontWidth + kFontSpacing) * scale;
+        std::vector<std::vector<uint8_t>> seen;
+        for (const char c : symbols) {
+            // A margin of a cell round it: nothing may land there.
+            Image image(cell * 3, kFontHeight * scale * 3);
+            image.canvas.clear(GrayLevel::White);
+            text(image.canvas, cell, kFontHeight * scale, std::string(1, c), scale);
+            if (scale == 4) image.save(std::string("glyph-weather-") + std::to_string(static_cast<int>(c)));
+            const int all = image.black(0, 0, image.w, image.h);
+            CHECK(all >= scale * scale * 4);
+            CHECK(image.black(cell, kFontHeight * scale, cell, kFontHeight * scale) == all);
+            for (const auto &other : seen) CHECK(other != image.buffer);
+            seen.push_back(image.buffer);
+        }
+    }
 }
 
 // Columns of `image` with ink between rows `y` and `y + h`, as runs [first, last].
@@ -6922,6 +7043,11 @@ int main(int argc, char **argv)
         {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
         {"a_refresh_asks_for_the_forecast", a_refresh_asks_for_the_forecast},
         {"the_weather_page_says_what_it_knows", the_weather_page_says_what_it_knows},
+        {"the_full_forecast_reply_is_read_field_by_field", the_full_forecast_reply_is_read_field_by_field},
+        {"precipitation_says_its_kind_sum_and_chance", precipitation_says_its_kind_sum_and_chance},
+        {"a_line_breaks_between_its_parts", a_line_breaks_between_its_parts},
+        {"the_dashboard_weather_block_keeps_fewer_parts", the_dashboard_weather_block_keeps_fewer_parts},
+        {"the_weather_symbols_draw_inside_their_cells_and_differ", the_weather_symbols_draw_inside_their_cells_and_differ},
         {"the_weather_page_draws_in_both_views", the_weather_page_draws_in_both_views},
         {"the_forecast_days_share_one_size", the_forecast_days_share_one_size},
         {"the_degree_sign_and_bullet_have_glyphs", the_degree_sign_and_bullet_have_glyphs},
