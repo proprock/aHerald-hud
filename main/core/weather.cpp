@@ -142,7 +142,7 @@ std::string visibility(double metres)
     return std::string(1, kEye) + " " + std::to_string(std::lround(metres / 1000)) + " KM";
 }
 
-// Sunrise, sunset and the day's length ("7H49M").
+// Sunrise, sunset and the day's length ("7:49", the owner, 2026-12-10).
 std::string sun_parts(const WeatherDay &day)
 {
     std::vector<std::string> parts;
@@ -151,7 +151,7 @@ std::string sun_parts(const WeatherDay &day)
     if (day.daylight >= 0) {
         const int minutes = day.daylight / 60;
         char text[16];
-        std::snprintf(text, sizeof text, "%dH%02dM", minutes / 60, minutes % 60);
+        std::snprintf(text, sizeof text, "%d:%02d", minutes / 60, minutes % 60);
         parts.push_back(std::string(1, kDaylight) + " " + text);
     }
     return join(parts, kPartGap);
@@ -462,7 +462,23 @@ std::string precipitation_text(const WeatherDay &day)
     return text;
 }
 
-std::vector<std::string> break_line(const std::string &line, const std::string &gap, size_t max_chars)
+namespace {
+
+// `text` cut at each `gap`.
+std::vector<std::string> split(const std::string &text, const std::string &gap)
+{
+    std::vector<std::string> pieces;
+    size_t start = 0;
+    while (true) {
+        const size_t end = text.find(gap, start);
+        pieces.push_back(text.substr(start, end == std::string::npos ? std::string::npos : end - start));
+        if (end == std::string::npos) return pieces;
+        start = end + gap.size();
+    }
+}
+
+// `line` broken between its parts only.
+std::vector<std::string> break_parts(const std::string &line, const std::string &gap, size_t max_chars)
 {
     std::vector<std::string> rows;
     if (line.empty()) return rows;
@@ -485,6 +501,35 @@ std::vector<std::string> break_line(const std::string &line, const std::string &
     return rows;
 }
 
+}  // namespace
+
+std::vector<std::string> break_line(const std::string &line, const std::string &gap, size_t max_chars)
+{
+    if (line.empty()) return {};
+    if (line.find(kGroupGap) == std::string::npos) return break_parts(line, gap, max_chars);
+    const std::vector<std::string> groups = split(line, kGroupGap);
+    std::string whole;
+    for (const std::string &group : groups) whole += (whole.empty() ? "" : gap) + group;
+    if (whole.size() <= max_chars) return {whole};
+    std::vector<std::string> rows;
+    std::string row;
+    for (const std::string &group : groups) {
+        if (!row.empty() && row.size() + gap.size() + group.size() <= max_chars) {
+            row += gap + group;
+            continue;
+        }
+        if (!row.empty()) rows.push_back(row);
+        row.clear();
+        if (group.size() <= max_chars) {
+            row = group;
+        } else {
+            for (const std::string &part_row : break_parts(group, gap, max_chars)) rows.push_back(part_row);
+        }
+    }
+    if (!row.empty()) rows.push_back(row);
+    return rows;
+}
+
 std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int64_t local_ms, int view)
 {
     std::vector<std::string> lines;
@@ -502,13 +547,15 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
         const std::string range_wind = join({today ? range(*today, true) : "", wind(w)}, kPartGap);
         if (!range_wind.empty()) lines.push_back(range_wind);
         const std::string details = join(
-            {w.pressure >= 0 ? std::string(1, kPressure) + " " + degrees(w.pressure) + " HPA" : "",
-             visibility(w.visibility),
-             today && today->uv >= 0 ? std::string(1, kUv) + " " + degrees(today->uv) : "", air(w)},
-            kPartGap);
+            {join({w.pressure >= 0 ? std::string(1, kPressure) + " " + degrees(w.pressure) + " HPA" : "",
+                   visibility(w.visibility)},
+                  kPartGap),
+             join({today && today->uv >= 0 ? std::string(1, kUv) + " " + degrees(today->uv) : "", air(w)},
+                  kPartGap)},
+            kGroupGap);
         if (!details.empty()) lines.push_back(details);
         const std::string last = join({today ? sun_parts(*today) : "", state.indoor ? room(*state.indoor) : ""},
-                                      kPartGap);
+                                      kGroupGap);
         if (!last.empty()) lines.push_back(last);
     } else {
         lines.push_back(state.city->name);
