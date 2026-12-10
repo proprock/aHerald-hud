@@ -48,6 +48,7 @@ struct Weather {
     double wind = -1;        // km/h; -1 when absent
     double pressure = -1;    // hPa at sea level (HUD-077)
     double visibility = -1;  // metres
+    int air = -1;            // the current European AQI from the air quality request (HUD-079)
     std::vector<WeatherDay> days;  // today first
 };
 
@@ -66,6 +67,11 @@ std::optional<City> decode_city(std::string_view stored);
 // The request URLs. `name` is what was typed (A-Z, digits, spaces).
 std::string search_url(std::string_view name);
 std::string forecast_url(const City &city);
+// The air quality request that follows the forecast's (HUD-079).
+std::string air_quality_url(const City &city);
+// The current European AQI from that reply, or nothing when it is too large, an error, not JSON or
+// has no number.
+std::optional<int> parse_air_quality(std::string_view json);
 
 // A word or two for a WMO code ("OVERCAST", "LIGHT RAIN"); "?" for one Open-Meteo does not list.
 std::string weather_word(int code);

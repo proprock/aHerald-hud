@@ -297,6 +297,10 @@ std::string forecast_url(const City &city)
            "&forecast_days=7&timezone=auto";
 }
 
+std::string air_quality_url(const City &) { return {}; }
+
+std::optional<int> parse_air_quality(std::string_view) { return std::nullopt; }
+
 std::string weather_word(int code)
 {
     switch (code) {

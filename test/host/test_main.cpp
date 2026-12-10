@@ -4981,6 +4981,39 @@ void the_requests_ask_for_what_the_page_shows()
           std::string::npos);
 }
 
+// The air quality request asks for the current European AQI at the city; its reply gives the
+// number, an error, a reply without it or too large a one gives none (HUD-079).
+void the_air_quality_is_asked_for_and_read()
+{
+    CHECK(air_quality_url(City{"WARSAW", "", "PL", 52.22977, 21.01178}) ==
+          "http://air-quality-api.open-meteo.com/v1/air-quality?latitude=52.2298&longitude=21.0118"
+          "&current=european_aqi&timezone=auto");
+    CHECK(parse_air_quality(read_fixture("weather/air-warsaw.json")) == std::optional<int>(45));
+    CHECK(!parse_air_quality(read_fixture("weather/error.json")));
+    CHECK(!parse_air_quality(R"({"current":{"european_aqi":null}})"));
+    CHECK(!parse_air_quality("not json"));
+    std::string padded = read_fixture("weather/air-warsaw.json");
+    padded.insert(padded.size() - 1, std::string(kMaxWeatherReply, ' '));
+    CHECK(!parse_air_quality(padded));
+}
+
+// Today's air quality shows after a leaf: last on the now view's pressure line, before the room on
+// the forecast view and in the Dashboard's block (HUD-079).
+void the_air_quality_shows_with_today()
+{
+    WeatherState warsaw = warsaw_weather();
+    warsaw.weather->air = 45;
+    const std::string deg(1, kDegree);
+    const std::string leaf = std::string(1, kLeaf) + " 45";
+    const std::string room = std::string(1, kHouse) + " 22.4" + deg + "C 41%";
+    const auto now = weather_lines(warsaw, true, 1000, 0);
+    CHECK(now.size() > 3 && now[3] == kPressure + std::string(" 1004 HPA  ") + kEye + " 50 KM  " + kUv + " 0  " + leaf);
+    const auto days = weather_lines(warsaw, true, 1000, 1);
+    CHECK(days.size() > 2 && days[days.size() - 2] == leaf + "  " + room);
+    const auto block = weather_block_lines(warsaw, true, 1000);
+    CHECK(!block.empty() && block.back() == leaf + "  " + room);
+}
+
 // Every code Open-Meteo lists has a word; others are "?".
 void every_listed_weather_code_has_a_word()
 {
@@ -7090,6 +7123,8 @@ int main(int argc, char **argv)
         {"a_bad_forecast_reply_is_refused_and_a_partial_one_cut", a_bad_forecast_reply_is_refused_and_a_partial_one_cut},
         {"the_city_search_reply_lists_the_cities", the_city_search_reply_lists_the_cities},
         {"the_requests_ask_for_what_the_page_shows", the_requests_ask_for_what_the_page_shows},
+        {"the_air_quality_is_asked_for_and_read", the_air_quality_is_asked_for_and_read},
+        {"the_air_quality_shows_with_today", the_air_quality_shows_with_today},
         {"every_listed_weather_code_has_a_word", every_listed_weather_code_has_a_word},
         {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
         {"a_refresh_asks_for_the_forecast", a_refresh_asks_for_the_forecast},
