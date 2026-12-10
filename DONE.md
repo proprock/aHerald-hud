@@ -63,6 +63,22 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-10 — pull request #77 (`chore/debug-log-by-default`)
+
+- **HUD-076 — The DEBUG switches marked in the status bar.** `61cc378` (red), `020f253` (green):
+  `hud::switch_marks()`; a debug build draws six 12 px squares on a 16 px pitch before the battery,
+  in the DEBUG screen's order, filled while on, an empty frame while off, WI-FI SAVE half filled at
+  MIN; the time centred in the room left; a release build draws none. 8 px squares, as first
+  offered, were dropped: in the rendered pages a half mark could not be told from an empty one.
+  Host tests `the_debug_switches_have_a_mark_each`,
+  `a_debug_build_marks_its_switches_in_the_status_bar` (pages `status-switches-*.pgm`).
+- Ran locally (macOS): `make -C test/host test` 289 tests, 0 failed; `idf.py build` with the
+  default (debug) and with `-DAHUD_DEBUG_LOG=OFF`.
+- Checked by hand on the Sticky, 2026-12-10, debug build `0.42.12+020f253` app-flashed (macOS,
+  USB, aHerald 0.30.5 resident; settings kept): the USB screenshot in landscape showed six filled
+  squares between the time and the battery; the owner saw them placed right in every orientation
+  and each switch, Wi-Fi included, changed its square as expected.
+
 ## 2026-12-09 — pull requests #70, #73, #74
 
 - **HUD-072 — The page shown comes back after a restart.** PR #71 (`d65c9fa`): the page in NVS by
