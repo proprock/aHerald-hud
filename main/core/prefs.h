@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "about.h"
+#include "agents.h"
 #include "debug.h"
 #include "hud_state.h"
 #include "clock.h"
@@ -56,6 +57,8 @@ constexpr int kSettingItems = 8;
 constexpr int kSettingRows = 6;
 constexpr int kSleepItem = 6;     // deep sleep until a button or the cable, on a second press
 constexpr int kPowerOffItem = 7;  // the board switches its power off, on a second press
+constexpr int kAgentsItem = 0;   // opens the AGENTS screen (HUD-080)
+constexpr int kMascotsItem = 0;
 constexpr int kSoundItem = 1;  // steps the wait sound OFF, LOW, MID, HIGH (HUD-047)
 constexpr int kClickItem = 2;
 constexpr int kEcoItem = 3;  // eco charge on or off (HUD-045)
@@ -137,6 +140,8 @@ struct Device {
     bool off = false;               // the device is switching off: the status bar says so (HUD-049)
     bool debug_menu = false;        // a debug build: Settings offers DEBUG (HUD-065)
     Switches switches;              // the DEBUG screen's switches
+    AgentChoice agents;             // the agents shown (HUD-080)
+    bool agents_refused = false;    // a third was turned on: the AGENTS screen warns
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with

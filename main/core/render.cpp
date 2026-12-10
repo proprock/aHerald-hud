@@ -636,6 +636,8 @@ Rect settings_button(const Rect &area, int i, int count)
     return Rect{area.x + kMargin + i * (w + kMargin), area.y + area.h - kMargin - h, w, h};
 }
 
+Rect agent_row(const Rect &, int, int) { return {}; }
+
 Rect wifi_row(const Rect &area, int i)
 {
     const int top = area.y + kStatusBarHeight + kListTop;
@@ -1440,6 +1442,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
         break;
+    case Screen::Agents: break;  // HUD-080
     case Screen::Switches:
 #if AHUD_SWITCHES
         settings_page(canvas, area, state, switch_lines(device.switches, view.switch_item), false);

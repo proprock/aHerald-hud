@@ -35,6 +35,7 @@ enum class Screen {
     About,
     Debug,  // a debug page over About (HUD-046)
     Switches,  // the DEBUG screen over Settings (HUD-065)
+    Agents,    // the AGENTS screen over Settings (HUD-080)
 };
 
 constexpr int kWidth = 800;
@@ -88,6 +89,10 @@ Rect settings_row(const Rect &area, int i);
 // Settings' button `i` (0 SLEEP, 1 POWER OFF, 2 DEBUG in a debug build) of `count` in one row at
 // the bottom of `area` (HUD-049, HUD-065); the DEBUG screen's BACK is the one of one.
 Rect settings_button(const Rect &area, int i, int count = 2);
+// The AGENTS screen's entry `entry` (agents.h; not BACK, which is settings_button(area, 0, 1)) with
+// `usage` usage agents listed: the harnesses' column and the usage column side by side in
+// landscape, one above the other in portrait, each under its heading (HUD-080).
+Rect agent_row(const Rect &area, int entry, int usage);
 // The Wi-Fi screen's row `i` (a network, or an entry under a join's result)
 // and keyboard key `i` in `area` (HUD-035).
 Rect wifi_row(const Rect &area, int i);

@@ -44,6 +44,7 @@ enum class Action {
     Sleep,       // deep sleep now, confirmed on Settings (HUD-049)
     PowerOff,    // switch the board off, confirmed on Settings
     ChangeSwitch,  // change View::switch_item on the DEBUG screen (HUD-065)
+    ChangeAgent,   // switch View::agent_item on the AGENTS screen (HUD-080)
 };
 
 // How long a first press on SLEEP or POWER OFF waits for the second (HUD-049).
@@ -85,6 +86,8 @@ struct View {
     bool debug_menu = false;        // Settings offers DEBUG, a debug build (HUD-065)
     bool debug_screen = false;      // the DEBUG screen covers Settings
     int switch_item = 0;            // its selected switch, or kSwitchBack
+    bool agents = false;            // the AGENTS screen covers Settings (HUD-080)
+    int agent_item = 0;             // its selected entry (agents.h), BACK last
 
     View() = default;
     View(Page page_) : page(page_) {}  // NOLINT: a page alone is a view without takeover
@@ -104,6 +107,8 @@ public:
     }
     // A debug build: Settings offers DEBUG as its last item (HUD-065).
     void set_debug_menu(bool on) { debug_menu_ = on; }
+    // The AGENTS screen's entries, BACK included (agent_entries(); HUD-080).
+    void set_agent_entries(int entries) { agent_entries_ = entries; }
     // A press of `button`; `settings` is the number of items on Settings. A press while a wait
     // covers the screen only acknowledges it.
     Action press(Button button, const HudState &state, int settings);
@@ -178,6 +183,9 @@ private:
     bool external_ = false;
     bool debug_menu_ = false;
     bool debug_screen_ = false;
+    bool agents_ = false;
+    int agent_item_ = 0;
+    int agent_entries_ = 10;
     int switch_item_ = 0;
 };
 

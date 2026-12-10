@@ -6077,6 +6077,201 @@ void the_debug_screen_lists_the_switches_and_back()
     CHECK(line_at(changed, kSwitchBack) == "> BACK");
 }
 
+// --- the agents shown (HUD-080) -------------------------------------------------------------
+
+Snapshot usage_of(std::initializer_list<const char *> agents)
+{
+    Snapshot snapshot;
+    for (const char *agent : agents) {
+        Quota quota;
+        quota.agent = agent;
+        snapshot.usage.push_back(quota);
+    }
+    return snapshot;
+}
+
+// By default Claude and Codex in both groups, as before; at most two on in a group: a third is
+// refused and changes nothing; one turned off makes room. BACK and entries out of range do nothing.
+void the_agent_choice_starts_as_before_and_keeps_two_at_most()
+{
+    using Names = std::vector<std::string>;
+    AgentChoice choice;
+    CHECK((chosen_events(choice) == Names{"claude", "codex"}));
+    CHECK((chosen_usage(choice) == Names{"claude", "codex"}));
+    CHECK((usage_agents(choice) == Names{"claude", "codex"}));
+    CHECK(agent_entries(choice) == 10 && agents_back(choice) == 9);
+    const int opencode = 2;
+    CHECK(toggle_agent(choice, opencode) == Toggle::TooMany);
+    CHECK((chosen_events(choice) == Names{"claude", "codex"}));
+    CHECK(toggle_agent(choice, 1) == Toggle::Changed);
+    CHECK(toggle_agent(choice, opencode) == Toggle::Changed);
+    CHECK((chosen_events(choice) == Names{"claude", "opencode"}));
+    const int codex_usage = static_cast<int>(kHarnesses.size()) + 1;
+    CHECK(toggle_agent(choice, codex_usage) == Toggle::Changed);
+    CHECK((chosen_usage(choice) == Names{"claude"}));
+    CHECK(toggle_agent(choice, 0) == Toggle::Changed && toggle_agent(choice, opencode) == Toggle::Changed);
+    CHECK(chosen_events(choice).empty());
+    CHECK(toggle_agent(choice, agents_back(choice)) == Toggle::None);
+    CHECK(toggle_agent(choice, -1) == Toggle::None && toggle_agent(choice, 99) == Toggle::None);
+}
+
+// The usage list learns the agents a snapshot brings besides Claude and Codex, once each, in the
+// order seen, up to six in all.
+void the_usage_list_learns_new_agents()
+{
+    using Names = std::vector<std::string>;
+    AgentChoice choice;
+    CHECK(!learn_usage(choice, usage_of({"claude", "codex"})));
+    CHECK(learn_usage(choice, usage_of({"gemini", "claude"})));
+    CHECK(!learn_usage(choice, usage_of({"gemini"})));
+    CHECK((usage_agents(choice) == Names{"claude", "codex", "gemini"}));
+    CHECK(agent_entries(choice) == 11);
+    CHECK(learn_usage(choice, usage_of({"a", "b", "c", "d"})));
+    CHECK((usage_agents(choice) == Names{"claude", "codex", "gemini", "a", "b", "c"}));
+    CHECK(!learn_usage(choice, usage_of({"e"})));
+    CHECK(!learn_usage(choice, usage_of({""})));
+}
+
+// The choice and the learnt agents come back from NVS; nothing stored, or a text that is not a
+// choice (more than two on, bits beyond the list), reads as the default.
+void the_agent_choice_is_kept()
+{
+    using Names = std::vector<std::string>;
+    AgentChoice choice;
+    learn_usage(choice, usage_of({"gemini"}));
+    toggle_agent(choice, 1);
+    toggle_agent(choice, 3);  // pi
+    toggle_agent(choice, static_cast<int>(kHarnesses.size()) + 1);  // codex's usage off
+    toggle_agent(choice, static_cast<int>(kHarnesses.size()) + 2);  // gemini's on
+    const AgentChoice back = decode_agents(encode_agents(choice));
+    CHECK((chosen_events(back) == Names{"claude", "pi"}));
+    CHECK((chosen_usage(back) == Names{"claude", "gemini"}));
+    CHECK((usage_agents(back) == Names{"claude", "codex", "gemini"}));
+    for (const auto stored : {std::optional<std::string_view>{}, std::optional<std::string_view>{"junk"},
+                              std::optional<std::string_view>{"7|3|"}, std::optional<std::string_view>{"3|4|"},
+                              std::optional<std::string_view>{"3|3"}}) {
+        const AgentChoice fallback = decode_agents(stored);
+        CHECK((chosen_events(fallback) == Names{"claude", "codex"}));
+        CHECK((chosen_usage(fallback) == Names{"claude", "codex"}));
+    }
+}
+
+// The screen lists the harnesses, then the usage agents, ON or OFF, then BACK; Settings' first row
+// names the harnesses chosen.
+void the_agents_screen_lists_both_groups_and_back()
+{
+    AgentChoice choice;
+    const std::vector<std::string> lines = agent_lines(choice, 1);
+    CHECK(lines.size() == 10);
+    if (lines.size() != 10) return;
+    CHECK(lines[0] == "  CLAUDE: ON" && lines[1] == "> CODEX: ON" && lines[2] == "  OPENCODE: OFF");
+    CHECK(lines[6] == "  OTHER: OFF" && lines[7] == "  CLAUDE: ON" && lines[8] == "  CODEX: ON");
+    CHECK(lines[9] == "  BACK");
+    CHECK(agents_summary(choice) == "CLAUDE+CODEX");
+    toggle_agent(choice, 0);
+    toggle_agent(choice, 1);
+    CHECK(agents_summary(choice) == "NONE");
+    Device device;
+    CHECK(line_at(settings_lines(device, kAgentsItem), kAgentsItem) == "> AGENTS: CLAUDE+CODEX");
+    CHECK(line_at(settings_lines(device, 0), kMascotsItem) == "  MASCOTS: ON");
+}
+
+// AGENTS, Settings' first item, opens the screen; UP and DOWN step its entries and BACK; OK asks to
+// switch one; BACK or OK held returns to Settings at AGENTS; leaving Settings closes it.
+void agents_on_settings_opens_the_screen_and_back_returns()
+{
+    const HudState state = with_data();
+    Nav nav;
+    nav.set_agent_entries(10);
+    open_from_home(nav, state, Page::Settings);
+    CHECK(nav.view(state).setting == kAgentsItem);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).agents && nav.view(state).agent_item == 0);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Agents);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::ChangeAgent);
+    CHECK(nav.view(state).agent_item == 1 && nav.view(state).agents);
+    nav.press(Button::Up, state, kSettingItems);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.view(state).agent_item == 9);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(!nav.view(state).agents && nav.page() == Page::Settings && nav.view(state).setting == kAgentsItem);
+    nav.press(Button::Ok, state, kSettingItems);
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(!nav.view(state).agents && nav.page() == Page::Settings);
+    nav.press(Button::Ok, state, kSettingItems);
+    nav.show(Page::Clock);
+    nav.show(Page::Settings);
+    CHECK(!nav.view(state).agents);
+}
+
+// The screen's rows lie inside the frame without overlapping, the usage column beside the
+// harnesses' in landscape and below it in portrait, above BACK; a tap hits the entry it lands on,
+// BACK its button, nothing elsewhere.
+void the_agents_screen_takes_taps_where_drawn()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect area{0, 0, w, h};
+        for (const int usage : {2, 6}) {
+            const int entries = static_cast<int>(kHarnesses.size()) + usage;
+            View view{Page::Settings};
+            view.agents = true;
+            const Rect back = settings_button(area, 0, 1);
+            for (int i = 0; i < entries; ++i) {
+                const Rect row = agent_row(area, i, usage);
+                CHECK(row.w > 0 && row.h >= kFontHeight * 3 && inside(row, area));
+                CHECK(row.y >= kStatusBarHeight && row.y + row.h < back.y);
+                CHECK(tap_target(view, area, row.x + row.w / 2, row.y + row.h / 2) == i);
+                for (int j = 0; j < i; ++j) {
+                    const Rect other = agent_row(area, j, usage);
+                    CHECK(row.x >= other.x + other.w || other.x >= row.x + row.w || row.y >= other.y + other.h ||
+                          other.y >= row.y + row.h);
+                }
+            }
+            const Rect first_usage = agent_row(area, static_cast<int>(kHarnesses.size()), usage);
+            const Rect first = agent_row(area, 0, usage);
+            if (orientation == Orientation::Landscape) CHECK(first_usage.x > first.x + first.w);
+            else CHECK(first_usage.y > agent_row(area, static_cast<int>(kHarnesses.size()) - 1, usage).y);
+            CHECK(tap_target(view, area, back.x + back.w / 2, back.y + back.h / 2) == entries);
+        }
+    }
+    Nav nav;
+    nav.set_agent_entries(10);
+    open_from_home(nav, state, Page::Settings);
+    CHECK(nav.tap(kAgentsItem, state, kSettingItems) == Action::None && nav.view(state).agents);
+    CHECK(nav.tap(3, state, kSettingItems) == Action::ChangeAgent && nav.view(state).agent_item == 3);
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::None && nav.tap(10, state, kSettingItems) == Action::None);
+    CHECK(nav.tap(9, state, kSettingItems) == Action::None && !nav.view(state).agents);
+}
+
+// The screen draws in both orientations, black and white; a refused third adds the warning.
+void the_agents_screen_draws_and_warns()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        View view{Page::Settings};
+        view.agents = true;
+        view.agent_item = 2;
+        Image plain(w, h);
+        render(plain.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        plain.save(std::string("agents-") + std::to_string(w));
+        device.agents_refused = true;
+        Image warned(w, h);
+        render(warned.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        warned.save(std::string("agents-warned-") + std::to_string(w));
+        CHECK(plain.only_black_and_white() && warned.only_black_and_white());
+        CHECK(plain.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 5000);
+        CHECK(warned.buffer != plain.buffer);
+    }
+}
+
 // Settings ends with DEBUG only in a debug build.
 void settings_offers_debug_last_only_in_a_debug_build()
 {
@@ -7141,6 +7336,13 @@ int main(int argc, char **argv)
         {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
         {"a_refresh_asks_for_the_forecast", a_refresh_asks_for_the_forecast},
         {"the_weather_page_says_what_it_knows", the_weather_page_says_what_it_knows},
+        {"the_agent_choice_starts_as_before_and_keeps_two_at_most", the_agent_choice_starts_as_before_and_keeps_two_at_most},
+        {"the_usage_list_learns_new_agents", the_usage_list_learns_new_agents},
+        {"the_agent_choice_is_kept", the_agent_choice_is_kept},
+        {"the_agents_screen_lists_both_groups_and_back", the_agents_screen_lists_both_groups_and_back},
+        {"agents_on_settings_opens_the_screen_and_back_returns", agents_on_settings_opens_the_screen_and_back_returns},
+        {"the_agents_screen_takes_taps_where_drawn", the_agents_screen_takes_taps_where_drawn},
+        {"the_agents_screen_draws_and_warns", the_agents_screen_draws_and_warns},
         {"the_full_forecast_reply_is_read_field_by_field", the_full_forecast_reply_is_read_field_by_field},
         {"precipitation_says_its_kind_sum_and_chance", precipitation_says_its_kind_sum_and_chance},
         {"a_line_breaks_between_its_parts", a_line_breaks_between_its_parts},
