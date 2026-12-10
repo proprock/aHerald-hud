@@ -802,7 +802,7 @@ void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_
         y += std::max(0, (free - weather_now_height(scale) - kMargin - below) / 2);
         y += weather_now(canvas, area, y, state.weather->code, block[0], scale) + kMargin;
         for (const std::string &line : rest) {
-            if (line[0] == kHouse) y += apart;
+            if (line[0] == kHouse || line[0] == kLeaf) y += apart;
             centered(canvas, area, y, line, small(line) ? 1 : 2);
             y += line_height(line);
         }

@@ -78,7 +78,8 @@ run a command. The wire format is aHerald's
   now the city with the weather's word and today's rain or snow (a drop or a flake, the sum in mm
   and its chance), a symbol and the temperature large, today's high with what it feels like in
   brackets, the night's low and the wind, then the pressure, the visibility and the UV index,
-  sunrise, sunset and the day's length, each after a symbol; the second view seven days as a table,
+  sunrise, sunset and the day's length, each after a symbol, and today's air quality (the European
+  AQI after a leaf, also on the second view and the Dashboard); the second view seven days as a table,
   each with its symbol, word, high and low and its rain or snow (the words left out where the table
   would not fit, as in portrait). The
   room's temperature and humidity from the board's SHT40 sensor are shown after a house. A line too

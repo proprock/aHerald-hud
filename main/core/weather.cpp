@@ -127,6 +127,9 @@ std::string range(const WeatherDay &day, bool feels)
     return text + " " + kBullet + " " + kMoon + " " + degrees(day.low) + kDegree;
 }
 
+// Today's air quality after a leaf (HUD-079), or empty.
+std::string air(const Weather &w) { return w.air >= 0 ? std::string(1, kLeaf) + " " + std::to_string(w.air) : ""; }
+
 std::string wind(const Weather &w)
 {
     return w.wind >= 0 ? std::string(1, kWind) + " " + degrees(w.wind) + " KM/H" : std::string();
@@ -297,9 +300,22 @@ std::string forecast_url(const City &city)
            "&forecast_days=7&timezone=auto";
 }
 
-std::string air_quality_url(const City &) { return {}; }
+std::string air_quality_url(const City &city)
+{
+    return "http://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + coordinate(city.latitude) +
+           "&longitude=" + coordinate(city.longitude) + "&current=european_aqi&timezone=auto";
+}
 
-std::optional<int> parse_air_quality(std::string_view) { return std::nullopt; }
+std::optional<int> parse_air_quality(std::string_view json)
+{
+    const Json root = parse_reply(json);
+    if (!root) return std::nullopt;
+    double aqi = 0;
+    if (!read_number(cJSON_GetObjectItemCaseSensitive(root.get(), "current"), "european_aqi", aqi) || aqi < 0) {
+        return std::nullopt;
+    }
+    return static_cast<int>(std::lround(aqi));
+}
 
 std::string weather_word(int code)
 {
@@ -379,7 +395,8 @@ std::vector<std::string> weather_block_lines(const WeatherState &state, bool wif
     const std::string today = w.days.empty() ? "" : range(w.days[0], false);
     const std::string range_wind = join({today, wind(w)}, kPartGap);
     if (!range_wind.empty()) lines.push_back(range_wind);
-    if (state.indoor) lines.push_back(room(*state.indoor));
+    const std::string last = join({air(w), state.indoor ? room(*state.indoor) : ""}, kPartGap);
+    if (!last.empty()) lines.push_back(last);
     if (local_ms - state.fetched_ms >= kWeatherOldAfterMs) {
         lines.push_back("UPDATED " + format_duration((local_ms - state.fetched_ms) / 1000) + " AGO");
     }
@@ -487,7 +504,7 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
         const std::string details = join(
             {w.pressure >= 0 ? std::string(1, kPressure) + " " + degrees(w.pressure) + " HPA" : "",
              visibility(w.visibility),
-             today && today->uv >= 0 ? std::string(1, kUv) + " " + degrees(today->uv) : ""},
+             today && today->uv >= 0 ? std::string(1, kUv) + " " + degrees(today->uv) : "", air(w)},
             kPartGap);
         if (!details.empty()) lines.push_back(details);
         const std::string last = join({today ? sun_parts(*today) : "", state.indoor ? room(*state.indoor) : ""},
@@ -505,7 +522,10 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
                                 kDegree + "/" + degrees(day.low) + kDegree);
             }
         }
-        if (state.indoor) lines.push_back(room(*state.indoor));
+        const std::string last = join({state.weather && view == 1 ? air(*state.weather) : "",
+                                       state.indoor ? room(*state.indoor) : ""},
+                                      kPartGap);
+        if (!last.empty()) lines.push_back(last);
     }
     if (state.indoor && (!wifi || !state.city)) lines.push_back(room(*state.indoor));
     if (wifi && state.city && state.weather) {

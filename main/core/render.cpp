@@ -1049,7 +1049,9 @@ void weather_page(Canvas &canvas, const Rect &body, const Device &device, int64_
     int y = body.y + 2 * kMargin;
     const bool source = lines.back() == "OPEN-METEO.COM";
     const size_t end = lines.size() - (source ? 1 : 0);
-    const auto is_room = [](const std::string &line) { return !line.empty() && line[0] == kHouse; };
+    const auto is_room = [](const std::string &line) {
+        return !line.empty() && (line[0] == kHouse || line[0] == kLeaf);
+    };
     if (now) {
         for (const std::string &row : break_line(lines[0], kTitleGap, static_cast<size_t>(chars_in(width, 4)))) {
             centered(canvas, body, y, row, 4);
