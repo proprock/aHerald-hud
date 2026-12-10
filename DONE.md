@@ -90,7 +90,9 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
 - Ran locally (Linux): `make -C test/host test` 299 tests, 0 failed; `idf.py build` (debug, app
   1 400 496 bytes).
 - Checked by hand on the Sticky, 2026-12-10 (Linux, aHerald 0.30.5 resident, USB, on the cable,
-  Wi-Fi provisioned, city Lodz; debug build app-flashed, settings kept): screenshots over USB of the
+  Wi-Fi provisioned, city Lodz; app-flashed, settings kept. Correction, 2026-12-10: the build
+  directory's cache still held `AHUD_DEBUG_LOG=OFF`, so these images had no debug log, against
+  HUD-075; found during HUD-080 and rebuilt with `-DAHUD_DEBUG_LOG=ON` from then on): screenshots over USB of the
   now and forecast views in both orientations and the Dashboard drew every part with live data; the
   owner saw the landscape pages on the panel and asked for the portrait rows; on the final build
   the owner saw the portrait pages on the panel too, in order. Its portrait shot shows (pressure and visibility, UV and AQI, sunrise, sunset and 7:53 on

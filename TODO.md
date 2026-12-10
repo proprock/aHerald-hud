@@ -318,6 +318,11 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   encoding), the screen's navigation and taps; `.pgm` pages in both orientations; `idf.py build`. On
   the Sticky: the screen in both orientations shot over USB and seen by the owner; the choice kept
   over a restart.
+  Implemented (`80473fe` red, `66aca28` green); ran locally: host tests 310, 0 failed; `idf.py
+  -DAHUD_DEBUG_LOG=ON build`. On the Sticky, 2026-12-10 (Linux, aHerald 0.30.5, USB; debug build
+  app-flashed, settings kept): Settings shot over USB in both orientations with AGENTS first,
+  `CLAUDE+CODEX`, and DEBUG. Remains: the owner on the AGENTS screen itself (it opens only by the
+  buttons or a tap), the warning, and the choice kept over a restart.
 
 - [ ] **HUD-081 — The pages show the agents chosen.**
   The owner's choices (2026-12-10): the Dashboard's agent blocks and the Agent page's second view
@@ -331,6 +336,8 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   Acceptance: host tests for the slots and the filter; `.pgm` pages of the Dashboard, Agent and
   Usage with two, one and no agents chosen in both orientations; `idf.py build`. On the Sticky with
   aHerald: a choice of OpenCode with Claude's usage shows as such on the Dashboard.
+  Implemented (`a3107ba` red, `0c2ca66` green); ran locally as HUD-080. Remains: the owner's choice
+  of another harness with Claude's usage seen on the Dashboard and Agent.
 
 - [ ] **HUD-054 — Quota's pace and burn graph; the Dashboard follows the Quota view.**
   Asked by the owner on 2026-12-06, the choices made the same day: Quota gets four views, bars, bars
