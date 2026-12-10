@@ -48,6 +48,26 @@ const cJSON *array(const cJSON *object, const char *name)
     return cJSON_IsArray(item) ? item : nullptr;
 }
 
+// Item `i` of `values` when it is a finite number.
+bool number_at(const cJSON *values, int i, double &out)
+{
+    const cJSON *item = values ? cJSON_GetArrayItem(values, i) : nullptr;
+    if (!cJSON_IsNumber(item) || !std::isfinite(item->valuedouble)) return false;
+    out = item->valuedouble;
+    return true;
+}
+
+// "07:33" from item `i` of `values` ("2026-12-10T07:33"), or empty.
+std::string clock_at(const cJSON *values, int i)
+{
+    const cJSON *item = values ? cJSON_GetArrayItem(values, i) : nullptr;
+    if (!cJSON_IsString(item) || item->valuestring == nullptr) return {};
+    const std::string text = ascii_fold(item->valuestring, 20);
+    const size_t t = text.find('T');
+    if (t == std::string::npos || text.size() < t + 6 || text[t + 3] != ':') return {};
+    return text.substr(t + 1, 5);
+}
+
 std::string encode(std::string_view text)
 {
     static const char kHex[] = "0123456789ABCDEF";
@@ -83,7 +103,54 @@ std::string room(const Indoor &indoor)
 {
     char text[40];
     std::snprintf(text, sizeof text, "%.1f", indoor.temperature);
-    return std::string("ROOM ") + text + kDegree + "C " + std::to_string(std::lround(indoor.humidity)) + "%";
+    return std::string(1, kHouse) + " " + text + kDegree + "C " + std::to_string(std::lround(indoor.humidity)) + "%";
+}
+
+// Parts joined by `gap`, the empty ones left out.
+std::string join(const std::vector<std::string> &parts, const char *gap)
+{
+    std::string line;
+    for (const std::string &part : parts) {
+        if (part.empty()) continue;
+        if (!line.empty()) line += gap;
+        line += part;
+    }
+    return line;
+}
+
+// The day's high (with what it feels like when `feels`) and the night's low.
+std::string range(const WeatherDay &day, bool feels)
+{
+    std::string text = std::string(1, kSun) + " " + degrees(day.high) + kDegree;
+    if (feels && day.feels_high) text += " (" + degrees(*day.feels_high) + kDegree + ")";
+    return text + " " + kBullet + " " + kMoon + " " + degrees(day.low) + kDegree;
+}
+
+std::string wind(const Weather &w)
+{
+    return w.wind >= 0 ? std::string(1, kWind) + " " + degrees(w.wind) + " KM/H" : std::string();
+}
+
+std::string visibility(double metres)
+{
+    if (metres < 0) return {};
+    if (metres < 1000) return std::string(1, kEye) + " " + std::to_string(std::lround(metres / 100) * 100) + " M";
+    return std::string(1, kEye) + " " + std::to_string(std::lround(metres / 1000)) + " KM";
+}
+
+// Sunrise, sunset and the day's length ("7H49M").
+std::string sun_parts(const WeatherDay &day)
+{
+    std::vector<std::string> parts;
+    if (!day.sunrise.empty()) parts.push_back(std::string(1, kSunrise) + " " + day.sunrise);
+    if (!day.sunset.empty()) parts.push_back(std::string(1, kSunset) + " " + day.sunset);
+    if (day.daylight >= 0) {
+        const int minutes = day.daylight / 60;
+        char text[16];
+        std::snprintf(text, sizeof text, "%dH%02dM", minutes / 60, minutes % 60);
+        parts.push_back(std::string(1, kDaylight) + " " + text);
+    }
+    return join(parts, kPartGap);
 }
 
 // "TODAY", else the day's name from its date ("2026-12-04" is "FRI").
@@ -113,12 +180,22 @@ std::optional<Weather> parse_weather(std::string_view json)
     double humidity = 0;
     if (read_number(current, "relative_humidity_2m", humidity)) weather.humidity = static_cast<int>(std::lround(humidity));
     read_number(current, "wind_speed_10m", weather.wind);
+    read_number(current, "pressure_msl", weather.pressure);
+    read_number(current, "visibility", weather.visibility);
 
     const cJSON *daily = cJSON_GetObjectItemCaseSensitive(root.get(), "daily");
     const cJSON *dates = array(daily, "time");
     const cJSON *codes = array(daily, "weather_code");
     const cJSON *highs = array(daily, "temperature_2m_max");
     const cJSON *lows = array(daily, "temperature_2m_min");
+    const cJSON *feels = array(daily, "apparent_temperature_max");
+    const cJSON *sunrises = array(daily, "sunrise");
+    const cJSON *sunsets = array(daily, "sunset");
+    const cJSON *daylights = array(daily, "daylight_duration");
+    const cJSON *uvs = array(daily, "uv_index_max");
+    const cJSON *sums = array(daily, "precipitation_sum");
+    const cJSON *snows = array(daily, "snowfall_sum");
+    const cJSON *chances = array(daily, "precipitation_probability_max");
     if (dates && codes && highs && lows) {
         const int count = std::min({cJSON_GetArraySize(dates), cJSON_GetArraySize(codes),
                                     cJSON_GetArraySize(highs), cJSON_GetArraySize(lows), 7});
@@ -136,6 +213,15 @@ std::optional<Weather> parse_weather(std::string_view json)
             day.code = day_code->valueint;
             day.high = high->valuedouble;
             day.low = low->valuedouble;
+            double value = 0;
+            if (number_at(feels, i, value)) day.feels_high = value;
+            day.sunrise = clock_at(sunrises, i);
+            day.sunset = clock_at(sunsets, i);
+            if (number_at(daylights, i, value) && value >= 0) day.daylight = static_cast<int>(value);
+            if (number_at(uvs, i, value) && value >= 0) day.uv = value;
+            if (number_at(sums, i, value) && value >= 0) day.precipitation = value;
+            if (number_at(snows, i, value) && value >= 0) day.snowfall = value;
+            if (number_at(chances, i, value) && value >= 0) day.chance = static_cast<int>(std::lround(value));
             weather.days.push_back(day);
         }
     }
@@ -204,8 +290,10 @@ std::string forecast_url(const City &city)
 {
     return "http://api.open-meteo.com/v1/forecast?latitude=" + coordinate(city.latitude) +
            "&longitude=" + coordinate(city.longitude) +
-           "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
-           "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=4&timezone=auto";
+           "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,pressure_msl,visibility"
+           "&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,sunrise,sunset,"
+           "daylight_duration,uv_index_max,precipitation_sum,snowfall_sum,precipitation_probability_max"
+           "&forecast_days=4&timezone=auto";
 }
 
 std::string weather_word(int code)
@@ -277,11 +365,63 @@ void WeatherPoll::on_refresh(int64_t local_ms)
 
 std::string format_temperature(double celsius) { return degrees(celsius) + kDegree + "C"; }
 
-std::vector<std::string> weather_block_lines(const WeatherState &, bool, int64_t) { return {}; }
+std::vector<std::string> weather_block_lines(const WeatherState &state, bool wifi, int64_t local_ms)
+{
+    if (!wifi || !state.city || !state.weather) return {};
+    const Weather &w = *state.weather;
+    std::vector<std::string> lines{format_temperature(w.temperature)};
+    lines.push_back(join({weather_word(w.code), w.days.empty() ? "" : precipitation_text(w.days[0])}, kTitleGap));
+    const std::string today = w.days.empty() ? "" : range(w.days[0], false);
+    const std::string range_wind = join({today, wind(w)}, kPartGap);
+    if (!range_wind.empty()) lines.push_back(range_wind);
+    if (state.indoor) lines.push_back(room(*state.indoor));
+    if (local_ms - state.fetched_ms >= kWeatherOldAfterMs) {
+        lines.push_back("UPDATED " + format_duration((local_ms - state.fetched_ms) / 1000) + " AGO");
+    }
+    return lines;
+}
 
-std::string precipitation_text(const WeatherDay &) { return {}; }
+std::string precipitation_text(const WeatherDay &day)
+{
+    if (day.precipitation < 0.05) return {};
+    // Snow's water is about 0.7 mm a centimetre, as Open-Meteo counts it; the rest fell as rain.
+    const double snow = std::max(0.0, day.snowfall) * 0.7;
+    const bool flake = day.snowfall >= 0.05;
+    const bool drop = !flake || day.precipitation - snow >= 0.1;
+    std::string text;
+    if (drop) text += kDrop;
+    if (flake) text += kFlake;
+    char sum[16];
+    const double tenths = std::round(day.precipitation * 10) / 10;
+    if (tenths >= 10 || tenths == std::floor(tenths)) std::snprintf(sum, sizeof sum, "%ldMM", std::lround(tenths));
+    else std::snprintf(sum, sizeof sum, "%.1fMM", tenths);
+    text += std::string(" ") + sum;
+    if (day.chance >= 0) text += " " + std::to_string(day.chance) + "%";
+    return text;
+}
 
-std::vector<std::string> break_line(const std::string &line, const std::string &, size_t) { return {line}; }
+std::vector<std::string> break_line(const std::string &line, const std::string &gap, size_t max_chars)
+{
+    std::vector<std::string> rows;
+    if (line.empty()) return rows;
+    std::string row;
+    size_t start = 0;
+    while (start <= line.size()) {
+        size_t end = gap.empty() ? std::string::npos : line.find(gap, start);
+        if (end == std::string::npos) end = line.size();
+        const std::string part = line.substr(start, end - start);
+        if (row.empty()) row = part;
+        else if (row.size() + gap.size() + part.size() <= max_chars) row += gap + part;
+        else {
+            rows.push_back(row);
+            row = part;
+        }
+        start = end + gap.size();
+        if (end == line.size()) break;
+    }
+    rows.push_back(row);
+    return rows;
+}
 
 std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int64_t local_ms, int view)
 {
@@ -290,6 +430,24 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
         lines.push_back("NO WI-FI: RUN AHERALD --HUD-PROVISION");
     } else if (!state.city) {
         lines.push_back("CHOOSE A CITY IN SETTINGS");
+    } else if (state.weather && view == 0) {
+        // The now view (HUD-077).
+        const Weather &w = *state.weather;
+        const WeatherDay *today = w.days.empty() ? nullptr : &w.days[0];
+        lines.push_back(join({state.city->name, weather_word(w.code), today ? precipitation_text(*today) : ""},
+                             kTitleGap));
+        lines.push_back(format_temperature(w.temperature));
+        const std::string range_wind = join({today ? range(*today, true) : "", wind(w)}, kPartGap);
+        if (!range_wind.empty()) lines.push_back(range_wind);
+        const std::string details = join(
+            {w.pressure >= 0 ? std::string(1, kPressure) + " " + degrees(w.pressure) + " HPA" : "",
+             visibility(w.visibility),
+             today && today->uv >= 0 ? std::string(1, kUv) + " " + degrees(today->uv) : ""},
+            kPartGap);
+        if (!details.empty()) lines.push_back(details);
+        const std::string last = join({today ? sun_parts(*today) : "", state.indoor ? room(*state.indoor) : ""},
+                                      kPartGap);
+        if (!last.empty()) lines.push_back(last);
     } else {
         lines.push_back(state.city->name);
         if (!state.weather) {
@@ -301,18 +459,10 @@ std::vector<std::string> weather_lines(const WeatherState &state, bool wifi, int
                 lines.push_back(day_name(day.date, i == 0) + " " + weather_word(day.code) + " " + degrees(day.high) +
                                 kDegree + "/" + degrees(day.low) + kDegree);
             }
-        } else {
-            const Weather &w = *state.weather;
-            lines.push_back(format_temperature(w.temperature));
-            lines.push_back(weather_word(w.code));
-            if (!w.days.empty()) {
-                lines.push_back(std::string(1, kSun) + " " + degrees(w.days[0].high) + kDegree + " " + kBullet + " " +
-                                kMoon + " " + degrees(w.days[0].low) + kDegree);
-            }
-            if (w.wind >= 0) lines.push_back("WIND " + degrees(w.wind) + " KM/H");
         }
+        if (state.indoor) lines.push_back(room(*state.indoor));
     }
-    if (state.indoor) lines.push_back(room(*state.indoor));
+    if (state.indoor && (!wifi || !state.city)) lines.push_back(room(*state.indoor));
     if (wifi && state.city && state.weather) {
         if (view == 0 && local_ms - state.fetched_ms >= kWeatherOldAfterMs) {
             lines.push_back("UPDATED " + format_duration((local_ms - state.fetched_ms) / 1000) + " AGO");

@@ -34,8 +34,9 @@ run a command. The wire format is aHerald's
   is cut between them, never written smaller than the small text); the folder; then the quota. In both views the quota follows the Usage page's view: its bars; with the pace or
   the graph chosen there, the bars marked where the window's time has got to and the pace in place
   of the reset (`27% -1h30m`); with the figures chosen, a line per window. The Clock and Weather
-  blocks are those of their pages, smaller; the Weather block leaves out the city, writes the wind
-  after the day's range when both fit on one line, and the forecast's age, when it is old, small.
+  blocks are those of their pages, smaller; the Weather block leaves out the city, what the day
+  feels like, the pressure, visibility, UV index and the sun's times, writes the wind after the
+  day's range when both fit on one line, and the forecast's age, when it is old, small.
 - **Text** from aHerald is drawn in ASCII: Latin letters lose their marks, Russian and Ukrainian
   ones are spelled in Latin ("Добавить" reads "Dobavit"), and any other character is a `?`.
 - **Sessions**: two lines per session: the harness (or, in the second view, its mascot) and the
@@ -74,8 +75,12 @@ run a command. The wire format is aHerald's
   block shows the face the Clock page shows in the same orientation. The page redraws at each new minute with a partial refresh.
 - **Weather**: for a city you choose in Settings (CITY: type part of its name on the same keyboard
   as a Wi-Fi password, SEARCH, pick it from the list; CLEAR beside the field turns the weather off, BACK leaves), the device asks [Open-Meteo](https://open-meteo.com/) itself over Wi-Fi:
-  now with a symbol, the temperature, today's high and low and the wind; the second view the next
-  days. The room's temperature and humidity from the board's SHT40 sensor are shown too. Off until a
+  now the city with the weather's word and today's rain or snow (a drop or a flake, the sum in mm
+  and its chance), a symbol and the temperature large, today's high with what it feels like in
+  brackets, the night's low and the wind, then the pressure, the visibility and the UV index,
+  sunrise, sunset and the day's length, each after a symbol; the second view the next days. The
+  room's temperature and humidity from the board's SHT40 sensor are shown after a house. A line too
+  wide for the page breaks between its parts. Off until a
   city is chosen and only on a device provisioned for Wi-Fi; what is sent is in
   [docs/privacy.md](docs/privacy.md). Weather data by Open-Meteo.com, place names by GeoNames, both
   CC BY 4.0.

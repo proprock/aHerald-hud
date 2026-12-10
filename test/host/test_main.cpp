@@ -3863,16 +3863,22 @@ void the_weather_page_shows_every_line()
         image.save(std::string("weather-fill-") + std::to_string(w));
         const int source = h - kFontHeight * 2 - kMargin;
         const auto bands = row_bands(image, kStatusBarHeight + 1, h);
-        // The city, the symbol and temperature, the word, the range, the wind, the room, the source.
-        CHECK(bands.size() == 7);
-        if (bands.size() != 7) continue;
-        CHECK(bands[5].second < source);
-        // In the second view too: the city, four days, then the room apart.
+        // The title's rows, the symbol and temperature, each row of the lines under them, the source:
+        // nothing left out (HUD-077).
+        const auto lines = weather_lines(device.weather, true, 1000, 0);
+        const int width = w - 2 * kMargin;
+        size_t rows = break_line(lines[0], kTitleGap, static_cast<size_t>(chars_in(width, 4))).size() + 1;
+        for (size_t i = 2; i + 1 < lines.size(); ++i)
+            rows += break_line(lines[i], kPartGap, static_cast<size_t>(chars_in(width, 3))).size();
+        CHECK(bands.size() == rows + 1);
+        if (bands.size() != rows + 1) continue;
+        CHECK(bands[rows - 1].second < source);
+        // In the second view too: the city, the days, then the room apart.
         Device days = device;
         days.prefs = change_both(days.prefs, Page::Weather);
         Image second(w, h);
         render(second.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, days);
-        CHECK(row_bands(second, kStatusBarHeight + 1, h).size() == 7);
+        CHECK(row_bands(second, kStatusBarHeight + 1, h).size() == device.weather.weather->days.size() + 3);
     }
 }
 
@@ -5001,7 +5007,7 @@ void the_weather_page_says_what_it_knows()
     const std::string dot(1, kBullet);
     const std::string room = std::string(1, kHouse) + " 22.4" + deg + "C 41%";
     CHECK((weather_lines(warsaw, true, 1000, 0) ==
-           Lines{"WARSAW, DRIZZLE, " + std::string(1, kDrop) + " 3MM 100%", "1" + deg + "C",
+           Lines{"WARSAW, OVERCAST, " + std::string(1, kDrop) + " 3MM 100%", "1" + deg + "C",
                  kSun + std::string(" 3") + deg + " (0" + deg + ") " + dot + " " + kMoon + " -1" + deg + "  " + kWind +
                      " 12 KM/H",
                  kPressure + std::string(" 1004 HPA  ") + kEye + " 50 KM  " + kUv + " 0",
@@ -5050,7 +5056,7 @@ void the_dashboard_weather_block_keeps_fewer_parts()
     const std::string room = std::string(1, kHouse) + " 22.4" + deg + "C 41%";
     const std::string range = kSun + std::string(" 3") + deg + " " + kBullet + " " + kMoon + " -1" + deg;
     CHECK((weather_block_lines(warsaw, true, 1000) ==
-           Lines{"1" + deg + "C", "DRIZZLE, " + std::string(1, kDrop) + " 3MM 100%",
+           Lines{"1" + deg + "C", "OVERCAST, " + std::string(1, kDrop) + " 3MM 100%",
                  range + "  " + kWind + " 12 KM/H", room}));
     const Lines aged = weather_block_lines(warsaw, true, kWeatherOldAfterMs + 60 * 1000);
     CHECK(aged.size() == 5 && aged[4] == "UPDATED 3h01m AGO");
@@ -5233,10 +5239,10 @@ void the_forecast_days_share_one_size()
         Image image(w, h);
         render(image.canvas, HudState{}, View{Page::Weather}, Transport::None, 1000, Power{}, device);
         image.save(std::string("weather-days-size-") + std::to_string(w));
-        // Below the city (scale 4) and above the source line: the four days.
+        // Below the city (scale 4) and above the source line: the days.
         const std::vector<int> bands = ink_bands(image, kStatusBarHeight + 2 * kMargin + kFontHeight * 4 + 1,
                                                  h - kFontHeight * 2 - kMargin - 1);
-        CHECK(bands.size() == 4);
+        CHECK(bands.size() == device.weather.weather->days.size());
         for (const int band : bands) CHECK(band == bands.front());
     }
 }
@@ -5263,9 +5269,9 @@ void the_dashboard_weather_block_shows_the_day()
             else bands.emplace_back(y, y);
         }
         // No city (the Weather page has it): the symbol and temperature, at least 40 px tall, then
-        // the word, the range and the wind (on one line where they fit, HUD-057), and the room set
-        // a little apart.
-        CHECK(bands.size() == 4 || bands.size() == 5);
+        // the word and precipitation, the range and the wind (each on one line where it fits,
+        // HUD-057, HUD-077), and the room set a little apart.
+        CHECK(bands.size() >= 4 && bands.size() <= 6);
         if (bands.size() < 4) continue;
         CHECK(bands[0].second - bands[0].first + 1 >= 40);
         for (size_t i = 1; i < bands.size(); ++i) CHECK(bands[i].second - bands[i].first + 1 >= kFontHeight * 2 - 1);
