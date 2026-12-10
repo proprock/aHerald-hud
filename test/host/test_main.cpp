@@ -1988,15 +1988,15 @@ void a_budget_alone_draws_in_every_quota_view()
                         if (page != Page::Dashboard) continue;
                         // Claude's block keeps its quota: nothing between it and the divider.
                         const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h});
-                        const Rect bars = block_bars(l.claude);
-                        const int right = l.claude.x + l.claude.w;
-                        if (l.codex.x > right) {
-                            const int divider = right + (l.codex.x - right) / 2;
+                        const Rect bars = block_bars(l.first);
+                        const int right = l.first.x + l.first.w;
+                        if (l.second.x > right) {
+                            const int divider = right + (l.second.x - right) / 2;
                             CHECK(image.black(right, bars.y, divider - right, bars.h) == 0);
                         }
                         // At the block's foot, except as lines under the session's on the lines view.
                         if (!(dash == 1 && quota_style(view) == QuotaStyle::Lines)) {
-                            CHECK(image.black(l.claude.x, bars.y, l.claude.w, bars.h) > 50);
+                            CHECK(image.black(l.first.x, bars.y, l.first.w, bars.h) > 50);
                         }
                     }
                 }
@@ -2647,15 +2647,19 @@ void agent_shows_the_first_session_with_its_mascot()
     }
 }
 
-// A harness without usage has no mascot; Agent still names it and its state.
+// A harness without usage has no mascot; Agent still names it and its state (Goose chosen in
+// place of Codex, HUD-081).
 void agent_names_a_harness_without_a_mascot()
 {
     Snapshot snapshot = fixture("sessions-and-quota.json");
     snapshot.sessions[0].harness = "goose";
     HudState state;
     state.on_snapshot(snapshot, kNow);
+    Device device;
+    toggle_agent(device.agents, 1);
+    toggle_agent(device.agents, 4);
     Image image;
-    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow);
+    render(image.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{}, device);
     image.save("agent-no-mascot");
     CHECK(agent_mascot(Rect{0, 0, kWidth, kHeight}, "goose").w == 0);
     const Rect spot = agent_mascot(Rect{0, 0, kWidth, kHeight}, "claude");
@@ -2737,16 +2741,16 @@ void the_dashboard_blocks_tile_the_page()
         const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
         const Rect body{0, kStatusBarHeight, area.w, area.h - kStatusBarHeight};
         const DashboardLayout l = dashboard_layout(area);
-        const Rect blocks[] = {l.claude, l.codex, l.clock, l.weather};
+        const Rect blocks[] = {l.first, l.second, l.clock, l.weather};
         for (size_t i = 0; i < 4; ++i) {
             CHECK(inside(blocks[i], body) && blocks[i].w > 150 && blocks[i].h > 150);
             for (size_t j = i + 1; j < 4; ++j) CHECK(!overlaps(blocks[i], blocks[j]));
         }
         CHECK(l.clock.y == l.weather.y && l.clock.x < l.weather.x);
         if (orientation == Orientation::Landscape) {
-            CHECK(l.claude.y == l.codex.y && l.claude.x < l.codex.x && l.clock.y > l.claude.y);
+            CHECK(l.first.y == l.second.y && l.first.x < l.second.x && l.clock.y > l.first.y);
         } else {
-            CHECK(l.claude.w == area.w && l.codex.y > l.claude.y && l.clock.y > l.codex.y);
+            CHECK(l.first.w == area.w && l.second.y > l.first.y && l.clock.y > l.second.y);
         }
     }
 }
@@ -2798,21 +2802,21 @@ void the_dashboard_agent_block_shows_session_folder_and_bars()
         const Image image = drawn(full);
         image.save(w > h ? "dashboard" : "dashboard-portrait");
         const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h});
-        const Rect spot = block_mascot(l.claude, "claude");
-        CHECK(spot.w >= 64 && inside(spot, l.claude) && spot.x > l.claude.x + l.claude.w / 2);
+        const Rect spot = block_mascot(l.first, "claude");
+        CHECK(spot.w >= 64 && inside(spot, l.first) && spot.x > l.first.x + l.first.w / 2);
         CHECK(image.black(spot.x + 20 * spot.w / 400, spot.y + spot.h / 4, 1, spot.h / 2) == spot.h / 2);
         // The name and the folder are written, above the bars.
-        CHECK(!same(image, drawn(no_name), l.claude.x, l.claude.y, l.claude.w, block_bars(l.claude).y - l.claude.y));
-        const Rect bars = block_bars(l.claude);
-        CHECK(inside(bars, l.claude) && bars.y >= spot.y + spot.h);
+        CHECK(!same(image, drawn(no_name), l.first.x, l.first.y, l.first.w, block_bars(l.first).y - l.first.y));
+        const Rect bars = block_bars(l.first);
+        CHECK(inside(bars, l.first) && bars.y >= spot.y + spot.h);
         Snapshot long_name = full;
         long_name.sessions[0].name = "hud-snapshot-session-name";
         drawn(long_name).save(w > h ? "dashboard-long-name" : "dashboard-long-name-portrait");
-        CHECK(!same(image, drawn(no_folder), l.claude.x, l.claude.y, l.claude.w, bars.y - l.claude.y));
+        CHECK(!same(image, drawn(no_folder), l.first.x, l.first.y, l.first.w, bars.y - l.first.y));
         const Rect bar = window_bar(bars, 0, kBlockScale);
         CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 23 / 100);
         // Codex has a session without a name or folder, and its quota.
-        const Rect codex_bar = window_bar(block_bars(l.codex), 0, kBlockScale);
+        const Rect codex_bar = window_bar(block_bars(l.second), 0, kBlockScale);
         CHECK(image.black(codex_bar.x + 2, codex_bar.y + codex_bar.h / 2, codex_bar.w - 4, 1) ==
               (codex_bar.w - 4) * 7 / 100);
         // The clock and the weather block are written in.
@@ -2836,10 +2840,10 @@ void a_dashboard_agent_without_a_session_says_so()
     render(image.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow);
     render(before.canvas, with, View{Page::Dashboard}, Transport::Usb, kNow);
     const DashboardLayout l = dashboard_layout(Rect{0, 0, kWidth, kHeight});
-    const Rect spot = block_mascot(l.codex, "codex");
-    CHECK(!same(image, before, l.codex.x, spot.y, spot.x - l.codex.x, spot.h));
-    CHECK(image.black(l.codex.x, spot.y, spot.x - l.codex.x, spot.h) > 100);
-    const Rect bar = window_bar(block_bars(l.codex), 0, kBlockScale);
+    const Rect spot = block_mascot(l.second, "codex");
+    CHECK(!same(image, before, l.second.x, spot.y, spot.x - l.second.x, spot.h));
+    CHECK(image.black(l.second.x, spot.y, spot.x - l.second.x, spot.h) > 100);
+    const Rect bar = window_bar(block_bars(l.second), 0, kBlockScale);
     CHECK(image.black(bar.x + 2, bar.y + bar.h / 2, bar.w - 4, 1) == (bar.w - 4) * 7 / 100);
 }
 
@@ -2871,8 +2875,8 @@ void the_dashboard_second_view_writes_agents_as_lines()
             }
             return count;
         };
-        CHECK(lines(l.claude) == 4);
-        CHECK(lines(l.codex) == 2);
+        CHECK(lines(l.first) == 4);
+        CHECK(lines(l.second) == 2);
         CHECK(image.black(l.clock.x, l.clock.y, l.clock.w, l.clock.h) > 500);
     }
 }
@@ -2904,7 +2908,7 @@ void the_dashboard_agent_line_stays_legible_with_a_long_name()
         Image image(w, h);
         render(image.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, device);
         image.save(w > h ? "dashboard-lines-long-name" : "dashboard-lines-long-name-portrait");
-        const Rect block = dashboard_layout(Rect{0, 0, w, h}).claude;
+        const Rect block = dashboard_layout(Rect{0, 0, w, h}).first;
         int top = -1;
         int bottom = -1;
         for (int y = block.y; y < block.y + block.h; ++y) {
@@ -2941,7 +2945,7 @@ void ok_on_settings_switches_the_selected_item_only()
 {
     // The owner's order (2026-12-04, HUD-042): mascots, wait sound, click sound, city, Wi-Fi.
     const Prefs on;
-    const Prefs plain = change_setting(on, 0);
+    const Prefs plain = change_setting(on, kMascotsItem);
     CHECK(plain.sound == Volume::High && !plain.mascots && !plain.click);
     const Prefs clicking = change_setting(on, kClickItem);
     CHECK(clicking.sound == Volume::High && clicking.mascots && clicking.click);
@@ -3072,8 +3076,8 @@ void settings_lists_the_items_and_the_link()
     state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
     const Device device = device_with(Prefs{Volume::Off, true, true}, true, "");
     // The items only; the lines about the links are on About (HUD-048).
-    const std::vector<std::string> items = settings_lines(device, 1);
-    const std::vector<std::string> expected = {"  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
+    const std::vector<std::string> items = settings_lines(device, kSoundItem);
+    const std::vector<std::string> expected = {"  AGENTS: CLAUDE+CODEX", "  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
                                                "  ECO CHARGE: ON", "  CITY: NONE", "  WI-FI: NOT JOINED",
                                                "  SLEEP",          "  POWER OFF"};
     CHECK(items == expected);
@@ -3383,7 +3387,7 @@ void a_tap_opens_a_tile_on_home_and_is_ok_elsewhere()
     nav.tap(kTileCount - 2, state, kSettingItems);
     CHECK(nav.page() == Page::Settings);
     // On Settings a tap acts on the row it hits (HUD-036).
-    CHECK(nav.tap(0, state, kSettingItems) == Action::ChangeSetting);
+    CHECK(nav.tap(kMascotsItem, state, kSettingItems) == Action::ChangeSetting);
     if (state.on_snapshot(fixture("sessions-and-quota.json"), kNow + 1'000)) nav.on_new_wait();
     CHECK(screen_for(state, nav.view(state)) == Screen::NeedsYou);
     CHECK(nav.tap(-1, state, kSettingItems) == Action::None);
@@ -5943,12 +5947,13 @@ void settings_lines_name_the_buttons()
     const Device device;
     const std::vector<std::string> lines = settings_lines(device, kSleepItem);
     CHECK(int(lines.size()) == kSettingItems);
-    CHECK(lines.size() == 8 && lines[kSleepItem] == "> SLEEP" && lines[kPowerOffItem] == "  POWER OFF");
+    CHECK(lines[kSleepItem] == "> SLEEP" && lines[kPowerOffItem] == "  POWER OFF");
     CHECK(settings_lines(device, kSleepItem, kSleepItem).back() == "  POWER OFF");
     CHECK(line_at(settings_lines(device, kSleepItem, kSleepItem), kSleepItem) == "> SLEEP? OK");
     CHECK(line_at(settings_lines(device, kPowerOffItem, kPowerOffItem), kPowerOffItem) == "> OFF? OK");
     const std::vector<std::string> unplug = settings_lines(device, 0, -1, true);
-    CHECK(unplug.size() == 8 && unplug[kSleepItem] == "  UNPLUG FIRST" && unplug[kPowerOffItem] == "  UNPLUG FIRST");
+    CHECK(int(unplug.size()) == kSettingItems && unplug[kSleepItem] == "  UNPLUG FIRST" &&
+          unplug[kPowerOffItem] == "  UNPLUG FIRST");
 }
 
 // --- the DEBUG screen of switches (HUD-065) ------------------------------------------------------
@@ -6077,6 +6082,319 @@ void the_debug_screen_lists_the_switches_and_back()
     CHECK(line_at(changed, kSwitchBack) == "> BACK");
 }
 
+// --- the agents shown (HUD-080) -------------------------------------------------------------
+
+Snapshot usage_of(std::initializer_list<const char *> agents)
+{
+    Snapshot snapshot;
+    for (const char *agent : agents) {
+        Quota quota;
+        quota.agent = agent;
+        snapshot.usage.push_back(quota);
+    }
+    return snapshot;
+}
+
+// By default Claude and Codex in both groups, as before; at most two on in a group: a third is
+// refused and changes nothing; one turned off makes room. BACK and entries out of range do nothing.
+void the_agent_choice_starts_as_before_and_keeps_two_at_most()
+{
+    using Names = std::vector<std::string>;
+    AgentChoice choice;
+    CHECK((chosen_events(choice) == Names{"claude", "codex"}));
+    CHECK((chosen_usage(choice) == Names{"claude", "codex"}));
+    CHECK((usage_agents(choice) == Names{"claude", "codex"}));
+    CHECK(agent_entries(choice) == 10 && agents_back(choice) == 9);
+    const int opencode = 2;
+    CHECK(toggle_agent(choice, opencode) == Toggle::TooMany);
+    CHECK((chosen_events(choice) == Names{"claude", "codex"}));
+    CHECK(toggle_agent(choice, 1) == Toggle::Changed);
+    CHECK(toggle_agent(choice, opencode) == Toggle::Changed);
+    CHECK((chosen_events(choice) == Names{"claude", "opencode"}));
+    const int codex_usage = static_cast<int>(kHarnesses.size()) + 1;
+    CHECK(toggle_agent(choice, codex_usage) == Toggle::Changed);
+    CHECK((chosen_usage(choice) == Names{"claude"}));
+    CHECK(toggle_agent(choice, 0) == Toggle::Changed && toggle_agent(choice, opencode) == Toggle::Changed);
+    CHECK(chosen_events(choice).empty());
+    CHECK(toggle_agent(choice, agents_back(choice)) == Toggle::None);
+    CHECK(toggle_agent(choice, -1) == Toggle::None && toggle_agent(choice, 99) == Toggle::None);
+}
+
+// The usage list learns the agents a snapshot brings besides Claude and Codex, once each, in the
+// order seen, up to six in all.
+void the_usage_list_learns_new_agents()
+{
+    using Names = std::vector<std::string>;
+    AgentChoice choice;
+    CHECK(!learn_usage(choice, usage_of({"claude", "codex"})));
+    CHECK(learn_usage(choice, usage_of({"gemini", "claude"})));
+    CHECK(!learn_usage(choice, usage_of({"gemini"})));
+    CHECK((usage_agents(choice) == Names{"claude", "codex", "gemini"}));
+    CHECK(agent_entries(choice) == 11);
+    CHECK(learn_usage(choice, usage_of({"a", "b", "c", "d"})));
+    CHECK((usage_agents(choice) == Names{"claude", "codex", "gemini", "a", "b", "c"}));
+    CHECK(!learn_usage(choice, usage_of({"e"})));
+    CHECK(!learn_usage(choice, usage_of({""})));
+}
+
+// The choice and the learnt agents come back from NVS; nothing stored, or a text that is not a
+// choice (more than two on, bits beyond the list), reads as the default.
+void the_agent_choice_is_kept()
+{
+    using Names = std::vector<std::string>;
+    AgentChoice choice;
+    learn_usage(choice, usage_of({"gemini"}));
+    toggle_agent(choice, 1);
+    toggle_agent(choice, 3);  // pi
+    toggle_agent(choice, static_cast<int>(kHarnesses.size()) + 1);  // codex's usage off
+    toggle_agent(choice, static_cast<int>(kHarnesses.size()) + 2);  // gemini's on
+    const AgentChoice back = decode_agents(encode_agents(choice));
+    CHECK((chosen_events(back) == Names{"claude", "pi"}));
+    CHECK((chosen_usage(back) == Names{"claude", "gemini"}));
+    CHECK((usage_agents(back) == Names{"claude", "codex", "gemini"}));
+    for (const auto stored : {std::optional<std::string_view>{}, std::optional<std::string_view>{"junk"},
+                              std::optional<std::string_view>{"7|3|"}, std::optional<std::string_view>{"3|4|"},
+                              std::optional<std::string_view>{"3|3"}}) {
+        const AgentChoice fallback = decode_agents(stored);
+        CHECK((chosen_events(fallback) == Names{"claude", "codex"}));
+        CHECK((chosen_usage(fallback) == Names{"claude", "codex"}));
+    }
+}
+
+// The screen lists the harnesses, then the usage agents, ON or OFF, then BACK; Settings' first row
+// names the harnesses chosen.
+void the_agents_screen_lists_both_groups_and_back()
+{
+    AgentChoice choice;
+    const std::vector<std::string> lines = agent_lines(choice, 1);
+    CHECK(lines.size() == 10);
+    if (lines.size() != 10) return;
+    CHECK(lines[0] == "  CLAUDE: ON" && lines[1] == "> CODEX: ON" && lines[2] == "  OPENCODE: OFF");
+    CHECK(lines[6] == "  OTHER: OFF" && lines[7] == "  CLAUDE: ON" && lines[8] == "  CODEX: ON");
+    CHECK(lines[9] == "  BACK");
+    CHECK(agents_summary(choice) == "CLAUDE+CODEX");
+    toggle_agent(choice, 0);
+    toggle_agent(choice, 1);
+    CHECK(agents_summary(choice) == "NONE");
+    Device device;
+    CHECK(line_at(settings_lines(device, kAgentsItem), kAgentsItem) == "> AGENTS: CLAUDE+CODEX");
+    CHECK(line_at(settings_lines(device, 0), kMascotsItem) == "  MASCOTS: ON");
+}
+
+// AGENTS, Settings' first item, opens the screen; UP and DOWN step its entries and BACK; OK asks to
+// switch one; BACK or OK held returns to Settings at AGENTS; leaving Settings closes it.
+void agents_on_settings_opens_the_screen_and_back_returns()
+{
+    const HudState state = with_data();
+    Nav nav;
+    nav.set_agent_entries(10);
+    open_from_home(nav, state, Page::Settings);
+    CHECK(nav.view(state).setting == kAgentsItem);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(nav.view(state).agents && nav.view(state).agent_item == 0);
+    CHECK(screen_for(state, nav.view(state)) == Screen::Agents);
+    nav.press(Button::Down, state, kSettingItems);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::ChangeAgent);
+    CHECK(nav.view(state).agent_item == 1 && nav.view(state).agents);
+    nav.press(Button::Up, state, kSettingItems);
+    nav.press(Button::Up, state, kSettingItems);
+    CHECK(nav.view(state).agent_item == 9);
+    CHECK(nav.press(Button::Ok, state, kSettingItems) == Action::None);
+    CHECK(!nav.view(state).agents && nav.page() == Page::Settings && nav.view(state).setting == kAgentsItem);
+    nav.press(Button::Ok, state, kSettingItems);
+    nav.press(Button::LongOk, state, kSettingItems);
+    CHECK(!nav.view(state).agents && nav.page() == Page::Settings);
+    nav.press(Button::Ok, state, kSettingItems);
+    nav.show(Page::Clock);
+    nav.show(Page::Settings);
+    CHECK(!nav.view(state).agents);
+}
+
+// The screen's rows lie inside the frame without overlapping, the usage column beside the
+// harnesses' in landscape and below it in portrait, above BACK; a tap hits the entry it lands on,
+// BACK its button, nothing elsewhere.
+void the_agents_screen_takes_taps_where_drawn()
+{
+    const HudState state = with_data();
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        const Rect area{0, 0, w, h};
+        for (const int usage : {2, 6}) {
+            const int entries = static_cast<int>(kHarnesses.size()) + usage;
+            View view{Page::Settings};
+            view.agents = true;
+            view.agent_entries = entries + 1;
+            const Rect back = settings_button(area, 0, 1);
+            for (int i = 0; i < entries; ++i) {
+                const Rect row = agent_row(area, i, usage);
+                CHECK(row.w > 0 && row.h >= kFontHeight * 3 && inside(row, area));
+                CHECK(row.y >= kStatusBarHeight && row.y + row.h < back.y);
+                CHECK(tap_target(view, area, row.x + row.w / 2, row.y + row.h / 2) == i);
+                for (int j = 0; j < i; ++j) {
+                    const Rect other = agent_row(area, j, usage);
+                    CHECK(row.x >= other.x + other.w || other.x >= row.x + row.w || row.y >= other.y + other.h ||
+                          other.y >= row.y + row.h);
+                }
+            }
+            const Rect first_usage = agent_row(area, static_cast<int>(kHarnesses.size()), usage);
+            const Rect first = agent_row(area, 0, usage);
+            if (orientation == Orientation::Landscape) CHECK(first_usage.x > first.x + first.w);
+            else CHECK(first_usage.y > agent_row(area, static_cast<int>(kHarnesses.size()) - 1, usage).y);
+            CHECK(tap_target(view, area, back.x + back.w / 2, back.y + back.h / 2) == entries);
+        }
+    }
+    Nav nav;
+    nav.set_agent_entries(10);
+    open_from_home(nav, state, Page::Settings);
+    CHECK(nav.tap(kAgentsItem, state, kSettingItems) == Action::None && nav.view(state).agents);
+    CHECK(nav.tap(3, state, kSettingItems) == Action::ChangeAgent && nav.view(state).agent_item == 3);
+    CHECK(nav.tap(-1, state, kSettingItems) == Action::None && nav.tap(10, state, kSettingItems) == Action::None);
+    CHECK(nav.tap(9, state, kSettingItems) == Action::None && !nav.view(state).agents);
+}
+
+// The screen draws in both orientations, black and white; a refused third adds the warning.
+void the_agents_screen_draws_and_warns()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        View view{Page::Settings};
+        view.agents = true;
+        view.agent_item = 2;
+        Image plain(w, h);
+        render(plain.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        plain.save(std::string("agents-") + std::to_string(w));
+        device.agents_refused = true;
+        Image warned(w, h);
+        render(warned.canvas, state, view, Transport::Usb, kNow, Power{}, device);
+        warned.save(std::string("agents-warned-") + std::to_string(w));
+        CHECK(plain.only_black_and_white() && warned.only_black_and_white());
+        CHECK(plain.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 5000);
+        CHECK(warned.buffer != plain.buffer);
+    }
+}
+
+// The blocks pair the chosen in list order, the N-th harness with the N-th usage agent; a group with
+// fewer leaves its part empty; nothing chosen still gives one block (HUD-081).
+void the_agent_blocks_pair_the_chosen_in_order()
+{
+    const auto slots = [](const AgentChoice &choice) {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const AgentSlot &slot : agent_slots(choice)) out.emplace_back(slot.harness, slot.usage);
+        return out;
+    };
+    using Pairs = std::vector<std::pair<std::string, std::string>>;
+    AgentChoice choice;
+    CHECK((slots(choice) == Pairs{{"claude", "claude"}, {"codex", "codex"}}));
+    toggle_agent(choice, 1);  // codex off
+    toggle_agent(choice, 2);  // opencode on
+    toggle_agent(choice, static_cast<int>(kHarnesses.size()) + 1);  // codex's usage off
+    CHECK((slots(choice) == Pairs{{"claude", "claude"}, {"opencode", ""}}));
+    toggle_agent(choice, 0);
+    CHECK((slots(choice) == Pairs{{"opencode", "claude"}}));
+    toggle_agent(choice, 2);
+    toggle_agent(choice, static_cast<int>(kHarnesses.size()));
+    CHECK((slots(choice) == Pairs{{"", ""}}));
+}
+
+// The pages list only the chosen harnesses' sessions, in the snapshot's order (a harness the
+// protocol does not name counts as "other"), and the chosen usage in the choice's order; a wait of
+// any harness still takes the screen over (HUD-081).
+void the_pages_show_only_the_chosen()
+{
+    const Snapshot snapshot = fixture("sessions-and-quota.json");  // claude, codex, goose, other
+    AgentChoice choice;
+    CHECK(shows_harness(choice, "claude") && !shows_harness(choice, "goose") && !shows_harness(choice, "zed"));
+    toggle_agent(choice, 0);  // claude off
+    toggle_agent(choice, 4);  // goose on
+    toggle_agent(choice, static_cast<int>(kHarnesses.size()));  // claude's usage off
+    const Snapshot shown = shown_snapshot(snapshot, choice);
+    CHECK(shown.sessions.size() == 2);
+    if (shown.sessions.size() == 2) CHECK(shown.sessions[0].harness == "codex" && shown.sessions[1].harness == "goose");
+    CHECK(shown.usage.size() == 1 && shown.usage[0].agent == "codex");
+    CHECK(shown.rev == snapshot.rev && shown.more == snapshot.more && shown.now == snapshot.now);
+    AgentChoice others;
+    toggle_agent(others, 1);
+    toggle_agent(others, 6);  // other on
+    CHECK(shows_harness(others, "zed") && shows_harness(others, "other"));
+    // The usage in the choice's order, not the snapshot's: codex's first when it comes first.
+    AgentChoice reversed;
+    toggle_agent(reversed, static_cast<int>(kHarnesses.size()));
+    learn_usage(reversed, usage_of({"gemini"}));
+    toggle_agent(reversed, static_cast<int>(kHarnesses.size()) + 2);
+    Snapshot three = snapshot;
+    Quota gemini;
+    gemini.agent = "gemini";
+    three.usage.insert(three.usage.begin(), gemini);
+    const Snapshot ordered = shown_snapshot(three, reversed);
+    CHECK(ordered.usage.size() == 2);
+    if (ordered.usage.size() == 2) CHECK(ordered.usage[0].agent == "codex" && ordered.usage[1].agent == "gemini");
+    // The takeover reads the whole snapshot: Claude's wait, with Claude not chosen.
+    HudState state;
+    state.on_snapshot(snapshot, kNow);
+    View view{Page::Dashboard, true};
+    CHECK(screen_for(state, view) == Screen::NeedsYou);
+}
+
+// One agent block takes both blocks' room, in either orientation, and keeps clear of the clock and
+// weather (HUD-081).
+void one_agent_block_takes_both_blocks_room()
+{
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const Rect area{0, 0, frame_width(orientation), frame_height(orientation)};
+        const DashboardLayout two = dashboard_layout(area, 2);
+        const DashboardLayout one = dashboard_layout(area, 1);
+        CHECK(one.second.w == 0 && one.second.h == 0);
+        CHECK(one.first.x == two.first.x && one.first.y == two.first.y);
+        CHECK(one.first.x + one.first.w == two.second.x + two.second.w);
+        CHECK(one.first.y + one.first.h == two.second.y + two.second.h);
+        CHECK(one.clock.x == two.clock.x && one.clock.y == two.clock.y && one.weather.w == two.weather.w);
+    }
+}
+
+// The Dashboard, Agent's second view and Usage draw the chosen: Codex's and Goose's events with
+// Claude's usage; and one block when one is chosen (HUD-081).
+void the_pages_draw_the_chosen_agents()
+{
+    HudState state;
+    state.on_snapshot(fixture("sessions-and-quota.json"), kNow);
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        Device device;
+        toggle_agent(device.agents, 0);  // claude's events off
+        toggle_agent(device.agents, 4);  // goose's on
+        toggle_agent(device.agents, static_cast<int>(kHarnesses.size()) + 1);  // codex's usage off
+        Device single = device;
+        toggle_agent(single.agents, 4);
+        Image two(w, h);
+        Image one(w, h);
+        render(two.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, device);
+        render(one.canvas, state, View{Page::Dashboard}, Transport::Usb, kNow, Power{}, single);
+        two.save(std::string("dashboard-chosen-") + std::to_string(w));
+        one.save(std::string("dashboard-one-") + std::to_string(w));
+        CHECK(two.buffer != one.buffer);
+        // One block: no divider between agent blocks across the top half (landscape) or between
+        // the two agent rows (portrait).
+        const DashboardLayout l = dashboard_layout(Rect{0, 0, w, h}, 2);
+        if (w > h) {
+            const int x = (l.first.x + l.first.w + l.second.x) / 2;
+            CHECK(two.black(x, l.first.y + 20, 1, l.first.h - 40) > 0);
+            CHECK(one.black(x - 1, l.first.y + 20, 3, l.first.h - 40) < l.first.h / 2);
+        }
+        Device halves = device;
+        halves.prefs = change_both(halves.prefs, Page::Agent);
+        Image agent(w, h);
+        render(agent.canvas, state, View{Page::Agent}, Transport::Usb, kNow, Power{}, halves);
+        agent.save(std::string("agent-chosen-") + std::to_string(w));
+        CHECK(agent.black(0, kStatusBarHeight, w, h - kStatusBarHeight) > 1000);
+    }
+}
+
 // Settings ends with DEBUG only in a debug build.
 void settings_offers_debug_last_only_in_a_debug_build()
 {
@@ -6168,7 +6486,7 @@ void the_debug_button_and_screen_take_taps_where_drawn()
         screen.debug_screen = true;
         screen.switch_item = kSaveSwitch;
         CHECK(screen_for(state, screen) == Screen::Switches);
-        for (int i = 0; i < kSettingRows; ++i) {
+        for (int i = 0; i < kSwitchBack; ++i) {
             const Rect row = settings_row(area, i);
             CHECK(tap_target(screen, area, row.x + 4, row.y + row.h / 2) == i);
         }
@@ -7141,6 +7459,17 @@ int main(int argc, char **argv)
         {"the_forecast_is_asked_for_on_a_schedule", the_forecast_is_asked_for_on_a_schedule},
         {"a_refresh_asks_for_the_forecast", a_refresh_asks_for_the_forecast},
         {"the_weather_page_says_what_it_knows", the_weather_page_says_what_it_knows},
+        {"the_agent_choice_starts_as_before_and_keeps_two_at_most", the_agent_choice_starts_as_before_and_keeps_two_at_most},
+        {"the_usage_list_learns_new_agents", the_usage_list_learns_new_agents},
+        {"the_agent_choice_is_kept", the_agent_choice_is_kept},
+        {"the_agents_screen_lists_both_groups_and_back", the_agents_screen_lists_both_groups_and_back},
+        {"agents_on_settings_opens_the_screen_and_back_returns", agents_on_settings_opens_the_screen_and_back_returns},
+        {"the_agents_screen_takes_taps_where_drawn", the_agents_screen_takes_taps_where_drawn},
+        {"the_agents_screen_draws_and_warns", the_agents_screen_draws_and_warns},
+        {"the_agent_blocks_pair_the_chosen_in_order", the_agent_blocks_pair_the_chosen_in_order},
+        {"the_pages_show_only_the_chosen", the_pages_show_only_the_chosen},
+        {"one_agent_block_takes_both_blocks_room", one_agent_block_takes_both_blocks_room},
+        {"the_pages_draw_the_chosen_agents", the_pages_draw_the_chosen_agents},
         {"the_full_forecast_reply_is_read_field_by_field", the_full_forecast_reply_is_read_field_by_field},
         {"precipitation_says_its_kind_sum_and_chance", precipitation_says_its_kind_sum_and_chance},
         {"a_line_breaks_between_its_parts", a_line_breaks_between_its_parts},

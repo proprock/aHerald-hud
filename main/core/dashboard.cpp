@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 
+#include "agents.h"
 #include "blocks.h"
 #include "clock.h"
 #include "draw.h"
@@ -131,22 +132,30 @@ void agent_lines(Canvas &canvas, const Rect &block, std::string_view harness, co
 
 }  // namespace
 
-DashboardLayout dashboard_layout(const Rect &area)
+DashboardLayout dashboard_layout(const Rect &area, int agents)
 {
     const Rect body{area.x, area.y + kStatusBarHeight, area.w, area.h - kStatusBarHeight};
     const int half = (body.w - kGap) / 2;
+    DashboardLayout l;
     if (body.w >= body.h) {
         const int top = (body.h - kGap) / 2;
         const int y = body.y + top + kGap;
-        return {Rect{body.x, body.y, half, top}, Rect{body.x + half + kGap, body.y, body.w - half - kGap, top},
-                Rect{body.x, y, half, body.y + body.h - y},
-                Rect{body.x + half + kGap, y, body.w - half - kGap, body.y + body.h - y}};
+        l = {Rect{body.x, body.y, half, top}, Rect{body.x + half + kGap, body.y, body.w - half - kGap, top},
+             Rect{body.x, y, half, body.y + body.h - y},
+             Rect{body.x + half + kGap, y, body.w - half - kGap, body.y + body.h - y}};
+    } else {
+        const int row = (body.h - 2 * kGap) / 3;
+        const int y = body.y + 2 * (row + kGap);
+        l = {Rect{body.x, body.y, body.w, row}, Rect{body.x, body.y + row + kGap, body.w, row},
+             Rect{body.x, y, half, body.y + body.h - y},
+             Rect{body.x + half + kGap, y, body.w - half - kGap, body.y + body.h - y}};
     }
-    const int row = (body.h - 2 * kGap) / 3;
-    const int y = body.y + 2 * (row + kGap);
-    return {Rect{body.x, body.y, body.w, row}, Rect{body.x, body.y + row + kGap, body.w, row},
-            Rect{body.x, y, half, body.y + body.h - y},
-            Rect{body.x + half + kGap, y, body.w - half - kGap, body.y + body.h - y}};
+    // One agent block takes both blocks' room (HUD-081).
+    if (agents < 2) {
+        l.first = Rect{l.first.x, l.first.y, l.second.x + l.second.w - l.first.x, l.second.y + l.second.h - l.first.y};
+        l.second = Rect{};
+    }
+    return l;
 }
 
 Rect block_mascot(const Rect &block, std::string_view harness)
@@ -165,17 +174,32 @@ Rect block_bars(const Rect &block)
 void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, const Device &device,
                     int64_t local_ms)
 {
-    const DashboardLayout l = dashboard_layout(area);
-    const Snapshot &snapshot = *state.snapshot();
+    const std::vector<AgentSlot> slots = agent_slots(device.agents);
+    const DashboardLayout l = dashboard_layout(area, static_cast<int>(std::min<size_t>(slots.size(), 2)));
+    const Snapshot snapshot = shown_snapshot(*state.snapshot(), device.agents);
     const int64_t now = state.host_now(local_ms);
     const bool lines = device.prefs.view(Page::Dashboard, stand_of(area)) == 1;
     const QuotaStyle style = dashboard_quota_style(device.prefs.view(Page::Quota, stand_of(area)));
-    for (const auto &[block, harness] : {std::pair{l.claude, "claude"}, std::pair{l.codex, "codex"}}) {
-        const Session *session = first_session(snapshot, harness);
-        const Quota *quota = quota_of(snapshot, harness);
+    // Block N the N-th chosen harness's session with the N-th chosen usage (HUD-081); a block of
+    // usage alone is named after its agent, and one with neither says where to choose.
+    for (size_t i = 0; i < slots.size() && i < 2; ++i) {
+        const AgentSlot &slot = slots[i];
+        const Rect &block = i == 0 ? l.first : l.second;
+        if (slot.harness.empty() && slot.usage.empty()) {
+            paragraph(canvas, block, block.y + block.h / 2 - kFontHeight * 3, "CHOOSE AGENTS IN SETTINGS", 3);
+            continue;
+        }
+        const std::string harness = slot.harness.empty() ? slot.usage : slot.harness;
+        const Session *session = slot.harness.empty() ? nullptr : first_session(snapshot, slot.harness);
+        const Quota *quota = slot.usage.empty() ? nullptr : quota_of(snapshot, slot.usage);
         if (lines) agent_lines(canvas, block, harness, session, quota, snapshot.show_remaining, now, style);
         else agent_block(canvas, block, harness, session, quota, snapshot.show_remaining, now, device.prefs.mascots,
                          style);
+        // Another agent's usage under this harness's events says whose it is.
+        if (quota != nullptr && !slot.harness.empty() && slot.usage != slot.harness && !lines) {
+            const Rect bars = block_bars(block);
+            text(canvas, bars.x, bars.y - kFontHeight * 2 - 6, upper(ascii_fold(slot.usage, 12)) + " USAGE", 2);
+        }
     }
     time_face(canvas, l.clock, wall_time(state, device.clock, device.utc_offset, local_ms),
               device.prefs.view(Page::Clock, stand_of(area)));
@@ -189,12 +213,14 @@ void draw_dashboard(Canvas &canvas, const Rect &area, const HudState &state, con
         const int x = left.x + left.w + kGap / 2;
         canvas.draw_line(x, left.y + kInset, x, left.y + left.h - kInset);
     };
-    if (l.codex.x > l.claude.x) {
-        down(l.claude);
-        across(Rect{area.x, l.claude.y, area.w, l.claude.h});
+    if (l.second.w == 0) {
+        across(Rect{area.x, l.first.y, area.w, l.first.h});
+    } else if (l.second.x > l.first.x) {
+        down(l.first);
+        across(Rect{area.x, l.first.y, area.w, l.first.h});
     } else {
-        across(l.claude);
-        across(l.codex);
+        across(l.first);
+        across(l.second);
     }
     down(l.clock);
 }

@@ -379,7 +379,7 @@ void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
 // the state and how long, its name and folder, and how many others wait; the second view halves the
 // page between Claude's and Codex's first sessions, without the agents' names (HUD-016, HUD-030).
 void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &snapshot, int64_t now,
-           bool mascots, int view)
+           bool mascots, int view, const std::vector<std::string> &harnesses)
 {
     if (snapshot.sessions.empty()) {
         centered(canvas, body, body.y + body.h / 2 - 20, "NO SESSIONS", 5);
@@ -390,10 +390,16 @@ void agent(Canvas &canvas, const Rect &area, const Rect &body, const Snapshot &s
         return;
     }
     if (view == 1) {
+        // The chosen harnesses' first sessions in list order, one taking the page (HUD-081).
+        if (harnesses.size() < 2) {
+            const std::string harness = harnesses.empty() ? std::string() : harnesses.front();
+            agent_half_card(canvas, body, harness, first_session(snapshot, harness), now, mascots);
+            return;
+        }
         const Rect first = agent_half(area, 0);
         const Rect second = agent_half(area, 1);
-        agent_half_card(canvas, first, "claude", first_session(snapshot, "claude"), now, mascots);
-        agent_half_card(canvas, second, "codex", first_session(snapshot, "codex"), now, mascots);
+        agent_half_card(canvas, first, harnesses[0], first_session(snapshot, harnesses[0]), now, mascots);
+        agent_half_card(canvas, second, harnesses[1], first_session(snapshot, harnesses[1]), now, mascots);
         if (second.x > first.x) {
             const int x = (first.x + first.w + second.x) / 2;
             canvas.draw_line(x, first.y + kMargin, x, first.y + first.h - kMargin);
@@ -531,40 +537,54 @@ const char *problem_line(const HudState &state)
 // Settings after pocketplay's settings screen (HUD-036), below the status bar and without a title:
 // a framed row each, the name at the left and the value at the right, the selected item dark; what
 // is wrong below the items. The lines about the links moved to About (HUD-048).
+// A framed button with its label centred, dark when `line` is selected ("> ").
+void setting_button(Canvas &canvas, const Rect &button, const std::string &line)
+{
+    const bool selected = line.rfind("> ", 0) == 0;
+    const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+    const std::string label = line.substr(2);
+    fill(canvas, button, GrayLevel::Black);
+    if (!selected) fill(canvas, Rect{button.x + 2, button.y + 2, button.w - 4, button.h - 4}, GrayLevel::White);
+    const int scale = fit(label, 3, button.w - 24);
+    text(canvas, button.x + (button.w - text_width(label, scale)) / 2, button.y + (button.h - kFontHeight * scale) / 2,
+         label, scale, ink);
+}
+
+// A framed row, "NAME: VALUE" as the name at the left and the value at the right, dark when
+// selected ("> ").
+void setting_row(Canvas &canvas, const Rect &row, const std::string &entry)
+{
+    const bool selected = entry.rfind("> ", 0) == 0;
+    const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
+    const std::string line = entry.substr(2);
+    const size_t colon = line.find(": ");
+    const std::string name = line.substr(0, colon);
+    const std::string value = colon == std::string::npos ? "" : line.substr(colon + 2);
+    fill(canvas, row, GrayLevel::Black);
+    if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
+    const int name_scale = fit(name, 3, row.w * 2 / 3);
+    text(canvas, row.x + 12, row.y + (row.h - kFontHeight * name_scale) / 2, name, name_scale, ink);
+    const int room = row.w - 36 - text_width(name, name_scale);
+    const int value_scale = std::max(fit(value, 3, room), 2);
+    const std::string shown = value.substr(0, static_cast<size_t>(chars_in(room, value_scale)));
+    text(canvas, row.x + row.w - 12 - text_width(shown, value_scale), row.y + (row.h - kFontHeight * value_scale) / 2,
+         shown, value_scale, ink);
+}
+
 void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
-                   const std::vector<std::string> &lines, bool problems = true)
+                   const std::vector<std::string> &lines, bool problems = true, int rows = kSettingRows)
 {
     int bottom = area.y + kStatusBarHeight;
     // SLEEP and POWER OFF, DEBUG in a debug build (HUD-065); BACK alone on the DEBUG screen.
-    const int buttons = std::max(1, static_cast<int>(lines.size()) - kSettingRows);
+    const int buttons = std::max(1, static_cast<int>(lines.size()) - rows);
     for (size_t i = 0; i < lines.size(); ++i) {
-        const bool selected = lines[i].rfind("> ", 0) == 0;
-        const GrayLevel ink = selected ? GrayLevel::White : GrayLevel::Black;
-        if (static_cast<int>(i) >= kSettingRows) {
+        if (static_cast<int>(i) >= rows) {
             // SLEEP and POWER OFF (HUD-049): a framed button each, the label centred.
-            const Rect button = settings_button(area, static_cast<int>(i) - kSettingRows, buttons);
-            const std::string label = lines[i].substr(2);
-            fill(canvas, button, GrayLevel::Black);
-            if (!selected) fill(canvas, Rect{button.x + 2, button.y + 2, button.w - 4, button.h - 4}, GrayLevel::White);
-            const int scale = fit(label, 3, button.w - 24);
-            text(canvas, button.x + (button.w - text_width(label, scale)) / 2,
-                 button.y + (button.h - kFontHeight * scale) / 2, label, scale, ink);
+            setting_button(canvas, settings_button(area, static_cast<int>(i) - rows, buttons), lines[i]);
             continue;
         }
         const Rect row = settings_row(area, static_cast<int>(i));
-        const std::string line = lines[i].substr(2);
-        const size_t colon = line.find(": ");
-        const std::string name = line.substr(0, colon);
-        const std::string value = colon == std::string::npos ? "" : line.substr(colon + 2);
-        fill(canvas, row, GrayLevel::Black);
-        if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
-        const int name_scale = fit(name, 3, row.w * 2 / 3);
-        text(canvas, row.x + 12, row.y + (row.h - kFontHeight * name_scale) / 2, name, name_scale, ink);
-        const int room = row.w - 36 - text_width(name, name_scale);
-        const int value_scale = std::max(fit(value, 3, room), 2);
-        const std::string shown = value.substr(0, static_cast<size_t>(chars_in(room, value_scale)));
-        text(canvas, row.x + row.w - 12 - text_width(shown, value_scale),
-             row.y + (row.h - kFontHeight * value_scale) / 2, shown, value_scale, ink);
+        setting_row(canvas, row, lines[i]);
         bottom = row.y + row.h;
     }
     const std::string problem = problems ? problem_line(state) : std::string();
@@ -575,6 +595,23 @@ void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
         canvas.draw_rect(box.x, y, box.w, end - y + 4);
         canvas.draw_rect(box.x + 1, y + 1, box.w - 2, end - y + 2);
     }
+}
+
+// The AGENTS screen (HUD-080): EVENTS over the harnesses' rows and USAGE over the usage agents'
+// rows, BACK below; after a refused third, the warning above BACK.
+void agents_page(Canvas &canvas, const Rect &area, const std::vector<std::string> &lines, bool refused)
+{
+    const int harnesses = static_cast<int>(kHarnesses.size());
+    const int usage = static_cast<int>(lines.size()) - 1 - harnesses;
+    for (const int first : {0, harnesses}) {
+        const Rect row = agent_row(area, first, usage);
+        text(canvas, row.x + 4, row.y - kFontHeight * 3 - 8, first == 0 ? "EVENTS" : "USAGE", 3);
+    }
+    for (int i = 0; i + 1 < static_cast<int>(lines.size()); ++i)
+        setting_row(canvas, agent_row(area, i, usage), lines[static_cast<size_t>(i)]);
+    const Rect back = settings_button(area, 0, 1);
+    setting_button(canvas, back, lines.back());
+    if (refused) centered(canvas, area, back.y - kFontHeight * 2 - 12, "2 AT MOST: TURN ONE OFF FIRST", 2);
 }
 
 }  // namespace
@@ -634,6 +671,27 @@ Rect settings_button(const Rect &area, int i, int count)
     const int h = settings_row(area, 0).h;
     const int w = (area.w - (count + 1) * kMargin) / count;
     return Rect{area.x + kMargin + i * (w + kMargin), area.y + area.h - kMargin - h, w, h};
+}
+
+Rect agent_row(const Rect &area, int entry, int usage)
+{
+    const int harnesses = static_cast<int>(kHarnesses.size());
+    const bool wide = area.w > area.h;
+    const int heading = kFontHeight * 3 + 14;
+    const int top = area.y + kStatusBarHeight + 12;
+    // Above BACK: room for the warning.
+    const int limit = settings_button(area, 0, 1).y - kFontHeight * 2 - 20;
+    const int rows = wide ? std::max(harnesses, usage) : harnesses + usage;
+    const int headings = wide ? 1 : 2;
+    const int pitch = std::min(kFontHeight * 3 + 26, (limit - top - headings * heading) / std::max(rows, 1));
+    const bool second = entry >= harnesses;
+    const int index = second ? entry - harnesses : entry;
+    if (wide) {
+        const int w = (area.w - 3 * kMargin) / 2;
+        return Rect{area.x + kMargin + (second ? w + kMargin : 0), top + heading + index * pitch, w, pitch - 6};
+    }
+    const int y = top + heading + (second ? harnesses * pitch + heading : 0) + index * pitch;
+    return Rect{area.x + kMargin, y, area.w - 2 * kMargin, pitch - 6};
 }
 
 Rect wifi_row(const Rect &area, int i)
@@ -718,8 +776,16 @@ int keyboard_target(const Keyboard &keyboard, const Rect &area, int x, int y)
 int tap_target(const View &view, const Rect &area, int x, int y)
 {
     if (view.page == Page::Home && !view.takeover) return home_tile_at(area, x, y);
+    if (view.page == Page::Settings && view.agents && !view.takeover) {
+        const int back = view.agent_entries - 1;
+        const int usage = back - static_cast<int>(kHarnesses.size());
+        for (int i = 0; i < back; ++i) {
+            if (contains(agent_row(area, i, usage), x, y)) return i;
+        }
+        return contains(settings_button(area, 0, 1), x, y) ? back : -1;
+    }
     if (view.page == Page::Settings && view.wifi == WifiStep::Off && !view.city && !view.takeover) {
-        for (int i = 0; i < kSettingRows; ++i) {
+        for (int i = 0; i < (view.debug_screen ? kSwitchBack : kSettingRows); ++i) {
             if (contains(settings_row(area, i), x, y)) return i;
         }
         // A button takes taps within its border (HUD-070). The DEBUG screen has BACK alone; a debug
@@ -791,8 +857,11 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport, 
                               weather_word(device.weather.weather->code);
     const Snapshot *snapshot = state.snapshot();
     if (snapshot == nullptr) return hints;
-    if (!snapshot->sessions.empty()) {
-        const Session &first = snapshot->sessions.front();
+    // Agent's and Usage's hints follow the agents chosen; the counts are of every session, as the
+    // Sessions page lists them all (the owner, 2026-12-10, HUD-081).
+    const Snapshot shown = shown_snapshot(*snapshot, device.agents);
+    if (!shown.sessions.empty()) {
+        const Session &first = shown.sessions.front();
         hint(Page::Agent) = upper(ascii_fold(first.harness, 8)) + " " + state_word(first.state);
     }
     const size_t total = snapshot->sessions.size() + snapshot->more;
@@ -800,8 +869,8 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport, 
     const auto waiting = std::count_if(snapshot->sessions.begin(), snapshot->sessions.end(),
                                        [](const Session &s) { return s.state == State::NeedsYou; });
     hint(Page::Sessions) = std::to_string(waiting) + " WAITS";
-    if (!snapshot->usage.empty()) {
-        const Quota &q = snapshot->usage.front();
+    if (!shown.usage.empty()) {
+        const Quota &q = shown.usage.front();
         std::string text = upper(ascii_fold(q.agent, 8)) + " ";
         const Window &window = q.five_hour.present ? q.five_hour : q.seven_day;
         if (window.present) {
@@ -1380,6 +1449,7 @@ Screen screen_for(const HudState &state, const View &view)
     if (view.page == Page::Settings) {
         if (view.city) return Screen::City;
         if (view.debug_screen) return Screen::Switches;
+        if (view.agents) return Screen::Agents;
         return view.wifi != WifiStep::Off ? Screen::Wifi : Screen::Settings;
     }
     // About says what is wrong, so it shows over every problem too (HUD-023).
@@ -1440,17 +1510,20 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
     case Screen::NeedsYou:
         needs_you(canvas, body, *state.snapshot(), now, device.prefs.mascots);
         break;
+    case Screen::Agents:
+        agents_page(canvas, area, agent_lines(device.agents, view.agent_item), device.agents_refused);
+        break;
     case Screen::Switches:
 #if AHUD_SWITCHES
-        settings_page(canvas, area, state, switch_lines(device.switches, view.switch_item), false);
+        settings_page(canvas, area, state, switch_lines(device.switches, view.switch_item), false, kSwitchBack);
 #endif
         break;
     case Screen::Settings:
         settings_page(canvas, area, state, settings_lines(device, view.setting, view.armed, view.unplug));
         break;
     case Screen::Agent:
-        agent(canvas, area, body, *state.snapshot(), now, device.prefs.mascots,
-              device.prefs.view(Page::Agent, stand_of(area)));
+        agent(canvas, area, body, shown_snapshot(*state.snapshot(), device.agents), now, device.prefs.mascots,
+              device.prefs.view(Page::Agent, stand_of(area)), chosen_events(device.agents));
         break;
     case Screen::Dashboard:
         draw_dashboard(canvas, area, state, device, local_ms);
@@ -1460,7 +1533,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
                  device.prefs.mascots && device.prefs.view(Page::Sessions, stand_of(area)) == 1);
         break;
     case Screen::Quota:
-        quota(canvas, body, *state.snapshot(), state.burn(), now, device.prefs.mascots,
+        quota(canvas, body, shown_snapshot(*state.snapshot(), device.agents), state.burn(), now, device.prefs.mascots,
               device.prefs.view(Page::Quota, stand_of(area)));
         break;
     case Screen::Debug: {

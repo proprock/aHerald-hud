@@ -13,15 +13,17 @@
 
 namespace hud {
 
+// The agent blocks are the chosen agents' (agents.h, HUD-081), in order; `second` is empty when
+// there is one block, which then takes both blocks' room.
 struct DashboardLayout {
-    Rect claude;
-    Rect codex;
+    Rect first;
+    Rect second;
     Rect clock;
     Rect weather;
 };
 
-// The four blocks in `area` (the whole page, status bar included).
-DashboardLayout dashboard_layout(const Rect &area);
+// The blocks in `area` (the whole page, status bar included) for `agents` agent blocks (1 or 2).
+DashboardLayout dashboard_layout(const Rect &area, int agents = 2);
 
 // Where an agent's block draws its mascot (top right) and its quota bars (at the bottom).
 Rect block_mascot(const Rect &block, std::string_view harness);

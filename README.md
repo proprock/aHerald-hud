@@ -27,8 +27,12 @@ run a command. The wire format is aHerald's
   levels (`assets/mascots/`). They appear with a full greyscale refresh, about 2–3 s with a flash;
   text changing beside them gets a partial refresh, which drives only the changed pixels, so the
   greys stay. A change that touches a mascot, a turn or OK redraws the page in full.
-- **Dashboard**: four blocks, Claude, Codex, Clock and Weather (two by two in landscape; in portrait
-  a row per agent over Clock beside Weather). An agent's block has its mascot at the right, the
+- **Dashboard**: four blocks, two agents, Clock and Weather (two by two in landscape; in portrait
+  a row per agent over Clock beside Weather). The agents are those chosen on Settings' AGENTS screen,
+  Claude and Codex by default: block N shows the N-th chosen harness's session with the N-th chosen
+  usage (`CLAUDE USAGE` over the bars when it is another agent's); with one chosen in each group one
+  block takes both blocks' room. Agent and Usage follow the same choice; Sessions lists every
+  session, and a wait of any harness still beeps and takes the screen over. An agent's block has its mascot at the right, the
   state and how long, the session name and the folder left of it, and its quota bars at the bottom,
   or `NO SESSION`. The second view writes each agent as lines: the agent, name and state (a long name
   is cut between them, never written smaller than the small text); the folder; then the quota. In both views the quota follows the Usage page's view: its bars; with the pace or
@@ -88,7 +92,11 @@ run a command. The wire format is aHerald's
   [docs/privacy.md](docs/privacy.md). Weather data by Open-Meteo.com, place names by GeoNames, both
   CC BY 4.0.
 - **Settings**: opened from its tile on Home, even while the HUD waits for data, the token was
-  refused or aHerald needs newer firmware, and says which of those it is. Six items and two buttons: the mascots on
+  refused or aHerald needs newer firmware, and says which of those it is. Seven items and two buttons: AGENTS
+  (the harnesses whose sessions and the agents whose usage the pages show, on a screen of two
+  groups, EVENTS and USAGE, side by side in landscape; at most two on in each, a third refused with
+  a warning; Claude and Codex in both by default; USAGE lists Claude and Codex and each further
+  agent aHerald's usage brings); the mascots on
   the pages, on by default; the wait sound, which OK steps round OFF, LOW, MID, HIGH, HIGH by
   default (OFF keeps the Needs-you page, only without the beep), each step playing its beep; the click
   sound, off by default (on: a soft, short tick for each press of UP, DOWN or OK and each tap or

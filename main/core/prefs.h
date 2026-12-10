@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "about.h"
+#include "agents.h"
 #include "debug.h"
 #include "hud_state.h"
 #include "clock.h"
@@ -49,19 +50,22 @@ Prefs change_view(Prefs prefs, Page page, Stand stand);
 uint32_t encode_views(const Prefs &prefs, Stand stand);
 void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional<uint32_t> portrait);
 
-// Items on Settings, in the owner's order (2026-12-04, HUD-042): the mascots, the wait sound with
-// its volume (HUD-047), the click sound, eco charge (HUD-045), the city, Wi-Fi.
+// Items on Settings, in the owner's order (2026-12-04, HUD-042; AGENTS first, 2026-12-10, HUD-080):
+// the agents shown, the mascots, the wait sound with its volume (HUD-047), the click sound, eco
+// charge (HUD-045), the city, Wi-Fi.
 // The items UP and DOWN step through: the rows, then the SLEEP and POWER OFF buttons (HUD-049).
-constexpr int kSettingItems = 8;
-constexpr int kSettingRows = 6;
-constexpr int kSleepItem = 6;     // deep sleep until a button or the cable, on a second press
-constexpr int kPowerOffItem = 7;  // the board switches its power off, on a second press
-constexpr int kSoundItem = 1;  // steps the wait sound OFF, LOW, MID, HIGH (HUD-047)
-constexpr int kClickItem = 2;
-constexpr int kEcoItem = 3;  // eco charge on or off (HUD-045)
+constexpr int kSettingItems = 9;
+constexpr int kSettingRows = 7;
+constexpr int kSleepItem = 7;     // deep sleep until a button or the cable, on a second press
+constexpr int kPowerOffItem = 8;  // the board switches its power off, on a second press
+constexpr int kAgentsItem = 0;    // opens the AGENTS screen (HUD-080)
+constexpr int kMascotsItem = 1;
+constexpr int kSoundItem = 2;  // steps the wait sound OFF, LOW, MID, HIGH (HUD-047)
+constexpr int kClickItem = 3;
+constexpr int kEcoItem = 4;  // eco charge on or off (HUD-045)
 // The Settings item that opens the city picker (HUD-014).
-constexpr int kCityItem = 4;
-constexpr int kWifiItem = 5;  // opens the Wi-Fi screen (HUD-035)
+constexpr int kCityItem = 5;
+constexpr int kWifiItem = 6;  // opens the Wi-Fi screen (HUD-035)
 
 // The DEBUG screen (HUD-065) is compiled into a debug build (AHUD_DEBUG_LOG=1) and the host tests,
 // which do not set it; a release build (AHUD_DEBUG_LOG=0) leaves it out, as it leaves out the debug
@@ -73,7 +77,7 @@ constexpr int kWifiItem = 5;  // opens the Wi-Fi screen (HUD-035)
 #endif
 
 // In a debug build Settings has a third button, DEBUG, the last item (HUD-065).
-constexpr int kDebugItem = 8;
+constexpr int kDebugItem = 9;
 
 // The DEBUG screen's WI-FI SAVE (HUD-065): the radio's power save as HUD-043 sets it, every beacon,
 // or none.
@@ -89,7 +93,7 @@ struct Switches {
     bool imu = true;                 // the accelerometer, and so turns
     bool minute = true;              // the redraw each minute for the status bar's time
 };
-// Its rows, drawn as Settings' rows, then BACK as a button below them.
+// Its rows, drawn as Settings' rows (kSwitchBack of them), then BACK as a button below them.
 constexpr int kPollsSwitch = 0;
 constexpr int kWeatherSwitch = 1;
 constexpr int kWifiSwitch = 2;
@@ -98,7 +102,6 @@ constexpr int kImuSwitch = 4;
 constexpr int kMinuteSwitch = 5;
 constexpr int kSwitchBack = 6;
 constexpr int kSwitchEntries = 7;
-static_assert(kSwitchBack == kSettingRows, "the switches take Settings' rows");
 
 #if AHUD_SWITCHES
 // `switches` with switch `item` changed; any other item leaves them as they are.
@@ -137,6 +140,8 @@ struct Device {
     bool off = false;               // the device is switching off: the status bar says so (HUD-049)
     bool debug_menu = false;        // a debug build: Settings offers DEBUG (HUD-065)
     Switches switches;              // the DEBUG screen's switches
+    AgentChoice agents;             // the agents shown (HUD-080)
+    bool agents_refused = false;    // a third was turned on: the AGENTS screen warns
 };
 
 // The lines of Settings below its title and any problem: the items, the one selected marked with

@@ -46,6 +46,10 @@ esp_err_t utc_offset_save(int minutes);
 std::optional<hud::Page> page_load();
 esp_err_t page_save(hud::Page page);
 
+// The agents shown (HUD-080); the default when none was kept.
+hud::AgentChoice agents_load();
+esp_err_t agents_save(const hud::AgentChoice &choice);
+
 // The city chosen for the weather (HUD-014); none when none was chosen or it was cleared.
 std::optional<hud::City> city_load();
 esp_err_t city_save(const hud::City &city);
