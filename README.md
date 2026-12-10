@@ -99,7 +99,9 @@ run a command. The wire format is aHerald's
   stopped and started again), WI-FI SAVE (AUTO, MIN every beacon, NONE the radio awake), IMU (the
   accelerometer, so no turns) and MINUTE (the redraw each minute for the status bar's time); OK or a
   tap changes one, BACK or OK held returns. They are not kept: a start turns them all on, and each
-  change goes into the debug log.
+  change goes into the debug log. The status bar shows them on every page, right of the time
+  (HUD-076): six squares in this order, filled while on, an empty frame while off; WI-FI SAVE's
+  filled at AUTO, half filled at MIN, empty at NONE.
   Laid out after pocketplay's settings screen (HUD-036): a framed row each under the status bar, the
   name at the left and the value at the right, the selected item dark; a tap acts on the row it
   hits, a tap beside the rows does nothing; what is wrong shows below. The link and the token are on
@@ -144,7 +146,8 @@ run a command. The wire format is aHerald's
   way to `NO LINK` until the first Wi-Fi poll, which turns it to Wi-Fi even when nothing changed. Once nothing arrived for `stale_after` seconds no link is live:
   **STALE** and how long take the icon's place, the Settings tile says `NO LINK` and the Settings
   page names the last link. In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
-  every page; falling asleep, `SLEEPING SINCE HH:MM` instead (just `SLEEPING` without a clock). At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
+  every page; falling asleep, `SLEEPING SINCE HH:MM` instead (just `SLEEPING` without a clock). A debug build adds the DEBUG switches' six squares
+  before the battery (HUD-076, see Settings). At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
   be read), with a bolt while external power is in and the battery may charge, a plug while eco
   charge holds it off. Other screens: waiting for aHerald, token refused
   (provision again), and update firmware (aHerald speaks a newer protocol).

@@ -6,6 +6,12 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+### Added
+
+- A debug build marks its six DEBUG switches in the status bar, right of the time on every page:
+  a square each in the DEBUG screen's order, filled while on, empty while off, WI-FI SAVE half
+  filled at MIN (HUD-076). Release builds are unchanged.
+
 ### Changed
 
 - The debug log, with DEBUG in Settings and the current's spikes, is on in every build but an

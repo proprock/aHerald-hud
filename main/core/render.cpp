@@ -95,6 +95,26 @@ void battery_icon(Canvas &canvas, int x, int y, int percent)
     }
 }
 
+#if AHUD_SWITCHES
+// A debug build's switches (HUD-076): a square each, kMarkSize wide on a kMarkPitch, filled while
+// on, its left half while half, an empty frame while off.
+constexpr int kMarkSize = 12;  // about the time's digits (14 px)
+constexpr int kMarkPitch = 16;
+constexpr int kMarksWidth = kSwitchMarks * kMarkPitch - (kMarkPitch - kMarkSize);
+
+void switch_marks_row(Canvas &canvas, int x, int middle, const Switches &switches)
+{
+    const int y = middle - kMarkSize / 2;
+    for (const SwitchMark mark : switch_marks(switches)) {
+        canvas.draw_rect(x, y, kMarkSize, kMarkSize);
+        canvas.draw_rect(x + 1, y + 1, kMarkSize - 2, kMarkSize - 2);
+        if (mark == SwitchMark::On) fill(canvas, Rect{x, y, kMarkSize, kMarkSize}, GrayLevel::Black);
+        if (mark == SwitchMark::Half) fill(canvas, Rect{x, y, kMarkSize / 2, kMarkSize}, GrayLevel::Black);
+        x += kMarkPitch;
+    }
+}
+#endif
+
 void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transport transport,
                 int64_t local_ms, const Power &power, const Device &device)
 {
@@ -138,6 +158,14 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
         if (power.charging) bolt_icon(canvas, right, middle - 11);
         if (!power.charging) plug_icon(canvas, right, middle - 11);
     }
+
+    // A debug build's switches against the battery's side of the room between the ends (HUD-076).
+#if AHUD_SWITCHES
+    if (device.debug_menu) {
+        right -= 12 + kMarksWidth;
+        switch_marks_row(canvas, right, middle, device.switches);
+    }
+#endif
 
     // Middle: the time, HH:MM, when it is known (HUD-015); falling asleep, SLEEPING SINCE and the
     // time instead (HUD-044), smaller when it does not fit between the ends. Centred on the bar

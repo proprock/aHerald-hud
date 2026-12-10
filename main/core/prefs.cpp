@@ -178,10 +178,18 @@ Switches change_switch(Switches switches, int item)
     return switches;
 }
 
-std::array<SwitchMark, kSwitchMarks> switch_marks(const Switches &)
+std::array<SwitchMark, kSwitchMarks> switch_marks(const Switches &switches)
 {
+    const auto mark = [](bool on) { return on ? SwitchMark::On : SwitchMark::Off; };
     std::array<SwitchMark, kSwitchMarks> marks{};
-    marks.fill(SwitchMark::On);
+    marks[kPollsSwitch] = mark(switches.polls);
+    marks[kWeatherSwitch] = mark(switches.weather);
+    marks[kWifiSwitch] = mark(switches.wifi);
+    marks[kSaveSwitch] = switches.save == WifiSave::Auto  ? SwitchMark::On
+                         : switches.save == WifiSave::Min ? SwitchMark::Half
+                                                          : SwitchMark::Off;
+    marks[kImuSwitch] = mark(switches.imu);
+    marks[kMinuteSwitch] = mark(switches.minute);
     return marks;
 }
 
