@@ -4,6 +4,7 @@
 
 #include "app_event.h"
 #include "esp_http_client.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -14,6 +15,7 @@ namespace app {
 namespace {
 
 constexpr int kTimeoutMs = 10'000;
+constexpr const char *kTag = "weather";
 
 struct Request {
     bool search = false;
@@ -90,6 +92,17 @@ void task(void *)
             } else {
                 reply.weather = hud::parse_weather(body);
                 reply.ok = reply.weather.has_value();
+                // Today's air quality (HUD-079): its failure leaves the number out, not the forecast.
+                std::string air_problem;
+                if (reply.ok) {
+                    std::optional<int> aqi;
+                    if (fetch(hud::air_quality_url(request.city), body, air_problem)) {
+                        aqi = hud::parse_air_quality(body);
+                        if (!aqi) air_problem = "BAD REPLY";
+                    }
+                    if (aqi) reply.weather->air = *aqi;
+                    else ESP_LOGW(kTag, "air quality left out: %s", air_problem.c_str());
+                }
             }
             if (!reply.ok) reply.problem = "BAD REPLY";
         }

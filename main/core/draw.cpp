@@ -58,6 +58,159 @@ bool moon_has(double u, double v)
     return within(3.0, 3.5, 3.1) && !within(4.5, 2.7, 2.5);
 }
 
+// The Weather page's symbols (HUD-077, HUD-079), on the same grid: six units wide, seven tall.
+constexpr double kPi = 3.14159265358979323846;
+
+// Within `half` of the segment from (x0, y0) to (x1, y1).
+bool near_segment(double u, double v, double x0, double y0, double x1, double y1, double half)
+{
+    const double dx = x1 - x0;
+    const double dy = y1 - y0;
+    const double t = std::clamp(((u - x0) * dx + (v - y0) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+    const double ex = u - (x0 + t * dx);
+    const double ey = v - (y0 + t * dy);
+    return ex * ex + ey * ey <= half * half;
+}
+
+double distance(double u, double v, double cx, double cy) { return std::hypot(u - cx, v - cy); }
+
+// Three lines of different lengths, the top one curled back.
+bool wind_has(double u, double v)
+{
+    if (near_segment(u, v, 0.4, 1.6, 4.0, 1.6, 0.5)) return true;
+    const double d = distance(u, v, 4.1, 0.9);
+    if (d >= 0.3 && d <= 1.2 && (u >= 4.1 || v <= 0.9)) return true;
+    return near_segment(u, v, 0.4, 3.6, 5.4, 3.6, 0.5) || near_segment(u, v, 0.4, 5.6, 3.4, 5.6, 0.5);
+}
+
+// A gauge: an open ring with a needle up and to the right, a hub at its middle.
+bool pressure_has(double u, double v)
+{
+    const double d = distance(u, v, 3.0, 4.0);
+    if (d >= 2.2 && d <= 2.95 && v <= 5.4) return true;
+    if (d <= 0.8) return true;
+    return near_segment(u, v, 3.0, 4.0, 4.5, 2.4, 0.45);
+}
+
+// An eye: an almond's outline round a pupil.
+bool eye_has(double u, double v)
+{
+    const auto almond = [&](double r, double off) {
+        return distance(u, v, 3.0, 3.5 + off) <= r && distance(u, v, 3.0, 3.5 - off) <= r;
+    };
+    if (distance(u, v, 3.0, 3.5) <= 1.05) return true;
+    return almond(3.6, 2.2) && !almond(3.0, 2.2);
+}
+
+// The UV index: a sun's outline with four rays on the diagonals (the day's sun is a full disc with
+// eight).
+bool uv_has(double u, double v)
+{
+    const double d = distance(u, v, 3.0, 3.5);
+    if (d >= 1.15 && d <= 1.9) return true;
+    for (int k = 0; k < 4; ++k) {
+        const double a = kPi / 4 + k * kPi / 2;
+        if (near_segment(u, v, 3.0 + 2.45 * std::cos(a), 3.5 + 2.45 * std::sin(a), 3.0 + 3.3 * std::cos(a),
+                         3.5 + 3.3 * std::sin(a), 0.5))
+            return true;
+    }
+    return false;
+}
+
+// A house: a filled roof over a wall's outline with a door.
+bool house_has(double u, double v)
+{
+    if (v >= 0.3 && v <= 3.2 && std::abs(u - 3.0) <= (v - 0.3) * 1.0 + 0.2) return true;
+    if (v < 3.2 || v > 6.9 || u < 0.8 || u > 5.2) return false;
+    if (u <= 1.5 || u >= 4.5 || v >= 6.2) return true;
+    return u >= 2.4 && u <= 3.6 && v >= 4.5;
+}
+
+// Half a sun on the horizon with an arrow over it, up for sunrise, down for sunset.
+bool horizon_sun(double u, double v)
+{
+    if (v >= 6.1 && v <= 6.9) return true;
+    return v < 6.1 && distance(u, v, 3.0, 6.1) <= 1.9;
+}
+
+bool sunrise_has(double u, double v)
+{
+    if (horizon_sun(u, v)) return true;
+    if (v >= 0.2 && v <= 1.8 && std::abs(u - 3.0) <= (v - 0.2) * 1.0) return true;
+    return u >= 2.55 && u <= 3.45 && v >= 1.6 && v <= 3.5;
+}
+
+bool sunset_has(double u, double v)
+{
+    if (horizon_sun(u, v)) return true;
+    if (v >= 1.9 && v <= 3.5 && std::abs(u - 3.0) <= (3.5 - v) * 1.0) return true;
+    return u >= 2.55 && u <= 3.45 && v >= 0.2 && v <= 2.1;
+}
+
+// An hourglass: two bars and two triangles meeting in the middle.
+bool daylight_has(double u, double v)
+{
+    if ((v >= 0.2 && v <= 0.9) || (v >= 6.1 && v <= 6.8)) return u >= 0.6 && u <= 5.4;
+    if (v < 0.9 || v > 6.1) return false;
+    const double half = 0.35 + std::abs(v - 3.5) / 2.6 * 1.85;
+    return std::abs(u - 3.0) <= half;
+}
+
+// A drop: a disc with a point on top.
+bool drop_has(double u, double v)
+{
+    if (distance(u, v, 3.0, 4.7) <= 1.95) return true;
+    return v >= 0.3 && v <= 4.7 && std::abs(u - 3.0) <= (v - 0.3) / 4.4 * 1.95;
+}
+
+// A flake: three lines through the middle.
+bool flake_has(double u, double v)
+{
+    for (int k = 0; k < 3; ++k) {
+        const double a = kPi / 2 + k * kPi / 3;
+        const double dx = 2.9 * std::cos(a);
+        const double dy = 3.0 * std::sin(a);
+        if (near_segment(u, v, 3.0 - dx, 3.5 - dy, 3.0 + dx, 3.5 + dy, 0.45)) return true;
+    }
+    return false;
+}
+
+// A leaf: a lens across the cell from its lower left, its middle vein left white, a short stem.
+bool leaf_has(double u, double v)
+{
+    if (near_segment(u, v, 0.4, 6.6, 1.3, 5.6, 0.4)) return true;
+    // Along the lens (from the stem to the tip) and across it.
+    const double ax = 0.64;
+    const double ay = -0.77;
+    const double along = (u - 3.0) * ax + (v - 3.5) * ay;
+    const double across = -(u - 3.0) * ay + (v - 3.5) * ax;
+    const double half = 3.4;  // half the lens's length
+    const double width = 1.6;  // half its width
+    const double r = (half * half + width * width) / (2 * width);
+    const bool lens = std::hypot(along, across - (width - r)) <= r && std::hypot(along, across + (width - r)) <= r;
+    return lens && std::abs(across) > 0.35;
+}
+
+bool (*shape_of(char c))(double, double)
+{
+    switch (c) {
+    case kSun: return sun_has;
+    case kMoon: return moon_has;
+    case kWind: return wind_has;
+    case kPressure: return pressure_has;
+    case kEye: return eye_has;
+    case kUv: return uv_has;
+    case kHouse: return house_has;
+    case kSunrise: return sunrise_has;
+    case kSunset: return sunset_has;
+    case kDaylight: return daylight_has;
+    case kDrop: return drop_has;
+    case kFlake: return flake_has;
+    case kLeaf: return leaf_has;
+    default: return nullptr;
+    }
+}
+
 void shape_glyph(Canvas &canvas, int x, int y, int scale, bool (*inside)(double, double), GrayLevel color)
 {
     for (int py = y; py < y + kFontHeight * scale; ++py)
@@ -80,8 +233,8 @@ void text(Canvas &canvas, int x, int y, const std::string &value, int scale,
 {
     if (scale <= 0) return;
     for (const char c : value) {
-        if (c == kSun || c == kMoon) {
-            shape_glyph(canvas, x, y, scale, c == kSun ? sun_has : moon_has, color);
+        if (const auto shape = shape_of(c)) {
+            shape_glyph(canvas, x, y, scale, shape, color);
             x += (kFontWidth + kFontSpacing) * scale;
             continue;
         }

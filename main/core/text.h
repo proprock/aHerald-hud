@@ -16,6 +16,21 @@ constexpr char kBullet = '\x1f';
 // The sun and the moon before the day's high and the night's low (HUD-017).
 constexpr char kSun = '\x1e';
 constexpr char kMoon = '\x1d';
+// The Weather page's symbols in place of words (HUD-077, HUD-079): the wind, the pressure (a gauge),
+// the visibility (an eye), the UV index (a sun's outline), the room (a house), sunrise and sunset (a
+// sun on the horizon with an arrow up or down), the day's length (an hourglass), rain (a drop),
+// snow (a flake) and the air quality (a leaf).
+constexpr char kWind = '\x1c';
+constexpr char kPressure = '\x1b';
+constexpr char kEye = '\x1a';
+constexpr char kUv = '\x19';
+constexpr char kHouse = '\x18';
+constexpr char kSunrise = '\x17';
+constexpr char kSunset = '\x16';
+constexpr char kDaylight = '\x15';
+constexpr char kDrop = '\x14';
+constexpr char kFlake = '\x13';
+constexpr char kLeaf = '\x12';
 
 // The text the 5x7 ASCII font can draw: printable ASCII kept, each other UTF-8 character replaced
 // by one '?', control characters dropped, at most `max_chars` characters.

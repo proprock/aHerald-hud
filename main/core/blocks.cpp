@@ -768,28 +768,18 @@ int weather_now(Canvas &canvas, const Rect &area, int y, int code, const std::st
 void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_t local_ms)
 {
     const WeatherState &state = device.weather;
-    const std::vector<std::string> lines = weather_lines(state, device.provisioned, local_ms, 0);
     int y = area.y + kMargin;
     const int width = area.w - 2 * kMargin;
-    if (device.provisioned && state.city && state.weather && lines.size() > 2) {
-        // Under the symbol and temperature: the word, the range, the wind, the room half a line apart,
-        // the age when old, small; a range too wide for one line goes on two (HUD-017).
+    const std::vector<std::string> block = weather_block_lines(state, device.provisioned, local_ms);
+    if (!block.empty()) {
+        // Under the symbol and temperature, small: the word and the precipitation, the range and the
+        // wind, the room, the age when old (HUD-077); a line too wide breaks between its parts. No
+        // city: the Weather page has it, and the block needs the height (the owner, 2026-12-04).
+        const size_t chars = static_cast<size_t>(chars_in(width, 2));
         std::vector<std::string> rest;
-        for (size_t i = 2; i < lines.size(); ++i) {
-            if (lines[i] == "OPEN-METEO.COM") continue;
-            const size_t bullet = lines[i].find(kBullet);
-            if (bullet != std::string::npos && text_width(lines[i], 2) > width + kFontSpacing * 2) {
-                rest.push_back(lines[i].substr(0, bullet - 1));
-                rest.push_back(lines[i].substr(bullet + 2));
-            } else if (lines[i].rfind("WIND ", 0) == 0 && !rest.empty() &&
-                       rest.back().find(kBullet) != std::string::npos &&
-                       text_width(rest.back() + "  " + lines[i], 2) <= width + kFontSpacing * 2) {
-                // The wind after the range when both fit on one line, so the symbol and
-                // temperature get its height (the owner, 2026-12-07, HUD-057).
-                rest.back() += "  " + lines[i];
-            } else {
-                rest.push_back(lines[i]);
-            }
+        for (size_t i = 1; i < block.size(); ++i) {
+            const char *gap = i == 1 ? kTitleGap : kPartGap;
+            for (const std::string &row : break_line(block[i], gap, chars)) rest.push_back(row);
         }
         // The age is a note: the smallest text on a short line, so the symbol and temperature keep the
         // height (the owner, 2026-12-07, HUD-057).
@@ -800,27 +790,26 @@ void weather_face(Canvas &canvas, const Rect &area, const Device &device, int64_
             for (const std::string &line : all) total += line_height(line);
             return total;
         };
-        // No city: the Weather page has it, and the block needs the height (the owner, 2026-12-04).
         const int apart = kFontHeight * 2 / 2;  // half the text height before the room
         const int free = area.y + area.h - kMargin - y - apart;
         // Drop lines from the end before the symbol and temperature get smaller than scale 3.
         while (rest.size() > 1 && weather_now_height(3) + kMargin + height_of(rest) > free) rest.pop_back();
         const int below = height_of(rest);
         int scale = 8;
-        while (scale > 2 && (weather_now_width(lines[1], scale) > width ||
+        while (scale > 2 && (weather_now_width(block[0], scale) > width ||
                              weather_now_height(scale) + kMargin + below > free))
             --scale;
         y += std::max(0, (free - weather_now_height(scale) - kMargin - below) / 2);
-        y += weather_now(canvas, area, y, state.weather->code, lines[1], scale) + kMargin;
+        y += weather_now(canvas, area, y, state.weather->code, block[0], scale) + kMargin;
         for (const std::string &line : rest) {
-            if (line.rfind("ROOM ", 0) == 0) y += apart;
+            if (line[0] == kHouse || line[0] == kLeaf) y += apart;
             centered(canvas, area, y, line, small(line) ? 1 : 2);
             y += line_height(line);
         }
         return;
     }
     // What to do: the lines wrapped small, without the source.
-    for (const std::string &line : lines) {
+    for (const std::string &line : weather_lines(state, device.provisioned, local_ms, 0)) {
         if (line == "OPEN-METEO.COM") continue;
         if (y + kFontHeight * 2 > area.y + area.h) break;
         y = paragraph(canvas, area, y, line, 2) + 8;

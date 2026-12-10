@@ -17,7 +17,8 @@ do not duplicate them here, link them.
   screenshot request over USB only, never over Wi-Fi; and, agreed on 2026-12-04 for HUD-019, the
   `shown` answer to aHerald's request to show a page, view and orientation, over USB only).
   The one other request the owner agreed (2026-12-03, HUD-014) is the Weather page's: Open-Meteo's
-  city search and forecast over plain HTTP, off until a city is chosen, as `docs/privacy.md` lists. Any
+  city search and forecast over plain HTTP, off until a city is chosen, and, agreed on 2026-12-10 for
+  HUD-079, the air quality request that follows each forecast, as `docs/privacy.md` lists. Any
   further outbound request is a product decision for the owner and goes into `docs/privacy.md` in
   the same change.
 - The wire format is aHerald's HUD protocol v1, defined in `../aHerald/docs/hud-protocol.md`. aHerald
