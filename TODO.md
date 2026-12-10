@@ -322,6 +322,10 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   `.pgm` pages of the now view and the Dashboard in both orientations; `idf.py build`. On the
   Sticky: the now view and the Dashboard in both orientations shot over USB and seen by the owner,
   each symbol told apart at the page's size.
+  Implemented (`68b3e65` red, `bf6a873` green); ran locally: host tests 298, 0 failed; `idf.py
+  build`. Shot over USB on 2026-12-10 (Linux, aHerald 0.30.5 resident, USB, on the cable; debug
+  build app-flashed, settings kept) with live data for Lodz: the now view and the Dashboard in both
+  orientations draw every part. Remains: the owner's look at the panel.
 
 - [ ] **HUD-078 — Seven days in the Weather page's forecast view, with their precipitation.**
   Asked by the owner on 2026-12-10: the forecast view lists seven days, each with its weather symbol,
@@ -331,6 +335,9 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   - Depends on HUD-077 (the request and the symbols).
   Acceptance: host tests for the rows and which columns fit; `.pgm` pages in both orientations;
   `idf.py build`. On the Sticky: the view in both orientations shot over USB and seen by the owner.
+  Implemented (`7b2df12` red, `2df0241` green); ran locally as HUD-077; shot over USB the same day:
+  seven rows in both orientations, the words left out in both (landscape needs 44 characters at
+  scale 3 for this week's words, 42 fit). Remains: the owner's look and choice on the words.
 
 - [ ] **HUD-079 — The air quality for today.**
   Agreed by the owner on 2026-12-10: with a city chosen, each forecast request is followed by one to
@@ -341,6 +348,10 @@ firmware with all of it (`0ec6678`) is flashed on the owner's Sticky.
   - Depends on HUD-077.
   Acceptance: host tests for the URL, reading the reply and the lines; `idf.py build`; on the
   Sticky with Wi-Fi the number shows and matches Open-Meteo's for the city within the hour.
+  Implemented (`git log --grep HUD-079`); ran locally as HUD-077; on the Sticky over Wi-Fi on
+  2026-12-10 the now view, the forecast view and the Dashboard showed 28 for Lodz. Remains: compare
+  with Open-Meteo's number within the hour; the read-only contract in `AGENTS.md` still lists only
+  the search and forecast requests (needs the owner's edit or go-ahead).
 
 - [ ] **HUD-054 — Quota's pace and burn graph; the Dashboard follows the Quota view.**
   Asked by the owner on 2026-12-06, the choices made the same day: Quota gets four views, bars, bars
