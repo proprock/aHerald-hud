@@ -45,6 +45,7 @@ idf_component_register(
         "app/display_loop.cpp"
         "app/deep_sleep.cpp"
         "app/cable.cpp"
+        "app/core_dump.cpp"
         "app/firmware_info.cpp"
         "app/loop_watch.cpp"
         "app/model.cpp"
@@ -83,6 +84,7 @@ idf_component_register(
         esp_pm
         esp_timer
         esp_wifi
+        espcoredump
         gt911
         pcf8563
         json
@@ -112,6 +114,17 @@ endif()
 # `idf.py -DAHUD_POWER_PROBE=ON build` turns on battery through four variants (base, touch asleep,
 # SD powered, accelerometer at 104 Hz), 4 minutes each, and logs each one's average current, and
 # each change between active and still (HUD-043 steps 8 and 9).
+# `idf.py -DAHUD_PANIC_TEST=ON build` panics a minute after boot (HUD-082), to check by hand that a
+# debug build writes a core dump and logs it at the next start. Never for use: it panics every boot.
+option(AHUD_PANIC_TEST "Panic a minute after boot to test the core dump" OFF)
+if(AHUD_PANIC_TEST)
+    if(DEFINED AHUD_DEBUG_LOG AND NOT AHUD_DEBUG_LOG)
+        message(FATAL_ERROR "AHUD_PANIC_TEST needs AHUD_DEBUG_LOG=ON")
+    endif()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_PANIC_TEST=1)
+else()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_PANIC_TEST=0)
+endif()
 option(AHUD_POWER_PROBE "Measure the draw of touch, SD and accelerometer" OFF)
 if(AHUD_POWER_PROBE)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE AHUD_POWER_PROBE=1)

@@ -974,6 +974,16 @@ and polling; and on battery with no saved network in reach.
   the Sticky (debug build): a panic provoked on purpose (a debug-only trigger, removed or kept off
   afterwards) leaves a dump whose backtrace names the trigger; an app-only flash keeps NVS; the
   next real `start: panic` is read back and its cause recorded under HUD-066.
+  Settled on 2026-12-13 (owner's go-ahead to implement both tickets): a 128 KB `coredump` partition
+  at 0x810000, after `phy_init`; the dump is read by hand with `idf.py -p PORT coredump-info` and the
+  crashed image's ELF, no aHerald change. A debug build gets it from `sdkconfig.debug.defaults`,
+  which the top-level `CMakeLists.txt` adds unless `-DAHUD_DEBUG_LOG=OFF`, so the release has none.
+  Done on `fix/HUD-082-083-panic-dump-and-sensor-bus`: the partition, the option, the start's
+  `core dump: <task> pc <PC> cause <N>` problem and `bt ...` events after a panic or watchdog
+  restart, `-DAHUD_PANIC_TEST=ON` (a store through null a minute after boot); README. Ran locally:
+  host tests, a fresh debug build (option on), the release variant (option off), the panic-test
+  build. Remains: the hand check (the Sticky still has the old table: `idf.py partition-table-flash`
+  first, after saving NVS).
 
 - [ ] **HUD-083 — The sensors after a restart: free the I2C bus, look for the gauge again.**
   Found on 2026-12-13 (same run as HUD-082): after the 09:46 `start: panic` the boot logged

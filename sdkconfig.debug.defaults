@@ -1,0 +1,6 @@
+# Only for debug builds, every build but an official release (HUD-075); the top-level
+# CMakeLists.txt adds this file unless -DAHUD_DEBUG_LOG=OFF.
+# A panic writes a core dump (ELF) to the `coredump` partition (HUD-082); the next start logs its
+# task, PC and backtrace, and the whole dump is read by hand (README.md, "Reading a core dump").
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y

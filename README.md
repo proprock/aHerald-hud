@@ -293,6 +293,20 @@ stays in landscape.
   `-DAHUD_RTC_PATTERN=ON` lays 16-bit words counting up over the power log's place before deep sleep
   and writes after the wake which bytes changed (`rtc: N bad ADDR-ADDR`, each run in the debug
   log); it wipes the power log at each sleep, so it is for that test only (HUD-059).
+- **Core dump** (HUD-082): a debug build writes a core dump to the `coredump` partition (128 KB at
+  0x810000) on a panic or a watchdog restart; the next start logs `core dump: <task> pc <PC> cause
+  <N>` among the problems and the first backtrace entries (`bt ...`) in the debug log. A release
+  build writes none. The table must have the partition: a Sticky flashed before HUD-082 needs
+  `idf.py partition-table-flash` once (it writes 0x8000 only; save NVS first as Install shows).
+  To read a dump, from the build directory of the image that crashed (its ELF decodes it; opening
+  the port resets the board, which keeps the dump):
+
+  ```sh
+  aherald --quit
+  idf.py -B build -p PORT coredump-info
+  ```
+
+  `-DAHUD_PANIC_TEST=ON` panics a minute after every boot, only to check the dump by hand.
 - **Sensor bus** (HUD-083): a restart does not power the sensors off, so boot frees the sensor bus
   if a sensor still holds it (problem `sensor bus held (...)`); a fuel gauge or RTC missing at boot
   is looked for again a minute after boot, then after a pause that doubles up to 15 minutes, with
