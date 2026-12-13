@@ -1088,3 +1088,12 @@ and polling; and on battery with no saved network in reach.
   (1) on Weather with the mode on it sleeps after the fetch and wakes on the hour, the forecast's
   time moving on; (2) a button wakes it and leaves the page usable; (3) the cable wakes it and USB
   data shows; (4) a night's run compared by the charge's percent an hour with HUD-087's run.
+  Done on `feature/HUD-089-station-deep-sleep` (2026-12-13): `hud::station_sleep_due()` (the mode,
+  Weather, nothing over it, nothing to fetch, a quiet minute) and `hud::station_sleep_ms()` (until
+  the next forecast, 1 to 60 minutes); `WeatherPoll::due_in()` and its failures in a row, kept in
+  the resume word's low four bits; `app::deep_sleep_start()` takes a timer. The forecast is not kept
+  through the sleep (RTC slow memory is 97 % used by the logs): a timer wake draws nothing until the
+  new forecast comes, so the panel keeps the old picture, and a failed fetch sleeps again with it,
+  its retry following the kept failures. A timer wake is not input. Ran locally: host tests, the
+  debug and release `idf.py build`. Remains: the hand check (1) to (4), and whether the wake's
+  full refresh flashes too much once an hour.

@@ -13,8 +13,8 @@ namespace app {
 // Holds the board's power and its outputs, arms the wakeups and sleeps; returns only when it could
 // not (an error, or the cable or a button is already there), having armed nothing that stays.
 // Call with the panel in standby and the last frame on it. `resume` (hud::encode_resume) is kept in
-// RTC memory for the wake.
-esp_err_t deep_sleep_start(uint32_t resume);
+// RTC memory for the wake. With `timer_ms`, a timer wakes it too (the weather station, HUD-089).
+esp_err_t deep_sleep_start(uint32_t resume, std::optional<int64_t> timer_ms = std::nullopt);
 // After a wake from deep sleep, the word deep_sleep_start() kept, once; empty after any other start.
 std::optional<uint32_t> deep_sleep_resume();
 
@@ -25,8 +25,10 @@ std::optional<uint32_t> deep_sleep_resume();
 esp_err_t power_off();
 
 // What woke the device from deep sleep, in the debug log's words (HUD-059): "up", "down", "ok",
-// "cable", or "none" after any other start.
+// "cable", "timer" (HUD-089), or "none" after any other start.
 const char *deep_sleep_wake_source();
+// Whether the weather station's timer woke the device (HUD-089).
+bool deep_sleep_timer_wake();
 // After a wake by a button: waits, at most a few seconds, until no button is down, so the press
 // that woke the device only wakes it. Call before the buttons start.
 void deep_sleep_wait_released();

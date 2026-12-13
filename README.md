@@ -106,7 +106,10 @@ run a command. The wire format is aHerald's
   Quota and the Dashboard wait for aHerald and say the mode is on, the radio is off but for the
   hourly forecast, the status bar shows `WEATHER HH:MM`, the forecast's time, instead of the clock,
   and only Clock is redrawn each minute (Home's Clock tile shows no time); the time and the city's
-  offset from UTC (summer time included) come from each forecast's reply (HUD-088); the radio also runs
+  offset from UTC (summer time included) come from each forecast's reply (HUD-088); on the
+  Weather page, a minute after the last press or touch, the device sleeps deeply until the next
+  forecast and a timer wakes it, keeping the picture until the new forecast is drawn (a failed one
+  leaves the old picture and sleeps again); UP, DOWN, OK and the cable wake it too (HUD-089); the radio also runs
   while the Wi-Fi screen or the city picker is open; the cable ends the mode at once); the city for
   the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart

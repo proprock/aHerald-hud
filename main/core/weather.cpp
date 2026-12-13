@@ -372,19 +372,31 @@ void WeatherPoll::on_success(int64_t local_ms, bool station)
 {
     next_ = local_ms + (station ? kStationInterval : kInterval);
     retry_ = kFirstRetry;
+    failures_ = 0;
     fetched_ = local_ms;
 }
 
 void WeatherPoll::on_failure(int64_t local_ms, bool station)
 {
     if (station) retry_ = std::max(retry_, kStationRetry);
+    failures_ = failures_ < 1000 ? failures_ + 1 : failures_;
     next_ = local_ms + retry_;
     retry_ = std::min(retry_ * 2, kLastRetry);
 }
 
-std::optional<int64_t> WeatherPoll::due_in(int64_t) const { return std::nullopt; }
+std::optional<int64_t> WeatherPoll::due_in(int64_t local_ms) const
+{
+    if (!next_) return std::nullopt;
+    return *next_ - local_ms;
+}
 
-void WeatherPoll::restore_failures(int) {}
+void WeatherPoll::restore_failures(int failures)
+{
+    failures_ = std::max(failures, 0);
+    // The retry the next failure in the mode takes: kStationRetry doubled once for each.
+    retry_ = kStationRetry;
+    for (int i = 0; i < failures_ && retry_ < kLastRetry; ++i) retry_ = std::min(retry_ * 2, kLastRetry);
+}
 
 void WeatherPoll::on_refresh(int64_t local_ms)
 {

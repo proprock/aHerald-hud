@@ -43,7 +43,7 @@ bool any_button_down()
 
 }  // namespace
 
-esp_err_t deep_sleep_start(uint32_t resume)
+esp_err_t deep_sleep_start(uint32_t resume, std::optional<int64_t> timer_ms)
 {
     // Either would wake it at once: let the display loop see them instead.
     if (gpio_get_level(kCable) != 0 || any_button_down()) return ESP_ERR_INVALID_STATE;
@@ -59,6 +59,7 @@ esp_err_t deep_sleep_start(uint32_t resume)
     if (result == ESP_OK) result = esp_sleep_enable_ext1_wakeup_io(mask, ESP_EXT1_WAKEUP_ANY_LOW);
     // The cable's detect line goes high when power comes, as it reads awake (no pulls).
     if (result == ESP_OK) result = esp_sleep_enable_ext0_wakeup(kCable, 1);
+    if (result == ESP_OK && timer_ms) result = esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(*timer_ms) * 1000);
     if (result != ESP_OK) {
         esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
         return result;
@@ -99,7 +100,8 @@ std::optional<uint32_t> deep_sleep_resume()
     const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
     const uint32_t word = s_resume;
     s_resume = 0;
-    if (cause != ESP_SLEEP_WAKEUP_EXT0 && cause != ESP_SLEEP_WAKEUP_EXT1) return std::nullopt;
+    if (cause != ESP_SLEEP_WAKEUP_EXT0 && cause != ESP_SLEEP_WAKEUP_EXT1 && cause != ESP_SLEEP_WAKEUP_TIMER)
+        return std::nullopt;
     return word;
 }
 
@@ -107,6 +109,7 @@ const char *deep_sleep_wake_source()
 {
     const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
     if (cause == ESP_SLEEP_WAKEUP_EXT0) return "cable";
+    if (cause == ESP_SLEEP_WAKEUP_TIMER) return "timer";
     if (cause != ESP_SLEEP_WAKEUP_EXT1) return "none";
     const uint64_t pins = esp_sleep_get_ext1_wakeup_status();
     const char *names[] = {"up", "down", "ok"};
@@ -115,6 +118,8 @@ const char *deep_sleep_wake_source()
     }
     return "button";
 }
+
+bool deep_sleep_timer_wake() { return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER; }
 
 void deep_sleep_wait_released()
 {

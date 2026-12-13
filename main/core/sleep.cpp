@@ -1,5 +1,7 @@
 #include "sleep.h"
 
+#include <algorithm>
+
 #include <vector>
 
 #include "links.h"
@@ -42,7 +44,9 @@ constexpr uint32_t kLastPage = static_cast<uint32_t>(Page::About);
 // HUD-074 and are 0.
 uint32_t encode_resume(const Resume &resume)
 {
-    return kResumeMagic | static_cast<uint32_t>(resume.page) << 4;
+    // The failures in the low four bits (HUD-089), which a word from before left at 0.
+    const int failures = std::min(std::max(resume.failures, 0), kResumeFailures);
+    return kResumeMagic | static_cast<uint32_t>(resume.page) << 4 | static_cast<uint32_t>(failures);
 }
 
 std::optional<Resume> decode_resume(uint32_t word)
@@ -50,7 +54,7 @@ std::optional<Resume> decode_resume(uint32_t word)
     if ((word & 0xFFFF0000u) != kResumeMagic || (word & 0xFF00u) != 0) return std::nullopt;
     const uint32_t page = (word >> 4) & 0xFu;
     if (page > kLastPage) return std::nullopt;
-    return Resume{static_cast<Page>(page)};
+    return Resume{static_cast<Page>(page), static_cast<int>(word & 0xFu)};
 }
 
 namespace {

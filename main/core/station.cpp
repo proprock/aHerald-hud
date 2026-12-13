@@ -1,5 +1,7 @@
 #include "station.h"
 
+#include <algorithm>
+
 namespace hud {
 
 bool station_active(const Prefs &prefs, bool external) { return prefs.station && !external; }
@@ -36,8 +38,18 @@ RadioCall StationRadio::step(int64_t now_ms, bool wanted, bool connected)
     return RadioCall::On;
 }
 
-bool station_sleep_due(const StationSleepInput &) { return false; }
+bool station_sleep_due(const StationSleepInput &input)
+{
+    return input.station && input.page == Page::Weather && !input.covered && !input.forecast_wanted &&
+           input.quiet_ms >= kStationQuietMs;
+}
 
-int64_t station_sleep_ms(std::optional<int64_t>) { return 0; }
+int64_t station_sleep_ms(std::optional<int64_t> due_in_ms)
+{
+    constexpr int64_t kMinute = 60'000;
+    constexpr int64_t kHour = 60 * kMinute;
+    if (!due_in_ms) return kHour;
+    return std::min(std::max(*due_in_ms, kMinute), kHour);
+}
 
 }  // namespace hud
