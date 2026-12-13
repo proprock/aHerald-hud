@@ -1060,6 +1060,13 @@ and polling; and on battery with no saved network in reach.
   Hand results (owner, 2026-12-13 evening, debug `0.42.12+80a3037`, on battery, mode on): (3)
   Sessions showed WAITING FOR AHERALD with the mode's line and the status bar `WEATHER HH:MM`. Then
   left on Weather for a run of a few hours (HUD-089's sleep): (1), (2), (5) pending its end.
+  Run on Weather (owner, 2026-12-13, 18:51 to 21:22 UTC, read from `--hud-diag` after the cable):
+  (1) `LAST 2H31M -25MAH -10MA`, 99 % from start to end, so about 0.13 % an hour at the HUD-043
+  baseline's ratio (77 gauge mAh for 1 %), against `-73MA` for HUD-043's light sleep and `-12MA`
+  for HUD-044's deep sleep; a night's run is still open (HUD-089 (4)). (2) a full refresh, which a
+  timer wake makes only after a new forecast, at 19:47 and 20:48: the forecast moved on hourly;
+  the status bar's time itself not seen. (5) after the cable at 21:22 the link was USB 5.4 s after
+  the wake and aHerald's data drawn at 6.4 s. (4) and (6) not checked.
 
 - [ ] **HUD-088 — The weather station takes the time from Open-Meteo's reply.**
   Decided by the owner on 2026-12-13: without aHerald the clock runs on the RTC alone and the UTC
@@ -1103,3 +1110,31 @@ and polling; and on battery with no saved network in reach.
   debug and release `idf.py build` (RTC fast memory 4280 of 8192 bytes). Remains: the hand check
   (1) to (4), that RTC fast memory keeps the forecast through the sleep on the Sticky, and whether
   the wake's full refresh flashes too much once an hour.
+  Hand results (same run as HUD-087's, 2026-12-13, debug `0.42.12+80a3037`): (1) passed with a
+  flaw: sleeps of 22, 30, 1, 59, 1, 59 minutes; a forecast and a full refresh at 19:47 and 20:48,
+  none at the timer wakes in between (the held draw works). Each hourly wake came a few seconds
+  early (the slow clock's drift), found the forecast not yet due and slept one more minute: two
+  boots an hour instead of one (HUD-090). The wake at 19:16 drew nothing and slept 30 minutes, so
+  its fetch failed, probably the join at -77 dBm; the debug log does not survive the deep sleep, so
+  the cause is not known (HUD-090). (2) OK woke it at 21:11 (`start: deep_sleep ok`), awake a
+  minute, then 36 minutes to the scheduled forecast; what the page showed is not reported. (3)
+  passed: `start: deep_sleep cable`, USB data at 6.4 s. (4) open: a night's run. The forecast kept
+  in RTC fast memory is shown only indirectly (no blank page reported); the hourly full refresh's
+  flashing not reported.
+
+- [ ] **HUD-090 — The weather station's timer wake fetches at once and leaves a trace.**
+  Found in HUD-089's first run (2026-12-13): the deep sleep's timer wakes a few seconds early (the
+  RTC slow clock drifts), the forecast restored from RTC memory is then due in seconds, and the
+  device sleeps one more minute (`station_sleep_ms` clamps to a minute), so each hour costs two
+  boots. After a failed fetch the restored due time is counted from the last good forecast, not
+  from the failure's retry. And a fetch that fails in the mode leaves nothing that survives the
+  sleep: the debug log lives in PSRAM.
+  - A timer wake in the mode means the forecast is due: it is fetched at once, whatever the
+    restored schedule says (or: due within two minutes counts as due). The decision lives in
+    `main/core/` with a host test.
+  - A forecast's failure while the mode is active goes to the problem log (RTC) with its stage
+    (join, connect, HTTP status, parse), no city or network names.
+  - Depends on HUD-089.
+  Acceptance: host tests (red, then green) for the early wake and the failure's stage line;
+  `idf.py build`. Hand check: a run of two hours on Weather shows one `start: deep_sleep timer`
+  per forecast in `--hud-diag`, and any failed fetch's stage.
