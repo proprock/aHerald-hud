@@ -7466,6 +7466,40 @@ void the_weather_station_keeps_its_failures_through_sleep()
     CHECK(once.failures() == 0);
 }
 
+// The forecast kept through the deep sleep reads back as it was; anything else reads as nothing.
+void the_weather_station_keeps_the_forecast_through_sleep()
+{
+    const std::string json = read_fixture("weather/forecast-warsaw-full.json");
+    const KeptForecast kept{1'765'650'000, 42, json};
+    const std::vector<uint8_t> bytes = encode_kept_forecast(kept);
+    CHECK(!bytes.empty() && bytes.size() <= kKeptForecastBytes);
+    const auto back = decode_kept_forecast(bytes.data(), bytes.size());
+    CHECK(back && back->fetched_utc == kept.fetched_utc && back->air == 42 && back->json == json);
+    // RTC memory is larger than the record: what follows it does not matter.
+    std::vector<uint8_t> memory(kKeptForecastBytes, 0xA5);
+    std::copy(bytes.begin(), bytes.end(), memory.begin());
+    CHECK(decode_kept_forecast(memory.data(), memory.size()));
+    CHECK(decode_kept_forecast(memory.data(), memory.size())->json == json);
+    std::vector<uint8_t> damaged = bytes;
+    CHECK(damaged.size() > 30);
+    if (damaged.size() > 30) damaged[30] ^= 1;
+    CHECK(!decode_kept_forecast(damaged.data(), damaged.size()));
+    const std::vector<uint8_t> zeros(kKeptForecastBytes, 0);
+    CHECK(!decode_kept_forecast(zeros.data(), zeros.size()));
+    CHECK(!decode_kept_forecast(bytes.data(), 10));
+    CHECK(encode_kept_forecast(KeptForecast{0, -1, std::string(kMaxWeatherReply + 1, 'x')}).empty());
+}
+
+// A wake with no failures leaves the usual retries as they were.
+void a_wake_without_failures_keeps_the_usual_retries()
+{
+    constexpr int64_t kMinute = 60'000;
+    WeatherPoll poll;
+    poll.restore_failures(0);
+    poll.on_failure(0, false);
+    CHECK(poll.due_in(0) == kMinute);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -7861,6 +7895,8 @@ int main(int argc, char **argv)
         {"the_weather_station_sleeps_deeply_only_on_weather", the_weather_station_sleeps_deeply_only_on_weather},
         {"the_weather_station_sleeps_until_the_next_forecast", the_weather_station_sleeps_until_the_next_forecast},
         {"the_weather_station_keeps_its_failures_through_sleep", the_weather_station_keeps_its_failures_through_sleep},
+        {"the_weather_station_keeps_the_forecast_through_sleep", the_weather_station_keeps_the_forecast_through_sleep},
+        {"a_wake_without_failures_keeps_the_usual_retries", a_wake_without_failures_keeps_the_usual_retries},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

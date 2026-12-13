@@ -44,6 +44,10 @@ bool station_sleep_due(const StationSleepInput &input)
            input.quiet_ms >= kStationQuietMs;
 }
 
+std::vector<uint8_t> encode_kept_forecast(const KeptForecast &) { return {}; }
+
+std::optional<KeptForecast> decode_kept_forecast(const uint8_t *, size_t) { return std::nullopt; }
+
 int64_t station_sleep_ms(std::optional<int64_t> due_in_ms)
 {
     constexpr int64_t kMinute = 60'000;

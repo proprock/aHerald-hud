@@ -11,6 +11,7 @@
 #include "clock.h"
 #include "pages.h"
 #include "prefs.h"
+#include "weather.h"
 
 namespace hud {
 
@@ -58,6 +59,19 @@ struct StationSleepInput {
     int64_t quiet_ms = 0;          // since the last button or touch
 };
 bool station_sleep_due(const StationSleepInput &input);
+// The forecast kept in RTC memory through the deep sleep (HUD-089), so a wake shows it and a failed
+// fetch after a wake keeps it: the reply as it came, its air quality and when it came (UTC).
+struct KeptForecast {
+    int64_t fetched_utc = 0;
+    int air = -1;
+    std::string json;
+};
+constexpr size_t kKeptForecastBytes = 20 + kMaxWeatherReply + 4;
+// At most kKeptForecastBytes; empty for a reply longer than kMaxWeatherReply.
+std::vector<uint8_t> encode_kept_forecast(const KeptForecast &kept);
+// Nothing for bytes encode_kept_forecast() did not make (RTC memory after a power cycle).
+std::optional<KeptForecast> decode_kept_forecast(const uint8_t *data, size_t size);
+
 // How long to sleep: until the next forecast is due, at least a minute and at most an hour; an hour
 // when nothing is due.
 int64_t station_sleep_ms(std::optional<int64_t> due_in_ms);
