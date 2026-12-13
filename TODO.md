@@ -955,3 +955,45 @@ and polling; and on battery with no saved network in reach.
   Acceptance: CI passes (`build/` with the debug log, `build-release/` without). Open: at the next
   release, the drafted image's hello does not offer `log` (`aherald --hud-log` says the firmware is
   too old) and Settings has no DEBUG; record it with that release in `DONE.md`.
+
+- [ ] **HUD-082 — A core dump in flash for a panic in a debug build.**
+  Found on 2026-12-13 (firmware `0.42.12+0c2ca66`, debug build): two restarts as `start: panic`,
+  one at 09:46 the moment the cable came after a wake from deep sleep on battery (`event: cable`,
+  then the restart), one at 13:26 on a touch soon after `link: usb`. The logs kept say nothing
+  about the cause: `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` is not set and the UART was not logged.
+  HUD-066's "a day with no `start: panic`" is therefore not met.
+  - A debug build writes a core dump to a flash partition on a panic; the next start logs that one
+    is kept (and its task and PC, if cheap) in the debug log. An official release follows HUD-075's
+    rule for diagnostic switches unless the owner decides otherwise.
+  - Open questions to settle before implementing: the partition's size and place in
+    `partitions.csv` (after `phy_init`, never over NVS at 0x800000; HUD-039), and how the dump is
+    read: `esptool.py read_flash` plus `idf.py coredump-info` by hand, or through aHerald over USB
+    (an `AH-NNN` and a protocol change in aHerald first).
+  - Depends on nothing; feeds HUD-066 and HUD-083.
+  Acceptance: `idf.py build`; host tests only for logic that lands in `main/core/`. Hand check on
+  the Sticky (debug build): a panic provoked on purpose (a debug-only trigger, removed or kept off
+  afterwards) leaves a dump whose backtrace names the trigger; an app-only flash keeps NVS; the
+  next real `start: panic` is read back and its cause recorded under HUD-066.
+
+- [ ] **HUD-083 — The sensors after a restart: free the I2C bus, look for the gauge again.**
+  Found on 2026-12-13 (same run as HUD-082): after the 09:46 `start: panic` the boot logged
+  `Fuel gauge: ESP_ERR_NOT_FOUND`, `RTC: ESP_ERR_NOT_FOUND` and `accelerometer: unavailable`, so for
+  3 h 40 min the status bar showed an empty battery, About showed `--`, the power log had no time,
+  mA, mV or %, the HUD stayed landscape, and ECO CHARGE, with no charge to read, charged to 100 %.
+  The 13:26 panic's restart found all three. `battery_init()` runs once at boot and a failed probe
+  leaves the gauge out until the next restart. Not proven: that the panic cut an I2C transfer
+  short and a sensor kept holding SDA through the software restart (the sensors' power is not
+  cycled by it).
+  - At boot, before the sensors are probed, the sensor bus (`PIN_SENSOR_SDA` 1, `PIN_SENSOR_SCL`
+    0) is checked and freed if held (SCL pulses until SDA is released, then a STOP), and the debug
+    log says so. If this touches `main/seeed/board.cpp`, the change goes into `NOTICE.md`.
+  - A gauge (and RTC) missing at boot is looked for again now and then, rate-limited and without
+    waking an idle device for it; the policy (when to try, how often) lives in `main/core/` with
+    host tests. Once found, the battery and the clock come back without a restart.
+  - Depends on nothing; HUD-082's dump may show what the panic interrupted.
+  Acceptance: host tests for the retry policy; `idf.py build`. Hand check on the Sticky (debug
+  build), defined before implementing: (1) a normal boot logs no bus recovery and shows the battery;
+  (2) with SDA held low by hand or a test fixture at boot, the log shows the recovery and the
+  battery and clock show; (3) if the gauge is made unreachable at boot and comes back, the percent
+  returns within the retry interval without a restart; (4) the next `start: panic` with the cable
+  in is followed by the battery's percent and the clock.
