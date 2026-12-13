@@ -7333,6 +7333,7 @@ void the_weather_station_pages_render_in_both_orientations()
     Device device;
     device.station = true;
     device.prefs.station = true;
+    device.provisioned = true;
     device.clock.set(1'700'000'000, kNow);
     device.weather.city = City{"WARSAW", "", "PL", 52.2298, 21.0118};
     device.weather.weather = parse_weather(read_fixture("weather/forecast-warsaw-full.json"));

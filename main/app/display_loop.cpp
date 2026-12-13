@@ -895,16 +895,18 @@ void DisplayLoop::weather_station()
     if (station != device.station) {
         device.station = station;
         // The last snapshot goes: Sessions, Agent, Quota and the Dashboard wait for aHerald.
-        if (station) app::model_forget();
+        app::model_station(station);
         AHUD_EVENT(std::string("weather station: ") + (station ? "on" : "off"));
         draw = true;
         cause = "station";
     }
     bool radio = true;
     if (station) {
+        // The Wi-Fi screen and the city picker need the radio while they are open.
         bool wifi_screen = false;
         app::model_read([&](const hud::HudState &state, hud::Transport) {
-            wifi_screen = nav.view(state).wifi != hud::WifiStep::Off;
+            const hud::View view = nav.view(state);
+            wifi_screen = view.wifi != hud::WifiStep::Off || view.city;
         });
         const bool wanted = AHUD_SWITCH(weather) && device.provisioned && device.weather.city.has_value() &&
                             (forecast_asked || weather_poll.due(true, now));

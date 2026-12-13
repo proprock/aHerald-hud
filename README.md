@@ -105,7 +105,8 @@ run a command. The wire format is aHerald's
   STATION, off by default (HUD-087: on battery the device asks aHerald nothing, Sessions, Agent,
   Quota and the Dashboard wait for aHerald and say the mode is on, the radio is off but for the
   hourly forecast, the status bar shows `WEATHER HH:MM`, the forecast's time, instead of the clock,
-  and only Clock is redrawn each minute; the cable ends the mode at once); the city for
+  and only Clock is redrawn each minute (Home's Clock tile shows no time); the radio also runs
+  while the Wi-Fi screen or the city picker is open; the cable ends the mode at once); the city for
   the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart
   from the Wi-Fi settings, so provisioning again keeps them. Below the items, in one row, the SLEEP

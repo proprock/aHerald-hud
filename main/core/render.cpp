@@ -867,8 +867,9 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport, 
                             : transport == Transport::WiFi ? "WI-FI"
                                                            : "NO LINK";
     hint(Page::About) = about_hint(device.firmware);
-    // The time and the weather now, from the device's own clock and forecast (HUD-026).
-    if (const auto time = wall_time(state, device.clock, device.utc_offset, local_ms))
+    // The time and the weather now, from the device's own clock and forecast (HUD-026); no time in
+    // the weather station mode, where only Clock is redrawn each minute (HUD-087).
+    if (const auto time = wall_time(state, device.clock, device.utc_offset, local_ms); time && !device.station)
         hint(Page::Clock) = clock_lines(time).front();
     if (device.weather.city && device.weather.weather)
         hint(Page::Weather) = format_temperature(device.weather.weather->temperature) + " " +

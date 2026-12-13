@@ -1052,7 +1052,8 @@ and polling; and on battery with no saved network in reach.
   15 minutes, `SleepRule` never out of reach in the mode, the pref's bit 5 and the Settings item;
   the Wi-Fi task parks the radio (stopped) between forecasts in every build, not only behind the
   DEBUG switch, and polls nothing in the mode; the display loop forgets the snapshot when the mode
-  begins and keeps the radio on while the Wi-Fi screen is open. Eco charge and the gauge's spike
+  begins, drops what Wi-Fi brings while the mode lasts (a poll already out), and keeps the radio on
+  while the Wi-Fi screen or the city picker is open; Home's Clock tile shows no time in the mode. Eco charge and the gauge's spike
   samples run with each draw, so in the mode they follow the hourly draws. A name in a Settings row
   may take what a short value leaves (WEATHER STATION in a half row). Ran locally: host tests, the
   debug and release `idf.py build`. Remains: the hand check (1) to (6).
