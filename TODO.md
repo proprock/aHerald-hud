@@ -995,3 +995,74 @@ and polling; and on battery with no saved network in reach.
   Ran locally: host tests (`a_missing_sensor_is_looked_for_again_with_a_growing_pause`,
   `a_sensor_present_is_not_looked_for`), a fresh debug build and the release variant. Remains: the
   hand check.
+
+## Settings in two columns and the weather station (asked 2026-12-13)
+
+- [ ] **HUD-086 — Settings in two columns when the device lies wide.**
+  Asked by the owner on 2026-12-13: lying wide (800 x 480) Settings has no height left for another
+  item, while standing tall it has. Lying wide its rows go into two columns, the first half of the
+  items on the left and the rest on the right, top to bottom; standing tall they stay one column.
+  UP and DOWN still step through the items in their order, then the buttons; taps land on the row
+  under the finger; the problem box goes under the longer column. The DEBUG screen, drawn with the
+  same rows, follows. An agreed design change: one commit with README, no red/green pair.
+  - Depends on nothing; HUD-087's new item needs it.
+  Acceptance: host tests green (the rendering invariants: rows inside the page, none overlapping,
+  in both orientations), `.pgm` pages of Settings and DEBUG in both orientations looked at,
+  `idf.py build`. Hand check on the Sticky: Settings lying wide shows two columns, every row and
+  button is reached by UP and DOWN and by a tap; standing tall it is one column as before.
+
+- [ ] **HUD-087 — A weather station mode on battery.**
+  Asked by the owner on 2026-12-13: on battery the Sticky can stand as a weather station that asks
+  aHerald nothing and wakes the network once an hour for the forecast.
+  - `WEATHER STATION: ON/OFF` on Settings right after ECO CHARGE, off by default, kept with the
+    other preferences. The mode is active when it is on and the device runs from the battery; the
+    cable ends it at once and the device works as before (USB, Wi-Fi polls).
+  - While active: no polls of aHerald; the radio is off between forecasts and started once an hour
+    to fetch the forecast and its air quality (a failure retries no sooner than the usual backoff and
+    never more often than every 15 minutes, so a missing network does not keep the radio up).
+  - Sessions, Agent, Quota and the Dashboard show WAITING FOR AHERALD with a line saying the
+    weather station mode is on; the last snapshot is not shown (decided 2026-12-13). Back on the
+    cable everything comes anew.
+  - The status bar shows `WEATHER HH:MM` (the forecast's time) instead of the current time, so a
+    page needs no redraw each minute: pages are redrawn when something changes, at least hourly;
+    only the Clock page keeps its minute redraw (decided 2026-12-13). Other per-minute wakes that
+    mean nothing on battery in the mode (eco charge's check, the gauge's spike samples) are looked
+    at and dropped or slowed.
+  - The deep sleep rule of HUD-044 (no network in reach) does not apply while the mode is active:
+    the radio is off by choice, not out of reach.
+  - The decision (active or not, the forecast's interval, what wakes the loop) lives in
+    `main/core/` with host tests; the mode works in release builds, not only behind the DEBUG
+    screen's switches (HUD-065), which may share the mechanism.
+  - Depends on HUD-086 (the new item). Followed by HUD-088 and HUD-089.
+  Acceptance: host tests (red, then green) for the pref's encoding, the activation, the forecast's
+  interval and retries in the mode, the status bar's label, the waiting notice's line and the
+  loop's wait; `.pgm` pages; `idf.py build`. Hand check on the Sticky on battery (defined before
+  implementing): (1) a run of several hours with the mode on, idle on Weather or Home, compared by
+  the charge's percent an hour with the HUD-043 runs; (2) the forecast's time in the status bar moves
+  on once an hour; (3) Sessions shows WAITING FOR AHERALD with the mode's line; (4) on Clock the
+  minute changes on time; (5) plugging the cable in brings aHerald's data back over USB within
+  seconds, and the status bar's time; (6) with the mode off, nothing changes on battery.
+
+- [ ] **HUD-088 — The weather station takes the time from Open-Meteo's reply.**
+  Decided by the owner on 2026-12-13: without aHerald the clock runs on the RTC alone and the UTC
+  offset (summer time) never changes. While the weather station is active, the forecast's reply
+  sets the clock from its HTTP `Date` header and the offset from its `utc_offset_seconds`, by the
+  same rule as aHerald's time (`hud::clock_sync`: only when off by more than two seconds). No new
+  request: the same reply as the forecast; `docs/privacy.md` says what is used of it.
+  - Depends on HUD-087.
+  Acceptance: host tests for parsing the `Date` header and the offset and for the sync rule;
+  `idf.py build`. Hand check: with the RTC set a minute wrong, the next forecast in the mode puts
+  the status bar's and Clock's time right.
+
+- [ ] **HUD-089 — The weather station sleeps deeply on the Weather page.**
+  Decided by the owner on 2026-12-13: while the weather station is active and the Weather page
+  shows, the device sleeps deeply between forecasts and a timer wakes it for the next one (an
+  exception to HUD-044's "no timer", for this mode only); the status bar shows `WEATHER HH:MM`.
+  UP, DOWN, OK and the cable wake it as in HUD-044. On any other page the mode uses light sleep
+  (HUD-087). Waking is a restart with a full redraw, so the page and the forecast are kept (RTC
+  memory or NVS) and the device sleeps again after the fetch without showing anything else.
+  - Depends on HUD-087 and HUD-088.
+  Acceptance: host tests for when to sleep and how long; `idf.py build`. Hand check on battery:
+  (1) on Weather with the mode on it sleeps after the fetch and wakes on the hour, the forecast's
+  time moving on; (2) a button wakes it and leaves the page usable; (3) the cable wakes it and USB
+  data shows; (4) a night's run compared by the charge's percent an hour with HUD-087's run.
