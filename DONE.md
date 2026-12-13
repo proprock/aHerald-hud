@@ -63,6 +63,57 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+## 2026-12-13 — pull requests #80, #81
+
+- **HUD-082 — A core dump in flash for a panic in a debug build.**
+  Found on 2026-12-13 (firmware `0.42.12+0c2ca66`, debug build): two restarts as `start: panic`,
+  one at 09:46 the moment the cable came after a wake from deep sleep on battery (`event: cable`,
+  then the restart), one at 13:26 on a touch soon after `link: usb`. The logs kept say nothing
+  about the cause: `CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH` is not set and the UART was not logged.
+  HUD-066's "a day with no `start: panic`" is therefore not met.
+  - A debug build writes a core dump to a flash partition on a panic; the next start logs that one
+    is kept (and its task and PC, if cheap) in the debug log. An official release follows HUD-075's
+    rule for diagnostic switches unless the owner decides otherwise.
+  - Open questions to settle before implementing: the partition's size and place in
+    `partitions.csv` (after `phy_init`, never over NVS at 0x800000; HUD-039), and how the dump is
+    read: `esptool.py read_flash` plus `idf.py coredump-info` by hand, or through aHerald over USB
+    (an `AH-NNN` and a protocol change in aHerald first).
+  - Depends on nothing; feeds HUD-066 and HUD-083.
+  Acceptance: `idf.py build`; host tests only for logic that lands in `main/core/`. Hand check on
+  the Sticky (debug build): a panic provoked on purpose (a debug-only trigger, removed or kept off
+  afterwards) leaves a dump whose backtrace names the trigger; an app-only flash keeps NVS; the
+  next real `start: panic` is read back and its cause recorded under HUD-066.
+  Chosen on 2026-12-13 when implementing, for the owner to confirm: a 128 KB `coredump` partition
+  at 0x810000, after `phy_init`; the dump is read by hand with `idf.py -p PORT coredump-info` and the
+  crashed image's ELF, no aHerald change. A debug build gets it from `sdkconfig.debug.defaults`,
+  which the top-level `CMakeLists.txt` adds unless `-DAHUD_DEBUG_LOG=OFF`, so the release has none.
+  Done on `fix/HUD-082-083-panic-dump-and-sensor-bus`: the partition, the option, the start's
+  `core dump: <task> pc <PC> cause <N>` problem and `bt ...` events after a panic or watchdog
+  restart, `-DAHUD_PANIC_TEST=ON` (a store through null a minute after boot); README. Ran locally:
+  host tests, a fresh debug build (option on), the release variant (option off), the panic-test
+  build. Remains: the hand check (the Sticky still has the old table: `idf.py partition-table-flash`
+  first, after saving NVS).
+  Confirmed by the owner on 2026-12-13, with one change: 256 KB at 0x810000 (0x810000-0x850000),
+  NVS and `phy_init` stay where HUD-039 put them, the rest of the 32 MB stays free. Not chosen: the
+  dump at the end of flash (above 16 MB, which this DIO flash reaches only on chips ESP-IDF lists for
+  32-bit addressing), and NVS and `phy_init` back at 0x9000 (the release image written at 0x0
+  covers that range; an app partition cannot start below 0x10000, which must be 64K aligned).
+  Checked by hand on hardware (2026-12-13, Sticky on USB, external power, macOS, aHerald
+  0.28.5+6af804a): NVS saved, `partition-table-flash` and `app-flash` of the debug build
+  `0.42.12+cc99723` (fresh `build-debug/sdkconfig`, dump option on); NVS read back the same byte for
+  byte; `coredump-info` finds the partition at 0x810000, 256K, empty; after boot the networks, the
+  forecast, the battery and the clock are back. The flash is a Winbond W25Q256 (`flash_id`: ef
+  4019). Remains: the panic-test check above.
+  Checked by hand on hardware (2026-12-13, Sticky on USB, external power, macOS, aHerald
+  0.28.5+6af804a): the panic-test build `0.42.12+d02b412` (`-B build-panic -DAHUD_PANIC_TEST=ON`,
+  fresh sdkconfig) written with `app-flash` (a first try lost the hash check's answer over USB and
+  was repeated); a minute after boot it panicked, and the next start logged `start: panic`,
+  `problem: core dump: esp_timer pc 420e0377 cause 29` and `bt 420e0377 42048496 420484e5
+  4038272d`; `idf.py -B build-panic coredump-info` named task `esp_timer`, `StoreProhibitedCause`,
+  frame #0 at `app/core_dump.cpp:65`, the trigger. The normal debug build `0.42.12+d02b412` went
+  back with `app-flash`: up for 90 s with no panic, the Wi-Fi network and the forecast kept.
+  Left: the next real panic (HUD-084), the problem line's cause cut off (HUD-085).
+
 ## 2026-12-10 — branch `feature/HUD-080-agents-choice`
 
 - **HUD-080 — Choose the agents shown: an AGENTS screen over Settings.** `80473fe` (red),
