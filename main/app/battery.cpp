@@ -41,6 +41,11 @@ esp_err_t battery_init(i2c_master_bus_handle_t bus)
     return ESP_OK;
 }
 
+bool battery_found()
+{
+    return s_gauge != nullptr;
+}
+
 int battery_percent()
 {
     if (s_gauge == nullptr) return -1;

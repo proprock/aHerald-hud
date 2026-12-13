@@ -34,6 +34,11 @@ esp_err_t rtc_init(i2c_master_bus_handle_t bus)
     return ESP_OK;
 }
 
+bool rtc_found()
+{
+    return s_device != nullptr;
+}
+
 esp_err_t rtc_read(int64_t &utc_seconds)
 {
     if (s_device == nullptr) return ESP_ERR_INVALID_STATE;

@@ -20,6 +20,7 @@
 #include "model.h"
 #include "rtc.h"
 #include "screen.h"
+#include "sensor_bus.h"
 #include "settings.h"
 #include "sticky_buttons.h"
 #include "sticky_buzzer.h"
@@ -52,6 +53,8 @@ extern "C" void app_main()
     app::loop_watch_report();
     ESP_ERROR_CHECK(board_init());
     ESP_ERROR_CHECK(app::settings_init());
+    // A transfer cut short by a restart may still hold the sensor bus (HUD-083).
+    app::sensor_bus_check(board_sensor_i2c_bus());
     app::optional("SHT40", sticky_sht40_init(board_sensor_i2c_bus()));
     app::optional("Fuel gauge", app::battery_init(board_sensor_i2c_bus()));
     app::optional("RTC", app::rtc_init(board_sensor_i2c_bus()));

@@ -997,3 +997,14 @@ and polling; and on battery with no saved network in reach.
   battery and clock show; (3) if the gauge is made unreachable at boot and comes back, the percent
   returns within the retry interval without a restart; (4) the next `start: panic` with the cable
   in is followed by the battery's percent and the clock.
+  Done on `fix/HUD-082-083-panic-dump-and-sensor-bus`: `app::sensor_bus_check()` after
+  `board_init()` (both lines read; if either is low, `i2c_master_bus_reset()`, which on the S3 clocks
+  SCL until SDA is let go and sends a STOP, and a problem with the levels before and after), so
+  `main/seeed/` is untouched; `hud::ProbeRetry` (a minute after boot, then doubling up to 15
+  minutes), asked with each draw for the gauge and the RTC, the RTC's time taken only when the
+  device has none; `Fuel gauge: found after N s` / `RTC: found after N s` problems. The bus is reset
+  only at boot: a reset while the IMU or SHT40 is mid-transfer would break theirs. The
+  accelerometer missing at boot is not looked for again (out of scope; landscape as before).
+  Ran locally: host tests (`a_missing_sensor_is_looked_for_again_with_a_growing_pause`,
+  `a_sensor_present_is_not_looked_for`), a fresh debug build and the release variant. Remains: the
+  hand check.

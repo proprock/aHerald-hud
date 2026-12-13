@@ -293,6 +293,10 @@ stays in landscape.
   `-DAHUD_RTC_PATTERN=ON` lays 16-bit words counting up over the power log's place before deep sleep
   and writes after the wake which bytes changed (`rtc: N bad ADDR-ADDR`, each run in the debug
   log); it wipes the power log at each sleep, so it is for that test only (HUD-059).
+- **Sensor bus** (HUD-083): a restart does not power the sensors off, so boot frees the sensor bus
+  if a sensor still holds it (problem `sensor bus held (...)`); a fuel gauge or RTC missing at boot
+  is looked for again a minute after boot, then after a pause that doubles up to 15 minutes, with
+  the draws the device makes anyway, and its return is logged (`Fuel gauge: found after N s`).
 
 ## Install
 
