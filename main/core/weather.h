@@ -96,11 +96,18 @@ public:
     void on_failure(int64_t local_ms, bool station = false);
     // A swipe down (HUD-056): due at once, unless a forecast came within the last kFirstRetry.
     void on_refresh(int64_t local_ms);
+    // Milliseconds until the next request is due; none without one scheduled (HUD-089).
+    std::optional<int64_t> due_in(int64_t local_ms) const;
+    // Failures in a row since the last success, and after a wake from the weather station's deep
+    // sleep the count it kept, so the next failure waits as it would have (HUD-089).
+    int failures() const { return failures_; }
+    void restore_failures(int failures);
 
 private:
     std::optional<int64_t> next_;
     std::optional<int64_t> fetched_;  // the last success
     int64_t retry_ = kFirstRetry;
+    int failures_ = 0;
 };
 
 // The board's own room reading (SHT40).

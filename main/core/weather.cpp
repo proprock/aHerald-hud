@@ -382,6 +382,10 @@ void WeatherPoll::on_failure(int64_t local_ms, bool station)
     retry_ = std::min(retry_ * 2, kLastRetry);
 }
 
+std::optional<int64_t> WeatherPoll::due_in(int64_t) const { return std::nullopt; }
+
+void WeatherPoll::restore_failures(int) {}
+
 void WeatherPoll::on_refresh(int64_t local_ms)
 {
     if (fetched_ && local_ms - *fetched_ < kFirstRetry) return;

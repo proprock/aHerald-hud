@@ -7398,6 +7398,74 @@ void the_forecast_brings_the_citys_utc_offset()
     CHECK(none && !none->utc_offset);
 }
 
+// --- The weather station's deep sleep (HUD-089) -----------------------------------------------
+
+// Only on Weather in the mode, with nothing to fetch, nothing over the page and a quiet minute.
+void the_weather_station_sleeps_deeply_only_on_weather()
+{
+    StationSleepInput input;
+    input.station = true;
+    input.page = Page::Weather;
+    input.quiet_ms = kStationQuietMs;
+    CHECK(station_sleep_due(input));
+    StationSleepInput off = input;
+    off.station = false;
+    CHECK(!station_sleep_due(off));
+    for (Page page : {Page::Home, Page::Clock, Page::Sessions, Page::Settings, Page::About}) {
+        StationSleepInput other = input;
+        other.page = page;
+        CHECK(!station_sleep_due(other));
+    }
+    StationSleepInput covered = input;
+    covered.covered = true;
+    CHECK(!station_sleep_due(covered));
+    StationSleepInput fetching = input;
+    fetching.forecast_wanted = true;
+    CHECK(!station_sleep_due(fetching));
+    StationSleepInput touched = input;
+    touched.quiet_ms = kStationQuietMs - 1;
+    CHECK(!station_sleep_due(touched));
+}
+
+// It sleeps until the next forecast, a minute at least and an hour at most.
+void the_weather_station_sleeps_until_the_next_forecast()
+{
+    constexpr int64_t kMinute = 60'000;
+    CHECK(station_sleep_ms(std::nullopt) == 60 * kMinute);
+    CHECK(station_sleep_ms(42 * kMinute) == 42 * kMinute);
+    CHECK(station_sleep_ms(1'000) == kMinute);
+    CHECK(station_sleep_ms(-5'000) == kMinute);
+    CHECK(station_sleep_ms(3 * 60 * kMinute) == 60 * kMinute);
+    WeatherPoll poll;
+    CHECK(!poll.due_in(0));
+    poll.on_success(0, true);
+    CHECK(poll.due_in(10 * kMinute) == 50 * kMinute);
+    CHECK(poll.due_in(70 * kMinute) == -10 * kMinute);
+}
+
+// A wake keeps the failures in a row, so the retries go on as if it had not slept.
+void the_weather_station_keeps_its_failures_through_sleep()
+{
+    constexpr int64_t kMinute = 60'000;
+    WeatherPoll before;
+    before.on_failure(0, true);
+    before.on_failure(15 * kMinute, true);
+    CHECK(before.failures() == 2);
+    const auto back = decode_resume(encode_resume(Resume{Page::Weather, before.failures()}));
+    CHECK(back && back->page == Page::Weather && back->failures == 2);
+    CHECK(decode_resume(encode_resume(Resume{Page::Weather, 99}))->failures == kResumeFailures);
+    WeatherPoll after;
+    after.restore_failures(back->failures);
+    after.on_failure(0, true);
+    CHECK(after.due_in(0) == 60 * kMinute);
+    WeatherPoll once;
+    once.restore_failures(1);
+    once.on_failure(0, true);
+    CHECK(once.due_in(0) == 30 * kMinute);
+    once.on_success(0, true);
+    CHECK(once.failures() == 0);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -7790,6 +7858,9 @@ int main(int argc, char **argv)
         {"the_weather_station_pages_render_in_both_orientations", the_weather_station_pages_render_in_both_orientations},
         {"an_http_date_reads_as_utc_seconds", an_http_date_reads_as_utc_seconds},
         {"the_forecast_brings_the_citys_utc_offset", the_forecast_brings_the_citys_utc_offset},
+        {"the_weather_station_sleeps_deeply_only_on_weather", the_weather_station_sleeps_deeply_only_on_weather},
+        {"the_weather_station_sleeps_until_the_next_forecast", the_weather_station_sleeps_until_the_next_forecast},
+        {"the_weather_station_keeps_its_failures_through_sleep", the_weather_station_keeps_its_failures_through_sleep},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

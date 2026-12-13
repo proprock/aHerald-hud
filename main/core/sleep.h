@@ -46,7 +46,11 @@ std::string sleeping_label(const std::optional<WallTime> &time);
 // accelerometer's at every start (HUD-074).
 struct Resume {
     Page page = Page::Home;
+    // Forecasts failed in a row before a timer wake in the weather station mode (HUD-089), up to
+    // kResumeFailures; the retry after the next failure follows from it.
+    int failures = 0;
 };
+constexpr int kResumeFailures = 15;
 uint32_t encode_resume(const Resume &resume);
 // Empty for a word that encode_resume() did not make (RTC memory after a power cycle).
 std::optional<Resume> decode_resume(uint32_t word);

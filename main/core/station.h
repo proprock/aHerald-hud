@@ -46,4 +46,20 @@ private:
     std::optional<int64_t> joining_since_;
 };
 
+// Deep sleep on the Weather page in the mode (HUD-089): when nothing is fetched, no screen covers
+// the page and nobody touched the device for kStationQuietMs; a timer wakes it for the next
+// forecast. Other pages sleep lightly.
+constexpr int64_t kStationQuietMs = 60'000;
+struct StationSleepInput {
+    bool station = false;          // the mode is active
+    Page page = Page::Home;        // the page shown
+    bool covered = false;          // a wait, the Wi-Fi screen or the city picker covers it
+    bool forecast_wanted = false;  // a forecast is due or asked: the radio runs
+    int64_t quiet_ms = 0;          // since the last button or touch
+};
+bool station_sleep_due(const StationSleepInput &input);
+// How long to sleep: until the next forecast is due, at least a minute and at most an hour; an hour
+// when nothing is due.
+int64_t station_sleep_ms(std::optional<int64_t> due_in_ms);
+
 }  // namespace hud

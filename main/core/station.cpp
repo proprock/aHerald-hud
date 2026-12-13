@@ -36,4 +36,8 @@ RadioCall StationRadio::step(int64_t now_ms, bool wanted, bool connected)
     return RadioCall::On;
 }
 
+bool station_sleep_due(const StationSleepInput &) { return false; }
+
+int64_t station_sleep_ms(std::optional<int64_t>) { return 0; }
+
 }  // namespace hud
