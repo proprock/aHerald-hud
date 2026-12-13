@@ -63,6 +63,7 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   `esptool.py write_flash 0x0` on the owner's Sticky (hash verified). It booted as 0.1.0, found
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
+
 ## 2026-12-13 — pull requests #80, #81
 
 - **HUD-082 — A core dump in flash for a panic in a debug build.**
