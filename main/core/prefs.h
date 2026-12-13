@@ -30,6 +30,7 @@ struct Prefs {
     bool mascots = true;          // draw the harness mascot on Agent
     bool click = false;           // click on each press and gesture (HUD-042)
     bool eco = true;              // charge between 60 and 80 % on the cable (HUD-045)
+    bool station = false;         // the weather station mode on battery (HUD-087)
     // The view OK last chose on each page, by stand (landscape, portrait) and Page; 0 is the first
     // (HUD-024).
     std::array<std::array<uint8_t, 9>, 2> views{};
@@ -63,6 +64,7 @@ constexpr int kMascotsItem = 1;
 constexpr int kSoundItem = 2;  // steps the wait sound OFF, LOW, MID, HIGH (HUD-047)
 constexpr int kClickItem = 3;
 constexpr int kEcoItem = 4;  // eco charge on or off (HUD-045)
+constexpr int kStationItem = 5;  // the weather station mode on or off (HUD-087)
 // The Settings item that opens the city picker (HUD-014).
 constexpr int kCityItem = 5;
 constexpr int kWifiItem = 6;  // opens the Wi-Fi screen (HUD-035)

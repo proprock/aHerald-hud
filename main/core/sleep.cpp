@@ -18,7 +18,7 @@ void SleepRule::input(int64_t now_ms)
     quiet_since_ms_ = now_ms;
 }
 
-bool SleepRule::due(int64_t now_ms, bool external, bool out_of_reach, const View &view)
+bool SleepRule::due(int64_t now_ms, bool external, bool out_of_reach, const View &view, bool)
 {
     if (external) quiet_since_ms_ = now_ms;
     const bool wifi_waits = view.scanning || view.wifi == WifiStep::Joining;

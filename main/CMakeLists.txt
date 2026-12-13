@@ -32,6 +32,7 @@ idf_component_register(
         "core/render.cpp"
         "core/shot.cpp"
         "core/sleep.cpp"
+        "core/station.cpp"
         "core/show.cpp"
         "core/text.cpp"
         "core/watchdog.cpp"

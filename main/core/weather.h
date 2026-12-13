@@ -83,12 +83,16 @@ public:
     static constexpr int64_t kInterval = 30 * 60 * 1000;
     static constexpr int64_t kFirstRetry = 60 * 1000;
     static constexpr int64_t kLastRetry = 60 * 60 * 1000;
+    static constexpr int64_t kStationInterval = 60 * 60 * 1000;
+    static constexpr int64_t kStationRetry = 15 * 60 * 1000;
 
     // Whether a request is due at `local_ms`; never without a city.
     bool due(bool city, int64_t local_ms) const;
     void on_city_changed();
-    void on_success(int64_t local_ms);
-    void on_failure(int64_t local_ms);
+    // In the weather station mode (HUD-087) every hour; a failure retried after kStationRetry,
+    // doubling to kLastRetry.
+    void on_success(int64_t local_ms, bool station = false);
+    void on_failure(int64_t local_ms, bool station = false);
     // A swipe down (HUD-056): due at once, unless a forecast came within the last kFirstRetry.
     void on_refresh(int64_t local_ms);
 

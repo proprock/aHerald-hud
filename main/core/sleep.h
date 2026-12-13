@@ -29,8 +29,9 @@ class SleepRule {
 public:
     // A button press or a touch.
     void input(int64_t now_ms);
-    // True when the device should sleep now; called on every pass of the display loop.
-    bool due(int64_t now_ms, bool external, bool out_of_reach, const View &view);
+    // True when the device should sleep now; called on every pass of the display loop. Never while
+    // the weather station mode (HUD-087) keeps the radio off by choice.
+    bool due(int64_t now_ms, bool external, bool out_of_reach, const View &view, bool station = false);
 
 private:
     int64_t quiet_since_ms_ = 0;

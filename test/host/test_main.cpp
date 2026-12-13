@@ -44,6 +44,7 @@
 #include "shot.h"
 #include "show.h"
 #include "sleep.h"
+#include "station.h"
 #include "text.h"
 #include "touch.h"
 #include "watchdog.h"
@@ -7194,6 +7195,118 @@ void the_page_is_written_once_it_stayed()
     CHECK(keeper.due(Page::Dashboard, 75'000) == Page::Dashboard);
 }
 
+// --- Weather station (HUD-087) ------------------------------------------------------------------
+
+// The mode is off by default, OK switches it, NVS keeps it beside the others, and its item comes
+// right after ECO CHARGE.
+void the_weather_station_is_a_setting_off_by_default()
+{
+    const Prefs defaults = decode_prefs(std::nullopt);
+    CHECK(!defaults.station && !Prefs{}.station);
+    CHECK(kStationItem == kEcoItem + 1 && kCityItem == kStationItem + 1 && kWifiItem == kCityItem + 1);
+    const Prefs on = change_setting(Prefs{}, kStationItem);
+    CHECK(on.station && on.eco && on.mascots && !on.click && on.sound == Volume::High);
+    CHECK(!change_setting(on, kStationItem).station);
+    CHECK(!change_setting(Prefs{}, kEcoItem).station);
+    Prefs mixed = on;
+    mixed.eco = false;
+    mixed.sound = Volume::Low;
+    mixed.click = true;
+    const Prefs back = decode_prefs(encode_prefs(mixed));
+    CHECK(back.station && !back.eco && back.sound == Volume::Low && back.click && back.mascots);
+    CHECK(!decode_prefs(encode_prefs(Prefs{})).station);
+    Device device;
+    device.prefs = on;
+    const auto lines = settings_lines(device, kStationItem);
+    CHECK(int(lines.size()) == kSettingItems);
+    CHECK(lines[kStationItem] == "> WEATHER STATION: ON");
+    CHECK(lines[kEcoItem] == "  ECO CHARGE: ON");
+    CHECK(lines[kCityItem] == "  CITY: NONE");
+    CHECK(lines[kSleepItem] == "  SLEEP" && lines[kPowerOffItem] == "  POWER OFF");
+}
+
+// Active only when chosen and on battery; the cable ends it at once.
+void the_weather_station_is_active_only_on_battery()
+{
+    Prefs prefs;
+    CHECK(!station_active(prefs, false) && !station_active(prefs, true));
+    prefs.station = true;
+    CHECK(station_active(prefs, false));
+    CHECK(!station_active(prefs, true));
+}
+
+// In the mode the forecast is asked for every hour; a failure is retried after 15 minutes,
+// doubling up to an hour.
+void the_weather_station_asks_for_the_forecast_hourly()
+{
+    constexpr int64_t kMinute = 60 * 1000;
+    WeatherPoll poll;
+    poll.on_success(0, true);
+    CHECK(!poll.due(true, 60 * kMinute - 1) && poll.due(true, 60 * kMinute));
+    int64_t t = 60 * kMinute;
+    const int64_t waits[] = {15, 30, 60, 60};
+    for (int64_t wait : waits) {
+        poll.on_failure(t, true);
+        CHECK(!poll.due(true, t + wait * kMinute - 1) && poll.due(true, t + wait * kMinute));
+        t += wait * kMinute;
+    }
+    // Outside the mode, as before.
+    poll.on_success(t);
+    CHECK(poll.due(true, t + 30 * kMinute));
+}
+
+// The radio runs only while a forecast is wanted; joining that takes too long gives up once, and
+// a join in time does not.
+void the_weather_station_runs_the_radio_only_for_a_forecast()
+{
+    StationRadio radio;
+    CHECK(radio.step(0, false, false) == RadioCall::Off);
+    CHECK(radio.step(1'000, true, false) == RadioCall::On);
+    CHECK(radio.step(1'000 + StationRadio::kJoinLimitMs - 1, true, false) == RadioCall::On);
+    CHECK(radio.step(1'000 + StationRadio::kJoinLimitMs, true, false) == RadioCall::GiveUp);
+    CHECK(radio.step(1'000 + StationRadio::kJoinLimitMs + 1, false, false) == RadioCall::Off);
+    // Joined in time: on while the forecast is fetched, off after.
+    CHECK(radio.step(200'000, true, false) == RadioCall::On);
+    CHECK(radio.step(230'000, true, true) == RadioCall::On);
+    CHECK(radio.step(200'000 + StationRadio::kJoinLimitMs + 10'000, true, true) == RadioCall::On);
+    CHECK(radio.step(400'000, false, true) == RadioCall::Off);
+    // The next forecast counts its join afresh.
+    CHECK(radio.step(500'000, true, false) == RadioCall::On);
+    CHECK(radio.step(500'000 + StationRadio::kJoinLimitMs - 1, true, false) == RadioCall::On);
+}
+
+// In the mode only Clock is redrawn each minute; outside it every page is.
+void the_weather_station_redraws_each_minute_only_on_clock()
+{
+    for (Page page : kTiles) CHECK(minute_redraw(false, page));
+    CHECK(minute_redraw(false, Page::Home));
+    CHECK(minute_redraw(true, Page::Clock));
+    for (Page page : {Page::Home, Page::Weather, Page::Sessions, Page::Settings, Page::About})
+        CHECK(!minute_redraw(true, page));
+    CHECK(room_every_ms(false) == 60'000 && room_every_ms(true) == 15 * 60'000);
+}
+
+// The status bar names the forecast's time; the waiting notice says the mode is on.
+void the_weather_station_says_so_on_the_page()
+{
+    CHECK(station_label(std::nullopt) == "WEATHER --:--");
+    CHECK(station_label(WallTime{9 * 3600 + 5 * 60, 60}) == "WEATHER 10:05");
+    const auto plain = waiting_lines(false);
+    const auto station = waiting_lines(true);
+    CHECK(station.size() == plain.size() + 1);
+    for (const std::string &line : plain) CHECK(line.find("WEATHER STATION") == std::string::npos);
+    CHECK(!station.empty() && station.back().find("WEATHER STATION") != std::string::npos);
+}
+
+// The mode keeps the radio off by choice: no network in reach is no reason to sleep.
+void the_weather_station_does_not_sleep_for_no_network()
+{
+    const View home{Page::Home};
+    SleepRule rule;
+    CHECK(!rule.due(10 * kSleepQuietMs, false, true, home, true));
+    CHECK(rule.due(10 * kSleepQuietMs, false, true, home, false));
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -7575,6 +7688,13 @@ int main(int argc, char **argv)
         {"the_settings_buttons_sit_in_one_row_at_the_bottom", the_settings_buttons_sit_in_one_row_at_the_bottom},
         {"the_status_bar_says_off_when_switching_off", the_status_bar_says_off_when_switching_off},
         {"a_wake_resumes_the_page", a_wake_resumes_the_page},
+        {"the_weather_station_is_a_setting_off_by_default", the_weather_station_is_a_setting_off_by_default},
+        {"the_weather_station_is_active_only_on_battery", the_weather_station_is_active_only_on_battery},
+        {"the_weather_station_asks_for_the_forecast_hourly", the_weather_station_asks_for_the_forecast_hourly},
+        {"the_weather_station_runs_the_radio_only_for_a_forecast", the_weather_station_runs_the_radio_only_for_a_forecast},
+        {"the_weather_station_redraws_each_minute_only_on_clock", the_weather_station_redraws_each_minute_only_on_clock},
+        {"the_weather_station_says_so_on_the_page", the_weather_station_says_so_on_the_page},
+        {"the_weather_station_does_not_sleep_for_no_network", the_weather_station_does_not_sleep_for_no_network},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
