@@ -27,6 +27,7 @@ struct WeatherReply {
     // The forecast reply's Date header as UTC seconds, and the local time it came (HUD-088).
     std::optional<int64_t> date_utc;
     int64_t date_ms = 0;
+    std::string json;  // the forecast reply as it came, kept through the deep sleep (HUD-089)
 };
 
 // The finished request, announced by AppEvent::WeatherReady; false when there is none.

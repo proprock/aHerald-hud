@@ -1091,9 +1091,12 @@ and polling; and on battery with no saved network in reach.
   Done on `feature/HUD-089-station-deep-sleep` (2026-12-13): `hud::station_sleep_due()` (the mode,
   Weather, nothing over it, nothing to fetch, a quiet minute) and `hud::station_sleep_ms()` (until
   the next forecast, 1 to 60 minutes); `WeatherPoll::due_in()` and its failures in a row, kept in
-  the resume word's low four bits; `app::deep_sleep_start()` takes a timer. The forecast is not kept
-  through the sleep (RTC slow memory is 97 % used by the logs): a timer wake draws nothing until the
-  new forecast comes, so the panel keeps the old picture, and a failed fetch sleeps again with it,
-  its retry following the kept failures. A timer wake is not input. Ran locally: host tests, the
-  debug and release `idf.py build`. Remains: the hand check (1) to (4), and whether the wake's
-  full refresh flashes too much once an hour.
+  the resume word's low four bits; `app::deep_sleep_start()` takes a timer, armed only when a
+  forecast can be fetched (a city and a network saved). The forecast's reply, its air quality and
+  its UTC time are kept through the sleep in RTC fast memory (`hud::encode_kept_forecast`, CRC
+  checked; the slow memory is 97 % used by the logs), so any wake shows it at once. A timer wake is
+  not input and draws nothing until a new forecast comes, so the panel keeps its picture; a failed
+  fetch sleeps again with it, its retry following the kept failures. Ran locally: host tests, the
+  debug and release `idf.py build` (RTC fast memory 4280 of 8192 bytes). Remains: the hand check
+  (1) to (4), that RTC fast memory keeps the forecast through the sleep on the Sticky, and whether
+  the wake's full refresh flashes too much once an hour.

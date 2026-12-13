@@ -232,8 +232,11 @@ void apply_city_action(hud::Action action, const hud::View &view, hud::Device &d
 
 // A finished weather request: the cities found go to the picker, a forecast to the page. Returns
 // whether it was a forecast.
-bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll)
+// `kept` takes the reply of a forecast that came, for the deep sleep (HUD-089); `ok` says whether
+// it came.
+bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll, std::string &kept, bool &ok)
 {
+    ok = false;
     app::WeatherReply reply;
     if (!app::weather_link_take(reply)) return false;
     hud::WeatherState &weather = device.weather;
@@ -244,6 +247,8 @@ bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll)
     }
     const int64_t now = app::now_ms();
     hud::on_forecast(weather, reply.ok, reply.weather, reply.problem, now);
+    ok = reply.ok;
+    if (reply.ok) kept = std::move(reply.json);
     // In the weather station mode, with no aHerald to give it, the time and the city's offset come
     // from the forecast's reply (HUD-088).
     if (reply.ok && device.station && reply.date_utc) {
@@ -360,7 +365,8 @@ DisplayLoop::DisplayLoop(const LoopParts &parts)
     page_keeper = hud::PageKeeper(kept.value_or(hud::Page::Home));
     if (resume) {
         nav.show(resume->page);
-        // The weather station's failures in a row before it slept (HUD-089).
+        // The weather station's forecast and failures in a row before it slept (HUD-089).
+        restore_forecast();
         weather_poll.restore_failures(resume->failures);
     } else if (kept) {
         nav.show(*kept);
@@ -591,9 +597,11 @@ void DisplayLoop::sleep_or_off()
         station_sleep.reset();
         keep_page(true);
         app::power_log_add(meter.take(app::now_ms(), power_reading(), true));
-        app::debug_milestone("sleep: weather station, " + std::to_string(sleep_ms / 60'000) + " min");
-        const esp_err_t slept = app::deep_sleep_start(
-            hud::encode_resume({nav.page(), weather_poll.failures()}), sleep_ms);
+        app::debug_milestone(sleep_ms > 0 ? "sleep: weather station, " + std::to_string(sleep_ms / 60'000) + " min"
+                                          : std::string("sleep: weather station, no forecast to fetch"));
+        keep_forecast();
+        const esp_err_t slept = app::deep_sleep_start(hud::encode_resume({nav.page(), weather_poll.failures()}),
+                                                      sleep_ms > 0 ? std::optional<int64_t>(sleep_ms) : std::nullopt);
         // Here only when it could not: stay awake, try again after a quiet minute.
         app::debug_problem("deep sleep", slept);
         last_input_ms = app::now_ms();
@@ -827,9 +835,11 @@ void DisplayLoop::on_event(AppEvent event)
         full = true;
         answer_show = show.id;
     }
-    if (event == AppEvent::WeatherReady && take_weather(device, nav, weather_poll)) {
+    bool forecast_ok = false;
+    if (event == AppEvent::WeatherReady && take_weather(device, nav, weather_poll, forecast_json, forecast_ok)) {
         forecast_asked = false;
-        hold_draw = false;  // the new forecast is drawn (HUD-089)
+        // The new forecast is drawn; a failed one leaves the picture the panel kept (HUD-089).
+        if (forecast_ok) hold_draw = false;
     }
 }
 
@@ -994,8 +1004,43 @@ void DisplayLoop::station_sleep_check()
     input.forecast_wanted = AHUD_SWITCH(weather) && device.provisioned && device.weather.city.has_value() &&
                             (forecast_asked || weather_poll.due(true, now));
     input.quiet_ms = now - last_input_ms;
-    if (!device.asleep && hud::station_sleep_due(input)) station_sleep = hud::station_sleep_ms(weather_poll.due_in(now));
-    else station_sleep.reset();
+    // With nothing to fetch (no city, no network saved) no timer: only a button or the cable wake it.
+    const bool fetches = AHUD_SWITCH(weather) && device.provisioned && device.weather.city.has_value();
+    if (!device.asleep && hud::station_sleep_due(input))
+        station_sleep = fetches ? hud::station_sleep_ms(weather_poll.due_in(now)) : 0;
+    else
+        station_sleep.reset();
+}
+
+// The forecast shown, into RTC memory for the wake (HUD-089); nothing when there is none.
+void DisplayLoop::keep_forecast()
+{
+    std::vector<uint8_t> bytes;
+    const auto fetched = device.clock.utc(device.weather.fetched_ms);
+    if (device.weather.weather && fetched && !forecast_json.empty())
+        bytes = hud::encode_kept_forecast({*fetched, device.weather.weather->air, forecast_json});
+    app::deep_sleep_keep(bytes);
+}
+
+// After a wake from deep sleep, the forecast kept before it (HUD-089): shown at once, and asked for
+// again when the next one is due.
+void DisplayLoop::restore_forecast()
+{
+    size_t size = 0;
+    const uint8_t *data = app::deep_sleep_kept(size);
+    const auto kept = hud::decode_kept_forecast(data, size);
+    const int64_t now = app::now_ms();
+    const auto utc = device.clock.utc(now);
+    if (!kept || !device.weather.city || !utc) return;
+    auto weather = hud::parse_weather(kept->json);
+    if (!weather) return;
+    weather->air = kept->air;
+    device.weather.weather = std::move(weather);
+    device.weather.fetched_ms = now - (*utc - kept->fetched_utc) * 1000;
+    forecast_json = kept->json;
+    bool external = true;
+    sticky_charger_read(external);
+    weather_poll.on_success(device.weather.fetched_ms, hud::station_active(device.prefs, external));
 }
 
 // A restart on 2026-12-13 left the sensor bus without the gauge and the RTC for hours (HUD-083):

@@ -83,6 +83,8 @@ private:
     void look_for_sensors();
     void weather_station();
     void station_sleep_check();
+    void keep_forecast();
+    void restore_forecast();
     void keep_page(bool now);
     hud::PowerReading power_reading();
 
@@ -113,7 +115,8 @@ private:
     // comes, and how long to sleep when it is due.
     int64_t last_input_ms = 0;
     bool hold_draw = false;
-    std::optional<int64_t> station_sleep;
+    std::optional<int64_t> station_sleep;  // 0: no timer
+    std::string forecast_json;             // the forecast's reply, kept through the sleep
     hud::Orientation orientation = hud::Orientation::Landscape;
     hud::Settler settler;
     hud::Pace pace;  // the CPU's clock by motion (HUD-043)

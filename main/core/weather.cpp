@@ -393,6 +393,8 @@ std::optional<int64_t> WeatherPoll::due_in(int64_t local_ms) const
 void WeatherPoll::restore_failures(int failures)
 {
     failures_ = std::max(failures, 0);
+    // None: the usual retries stand.
+    if (failures_ == 0) return;
     // The retry the next failure in the mode takes: kStationRetry doubled once for each.
     retry_ = kStationRetry;
     for (int i = 0; i < failures_ && retry_ < kLastRetry; ++i) retry_ = std::min(retry_ * 2, kLastRetry);

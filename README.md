@@ -109,7 +109,8 @@ run a command. The wire format is aHerald's
   offset from UTC (summer time included) come from each forecast's reply (HUD-088); on the
   Weather page, a minute after the last press or touch, the device sleeps deeply until the next
   forecast and a timer wakes it, keeping the picture until the new forecast is drawn (a failed one
-  leaves the old picture and sleeps again); UP, DOWN, OK and the cable wake it too (HUD-089); the radio also runs
+  leaves the old picture and sleeps again); UP, DOWN, OK and the cable wake it too, showing the
+  forecast kept through the sleep (HUD-089); the radio also runs
   while the Wi-Fi screen or the city picker is open; the cable ends the mode at once); the city for
   the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart

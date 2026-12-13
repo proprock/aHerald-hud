@@ -111,6 +111,7 @@ void task(void *)
             } else {
                 reply.weather = hud::parse_weather(body);
                 reply.ok = reply.weather.has_value();
+                if (reply.ok) reply.json = body;
                 // Today's air quality (HUD-079): its failure leaves the number out, not the forecast.
                 std::string air_problem;
                 if (reply.ok) {

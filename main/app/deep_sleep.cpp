@@ -1,5 +1,8 @@
 #include "deep_sleep.h"
 
+#include <cstring>
+
+
 #include "driver/gpio.h"
 #include "driver/rtc_io.h"
 #include "esp_attr.h"
@@ -8,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "pin_config.h"
+#include "station.h"
 
 namespace app {
 
@@ -32,6 +36,11 @@ constexpr gpio_num_t kHeld[] = {
 
 // What the wake resumes; RTC memory keeps it through deep sleep.
 RTC_DATA_ATTR uint32_t s_resume = 0;
+// The weather station's forecast (HUD-089), in RTC fast memory: the slow one is nearly full with
+// the logs. Powered through deep sleep (IDF keeps it on, it also holds heap) and not reloaded by
+// the bootloader on a deep sleep wake; hud::decode_kept_forecast() refuses what a power cycle
+// left. Only the main task, on the first core, touches it.
+RTC_FAST_ATTR uint8_t s_kept[hud::kKeptForecastBytes];
 
 bool any_button_down()
 {
@@ -117,6 +126,22 @@ const char *deep_sleep_wake_source()
         if ((pins & (1ULL << kButtons[i])) != 0) return names[i];
     }
     return "button";
+}
+
+void deep_sleep_keep(const std::vector<uint8_t> &bytes)
+{
+    std::memset(s_kept, 0, sizeof s_kept);
+    if (bytes.size() <= sizeof s_kept) std::memcpy(s_kept, bytes.data(), bytes.size());
+}
+
+const uint8_t *deep_sleep_kept(size_t &size)
+{
+    const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+    size = 0;
+    if (cause != ESP_SLEEP_WAKEUP_EXT0 && cause != ESP_SLEEP_WAKEUP_EXT1 && cause != ESP_SLEEP_WAKEUP_TIMER)
+        return nullptr;
+    size = sizeof s_kept;
+    return s_kept;
 }
 
 bool deep_sleep_timer_wake() { return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER; }

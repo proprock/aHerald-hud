@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "esp_err.h"
 
@@ -27,6 +28,12 @@ esp_err_t power_off();
 // What woke the device from deep sleep, in the debug log's words (HUD-059): "up", "down", "ok",
 // "cable", "timer" (HUD-089), or "none" after any other start.
 const char *deep_sleep_wake_source();
+// The weather station's forecast kept in RTC fast memory through the deep sleep (HUD-089),
+// hud::encode_kept_forecast's bytes; empty clears it. Main task only.
+void deep_sleep_keep(const std::vector<uint8_t> &bytes);
+// After a wake from deep sleep, what deep_sleep_keep() kept (hud::decode_kept_forecast checks it);
+// nothing after any other start.
+const uint8_t *deep_sleep_kept(size_t &size);
 // Whether the weather station's timer woke the device (HUD-089).
 bool deep_sleep_timer_wake();
 // After a wake by a button: waits, at most a few seconds, until no button is down, so the press
