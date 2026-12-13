@@ -1147,4 +1147,8 @@ and polling; and on battery with no saved network in reach.
   mode and a join given up after 90 s go to the problem log as `weather station: <problem>` (the
   screen's short reason, no names), so `--hud-diag` shows them after the sleep. The line is glue,
   without a test of its own. Ran locally: host tests (333, 0 failed), the debug and release
-  `idf.py build`. Remains: the hand check.
+  `idf.py build`.
+  Hand results (owner, 2026-12-13 late evening, debug `0.42.12+baab1b3`, on battery, mode on,
+  Weather): OK after the deep sleep redrew the page with a new forecast's time: passed. Then left
+  for the night: one `start: deep_sleep timer` per forecast and any failed fetch's stage pending
+  its end (with HUD-089 (4)).
