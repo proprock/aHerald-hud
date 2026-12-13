@@ -1057,6 +1057,9 @@ and polling; and on battery with no saved network in reach.
   samples run with each draw, so in the mode they follow the hourly draws. A name in a Settings row
   may take what a short value leaves (WEATHER STATION in a half row). Ran locally: host tests, the
   debug and release `idf.py build`. Remains: the hand check (1) to (6).
+  Hand results (owner, 2026-12-13 evening, debug `0.42.12+80a3037`, on battery, mode on): (3)
+  Sessions showed WAITING FOR AHERALD with the mode's line and the status bar `WEATHER HH:MM`. Then
+  left on Weather for a run of a few hours (HUD-089's sleep): (1), (2), (5) pending its end.
 
 - [ ] **HUD-088 — The weather station takes the time from Open-Meteo's reply.**
   Decided by the owner on 2026-12-13: without aHerald the clock runs on the RTC alone and the UTC
