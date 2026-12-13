@@ -450,9 +450,12 @@ PatternDamage pattern_damage(const uint8_t *bytes, size_t size)
 
 std::string core_dump_line(std::string_view task, uint32_t pc, uint32_t cause)
 {
-    const std::string name(task.substr(0, 15));
-    char line[64];
-    std::snprintf(line, sizeof line, "core dump: %s pc %08" PRIx32 " cause %" PRIu32, name.c_str(), pc, cause);
+    // The cause and the PC first, so a long task name is what a problem record cuts.
+    char head[48];
+    std::snprintf(head, sizeof head, "dump: cause %" PRIu32 " pc %08" PRIx32 " ", cause, pc);
+    std::string line = head;
+    line.append(task.substr(0, 15));
+    if (line.size() > kProblemChars) line.resize(kProblemChars);
     return line;
 }
 
