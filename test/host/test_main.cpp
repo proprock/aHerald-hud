@@ -7285,6 +7285,9 @@ void the_weather_station_redraws_each_minute_only_on_clock()
     for (Page page : {Page::Home, Page::Weather, Page::Sessions, Page::Settings, Page::About})
         CHECK(!minute_redraw(true, page));
     CHECK(room_every_ms(false) == 60'000 && room_every_ms(true) == 15 * 60'000);
+    // Off Clock the loop then waits no longer for the next minute.
+    CHECK(loop_wait_ms(false, 1'000, 59, minute_redraw(true, Page::Weather)) == kTimerRedrawMs);
+    CHECK(loop_wait_ms(false, 1'000, 59, minute_redraw(true, Page::Clock)) < kTimerRedrawMs);
 }
 
 // The status bar names the forecast's time; the waiting notice says the mode is on.
@@ -7306,6 +7309,58 @@ void the_weather_station_does_not_sleep_for_no_network()
     SleepRule rule;
     CHECK(!rule.due(10 * kSleepQuietMs, false, true, home, true));
     CHECK(rule.due(10 * kSleepQuietMs, false, true, home, false));
+}
+
+// Home's Clock tile shows no time in the mode, since only Clock is redrawn each minute; outside it
+// the time shows as before (HUD-026).
+void the_weather_station_leaves_the_time_off_home()
+{
+    size_t clock = 0;
+    while (kTiles[clock] != Page::Clock) ++clock;
+    Device device;
+    device.clock.set(1'700'000'000, kNow);
+    CHECK(!home_hints(HudState{}, Transport::None, device, kNow)[clock].empty());
+    device.station = true;
+    CHECK(home_hints(HudState{}, Transport::None, device, kNow)[clock].empty());
+}
+
+// In the mode without a snapshot only Sessions, Agent, Quota and the Dashboard wait for aHerald;
+// every page is drawn inside the frame in both orientations, the status bar with WEATHER and the
+// forecast's time.
+void the_weather_station_pages_render_in_both_orientations()
+{
+    const HudState nothing;
+    Device device;
+    device.station = true;
+    device.prefs.station = true;
+    device.clock.set(1'700'000'000, kNow);
+    device.weather.city = City{"WARSAW", "", "PL", 52.2298, 21.0118};
+    device.weather.weather = parse_weather(read_fixture("weather/forecast-warsaw-full.json"));
+    device.weather.fetched_ms = kNow;
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        for (Page page : {Page::Home, Page::Dashboard, Page::Agent, Page::Quota, Page::Sessions, Page::Clock,
+                          Page::Weather, Page::Settings, Page::About}) {
+            const bool waits = page == Page::Dashboard || page == Page::Agent || page == Page::Quota ||
+                               page == Page::Sessions;
+            CHECK((screen_for(nothing, View{page}) == Screen::Waiting) == waits);
+            Image image(w, h);
+            render(image.canvas, nothing, View{page}, Transport::None, kNow + 5'000, {}, device);
+            CHECK(image.black(0, 0, w, kStatusBarHeight) > 0);
+            if (page == Page::Sessions || page == Page::Weather)
+                image.save(std::string("station-") + (page == Page::Sessions ? "waiting" : "weather") +
+                           (w > h ? "" : "-portrait"));
+        }
+    }
+    // The waiting notice's line is drawn.
+    Device plain = device;
+    plain.station = false;
+    Image with(frame_width(Orientation::Portrait), frame_height(Orientation::Portrait));
+    Image without(frame_width(Orientation::Portrait), frame_height(Orientation::Portrait));
+    render(with.canvas, nothing, View{Page::Sessions}, Transport::None, kNow, {}, device);
+    render(without.canvas, nothing, View{Page::Sessions}, Transport::None, kNow, {}, plain);
+    CHECK(with.buffer != without.buffer);
 }
 
 int main(int argc, char **argv)
@@ -7696,6 +7751,8 @@ int main(int argc, char **argv)
         {"the_weather_station_redraws_each_minute_only_on_clock", the_weather_station_redraws_each_minute_only_on_clock},
         {"the_weather_station_says_so_on_the_page", the_weather_station_says_so_on_the_page},
         {"the_weather_station_does_not_sleep_for_no_network", the_weather_station_does_not_sleep_for_no_network},
+        {"the_weather_station_leaves_the_time_off_home", the_weather_station_leaves_the_time_off_home},
+        {"the_weather_station_pages_render_in_both_orientations", the_weather_station_pages_render_in_both_orientations},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
