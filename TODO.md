@@ -989,6 +989,12 @@ and polling; and on battery with no saved network in reach.
   dump at the end of flash (above 16 MB, which this DIO flash reaches only on chips ESP-IDF lists for
   32-bit addressing), and NVS and `phy_init` back at 0x9000 (the release image written at 0x0
   covers that range; an app partition cannot start below 0x10000, which must be 64K aligned).
+  Checked by hand on hardware (2026-12-13, Sticky on USB, external power, macOS, aHerald
+  0.28.5+6af804a): NVS saved, `partition-table-flash` and `app-flash` of the debug build
+  `0.42.12+cc99723` (fresh `build-debug/sdkconfig`, dump option on); NVS read back the same byte for
+  byte; `coredump-info` finds the partition at 0x810000, 256K, empty; after boot the networks, the
+  forecast, the battery and the clock are back. The flash is a Winbond W25Q256 (`flash_id`: ef
+  4019). Remains: the panic-test check above.
 
 - [ ] **HUD-083 — The sensors after a restart: free the I2C bus, look for the gauge again.**
   Found on 2026-12-13 (same run as HUD-082): after the 09:46 `start: panic` the boot logged
