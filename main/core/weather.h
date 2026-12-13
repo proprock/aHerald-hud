@@ -49,6 +49,7 @@ struct Weather {
     double pressure = -1;    // hPa at sea level (HUD-077)
     double visibility = -1;  // metres
     int air = -1;            // the current European AQI from the air quality request (HUD-079)
+    std::optional<int> utc_offset;  // the city's offset from UTC in minutes, when valid (HUD-088)
     std::vector<WeatherDay> days;  // today first
 };
 

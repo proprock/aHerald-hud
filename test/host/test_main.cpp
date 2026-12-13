@@ -7364,6 +7364,40 @@ void the_weather_station_pages_render_in_both_orientations()
     CHECK(with.buffer != without.buffer);
 }
 
+// --- The time from Open-Meteo (HUD-088) -------------------------------------------------------
+
+// The reply's Date header reads as UTC seconds; any other form reads as nothing.
+void an_http_date_reads_as_utc_seconds()
+{
+    CHECK(parse_http_date("Thu, 01 Jan 1970 00:00:00 GMT") == int64_t{0});
+    CHECK(parse_http_date("Sun, 06 Nov 1994 08:49:37 GMT") == int64_t{784111777});
+    CHECK(parse_http_date("Sun, 13 Dec 2026 21:13:05 GMT") ==
+          unix_seconds(CivilTime{2026, 12, 13, 21, 13, 5}));
+    for (const char *bad : {"", "garbage", "Sun, 06 Foo 1994 08:49:37 GMT", "Sun, 06 Nov 1994 08:49:37 CET",
+                            "Sunday, 06-Nov-94 08:49:37 GMT", "Sun, 32 Nov 1994 08:49:37 GMT",
+                            "Sun, 06 Nov 1994 25:49:37 GMT", "Sun, 06 Nov 1994 08:49 GMT"})
+        CHECK(!parse_http_date(bad));
+}
+
+// The forecast brings the city's offset from UTC in minutes; a missing or absurd one is left out.
+void the_forecast_brings_the_citys_utc_offset()
+{
+    const auto weather = parse_weather(read_fixture("weather/forecast-warsaw.json"));
+    CHECK(weather && weather->utc_offset == 60);
+    std::string json = read_fixture("weather/forecast-warsaw.json");
+    const std::string field = "\"utc_offset_seconds\":3600";
+    const size_t at = json.find(field);
+    CHECK(at != std::string::npos);
+    std::string absurd = json;
+    absurd.replace(at, field.size(), "\"utc_offset_seconds\":99999999");
+    const auto far = parse_weather(absurd);
+    CHECK(far && !far->utc_offset);
+    std::string gone = json;
+    gone.replace(at, field.size(), "\"utc_offset_secs\":3600");
+    const auto none = parse_weather(gone);
+    CHECK(none && !none->utc_offset);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -7754,6 +7788,8 @@ int main(int argc, char **argv)
         {"the_weather_station_does_not_sleep_for_no_network", the_weather_station_does_not_sleep_for_no_network},
         {"the_weather_station_leaves_the_time_off_home", the_weather_station_leaves_the_time_off_home},
         {"the_weather_station_pages_render_in_both_orientations", the_weather_station_pages_render_in_both_orientations},
+        {"an_http_date_reads_as_utc_seconds", an_http_date_reads_as_utc_seconds},
+        {"the_forecast_brings_the_citys_utc_offset", the_forecast_brings_the_citys_utc_offset},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

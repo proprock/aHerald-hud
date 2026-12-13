@@ -109,6 +109,8 @@ int64_t ms_to_next_minute(int64_t utc_seconds)
     return (60 - (utc_seconds % 60 + 60) % 60) * 1000;
 }
 
+std::optional<int64_t> parse_http_date(std::string_view) { return std::nullopt; }
+
 ClockSync clock_sync(std::optional<int64_t> kept, std::optional<int64_t> host, std::optional<int> offset,
                      std::optional<int> saved_offset)
 {
