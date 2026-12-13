@@ -288,4 +288,8 @@ struct DiagInput {
 // The answer's records, `{"diag":{"id","part","of",...}}`, each at most kDiagRecordBytes.
 std::vector<std::string> diag_records(const DiagInput &input);
 
+// The problem line a start logs for a core dump (HUD-082): the crashed task, its PC and the
+// exception's cause, for the problem log.
+std::string core_dump_line(std::string_view task, uint32_t pc, uint32_t cause);
+
 }  // namespace hud

@@ -1,6 +1,8 @@
 #include "diag.h"
 
 #include <algorithm>
+#include <cinttypes>
+#include <cstdio>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -444,6 +446,14 @@ PatternDamage pattern_damage(const uint8_t *bytes, size_t size)
         in_run = true;
     }
     return damage;
+}
+
+std::string core_dump_line(std::string_view task, uint32_t pc, uint32_t cause)
+{
+    const std::string name(task.substr(0, 15));
+    char line[64];
+    std::snprintf(line, sizeof line, "core dump: %s pc %08" PRIx32 " cause %" PRIu32, name.c_str(), pc, cause);
+    return line;
 }
 
 }  // namespace hud

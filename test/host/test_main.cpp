@@ -4361,6 +4361,25 @@ void the_problem_log_keeps_the_latest_through_restarts()
     CHECK(damaged.total() == 0 && damaged.newest_first(std::nullopt, 0).empty());
 }
 
+// A core dump's problem line fits a problem record whole, its cause and PC first to be kept: a
+// task name of FreeRTOS's longest (15 characters) and the largest cause still leave both in it.
+void a_core_dump_line_keeps_its_cause_and_pc_in_the_problem_log()
+{
+    static ProblemStore store;
+    std::memset(&store, 0, sizeof store);
+    ProblemLog log(store);
+    log.add(std::nullopt, 1'000, core_dump_line("esp_timer", 0x420e0377, 29));
+    log.add(std::nullopt, 2'000, core_dump_line("fifteen_chars_x", 0x420e0377, UINT32_MAX));
+    const auto kept = log.newest_first(std::nullopt, 3'000);
+    CHECK(kept.size() == 2);
+    if (kept.size() != 2) return;
+    CHECK(kept[1].what.find("cause 29") != std::string::npos);
+    CHECK(kept[1].what.find("420e0377") != std::string::npos);
+    CHECK(kept[1].what.find("esp_timer") != std::string::npos);
+    CHECK(kept[0].what.find("cause 4294967295") != std::string::npos);
+    CHECK(kept[0].what.find("420e0377") != std::string::npos);
+}
+
 DiagInput fixture_diag_input()
 {
     DiagInput input;
@@ -7285,6 +7304,8 @@ int main(int argc, char **argv)
         {"a_quota_not_current_shows_its_status_instead_of_bars",
          a_quota_not_current_shows_its_status_instead_of_bars},
         {"a_problem_page_replaces_the_data", a_problem_page_replaces_the_data},
+        {"a_core_dump_line_keeps_its_cause_and_pc_in_the_problem_log",
+         a_core_dump_line_keeps_its_cause_and_pc_in_the_problem_log},
         {"standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it",
          standing_on_an_edge_picks_the_orientation_and_lying_flat_keeps_it},
         {"a_turned_frame_keeps_every_pixel_and_its_top_left_goes_where_the_device_points",
