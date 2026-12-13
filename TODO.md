@@ -984,6 +984,11 @@ and polling; and on battery with no saved network in reach.
   host tests, a fresh debug build (option on), the release variant (option off), the panic-test
   build. Remains: the hand check (the Sticky still has the old table: `idf.py partition-table-flash`
   first, after saving NVS).
+  Confirmed by the owner on 2026-12-13, with one change: 256 KB at 0x810000 (0x810000-0x850000),
+  NVS and `phy_init` stay where HUD-039 put them, the rest of the 32 MB stays free. Not chosen: the
+  dump at the end of flash (above 16 MB, which this DIO flash reaches only on chips ESP-IDF lists for
+  32-bit addressing), and NVS and `phy_init` back at 0x9000 (the release image written at 0x0
+  covers that range; an app partition cannot start below 0x10000, which must be 64K aligned).
 
 - [ ] **HUD-083 — The sensors after a restart: free the I2C bus, look for the gauge again.**
   Found on 2026-12-13 (same run as HUD-082): after the 09:46 `start: panic` the boot logged

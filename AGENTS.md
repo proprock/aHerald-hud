@@ -127,7 +127,8 @@ make -C test/host test            # ASan + UBSan, -Werror; needs IDF_PATH for cJ
 - Actions are pinned by commit SHA with a version comment; jobs keep least-privilege `permissions`;
   workflows must pass actionlint and zizmor.
 - Builds are reproducible (`CONFIG_APP_REPRODUCIBLE_BUILD=y`); the Playground registry requires it.
-  Put build options in `sdkconfig.defaults` with a comment why; `sdkconfig` is generated and ignored.
+  Put build options in `sdkconfig.defaults` with a comment why, and options only debug builds carry
+  (HUD-075's rule) in `sdkconfig.debug.defaults`; `sdkconfig` is generated and ignored.
 - **Debug by default (owner, 2026-12-10, HUD-075).** Every firmware keeps the debug log
   (`AHUD_DEBUG_LOG`, with DEBUG in Settings and what else is built on it) except an official
   release: the option defaults to ON, only the `Release` workflow builds with
