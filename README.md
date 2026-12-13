@@ -119,7 +119,8 @@ run a command. The wire format is aHerald's
   (HUD-076): six squares in this order, filled while on, an empty frame while off; WI-FI SAVE's
   filled at AUTO, half filled at MIN, empty at NONE.
   Laid out after pocketplay's settings screen (HUD-036): a framed row each under the status bar, the
-  name at the left and the value at the right, the selected item dark; a tap acts on the row it
+  name at the left and the value at the right, the selected item dark; lying wide the rows go into
+  two columns, the first half on the left (HUD-086), standing tall one column; a tap acts on the row it
   hits, a tap beside the rows does nothing; what is wrong shows below. The link and the token are on
   About (HUD-048).
 - **Wi-Fi screen** (HUD-035): OK on WI-FI scans and lists the networks heard, strongest first, with

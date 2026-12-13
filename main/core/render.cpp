@@ -583,9 +583,9 @@ void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
             setting_button(canvas, settings_button(area, static_cast<int>(i) - rows, buttons), lines[i]);
             continue;
         }
-        const Rect row = settings_row(area, static_cast<int>(i));
+        const Rect row = settings_row(area, static_cast<int>(i), rows);
         setting_row(canvas, row, lines[i]);
-        bottom = row.y + row.h;
+        bottom = std::max(bottom, row.y + row.h);
     }
     const std::string problem = problems ? problem_line(state) : std::string();
     if (!problem.empty()) {
@@ -658,11 +658,19 @@ Rect result_row(const Rect &area, int i) { return wifi_row(area, kWifiRows - kFa
 
 }  // namespace
 
-Rect settings_row(const Rect &area, int i)
+Rect settings_row(const Rect &area, int i, int rows)
 {
-    // The items from the top; the lines about the links are on About (HUD-048).
+    // The items from the top; the lines about the links are on About (HUD-048). Lying wide, the
+    // first half of them in the left column and the rest in the right (HUD-086).
     constexpr int kRow = kFontHeight * 3 + 26;
-    return Rect{area.x + kMargin, area.y + kStatusBarHeight + 12 + i * kRow, area.w - 2 * kMargin, kRow - 6};
+    const int top = area.y + kStatusBarHeight + 12;
+    if (area.w > area.h) {
+        const int half = (rows + 1) / 2;
+        const int w = (area.w - 3 * kMargin) / 2;
+        const bool second = i >= half;
+        return Rect{area.x + kMargin + (second ? w + kMargin : 0), top + (second ? i - half : i) * kRow, w, kRow - 6};
+    }
+    return Rect{area.x + kMargin, top + i * kRow, area.w - 2 * kMargin, kRow - 6};
 }
 
 Rect settings_button(const Rect &area, int i, int count)
@@ -785,8 +793,9 @@ int tap_target(const View &view, const Rect &area, int x, int y)
         return contains(settings_button(area, 0, 1), x, y) ? back : -1;
     }
     if (view.page == Page::Settings && view.wifi == WifiStep::Off && !view.city && !view.takeover) {
-        for (int i = 0; i < (view.debug_screen ? kSwitchBack : kSettingRows); ++i) {
-            if (contains(settings_row(area, i), x, y)) return i;
+        const int rows = view.debug_screen ? kSwitchBack : kSettingRows;
+        for (int i = 0; i < rows; ++i) {
+            if (contains(settings_row(area, i, rows), x, y)) return i;
         }
         // A button takes taps within its border (HUD-070). The DEBUG screen has BACK alone; a debug
         // build's Settings DEBUG too (HUD-065).

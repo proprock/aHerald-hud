@@ -6534,7 +6534,7 @@ void the_debug_button_and_screen_take_taps_where_drawn()
         screen.switch_item = kSaveSwitch;
         CHECK(screen_for(state, screen) == Screen::Switches);
         for (int i = 0; i < kSwitchBack; ++i) {
-            const Rect row = settings_row(area, i);
+            const Rect row = settings_row(area, i, kSwitchBack);
             CHECK(tap_target(screen, area, row.x + 4, row.y + row.h / 2) == i);
         }
         const Rect back = settings_button(area, 0, 1);
@@ -6547,7 +6547,7 @@ void the_debug_button_and_screen_take_taps_where_drawn()
         switches.save(w > h ? "debug-switches" : "debug-switches-portrait");
         CHECK(switches.only_black_and_white());
         CHECK(switches.buffer != page.buffer);
-        const Rect save = settings_row(area, kSaveSwitch);
+        const Rect save = settings_row(area, kSaveSwitch, kSwitchBack);
         CHECK(switches.black(save.x, save.y, save.w, save.h) > save.w * save.h / 2);  // selected: dark
         CHECK(switches.black(back.x, back.y, back.w, back.h) > 0);
     }
