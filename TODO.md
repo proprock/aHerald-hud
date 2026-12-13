@@ -974,7 +974,7 @@ and polling; and on battery with no saved network in reach.
   the Sticky (debug build): a panic provoked on purpose (a debug-only trigger, removed or kept off
   afterwards) leaves a dump whose backtrace names the trigger; an app-only flash keeps NVS; the
   next real `start: panic` is read back and its cause recorded under HUD-066.
-  Settled on 2026-12-13 (owner's go-ahead to implement both tickets): a 128 KB `coredump` partition
+  Chosen on 2026-12-13 when implementing, for the owner to confirm: a 128 KB `coredump` partition
   at 0x810000, after `phy_init`; the dump is read by hand with `idf.py -p PORT coredump-info` and the
   crashed image's ELF, no aHerald change. A debug build gets it from `sdkconfig.debug.defaults`,
   which the top-level `CMakeLists.txt` adds unless `-DAHUD_DEBUG_LOG=OFF`, so the release has none.
