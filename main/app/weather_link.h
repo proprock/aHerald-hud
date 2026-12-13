@@ -24,6 +24,9 @@ struct WeatherReply {
     std::vector<hud::City> cities;
     std::optional<hud::Weather> weather;
     std::string problem;  // why it failed, short, for the screen
+    // The forecast reply's Date header as UTC seconds, and the local time it came (HUD-088).
+    std::optional<int64_t> date_utc;
+    int64_t date_ms = 0;
 };
 
 // The finished request, announced by AppEvent::WeatherReady; false when there is none.

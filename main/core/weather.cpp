@@ -186,6 +186,10 @@ std::optional<Weather> parse_weather(std::string_view json)
     read_number(current, "wind_speed_10m", weather.wind);
     read_number(current, "pressure_msl", weather.pressure);
     read_number(current, "visibility", weather.visibility);
+    // The city's offset (timezone=auto), for the clock in the weather station mode (HUD-088).
+    double offset = 0;
+    if (read_number(root.get(), "utc_offset_seconds", offset) && valid_utc_offset(std::lround(offset) / 60))
+        weather.utc_offset = static_cast<int>(std::lround(offset) / 60);
 
     const cJSON *daily = cJSON_GetObjectItemCaseSensitive(root.get(), "daily");
     const cJSON *dates = array(daily, "time");

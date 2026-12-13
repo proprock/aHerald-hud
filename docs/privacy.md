@@ -73,6 +73,9 @@ on a device provisioned for Wi-Fi.
   (2026-12-03): the data is public, and TLS would cost about 80 KiB of firmware, heap for each
   handshake and radio time on battery. The User-Agent is `aherald-hud`. Nothing else is sent: no account, key,
   device identifier, aHerald data or session information.
+- In the weather station mode on battery (HUD-088) the forecast reply also sets the device's clock:
+  its HTTP `Date` header and its `utc_offset_seconds` (the chosen city's offset). No request is
+  added; a forged reply could set a wrong time, as it could show a wrong forecast.
 - Replies are read up to 4 KiB and dropped when larger; each request gives up after 10 seconds. A
   failed air quality request only leaves the number out; the device logs why (without the city).
 - The city (its name, region, country code and coordinates) is kept in the device's NVS

@@ -167,8 +167,23 @@ const char *event_name(AppEvent event)
     return "?";
 }
 
-// Keeps the device's clock, the RTC and the stored offset in step with the host's (HUD-013): the
-// rule is hud::clock_sync; this reads the snapshot and writes the RTC and NVS.
+// Sets the device's clock, the RTC and the stored offset from `host` seconds and `offset` minutes
+// at `now`, by the rule of hud::clock_sync.
+void set_clock(hud::Device &device, int64_t now, std::optional<int64_t> host, std::optional<int> offset)
+{
+    const hud::ClockSync sync = hud::clock_sync(device.clock.utc(now), host, offset, device.utc_offset);
+    if (sync.set_rtc) {
+        device.clock.set(*host, now);
+        optional("Setting the RTC", app::rtc_write(*host));
+    }
+    if (sync.save_offset) {
+        device.utc_offset = offset;
+        optional("Saving the UTC offset", app::utc_offset_save(*offset));
+    }
+}
+
+// Keeps the device's clock, the RTC and the stored offset in step with the host's (HUD-013): this
+// reads the snapshot.
 void sync_clock(hud::Device &device)
 {
     const int64_t now = app::now_ms();
@@ -180,15 +195,7 @@ void sync_clock(hud::Device &device)
             offset = snapshot->utc_offset;
         }
     });
-    const hud::ClockSync sync = hud::clock_sync(device.clock.utc(now), host, offset, device.utc_offset);
-    if (sync.set_rtc) {
-        device.clock.set(*host, now);
-        optional("Setting the RTC", app::rtc_write(*host));
-    }
-    if (sync.save_offset) {
-        device.utc_offset = offset;
-        optional("Saving the UTC offset", app::utc_offset_save(*offset));
-    }
+    set_clock(device, now, host, offset);
 }
 
 // The usage agents a snapshot brings join the AGENTS screen's list, kept in NVS (HUD-080).
@@ -237,6 +244,12 @@ bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll)
     }
     const int64_t now = app::now_ms();
     hud::on_forecast(weather, reply.ok, reply.weather, reply.problem, now);
+    // In the weather station mode, with no aHerald to give it, the time and the city's offset come
+    // from the forecast's reply (HUD-088).
+    if (reply.ok && device.station && reply.date_utc) {
+        set_clock(device, now, *reply.date_utc + (now - reply.date_ms) / 1000,
+                  reply.weather ? reply.weather->utc_offset : std::nullopt);
+    }
     if (reply.ok) {
         poll.on_success(now, device.station);
     } else {

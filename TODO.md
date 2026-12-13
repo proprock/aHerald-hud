@@ -1068,6 +1068,13 @@ and polling; and on battery with no saved network in reach.
   Acceptance: host tests for parsing the `Date` header and the offset and for the sync rule;
   `idf.py build`. Hand check: with the RTC set a minute wrong, the next forecast in the mode puts
   the status bar's and Clock's time right.
+  Done on `feature/HUD-088-time-from-open-meteo` (2026-12-13): `hud::parse_http_date()` (IMF-fixdate
+  only), `Weather::utc_offset` from `utc_offset_seconds` (left out when absurd); the weather link
+  reads `Date` through `HTTP_EVENT_ON_HEADER` (esp_http_client keeps no response headers); the
+  display loop sets the clock, the RTC and the offset by `hud::clock_sync`, shared with aHerald's
+  time, from each forecast while the mode is active, the Date's age counted from the reply's
+  arrival. The sync rule itself is HUD-013's, already tested. Ran locally: host tests, the debug and
+  release `idf.py build`. Remains: the hand check.
 
 - [ ] **HUD-089 — The weather station sleeps deeply on the Weather page.**
   Decided by the owner on 2026-12-13: while the weather station is active and the Weather page
