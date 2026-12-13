@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "clock.h"
@@ -75,5 +76,14 @@ std::optional<KeptForecast> decode_kept_forecast(const uint8_t *data, size_t siz
 // How long to sleep: until the next forecast is due, at least a minute and at most an hour; an hour
 // when nothing is due.
 int64_t station_sleep_ms(std::optional<int64_t> due_in_ms);
+
+// What woke the device from the weather station's deep sleep (HUD-090), from
+// app::deep_sleep_wake_source()'s words: "timer"; "up", "down", "ok" or "button"; anything else.
+enum class StationWake { Other, Timer, Button };
+StationWake station_wake_of(std::string_view source);
+// After such a wake in the mode the forecast is asked at once: the timer was set for it (it may
+// fire a few seconds early), and a button means someone wants it fresh; the failures in a row and
+// their retry stay. Nothing outside the mode or after another wake.
+void station_wake(WeatherPoll &poll, StationWake wake, bool station, int64_t local_ms);
 
 }  // namespace hud

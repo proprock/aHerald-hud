@@ -101,4 +101,8 @@ int64_t station_sleep_ms(std::optional<int64_t> due_in_ms)
     return std::min(std::max(*due_in_ms, kMinute), kHour);
 }
 
+StationWake station_wake_of(std::string_view) { return StationWake::Other; }
+
+void station_wake(WeatherPoll &, StationWake, bool, int64_t) {}
+
 }  // namespace hud

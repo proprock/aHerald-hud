@@ -7500,6 +7500,53 @@ void a_wake_without_failures_keeps_the_usual_retries()
     CHECK(poll.due_in(0) == kMinute);
 }
 
+void a_timer_wake_in_the_weather_station_fetches_at_once()
+{
+    // The timer fires a few seconds before the hour the kept forecast says (HUD-090).
+    constexpr int64_t kNow = 10'000'000;
+    WeatherPoll poll;
+    poll.on_success(kNow - WeatherPoll::kStationInterval + 10'000, true);
+    CHECK(!poll.due(true, kNow));
+    station_wake(poll, station_wake_of("timer"), true, kNow);
+    CHECK(poll.due(true, kNow));
+}
+
+void a_button_wake_in_the_weather_station_fetches_at_once()
+{
+    constexpr int64_t kNow = 10'000'000;
+    for (const char *button : {"up", "down", "ok", "button"}) {
+        WeatherPoll poll;
+        poll.on_success(kNow - 30'000, true);
+        station_wake(poll, station_wake_of(button), true, kNow);
+        CHECK(poll.due(true, kNow));
+    }
+}
+
+void a_wake_fetch_keeps_the_failures_retry()
+{
+    constexpr int64_t kMinute = 60'000;
+    constexpr int64_t kNow = 10'000'000;
+    WeatherPoll poll;
+    poll.on_success(kNow - 40 * kMinute, true);
+    poll.restore_failures(1);
+    station_wake(poll, StationWake::Timer, true, kNow);
+    poll.on_failure(kNow, true);
+    CHECK(poll.due_in(kNow) == 30 * kMinute);
+}
+
+void a_cable_wake_or_no_station_leaves_the_forecast_schedule()
+{
+    constexpr int64_t kNow = 10'000'000;
+    WeatherPoll cable;
+    cable.on_success(kNow - 30'000, true);
+    station_wake(cable, station_wake_of("cable"), true, kNow);
+    CHECK(!cable.due(true, kNow));
+    WeatherPoll off;
+    off.on_success(kNow - 30'000, false);
+    station_wake(off, StationWake::Button, false, kNow);
+    CHECK(!off.due(true, kNow));
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -7897,6 +7944,11 @@ int main(int argc, char **argv)
         {"the_weather_station_keeps_its_failures_through_sleep", the_weather_station_keeps_its_failures_through_sleep},
         {"the_weather_station_keeps_the_forecast_through_sleep", the_weather_station_keeps_the_forecast_through_sleep},
         {"a_wake_without_failures_keeps_the_usual_retries", a_wake_without_failures_keeps_the_usual_retries},
+        {"a_timer_wake_in_the_weather_station_fetches_at_once", a_timer_wake_in_the_weather_station_fetches_at_once},
+        {"a_button_wake_in_the_weather_station_fetches_at_once", a_button_wake_in_the_weather_station_fetches_at_once},
+        {"a_wake_fetch_keeps_the_failures_retry", a_wake_fetch_keeps_the_failures_retry},
+        {"a_cable_wake_or_no_station_leaves_the_forecast_schedule",
+         a_cable_wake_or_no_station_leaves_the_forecast_schedule},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
