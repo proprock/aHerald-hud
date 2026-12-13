@@ -144,8 +144,6 @@ const uint8_t *deep_sleep_kept(size_t &size)
     return s_kept;
 }
 
-bool deep_sleep_timer_wake() { return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER; }
-
 void deep_sleep_wait_released()
 {
     if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT1) return;

@@ -34,8 +34,6 @@ void deep_sleep_keep(const std::vector<uint8_t> &bytes);
 // After a wake from deep sleep, what deep_sleep_keep() kept (hud::decode_kept_forecast checks it);
 // nothing after any other start.
 const uint8_t *deep_sleep_kept(size_t &size);
-// Whether the weather station's timer woke the device (HUD-089).
-bool deep_sleep_timer_wake();
 // After a wake by a button: waits, at most a few seconds, until no button is down, so the press
 // that woke the device only wakes it. Call before the buttons start.
 void deep_sleep_wait_released();

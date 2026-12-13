@@ -259,6 +259,8 @@ bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll, st
         poll.on_success(now, device.station);
     } else {
         poll.on_failure(now, device.station);
+        // The debug log does not live through the deep sleep; the problem log does (HUD-090).
+        if (device.station) app::debug_problem("weather station: " + reply.problem);
     }
     return true;
 }
@@ -374,11 +376,18 @@ DisplayLoop::DisplayLoop(const LoopParts &parts)
     // The weather station's timer woke it (HUD-089): nobody is at it, and the panel still shows the
     // last forecast, so nothing is drawn until the next one comes; if it fails, the device sleeps
     // again with the old picture.
-    if (app::deep_sleep_timer_wake()) {
-        last_input_ms = -hud::kStationQuietMs;
+    // The timer and the buttons ask for the forecast at once, the timer since it may fire a few
+    // seconds early, a button since someone wants it fresh (HUD-090).
+    const hud::StationWake wake = hud::station_wake_of(app::deep_sleep_wake_source());
+    if (wake != hud::StationWake::Other) {
         bool external = true;
         sticky_charger_read(external);
-        hold_draw = hud::station_active(device.prefs, external) && nav.page() == hud::Page::Weather;
+        const bool station = hud::station_active(device.prefs, external);
+        hud::station_wake(weather_poll, wake, station, app::now_ms());
+        if (wake == hud::StationWake::Timer) {
+            last_input_ms = -hud::kStationQuietMs;
+            hold_draw = station && nav.page() == hud::Page::Weather;
+        }
     }
     orientation = hud::Orientation::Landscape;
     // The first frame stands as the device does (HUD-074): wait for the accelerometer's first
@@ -979,6 +988,7 @@ void DisplayLoop::weather_station()
             // No network joined in time: the forecast counts as failed and the radio rests.
             hud::on_forecast(device.weather, false, std::nullopt, "NO WI-FI CONNECTION", now);
             weather_poll.on_failure(now, true);
+            app::debug_problem("weather station: no join in 90 s");
             radio = false;
             draw = true;
             cause = "station";
