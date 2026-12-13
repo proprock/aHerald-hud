@@ -957,18 +957,10 @@ and polling; and on battery with no saved network in reach.
   too old) and Settings has no DEBUG; record it with that release in `DONE.md`.
 
 - [ ] **HUD-084 — Read the next real panic's core dump (left from HUD-082).** Depends on nothing.
-  On the next `start: panic` of a debug build with the dump (0.42.12+d02b412 or later): save the
+  On the next `start: panic` of a debug build with the dump (0.42.12+d5d4c50 or later): save the
   debug log, then `aherald --quit` and `idf.py -B <build of that image> -p PORT coredump-info`.
   Acceptance: the crashed task, the cause and the backtrace recorded under HUD-066 (and HUD-083 if
   the panic interrupted an I2C transfer), with the firmware version and what the device was doing.
-
-- [ ] **HUD-085 — The core dump's problem line loses its cause.** Depends on nothing.
-  Seen on 2026-12-13 (`0.42.12+d02b412`, panic-test build): the debug log kept `problem: core dump:
-  esp_timer pc 420e0377 cause 29`, but the problem log in `--hud-diag` kept only `core dump:
-  esp_timer pc 420e0377 cause`, the number cut off by the problem record's length; a longer task
-  name would cut the PC too. Acceptance: a host test that the line, with the longest task name
-  FreeRTOS allows, fits a problem record whole (shorter wording or a shorter field order), and the
-  problem log shows the cause after a panic-test run on the Sticky.
 
 - [ ] **HUD-083 — The sensors after a restart: free the I2C bus, look for the gauge again.**
   Found on 2026-12-13 (same run as HUD-082): after the 09:46 `start: panic` the boot logged

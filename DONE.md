@@ -115,6 +115,23 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   back with `app-flash`: up for 90 s with no panic, the Wi-Fi network and the forecast kept.
   Left: the next real panic (HUD-084), the problem line's cause cut off (HUD-085).
 
+- **HUD-085 — The core dump's problem line loses its cause.** Depends on nothing.
+  Seen on 2026-12-13 (`0.42.12+d02b412`, panic-test build): the debug log kept `problem: core dump:
+  esp_timer pc 420e0377 cause 29`, but the problem log in `--hud-diag` kept only `core dump:
+  esp_timer pc 420e0377 cause`, the number cut off by the problem record's length; a longer task
+  name would cut the PC too. Acceptance: a host test that the line, with the longest task name
+  FreeRTOS allows, fits a problem record whole (shorter wording or a shorter field order), and the
+  problem log shows the cause after a panic-test run on the Sticky.
+  Done: `d33933c` (red, `a_core_dump_line_keeps_its_cause_and_pc_in_the_problem_log` failed on the
+  missing cause), `d5d4c50` (green): `hud::core_dump_line()` in `main/core/diag.cpp` writes
+  `dump: cause N pc PC task` and cuts the task's name, never the cause or the PC, to a problem
+  record; README follows. Ran locally: host tests (313, 0 failed), the debug, panic-test and release
+  (`-DAHUD_DEBUG_LOG=OFF`, no dump option) builds. Checked by hand on hardware (2026-12-13, Sticky
+  on USB, external power, macOS, aHerald 0.28.5+6af804a): the panic-test build `0.42.12+d5d4c50`
+  panicked a minute after boot and `--hud-diag`'s problem log kept `dump: cause 29 pc 420e03bb
+  esp_timer`; the normal debug build `0.42.12+d5d4c50` went back with `app-flash`, up 90 s with no
+  panic, the Wi-Fi network and the forecast kept.
+
 ## 2026-12-10 — branch `feature/HUD-080-agents-choice`
 
 - **HUD-080 — Choose the agents shown: an AGENTS screen over Settings.** `80473fe` (red),
