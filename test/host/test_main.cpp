@@ -33,6 +33,7 @@
 #include "orientation.h"
 #include "pace.h"
 #include "prefs.h"
+#include "probe.h"
 #include "blocks.h"
 #include "buttons.h"
 #include "burn.h"
@@ -3001,6 +3002,33 @@ void eco_charge_holds_the_battery_between_60_and_80()
     CHECK(gate.update(true, std::nullopt));  // no reading: charge
     CHECK(gate.update(false, 95));           // eco off: charge to full
     CHECK(!gate.update(true, 95));
+}
+
+// A sensor missing at boot is looked for again after a minute, then after a pause that doubles up
+// to 15 minutes; asking in between does not count (HUD-083).
+void a_missing_sensor_is_looked_for_again_with_a_growing_pause()
+{
+    ProbeRetry retry;
+    CHECK(!retry.due(true, kProbeFirstPauseMs - 1));
+    CHECK(retry.due(true, kProbeFirstPauseMs));
+    CHECK(!retry.due(true, kProbeFirstPauseMs + 1));
+    int64_t now = kProbeFirstPauseMs;
+    int64_t pause = 2 * kProbeFirstPauseMs;
+    for (int i = 0; i < 10; ++i) {
+        CHECK(!retry.due(true, now + pause - 1));
+        CHECK(retry.due(true, now + pause));
+        now += pause;
+        pause = std::min(2 * pause, kProbeMaxPauseMs);
+    }
+    CHECK(pause == kProbeMaxPauseMs);
+}
+
+// A sensor that is there is never probed again (HUD-083).
+void a_sensor_present_is_not_looked_for()
+{
+    ProbeRetry retry;
+    CHECK(!retry.due(false, kProbeFirstPauseMs));
+    CHECK(!retry.due(false, 100 * kProbeMaxPauseMs));
 }
 
 // OK on the wait sound steps it round, as pocketplay's settings do: HIGH, OFF, LOW, MID, HIGH;
@@ -7342,6 +7370,9 @@ int main(int argc, char **argv)
         {"ok_on_the_wait_sound_steps_it_round", ok_on_the_wait_sound_steps_it_round},
         {"eco_charge_is_a_setting_on_by_default", eco_charge_is_a_setting_on_by_default},
         {"eco_charge_holds_the_battery_between_60_and_80", eco_charge_holds_the_battery_between_60_and_80},
+        {"a_missing_sensor_is_looked_for_again_with_a_growing_pause",
+         a_missing_sensor_is_looked_for_again_with_a_growing_pause},
+        {"a_sensor_present_is_not_looked_for", a_sensor_present_is_not_looked_for},
         {"the_watchdog_line_names_the_stage_the_loop_stood_in",
          the_watchdog_line_names_the_stage_the_loop_stood_in},
         {"a_missing_or_damaged_mark_names_no_stage", a_missing_or_damaged_mark_names_no_stage},
