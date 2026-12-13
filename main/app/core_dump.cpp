@@ -19,8 +19,7 @@ namespace app {
 void core_dump_report(esp_reset_reason_t reason)
 {
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
-    if (reason != ESP_RST_PANIC && reason != ESP_RST_INT_WDT && reason != ESP_RST_TASK_WDT &&
-        reason != ESP_RST_WDT) {
+    if (reason != ESP_RST_PANIC && reason != ESP_RST_INT_WDT && reason != ESP_RST_TASK_WDT) {
         return;
     }
     const esp_err_t check = esp_core_dump_image_check();
@@ -61,7 +60,7 @@ void panic_test_start()
     static esp_timer_handle_t timer = nullptr;
     esp_timer_create_args_t args = {};
     args.callback = [](void *) {
-        // A store through a null pointer: a LoadStoreError panic in the timer task.
+        // A store through a null pointer: an exception, so a panic, in the timer task.
         volatile uint32_t *null_pointer = nullptr;
         *null_pointer = 1;
     };

@@ -296,7 +296,8 @@ stays in landscape.
 - **Core dump** (HUD-082): a debug build writes a core dump to the `coredump` partition (128 KB at
   0x810000) on a panic or a watchdog restart; the next start logs `core dump: <task> pc <PC> cause
   <N>` among the problems and the first backtrace entries (`bt ...`) in the debug log. A release
-  build writes none. The table must have the partition: a Sticky flashed before HUD-082 needs
+  build writes none. An existing build directory keeps its old `sdkconfig` and so no dump: generate
+  it again (`idf.py -B DIR set-target esp32s3`). The table must have the partition: a Sticky flashed before HUD-082 needs
   `idf.py partition-table-flash` once (it writes 0x8000 only; save NVS first as Install shows).
   To read a dump, from the build directory of the image that crashed (its ELF decodes it; opening
   the port resets the board, which keeps the dump):
@@ -308,7 +309,7 @@ stays in landscape.
 
   `-DAHUD_PANIC_TEST=ON` panics a minute after every boot, only to check the dump by hand.
 - **Sensor bus** (HUD-083): a restart does not power the sensors off, so boot frees the sensor bus
-  if a sensor still holds it (problem `sensor bus held (...)`); a fuel gauge or RTC missing at boot
+  if a sensor still holds it (problem `bus held 0/1, reset ESP_OK, now 1/1`, the levels of SDA/SCL); a fuel gauge or RTC missing at boot
   is looked for again a minute after boot, then after a pause that doubles up to 15 minutes, with
   the draws the device makes anyway, and its return is logged (`Fuel gauge: found after N s`).
 

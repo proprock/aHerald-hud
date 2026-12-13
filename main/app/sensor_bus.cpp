@@ -12,8 +12,9 @@ namespace {
 
 std::string levels()
 {
-    return "SDA " + std::to_string(gpio_get_level(static_cast<gpio_num_t>(PIN_SENSOR_SDA))) +
-           " SCL " + std::to_string(gpio_get_level(static_cast<gpio_num_t>(PIN_SENSOR_SCL)));
+    // SDA/SCL, short: a problem and an event hold under 60 characters.
+    return std::to_string(gpio_get_level(static_cast<gpio_num_t>(PIN_SENSOR_SDA))) + "/" +
+           std::to_string(gpio_get_level(static_cast<gpio_num_t>(PIN_SENSOR_SCL)));
 }
 
 bool held()
@@ -30,8 +31,7 @@ void sensor_bus_check(i2c_master_bus_handle_t bus)
     const std::string before = levels();
     // On the ESP32-S3 the controller clocks SCL until SDA is let go, then sends a STOP.
     const esp_err_t result = i2c_master_bus_reset(bus);
-    debug_problem("sensor bus held (" + before + "), reset " + esp_err_to_name(result) + ", now " +
-                  levels());
+    debug_problem("bus held " + before + ", reset " + esp_err_to_name(result) + ", now " + levels());
 }
 
 }  // namespace app
