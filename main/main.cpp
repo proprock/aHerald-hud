@@ -9,6 +9,7 @@
 #include "board.h"
 #include "build_info.h"
 #include "cable.h"
+#include "core_dump.h"
 #include "canvas.h"
 #include "debug_log.h"
 #include "deep_sleep.h"
@@ -20,6 +21,7 @@
 #include "model.h"
 #include "rtc.h"
 #include "screen.h"
+#include "sensor_bus.h"
 #include "settings.h"
 #include "sticky_buttons.h"
 #include "sticky_buzzer.h"
@@ -48,10 +50,15 @@ extern "C" void app_main()
     app::debug_log_open();
     app::debug_milestone(std::string("start: ") + app::reset_code(esp_reset_reason()) + " " +
                          app::deep_sleep_wake_source());
+    // Where a panic stopped, from its core dump in a debug build (HUD-082).
+    app::core_dump_report(esp_reset_reason());
     // Where the display loop stood, after a restart by the watchdog (HUD-066).
     app::loop_watch_report();
     ESP_ERROR_CHECK(board_init());
+    app::panic_test_start();  // only in a build with AHUD_PANIC_TEST (HUD-082)
     ESP_ERROR_CHECK(app::settings_init());
+    // A transfer cut short by a restart may still hold the sensor bus (HUD-083).
+    app::sensor_bus_check(board_sensor_i2c_bus());
     app::optional("SHT40", sticky_sht40_init(board_sensor_i2c_bus()));
     app::optional("Fuel gauge", app::battery_init(board_sensor_i2c_bus()));
     app::optional("RTC", app::rtc_init(board_sensor_i2c_bus()));

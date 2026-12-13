@@ -19,6 +19,7 @@
 #include "orientation.h"
 #include "pace.h"
 #include "prefs.h"
+#include "probe.h"
 #include "render.h"
 #include "show.h"
 #include "sleep.h"
@@ -78,6 +79,7 @@ private:
     void answer_diag();
     void after_event();
     void track_battery_run();
+    void look_for_sensors();
     void keep_page(bool now);
     hud::PowerReading power_reading();
 
@@ -123,6 +125,9 @@ private:
     bool draw = true;
     hud::Power power_shown;
     hud::ChargeGate charge_gate;
+    // The fuel gauge and the RTC when boot did not find them (HUD-083).
+    hud::ProbeRetry gauge_retry;
+    hud::ProbeRetry rtc_retry;
     std::optional<bool> charge_set;  // the charger pin's level as last set (HUD-045)
     std::string battery_line;  // the run on battery's line (HUD-043)
     int full_refreshes = 0;  // since boot, for the debug pages (HUD-046)

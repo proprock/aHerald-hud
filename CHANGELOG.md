@@ -11,12 +11,23 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 - A debug build marks its six DEBUG switches in the status bar, right of the time on every page:
   a square each in the DEBUG screen's order, filled while on, empty while off, WI-FI SAVE half
   filled at MIN (HUD-076). Release builds are unchanged.
+- A debug build writes a core dump to flash on a panic and logs its task, PC and backtrace at the
+  next start; read it with `idf.py coredump-info` (HUD-082). The partition table gains a 128 KB
+  `coredump` partition at 0x810000: a Sticky flashed before needs `idf.py partition-table-flash`
+  once. Release builds write no dump.
 
 ### Changed
 
 - The debug log, with DEBUG in Settings and the current's spikes, is on in every build but an
   official release: a plain `idf.py build` keeps it, the `Release` workflow leaves it out with
   `-DAHUD_DEBUG_LOG=OFF` (HUD-075). Released images are unchanged.
+
+### Fixed
+
+- After a restart the fuel gauge, the RTC and the accelerometer could stay unanswered until the
+  next one: an empty battery, no clock, charging to full. Boot frees the sensor bus if a sensor
+  holds it, and a gauge or RTC missing at boot is looked for again, a minute after boot and then
+  up to every 15 minutes (HUD-083).
 
 ## [0.42.12] - 2026-12-09
 

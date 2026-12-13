@@ -3,6 +3,8 @@
 # reaches the settings. The app may grow to 8 MB (it was 1.5 MB in Seeed's single-app-large table)
 # before NVS would have to move. NVS keeps its old size, so a dump of the old range at 0x9000 is
 # written back here as it is.
+# A debug build's core dump (HUD-082) after phy_init, clear of NVS; the release leaves it empty.
 factory,  app,  factory, 0x10000,  0x7F0000,
 nvs,      data, nvs,     0x800000, 0x6000,
 phy_init, data, phy,     0x806000, 0x1000,
+coredump, data, coredump, 0x810000, 0x20000,

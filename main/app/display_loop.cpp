@@ -420,6 +420,7 @@ void DisplayLoop::draw_frame()
     Canvas frame(static_cast<uint16_t>(hud::frame_width(orientation)),
                  static_cast<uint16_t>(hud::frame_height(orientation)), upright,
                  frame_size);
+    look_for_sensors();
     power_shown.percent = app::battery_percent();
     bool external = false;
     if (sticky_charger_read(external) == ESP_OK) power_shown.external = external;
@@ -876,6 +877,23 @@ void DisplayLoop::after_event()
     if (const auto why = hud::redraw_cause(redraw)) {
         draw = true;
         cause = *why;
+    }
+}
+
+// A restart on 2026-12-13 left the sensor bus without the gauge and the RTC for hours (HUD-083):
+// each draw, at least once a minute, may look for them again; never a wake of its own.
+void DisplayLoop::look_for_sensors()
+{
+    const int64_t now = app::now_ms();
+    if (gauge_retry.due(!app::battery_found(), now) &&
+        app::battery_init(board_sensor_i2c_bus()) == ESP_OK) {
+        app::debug_problem("Fuel gauge: found after " + std::to_string(now / 1000) + " s");
+    }
+    if (rtc_retry.due(!app::rtc_found(), now) && app::rtc_init(board_sensor_i2c_bus()) == ESP_OK) {
+        app::debug_problem("RTC: found after " + std::to_string(now / 1000) + " s");
+        // The RTC's time only when the device has none yet; aHerald's, if it came, is newer.
+        int64_t utc = 0;
+        if (!device.clock.utc(now) && app::rtc_read(utc) == ESP_OK) device.clock.set(utc, now);
     }
 }
 
