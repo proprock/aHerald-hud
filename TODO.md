@@ -1010,6 +1010,9 @@ and polling; and on battery with no saved network in reach.
   in both orientations), `.pgm` pages of Settings and DEBUG in both orientations looked at,
   `idf.py build`. Hand check on the Sticky: Settings lying wide shows two columns, every row and
   button is reached by UP and DOWN and by a tap; standing tall it is one column as before.
+  Done on `feature/HUD-086-settings-columns` (2026-12-13): `settings_row()` takes the number of
+  rows and lays them out in two columns lying wide; the problem box goes under the longer column.
+  Ran locally: host tests, `idf.py build`; the `.pgm` pages looked at. Remains: the hand check.
 
 - [ ] **HUD-087 — A weather station mode on battery.**
   Asked by the owner on 2026-12-13: on battery the Sticky can stand as a weather station that asks
@@ -1018,8 +1021,9 @@ and polling; and on battery with no saved network in reach.
     other preferences. The mode is active when it is on and the device runs from the battery; the
     cable ends it at once and the device works as before (USB, Wi-Fi polls).
   - While active: no polls of aHerald; the radio is off between forecasts and started once an hour
-    to fetch the forecast and its air quality (a failure retries no sooner than the usual backoff and
-    never more often than every 15 minutes, so a missing network does not keep the radio up).
+    to fetch the forecast and its air quality (a failure retries after 15 minutes, doubling to an hour,
+    and a join that takes over 90 s counts as a failure, so a missing network does not keep the
+    radio up).
   - Sessions, Agent, Quota and the Dashboard show WAITING FOR AHERALD with a line saying the
     weather station mode is on; the last snapshot is not shown (decided 2026-12-13). Back on the
     cable everything comes anew.
@@ -1042,6 +1046,16 @@ and polling; and on battery with no saved network in reach.
   on once an hour; (3) Sessions shows WAITING FOR AHERALD with the mode's line; (4) on Clock the
   minute changes on time; (5) plugging the cable in brings aHerald's data back over USB within
   seconds, and the status bar's time; (6) with the mode off, nothing changes on battery.
+  Done on `feature/HUD-087-weather-station` (2026-12-13): `main/core/station.*` (active, minute
+  redraws only on Clock, `WEATHER HH:MM`, the room read every 15 minutes, the waiting notice's line,
+  `StationRadio` giving up a join after 90 s), `WeatherPoll` hourly in the mode with retries from
+  15 minutes, `SleepRule` never out of reach in the mode, the pref's bit 5 and the Settings item;
+  the Wi-Fi task parks the radio (stopped) between forecasts in every build, not only behind the
+  DEBUG switch, and polls nothing in the mode; the display loop forgets the snapshot when the mode
+  begins and keeps the radio on while the Wi-Fi screen is open. Eco charge and the gauge's spike
+  samples run with each draw, so in the mode they follow the hourly draws. A name in a Settings row
+  may take what a short value leaves (WEATHER STATION in a half row). Ran locally: host tests, the
+  debug and release `idf.py build`. Remains: the hand check (1) to (6).
 
 - [ ] **HUD-088 — The weather station takes the time from Open-Meteo's reply.**
   Decided by the owner on 2026-12-13: without aHerald the clock runs on the RTC alone and the UTC

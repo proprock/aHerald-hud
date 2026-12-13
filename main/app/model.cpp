@@ -111,6 +111,13 @@ void model_cable_out()
     s_links.cable_out();
 }
 
+void model_forget()
+{
+    Lock lock;
+    s_state = hud::HudState{};
+    s_cue = false;
+}
+
 bool model_usb_data()
 {
     Lock lock;

@@ -23,6 +23,7 @@
 #include "render.h"
 #include "show.h"
 #include "sleep.h"
+#include "station.h"
 #include "weather.h"
 
 namespace app {
@@ -80,6 +81,7 @@ private:
     void after_event();
     void track_battery_run();
     void look_for_sensors();
+    void weather_station();
     void keep_page(bool now);
     hud::PowerReading power_reading();
 
@@ -104,6 +106,7 @@ private:
     hud::WeatherPoll weather_poll;
     int64_t room_read_ms = 0;
     bool forecast_asked = false;
+    hud::StationRadio station_radio;  // the weather station mode's radio (HUD-087)
     hud::Orientation orientation = hud::Orientation::Landscape;
     hud::Settler settler;
     hud::Pace pace;  // the CPU's clock by motion (HUD-043)

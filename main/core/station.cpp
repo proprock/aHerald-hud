@@ -2,16 +2,38 @@
 
 namespace hud {
 
-bool station_active(const Prefs &, bool) { return false; }
+bool station_active(const Prefs &prefs, bool external) { return prefs.station && !external; }
 
-bool minute_redraw(bool, Page) { return true; }
+bool minute_redraw(bool station, Page page) { return !station || page == Page::Clock; }
 
-std::string station_label(const std::optional<WallTime> &) { return ""; }
+std::string station_label(const std::optional<WallTime> &fetched)
+{
+    return "WEATHER " + (fetched ? clock_lines(fetched).front() : std::string("--:--"));
+}
 
-int64_t room_every_ms(bool) { return 60'000; }
+int64_t room_every_ms(bool station) { return station ? 15 * 60'000 : 60'000; }
 
-std::vector<std::string> waiting_lines(bool) { return {}; }
+std::vector<std::string> waiting_lines(bool station)
+{
+    std::vector<std::string> lines = {"USB: set [hud] serial_port and connect the cable",
+                                      "Wi-Fi: run aherald --hud-provision once over USB"};
+    if (station) lines.push_back("WEATHER STATION on battery: aHerald is not asked");
+    return lines;
+}
 
-RadioCall StationRadio::step(int64_t, bool, bool) { return RadioCall::Off; }
+RadioCall StationRadio::step(int64_t now_ms, bool wanted, bool connected)
+{
+    if (!wanted) {
+        joining_since_.reset();
+        return RadioCall::Off;
+    }
+    if (connected) return RadioCall::On;
+    if (!joining_since_) joining_since_ = now_ms;
+    if (now_ms - *joining_since_ >= kJoinLimitMs) {
+        joining_since_.reset();
+        return RadioCall::GiveUp;
+    }
+    return RadioCall::On;
+}
 
 }  // namespace hud

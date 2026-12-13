@@ -40,6 +40,7 @@
 #include "sticky_imu.h"
 #include "sticky_sht40.h"
 #include "sleep.h"
+#include "station.h"
 #include "touch.h"
 #include "touch_panel.h"
 #include "refresh.h"
@@ -237,9 +238,9 @@ bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll)
     const int64_t now = app::now_ms();
     hud::on_forecast(weather, reply.ok, reply.weather, reply.problem, now);
     if (reply.ok) {
-        poll.on_success(now);
+        poll.on_success(now, device.station);
     } else {
-        poll.on_failure(now);
+        poll.on_failure(now, device.station);
     }
     return true;
 }
@@ -634,7 +635,8 @@ TickType_t DisplayLoop::power_and_pace()
     const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending(), pace.slow(on_cable, app::now_ms()));
     if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
     return pdMS_TO_TICKS(
-        hud::loop_wait_ms(imu, turn_poll, device.clock.utc(app::now_ms()), AHUD_SWITCH(minute)));
+        hud::loop_wait_ms(imu, turn_poll, device.clock.utc(app::now_ms()),
+                          AHUD_SWITCH(minute) && hud::minute_redraw(device.station, nav.page())));
 }
 
 void DisplayLoop::on_event(AppEvent event)
@@ -832,6 +834,7 @@ void DisplayLoop::after_event()
             redraw.turned = true;
         }
     }
+    weather_station();
     // The forecast when due, once Wi-Fi is up; the worker takes one request at a time.
     if (!forecast_asked && AHUD_SWITCH(weather) && device.provisioned &&
         app::wifi_link_connected() && weather_poll.due(device.weather.city.has_value(), app::now_ms()) && device.weather.city &&
@@ -839,7 +842,7 @@ void DisplayLoop::after_event()
         // Not again until the reply tells WeatherPoll when.
         forecast_asked = true;
     }
-    if (app::now_ms() - room_read_ms >= kRoomEveryMs) {
+    if (app::now_ms() - room_read_ms >= hud::room_every_ms(device.station)) {
         room_read_ms = app::now_ms();
         Sht40Reading room;
         if (sticky_sht40_read(room) == ESP_OK) {
@@ -850,7 +853,7 @@ void DisplayLoop::after_event()
         }
     }
     redraw.utc = device.clock.utc(app::now_ms());
-    redraw.minute_on = AHUD_SWITCH(minute);
+    redraw.minute_on = AHUD_SWITCH(minute) && hud::minute_redraw(device.station, nav.page());
     redraw.minute_shown = minute_shown;
     redraw.since_drawn_ms = static_cast<int64_t>(pdTICKS_TO_MS(xTaskGetTickCount() - drawn));
     track_battery_run();
@@ -866,7 +869,8 @@ void DisplayLoop::after_event()
     // On battery with no network in reach and nobody at it: say so on the panel, then sleep.
     bool sleep_due = false;
     app::model_read([&](const hud::HudState &state, hud::Transport) {
-        sleep_due = sleep_rule.due(app::now_ms(), external, app::wifi_link_out_of_reach(), nav.view(state));
+        sleep_due = sleep_rule.due(app::now_ms(), external, app::wifi_link_out_of_reach(), nav.view(state),
+                                   device.station);
     });
     if (sleep_due && !device.asleep) {
         device.asleep = true;
@@ -878,6 +882,47 @@ void DisplayLoop::after_event()
         draw = true;
         cause = *why;
     }
+}
+
+// The weather station mode (HUD-087): on battery with the mode chosen the pages wait for aHerald,
+// which is not asked, and the radio runs only for a forecast or the Wi-Fi screen.
+void DisplayLoop::weather_station()
+{
+    const int64_t now = app::now_ms();
+    bool external = true;
+    sticky_charger_read(external);
+    const bool station = hud::station_active(device.prefs, external);
+    if (station != device.station) {
+        device.station = station;
+        // The last snapshot goes: Sessions, Agent, Quota and the Dashboard wait for aHerald.
+        if (station) app::model_forget();
+        AHUD_EVENT(std::string("weather station: ") + (station ? "on" : "off"));
+        draw = true;
+        cause = "station";
+    }
+    bool radio = true;
+    if (station) {
+        bool wifi_screen = false;
+        app::model_read([&](const hud::HudState &state, hud::Transport) {
+            wifi_screen = nav.view(state).wifi != hud::WifiStep::Off;
+        });
+        const bool wanted = AHUD_SWITCH(weather) && device.provisioned && device.weather.city.has_value() &&
+                            (forecast_asked || weather_poll.due(true, now));
+        switch (station_radio.step(now, wanted, app::wifi_link_connected())) {
+        case hud::RadioCall::On: break;
+        case hud::RadioCall::Off: radio = false; break;
+        case hud::RadioCall::GiveUp:
+            // No network joined in time: the forecast counts as failed and the radio rests.
+            hud::on_forecast(device.weather, false, std::nullopt, "NO WI-FI CONNECTION", now);
+            weather_poll.on_failure(now, true);
+            radio = false;
+            draw = true;
+            cause = "station";
+            break;
+        }
+        radio = radio || wifi_screen;
+    }
+    app::wifi_link_station(station, radio);
 }
 
 // A restart on 2026-12-13 left the sensor bus without the gauge and the RTC for hours (HUD-083):

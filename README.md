@@ -101,7 +101,11 @@ run a command. The wire format is aHerald's
   default (OFF keeps the Needs-you page, only without the beep), each step playing its beep; the click
   sound, off by default (on: a soft, short tick for each press of UP, DOWN or OK and each tap or
   swipe, a longer one when OK held fires, the same at any wait volume; turning it on plays one); ECO CHARGE, on by default (on the cable the battery charges up to
-  80 % and again only from 60 %, so it does not stand at 100 %; OFF charges to full); the city for
+  80 % and again only from 60 %, so it does not stand at 100 %; OFF charges to full); WEATHER
+  STATION, off by default (HUD-087: on battery the device asks aHerald nothing, Sessions, Agent,
+  Quota and the Dashboard wait for aHerald and say the mode is on, the radio is off but for the
+  hourly forecast, the status bar shows `WEATHER HH:MM`, the forecast's time, instead of the clock,
+  and only Clock is redrawn each minute; the cable ends the mode at once); the city for
   the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart
   from the Wi-Fi settings, so provisioning again keeps them. Below the items, in one row, the SLEEP

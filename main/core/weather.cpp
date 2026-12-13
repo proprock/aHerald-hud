@@ -364,15 +364,16 @@ void WeatherPoll::on_city_changed()
     retry_ = kFirstRetry;
 }
 
-void WeatherPoll::on_success(int64_t local_ms, bool)
+void WeatherPoll::on_success(int64_t local_ms, bool station)
 {
-    next_ = local_ms + kInterval;
+    next_ = local_ms + (station ? kStationInterval : kInterval);
     retry_ = kFirstRetry;
     fetched_ = local_ms;
 }
 
-void WeatherPoll::on_failure(int64_t local_ms, bool)
+void WeatherPoll::on_failure(int64_t local_ms, bool station)
 {
+    if (station) retry_ = std::max(retry_, kStationRetry);
     next_ = local_ms + retry_;
     retry_ = std::min(retry_ * 2, kLastRetry);
 }

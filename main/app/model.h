@@ -27,6 +27,9 @@ bool model_polling_stopped();
 int64_t model_usb_fresh_left_ms();
 // The cable was pulled: USB is gone at once (HUD-069); the caller redraws.
 void model_cable_out();
+// The weather station mode began (HUD-087): the snapshot is let go, so the pages wait for
+// aHerald; the next data from USB or Wi-Fi comes whole.
+void model_forget();
 // Whether the data shown came over USB (HUD-073).
 bool model_usb_data();
 // True once after a session started to need you.

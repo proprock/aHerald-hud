@@ -23,6 +23,7 @@
 #include "screen.h"
 #include "sensor_bus.h"
 #include "settings.h"
+#include "station.h"
 #include "sticky_buttons.h"
 #include "sticky_buzzer.h"
 #include "sticky_charger.h"
@@ -101,6 +102,13 @@ extern "C" void app_main()
 
     // The links log little from here on: their lines share the cable with the frames.
     ESP_ERROR_CHECK(app::usb_link_start());
+    // The weather station mode (HUD-087) from the start, so no poll of aHerald comes before the
+    // display loop takes over the radio.
+    {
+        bool external = true;
+        sticky_charger_read(external);
+        app::wifi_link_station(hud::station_active(app::prefs_load(), external), true);
+    }
     app::optional("Wi-Fi", app::wifi_link_start());
     app::optional("Weather", app::weather_link_start());
     esp_log_level_set("*", ESP_LOG_WARN);

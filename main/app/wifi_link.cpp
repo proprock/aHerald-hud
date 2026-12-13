@@ -36,11 +36,9 @@ constexpr EventBits_t kConnected = BIT0;
 constexpr EventBits_t kDropped = BIT1;  // the link went down, or a join failed
 constexpr EventBits_t kRequest = BIT2;  // the Wi-Fi screen asked for a scan or a join (HUD-035)
 constexpr EventBits_t kRefresh = BIT3;  // a swipe down asked for fresh data now (HUD-056)
-#if AHUD_SWITCHES
-constexpr EventBits_t kSwitch = BIT4;  // the DEBUG screen changed a switch (HUD-065)
-#else
-constexpr EventBits_t kSwitch = 0;
-#endif
+// The DEBUG screen changed a switch (HUD-065), or the weather station mode wants the radio on or
+// off (HUD-087).
+constexpr EventBits_t kSwitch = BIT4;
 constexpr int kTimeoutMs = 5000;
 constexpr int kJoinMs = 15'000;
 constexpr uint16_t kMaxHeard = 32;
@@ -57,10 +55,14 @@ bool s_started = false;
 #if AHUD_SWITCHES
 // The DEBUG screen's switches (HUD-065), set by the display task, read by the Wi-Fi task.
 std::atomic<bool> s_polls{true};
-std::atomic<bool> s_radio{true};
 std::atomic<int> s_save{static_cast<int>(hud::WifiSave::Auto)};
-bool s_radio_running = true;  // the Wi-Fi task's own view: started or stopped by the switch
 #endif
+// The DEBUG screen's WI-FI switch (HUD-065; always on in a release build), and the weather
+// station mode (HUD-087): set by the display task, read by the Wi-Fi task.
+std::atomic<bool> s_radio{true};
+std::atomic<bool> s_station{false};
+std::atomic<bool> s_station_radio{true};
+bool s_radio_running = true;  // the Wi-Fi task's own view: started or stopped by the task
 // The power save last set; none after the radio starts again, which resets it.
 std::optional<hud::WifiSleep> s_sleep_set;
 
@@ -167,12 +169,13 @@ void set_sleep(bool external)
                                                                                   : "listen interval"));
 }
 
-#if AHUD_SWITCHES
-// The DEBUG screen's WI-FI switch (HUD-065): stops the radio while it is off, waiting for the
-// next change, and starts it again; true while it is off and the task has nothing else to do.
+// The DEBUG screen's WI-FI switch (HUD-065) and the weather station mode between forecasts
+// (HUD-087): stops the radio while it is not wanted, waiting for the next change, and starts it
+// again; true while it is off and the task has nothing else to do.
 bool radio_switched_off()
 {
-    if (s_radio.load()) {
+    const bool wanted = s_radio.load() && (!s_station.load() || s_station_radio.load());
+    if (wanted) {
         if (s_radio_running) return false;
         const esp_err_t result = esp_wifi_start();
         if (result != ESP_OK) {
@@ -199,7 +202,6 @@ bool radio_switched_off()
     xEventGroupWaitBits(s_events, kSwitch, pdTRUE, pdFALSE, portMAX_DELAY);
     return true;
 }
-#endif
 
 // One poll; the body is bounded by the snapshot cap. True when aHerald answered with data or a
 // confirmation.
@@ -387,10 +389,8 @@ void task(void *)
     // Polls in a row that aHerald did not answer: on battery they come less often (HUD-043).
     hud::PollBackoff polls;
     while (true) {
-#if AHUD_SWITCHES
         xEventGroupClearBits(s_events, kSwitch);
         if (radio_switched_off()) continue;
-#endif
         serve_request();
         if ((xEventGroupClearBits(s_events, kRefresh) & kRefresh) != 0) {
             // A swipe down: join or poll now, and from then on as if nothing had failed.
@@ -425,10 +425,11 @@ void task(void *)
         // Joined, here or from the Wi-Fi screen: the next loss starts counting again.
         failures = 0;
         s_failed_rounds.store(0);
+        // The weather station mode asks aHerald nothing (HUD-087).
 #if AHUD_SWITCHES
-        const bool polls_on = s_polls.load();
+        const bool polls_on = s_polls.load() && !s_station.load();
 #else
-        const bool polls_on = true;
+        const bool polls_on = !s_station.load();
 #endif
         if (polls_on && model_usb_fresh_left_ms() == 0 && !model_polling_stopped() && !s_url.empty() &&
             !s_token.empty()) {
@@ -522,6 +523,14 @@ void wifi_link_switches(bool polls, bool radio, hud::WifiSave save)
     if (s_started) xEventGroupSetBits(s_events, kSwitch);
 }
 #endif
+
+void wifi_link_station(bool station, bool radio)
+{
+    // Both stored, whichever changed.
+    const bool station_changed = s_station.exchange(station) != station;
+    const bool radio_changed = s_station_radio.exchange(radio) != radio;
+    if ((station_changed || radio_changed) && s_started) xEventGroupSetBits(s_events, kSwitch);
+}
 
 void wifi_link_refresh()
 {

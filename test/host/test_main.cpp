@@ -3107,7 +3107,8 @@ void settings_lists_the_items_and_the_link()
     // The items only; the lines about the links are on About (HUD-048).
     const std::vector<std::string> items = settings_lines(device, kSoundItem);
     const std::vector<std::string> expected = {"  AGENTS: CLAUDE+CODEX", "  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
-                                               "  ECO CHARGE: ON", "  CITY: NONE", "  WI-FI: NOT JOINED",
+                                               "  ECO CHARGE: ON", "  WEATHER STATION: OFF", "  CITY: NONE",
+                                               "  WI-FI: NOT JOINED",
                                                "  SLEEP",          "  POWER OFF"};
     CHECK(items == expected);
     CHECK((link_lines(state, Transport::Usb, kNow + 12'000, device) ==
