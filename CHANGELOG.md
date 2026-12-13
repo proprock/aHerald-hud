@@ -12,7 +12,7 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
   a square each in the DEBUG screen's order, filled while on, empty while off, WI-FI SAVE half
   filled at MIN (HUD-076). Release builds are unchanged.
 - A debug build writes a core dump to flash on a panic and logs its task, PC and backtrace at the
-  next start; read it with `idf.py coredump-info` (HUD-082). The partition table gains a 128 KB
+  next start; read it with `idf.py coredump-info` (HUD-082). The partition table gains a 256 KB
   `coredump` partition at 0x810000: a Sticky flashed before needs `idf.py partition-table-flash`
   once. Release builds write no dump.
 

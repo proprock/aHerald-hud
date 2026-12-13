@@ -1,6 +1,8 @@
 #include "diag.h"
 
 #include <algorithm>
+#include <cinttypes>
+#include <cstdio>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -444,6 +446,17 @@ PatternDamage pattern_damage(const uint8_t *bytes, size_t size)
         in_run = true;
     }
     return damage;
+}
+
+std::string core_dump_line(std::string_view task, uint32_t pc, uint32_t cause)
+{
+    // The cause and the PC first, so a long task name is what a problem record cuts.
+    char head[48];
+    std::snprintf(head, sizeof head, "dump: cause %" PRIu32 " pc %08" PRIx32 " ", cause, pc);
+    std::string line = head;
+    line.append(task.substr(0, 15));
+    if (line.size() > kProblemChars) line.resize(kProblemChars);
+    return line;
 }
 
 }  // namespace hud

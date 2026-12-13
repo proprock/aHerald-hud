@@ -5,6 +5,7 @@
 #include <string>
 
 #include "debug_log.h"
+#include "diag.h"
 #include "sdkconfig.h"
 
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
@@ -33,10 +34,7 @@ void core_dump_report(esp_reset_reason_t reason)
         debug_problem("core dump summary", read);
         return;
     }
-    char line[64];
-    std::snprintf(line, sizeof line, "core dump: %.15s pc %08" PRIx32 " cause %" PRIu32,
-                  summary.exc_task, summary.exc_pc, summary.ex_info.exc_cause);
-    debug_problem(std::string(line));
+    debug_problem(hud::core_dump_line(summary.exc_task, summary.exc_pc, summary.ex_info.exc_cause));
     // The backtrace four entries a line, at most eight; `idf.py coredump-info` gives all of it.
     const uint32_t depth = summary.exc_bt_info.depth < 8 ? summary.exc_bt_info.depth : 8;
     for (uint32_t i = 0; i < depth; i += 4) {

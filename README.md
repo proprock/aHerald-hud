@@ -293,9 +293,9 @@ stays in landscape.
   `-DAHUD_RTC_PATTERN=ON` lays 16-bit words counting up over the power log's place before deep sleep
   and writes after the wake which bytes changed (`rtc: N bad ADDR-ADDR`, each run in the debug
   log); it wipes the power log at each sleep, so it is for that test only (HUD-059).
-- **Core dump** (HUD-082): a debug build writes a core dump to the `coredump` partition (128 KB at
-  0x810000) on a panic or a watchdog restart; the next start logs `core dump: <task> pc <PC> cause
-  <N>` among the problems and the first backtrace entries (`bt ...`) in the debug log. A release
+- **Core dump** (HUD-082): a debug build writes a core dump to the `coredump` partition (256 KB at
+  0x810000) on a panic or a watchdog restart; the next start logs `dump: cause <N> pc <PC> <task>`
+  among the problems and the first backtrace entries (`bt ...`) in the debug log. A release
   build writes none. An existing build directory keeps its old `sdkconfig` and so no dump: generate
   it again (`idf.py -B DIR set-target esp32s3`). The table must have the partition: a Sticky flashed before HUD-082 needs
   `idf.py partition-table-flash` once (it writes 0x8000 only; save NVS first as Install shows).
