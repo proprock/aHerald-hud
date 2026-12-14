@@ -1121,34 +1121,11 @@ and polling; and on battery with no saved network in reach.
   passed: `start: deep_sleep cable`, USB data at 6.4 s. (4) open: a night's run. The forecast kept
   in RTC fast memory is shown only indirectly (no blank page reported); the hourly full refresh's
   flashing not reported.
+  Night's run (owner, 2026-12-13 21:36 to 2026-12-14 07:38 UTC, debug `0.42.12+baab1b3` with
+  HUD-090, on Weather, untouched): `LAST 10H03M -61MAH -6MA`, 99 to 98 %, ten hourly timer wakes,
+  each with a forecast, about 5.5 gauge mAh an hour; against `-73MA` for HUD-043's light sleep some
+  12 times less, about 0.08 % an hour at the baseline's ratio (77 gauge mAh for 1 %), over 50 days
+  from full. (1) and (4) passed; (2) the OK wake showed the kept forecast at once and fetched a new
+  one (HUD-090), which also shows RTC fast memory keeps it. Remains: whether the hourly full
+  refresh flashes too much (owner).
 
-- [ ] **HUD-090 — The weather station's timer wake fetches at once and leaves a trace.**
-  Found in HUD-089's first run (2026-12-13): the deep sleep's timer wakes a few seconds early (the
-  RTC slow clock drifts), the forecast restored from RTC memory is then due in seconds, and the
-  device sleeps one more minute (`station_sleep_ms` clamps to a minute), so each hour costs two
-  boots. After a failed fetch the restored due time is counted from the last good forecast, not
-  from the failure's retry. And a fetch that fails in the mode leaves nothing that survives the
-  sleep: the debug log lives in PSRAM.
-  - A timer wake in the mode means the forecast is due: it is fetched at once, whatever the
-    restored schedule says. The decision lives in `main/core/` with a host test.
-  - Asked by the owner on 2026-12-13: a wake by UP, DOWN or OK means someone wants fresh data, so
-    it fetches the forecast (and with it the time, HUD-088) at once too; the next comes an hour
-    after it, as usual.
-  - A forecast's failure while the mode is active goes to the problem log (RTC) with its stage
-    (join, connect, HTTP status, parse), no city or network names.
-  - Depends on HUD-089.
-  Acceptance: host tests (red, then green) for the timer's and a button's wake; `idf.py build`.
-  Hand check: a run of two hours on Weather shows one `start: deep_sleep timer` per forecast in
-  `--hud-diag`, and any failed fetch's stage; OK after a sleep redraws the page with a new
-  forecast's time within a minute.
-  Done on `feature/HUD-090-station-wake-fetch` (2026-12-13): `hud::station_wake_of()` reads the
-  wake's source, `hud::station_wake()` asks the forecast at once after a timer's or a button's
-  wake in the mode (`WeatherPoll::ask_now()`, the failures' retry kept); a failed forecast in the
-  mode and a join given up after 90 s go to the problem log as `weather station: <problem>` (the
-  screen's short reason, no names), so `--hud-diag` shows them after the sleep. The line is glue,
-  without a test of its own. Ran locally: host tests (333, 0 failed), the debug and release
-  `idf.py build`.
-  Hand results (owner, 2026-12-13 late evening, debug `0.42.12+baab1b3`, on battery, mode on,
-  Weather): OK after the deep sleep redrew the page with a new forecast's time: passed. Then left
-  for the night: one `start: deep_sleep timer` per forecast and any failed fetch's stage pending
-  its end (with HUD-089 (4)).
