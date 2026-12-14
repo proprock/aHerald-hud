@@ -101,7 +101,18 @@ run a command. The wire format is aHerald's
   default (OFF keeps the Needs-you page, only without the beep), each step playing its beep; the click
   sound, off by default (on: a soft, short tick for each press of UP, DOWN or OK and each tap or
   swipe, a longer one when OK held fires, the same at any wait volume; turning it on plays one); ECO CHARGE, on by default (on the cable the battery charges up to
-  80 % and again only from 60 %, so it does not stand at 100 %; OFF charges to full); the city for
+  80 % and again only from 60 %, so it does not stand at 100 %; OFF charges to full); WEATHER
+  STATION, off by default (HUD-087: on battery the device asks aHerald nothing, Sessions, Agent,
+  Quota and the Dashboard wait for aHerald and say the mode is on, the radio is off but for the
+  hourly forecast, the status bar shows `WEATHER HH:MM`, the forecast's time, instead of the clock,
+  and only Clock is redrawn each minute (Home's Clock tile shows no time); the time and the city's
+  offset from UTC (summer time included) come from each forecast's reply (HUD-088); on the
+  Weather page, a minute after the last press or touch, the device sleeps deeply until the next
+  forecast and a timer wakes it, keeping the picture until the new forecast is drawn (a failed one
+  leaves the old picture and sleeps again); UP, DOWN, OK and the cable wake it too, showing the
+  forecast kept through the sleep (HUD-089); a button's wake also fetches a fresh forecast and the
+  time at once, the next one an hour after it (HUD-090); the radio also runs
+  while the Wi-Fi screen or the city picker is open; the cable ends the mode at once); the city for
   the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart
   from the Wi-Fi settings, so provisioning again keeps them. Below the items, in one row, the SLEEP
@@ -119,7 +130,8 @@ run a command. The wire format is aHerald's
   (HUD-076): six squares in this order, filled while on, an empty frame while off; WI-FI SAVE's
   filled at AUTO, half filled at MIN, empty at NONE.
   Laid out after pocketplay's settings screen (HUD-036): a framed row each under the status bar, the
-  name at the left and the value at the right, the selected item dark; a tap acts on the row it
+  name at the left and the value at the right, the selected item dark; lying wide the rows go into
+  two columns, the first half on the left (HUD-086), standing tall one column; a tap acts on the row it
   hits, a tap beside the rows does nothing; what is wrong shows below. The link and the token are on
   About (HUD-048).
 - **Wi-Fi screen** (HUD-035): OK on WI-FI scans and lists the networks heard, strongest first, with

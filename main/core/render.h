@@ -84,8 +84,9 @@ Rect home_tile(const Rect &area, int index);
 
 // The city picker's key `i` and listed city `i` in `area` (HUD-014).
 Rect city_row(const Rect &area, int i);
-// Settings' row `i` in `area`, an item (HUD-036).
-Rect settings_row(const Rect &area, int i);
+// Settings' row `i` of `rows` in `area`, an item (HUD-036); lying wide in two columns, the first
+// half of the rows on the left (HUD-086).
+Rect settings_row(const Rect &area, int i, int rows = kSettingRows);
 // Settings' button `i` (0 SLEEP, 1 POWER OFF, 2 DEBUG in a debug build) of `count` in one row at
 // the bottom of `area` (HUD-049, HUD-065); the DEBUG screen's BACK is the one of one.
 Rect settings_button(const Rect &area, int i, int count = 2);

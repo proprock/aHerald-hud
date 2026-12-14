@@ -64,7 +64,7 @@ on a device provisioned for Wi-Fi.
 | When | Request | What the service learns |
 | --- | --- | --- |
 | You press SEARCH in the city picker | `GET http://geocoding-api.open-meteo.com/v1/search?name=<what you typed>&count=5&language=en&format=json` | The letters you typed and the device's public IP address |
-| With a city chosen: at once, then every 30 minutes (after a failure 1 minute, doubling to an hour) | `GET http://api.open-meteo.com/v1/forecast?latitude=<city>&longitude=<city>&current=…&daily=…&forecast_days=7&timezone=auto` | The city's coordinates (to four decimals, as the search gave them) and the device's public IP address |
+| With a city chosen: at once, then every 30 minutes (after a failure 1 minute, doubling to an hour); in the weather station mode on battery (HUD-087) every hour (after a failure 15 minutes, doubling to an hour) and at once when a button wakes the device from its deep sleep (HUD-090) | `GET http://api.open-meteo.com/v1/forecast?latitude=<city>&longitude=<city>&current=…&daily=…&forecast_days=7&timezone=auto` | The city's coordinates (to four decimals, as the search gave them) and the device's public IP address |
 | Right after each forecast that arrived (HUD-079, agreed by the owner on 2026-12-10) | `GET http://air-quality-api.open-meteo.com/v1/air-quality?latitude=<city>&longitude=<city>&current=european_aqi&timezone=auto` | The same coordinates and the device's public IP address |
 
 - The requests go to [Open-Meteo](https://open-meteo.com/) over plain HTTP, unencrypted: anyone on
@@ -73,6 +73,9 @@ on a device provisioned for Wi-Fi.
   (2026-12-03): the data is public, and TLS would cost about 80 KiB of firmware, heap for each
   handshake and radio time on battery. The User-Agent is `aherald-hud`. Nothing else is sent: no account, key,
   device identifier, aHerald data or session information.
+- In the weather station mode on battery (HUD-088) the forecast reply also sets the device's clock:
+  its HTTP `Date` header and its `utc_offset_seconds` (the chosen city's offset). No request is
+  added; a forged reply could set a wrong time, as it could show a wrong forecast.
 - Replies are read up to 4 KiB and dropped when larger; each request gives up after 10 seconds. A
   failed air quality request only leaves the number out; the device logs why (without the city).
 - The city (its name, region, country code and coordinates) is kept in the device's NVS

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "hud_state.h"
@@ -64,6 +65,10 @@ constexpr int kResetsView = 2;
 
 // The local calendar time of `time`; none without one.
 std::optional<CivilTime> local_time(const std::optional<WallTime> &time);
+
+// An HTTP `Date` header (IMF-fixdate, "Sun, 06 Nov 1994 08:49:37 GMT") as UTC seconds; nothing
+// for any other form (HUD-088).
+std::optional<int64_t> parse_http_date(std::string_view value);
 
 // Milliseconds from `utc_seconds` to the next whole minute.
 int64_t ms_to_next_minute(int64_t utc_seconds);

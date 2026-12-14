@@ -30,6 +30,7 @@ struct Prefs {
     bool mascots = true;          // draw the harness mascot on Agent
     bool click = false;           // click on each press and gesture (HUD-042)
     bool eco = true;              // charge between 60 and 80 % on the cable (HUD-045)
+    bool station = false;         // the weather station mode on battery (HUD-087)
     // The view OK last chose on each page, by stand (landscape, portrait) and Page; 0 is the first
     // (HUD-024).
     std::array<std::array<uint8_t, 9>, 2> views{};
@@ -52,20 +53,21 @@ void decode_views(Prefs &prefs, std::optional<uint32_t> landscape, std::optional
 
 // Items on Settings, in the owner's order (2026-12-04, HUD-042; AGENTS first, 2026-12-10, HUD-080):
 // the agents shown, the mascots, the wait sound with its volume (HUD-047), the click sound, eco
-// charge (HUD-045), the city, Wi-Fi.
+// charge (HUD-045), the weather station (HUD-087), the city, Wi-Fi.
 // The items UP and DOWN step through: the rows, then the SLEEP and POWER OFF buttons (HUD-049).
-constexpr int kSettingItems = 9;
-constexpr int kSettingRows = 7;
-constexpr int kSleepItem = 7;     // deep sleep until a button or the cable, on a second press
-constexpr int kPowerOffItem = 8;  // the board switches its power off, on a second press
+constexpr int kSettingItems = 10;
+constexpr int kSettingRows = 8;
+constexpr int kSleepItem = 8;     // deep sleep until a button or the cable, on a second press
+constexpr int kPowerOffItem = 9;  // the board switches its power off, on a second press
 constexpr int kAgentsItem = 0;    // opens the AGENTS screen (HUD-080)
 constexpr int kMascotsItem = 1;
 constexpr int kSoundItem = 2;  // steps the wait sound OFF, LOW, MID, HIGH (HUD-047)
 constexpr int kClickItem = 3;
 constexpr int kEcoItem = 4;  // eco charge on or off (HUD-045)
+constexpr int kStationItem = 5;  // the weather station mode on or off (HUD-087)
 // The Settings item that opens the city picker (HUD-014).
-constexpr int kCityItem = 5;
-constexpr int kWifiItem = 6;  // opens the Wi-Fi screen (HUD-035)
+constexpr int kCityItem = 6;
+constexpr int kWifiItem = 7;  // opens the Wi-Fi screen (HUD-035)
 
 // The DEBUG screen (HUD-065) is compiled into a debug build (AHUD_DEBUG_LOG=1) and the host tests,
 // which do not set it; a release build (AHUD_DEBUG_LOG=0) leaves it out, as it leaves out the debug
@@ -77,7 +79,7 @@ constexpr int kWifiItem = 6;  // opens the Wi-Fi screen (HUD-035)
 #endif
 
 // In a debug build Settings has a third button, DEBUG, the last item (HUD-065).
-constexpr int kDebugItem = 9;
+constexpr int kDebugItem = 10;
 
 // The DEBUG screen's WI-FI SAVE (HUD-065): the radio's power save as HUD-043 sets it, every beacon,
 // or none.
@@ -139,6 +141,7 @@ struct Device {
     bool asleep = false;            // the device is falling asleep: the status bar says so (HUD-044)
     bool off = false;               // the device is switching off: the status bar says so (HUD-049)
     bool debug_menu = false;        // a debug build: Settings offers DEBUG (HUD-065)
+    bool station = false;           // the weather station mode is active (HUD-087)
     Switches switches;              // the DEBUG screen's switches
     AgentChoice agents;             // the agents shown (HUD-080)
     bool agents_refused = false;    // a third was turned on: the AGENTS screen warns

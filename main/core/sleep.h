@@ -29,8 +29,9 @@ class SleepRule {
 public:
     // A button press or a touch.
     void input(int64_t now_ms);
-    // True when the device should sleep now; called on every pass of the display loop.
-    bool due(int64_t now_ms, bool external, bool out_of_reach, const View &view);
+    // True when the device should sleep now; called on every pass of the display loop. Never while
+    // the weather station mode (HUD-087) keeps the radio off by choice.
+    bool due(int64_t now_ms, bool external, bool out_of_reach, const View &view, bool station = false);
 
 private:
     int64_t quiet_since_ms_ = 0;
@@ -45,7 +46,11 @@ std::string sleeping_label(const std::optional<WallTime> &time);
 // accelerometer's at every start (HUD-074).
 struct Resume {
     Page page = Page::Home;
+    // Forecasts failed in a row before a timer wake in the weather station mode (HUD-089), up to
+    // kResumeFailures; the retry after the next failure follows from it.
+    int failures = 0;
 };
+constexpr int kResumeFailures = 15;
 uint32_t encode_resume(const Resume &resume);
 // Empty for a word that encode_resume() did not make (RTC memory after a power cycle).
 std::optional<Resume> decode_resume(uint32_t word);

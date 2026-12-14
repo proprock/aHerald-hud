@@ -14,6 +14,7 @@ SemaphoreHandle_t s_lock = nullptr;
 hud::HudState s_state;
 hud::Links s_links;
 bool s_cue = false;
+bool s_station = false;  // the weather station mode: Wi-Fi's data is dropped (HUD-087)
 
 struct Lock {
     Lock() { xSemaphoreTake(s_lock, portMAX_DELAY); }
@@ -51,6 +52,7 @@ void model_apply(const hud::Message &message, Source source)
     const int64_t now = now_ms();
     {
         Lock lock;
+        if (s_station && source == Source::WiFi) return;
         switch (message.kind) {
         case hud::Kind::Snapshot:
         case hud::Kind::Heartbeat:
@@ -93,6 +95,7 @@ void model_refused(Source source)
 {
     {
         Lock lock;
+        if (s_station && source == Source::WiFi) return;
         if (!s_links.take(link(source), hud::Delivery::Refused, now_ms())) return;
         s_state.set_problem(hud::Problem::Reprovision);
     }
@@ -109,6 +112,15 @@ void model_cable_out()
 {
     Lock lock;
     s_links.cable_out();
+}
+
+void model_station(bool on)
+{
+    Lock lock;
+    s_station = on;
+    if (!on) return;
+    s_state = hud::HudState{};
+    s_cue = false;
 }
 
 bool model_usb_data()

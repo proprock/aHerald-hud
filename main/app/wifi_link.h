@@ -42,6 +42,9 @@ void wifi_link_refresh();
 // and started again by the task), and its power save. All on at a start; debug builds only.
 void wifi_link_switches(bool polls, bool radio, hud::WifiSave save);
 #endif
+// The weather station mode (HUD-087): while `station`, aHerald is not polled and the radio runs
+// only while `radio` (a forecast due, or the Wi-Fi screen open). May be called before the start.
+void wifi_link_station(bool station, bool radio);
 // The latest answer, once; false when none waits.
 bool wifi_link_take(WifiReply &reply);
 // The network joined; empty when none.

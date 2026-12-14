@@ -49,6 +49,7 @@ struct Weather {
     double pressure = -1;    // hPa at sea level (HUD-077)
     double visibility = -1;  // metres
     int air = -1;            // the current European AQI from the air quality request (HUD-079)
+    std::optional<int> utc_offset;  // the city's offset from UTC in minutes, when valid (HUD-088)
     std::vector<WeatherDay> days;  // today first
 };
 
@@ -83,19 +84,33 @@ public:
     static constexpr int64_t kInterval = 30 * 60 * 1000;
     static constexpr int64_t kFirstRetry = 60 * 1000;
     static constexpr int64_t kLastRetry = 60 * 60 * 1000;
+    static constexpr int64_t kStationInterval = 60 * 60 * 1000;
+    static constexpr int64_t kStationRetry = 15 * 60 * 1000;
 
     // Whether a request is due at `local_ms`; never without a city.
     bool due(bool city, int64_t local_ms) const;
     void on_city_changed();
-    void on_success(int64_t local_ms);
-    void on_failure(int64_t local_ms);
+    // In the weather station mode (HUD-087) every hour; a failure retried after kStationRetry,
+    // doubling to kLastRetry.
+    void on_success(int64_t local_ms, bool station = false);
+    void on_failure(int64_t local_ms, bool station = false);
     // A swipe down (HUD-056): due at once, unless a forecast came within the last kFirstRetry.
     void on_refresh(int64_t local_ms);
+    // Due at `local_ms`, the retries and failures left as they are: the weather station's wake
+    // (HUD-090).
+    void ask_now(int64_t local_ms) { next_ = local_ms; }
+    // Milliseconds until the next request is due; none without one scheduled (HUD-089).
+    std::optional<int64_t> due_in(int64_t local_ms) const;
+    // Failures in a row since the last success, and after a wake from the weather station's deep
+    // sleep the count it kept, so the next failure waits as it would have (HUD-089).
+    int failures() const { return failures_; }
+    void restore_failures(int failures);
 
 private:
     std::optional<int64_t> next_;
     std::optional<int64_t> fetched_;  // the last success
     int64_t retry_ = kFirstRetry;
+    int failures_ = 0;
 };
 
 // The board's own room reading (SHT40).

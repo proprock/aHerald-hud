@@ -14,6 +14,7 @@
 #include "font.h"
 #include "mascot.h"
 #include "sleep.h"
+#include "station.h"
 #include "text.h"
 #include "weather.h"
 
@@ -169,11 +170,17 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
 
     // Middle: the time, HH:MM, when it is known (HUD-015); falling asleep, SLEEPING SINCE and the
     // time instead (HUD-044), smaller when it does not fit between the ends. Centred on the bar
-    // when it fits there, else in the room between them.
+    // when it fits there, else in the room between them. In the weather station mode the
+    // forecast's time instead, so the page needs no redraw each minute (HUD-087).
     const auto time = wall_time(state, device.clock, device.utc_offset, local_ms);
-    if (!time && !device.asleep && !device.off) return;
+    if (!time && !device.asleep && !device.off && !device.station) return;
+    std::optional<WallTime> fetched;
+    if (device.station && device.weather.weather) {
+        if (const auto utc = device.clock.utc(device.weather.fetched_ms)) fetched = WallTime{*utc, device.utc_offset};
+    }
     const std::string label = device.off      ? off_label(time)
                               : device.asleep ? sleeping_label(time)
+                              : device.station ? station_label(fetched)
                                               : clock_lines(time).front();
     const int room_left = x;
     const int room_right = right - 12;
@@ -367,12 +374,12 @@ void quota(Canvas &canvas, const Rect &body, const Snapshot &snapshot, const Bur
 
 // A title with an explanation under it, a third of the way down `body`.
 void notice(Canvas &canvas, const Rect &body, const char *title, int scale,
-            std::initializer_list<const char *> lines)
+            const std::vector<std::string> &lines)
 {
     int y = body.y + body.h * 3 / 10;
     centered(canvas, body, y, title, scale);
     y += kFontHeight * scale + 40;
-    for (const char *line : lines) y = paragraph(canvas, body, y, line, 2) + 8;
+    for (const std::string &line : lines) y = paragraph(canvas, body, y, line, 2) + 8;
 }
 
 // The first session (waiting ones come first) in its agent card: the mascot and the agent's name,
@@ -562,7 +569,9 @@ void setting_row(Canvas &canvas, const Rect &row, const std::string &entry)
     const std::string value = colon == std::string::npos ? "" : line.substr(colon + 2);
     fill(canvas, row, GrayLevel::Black);
     if (!selected) fill(canvas, Rect{row.x + 2, row.y + 2, row.w - 4, row.h - 4}, GrayLevel::White);
-    const int name_scale = fit(name, 3, row.w * 2 / 3);
+    // The name takes two thirds of the row, or what a short value leaves (HUD-087: WEATHER STATION
+    // in a half-width row lying wide).
+    const int name_scale = fit(name, 3, std::max(row.w * 2 / 3, row.w - 36 - text_width(value, 3)));
     text(canvas, row.x + 12, row.y + (row.h - kFontHeight * name_scale) / 2, name, name_scale, ink);
     const int room = row.w - 36 - text_width(name, name_scale);
     const int value_scale = std::max(fit(value, 3, room), 2);
@@ -583,9 +592,9 @@ void settings_page(Canvas &canvas, const Rect &area, const HudState &state,
             setting_button(canvas, settings_button(area, static_cast<int>(i) - rows, buttons), lines[i]);
             continue;
         }
-        const Rect row = settings_row(area, static_cast<int>(i));
+        const Rect row = settings_row(area, static_cast<int>(i), rows);
         setting_row(canvas, row, lines[i]);
-        bottom = row.y + row.h;
+        bottom = std::max(bottom, row.y + row.h);
     }
     const std::string problem = problems ? problem_line(state) : std::string();
     if (!problem.empty()) {
@@ -658,11 +667,19 @@ Rect result_row(const Rect &area, int i) { return wifi_row(area, kWifiRows - kFa
 
 }  // namespace
 
-Rect settings_row(const Rect &area, int i)
+Rect settings_row(const Rect &area, int i, int rows)
 {
-    // The items from the top; the lines about the links are on About (HUD-048).
+    // The items from the top; the lines about the links are on About (HUD-048). Lying wide, the
+    // first half of them in the left column and the rest in the right (HUD-086).
     constexpr int kRow = kFontHeight * 3 + 26;
-    return Rect{area.x + kMargin, area.y + kStatusBarHeight + 12 + i * kRow, area.w - 2 * kMargin, kRow - 6};
+    const int top = area.y + kStatusBarHeight + 12;
+    if (area.w > area.h) {
+        const int half = (rows + 1) / 2;
+        const int w = (area.w - 3 * kMargin) / 2;
+        const bool second = i >= half;
+        return Rect{area.x + kMargin + (second ? w + kMargin : 0), top + (second ? i - half : i) * kRow, w, kRow - 6};
+    }
+    return Rect{area.x + kMargin, top + i * kRow, area.w - 2 * kMargin, kRow - 6};
 }
 
 Rect settings_button(const Rect &area, int i, int count)
@@ -785,8 +802,9 @@ int tap_target(const View &view, const Rect &area, int x, int y)
         return contains(settings_button(area, 0, 1), x, y) ? back : -1;
     }
     if (view.page == Page::Settings && view.wifi == WifiStep::Off && !view.city && !view.takeover) {
-        for (int i = 0; i < (view.debug_screen ? kSwitchBack : kSettingRows); ++i) {
-            if (contains(settings_row(area, i), x, y)) return i;
+        const int rows = view.debug_screen ? kSwitchBack : kSettingRows;
+        for (int i = 0; i < rows; ++i) {
+            if (contains(settings_row(area, i, rows), x, y)) return i;
         }
         // A button takes taps within its border (HUD-070). The DEBUG screen has BACK alone; a debug
         // build's Settings DEBUG too (HUD-065).
@@ -849,8 +867,9 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport, 
                             : transport == Transport::WiFi ? "WI-FI"
                                                            : "NO LINK";
     hint(Page::About) = about_hint(device.firmware);
-    // The time and the weather now, from the device's own clock and forecast (HUD-026).
-    if (const auto time = wall_time(state, device.clock, device.utc_offset, local_ms))
+    // The time and the weather now, from the device's own clock and forecast (HUD-026); no time in
+    // the weather station mode, where only Clock is redrawn each minute (HUD-087).
+    if (const auto time = wall_time(state, device.clock, device.utc_offset, local_ms); time && !device.station)
         hint(Page::Clock) = clock_lines(time).front();
     if (device.weather.city && device.weather.weather)
         hint(Page::Weather) = format_temperature(device.weather.weather->temperature) + " " +
@@ -1488,9 +1507,7 @@ void render(Canvas &canvas, Rect area, const HudState &state, const View &view, 
                {"Connect the cable and run aherald --hud-provision"});
         break;
     case Screen::Waiting:
-        notice(canvas, body, "WAITING FOR AHERALD", 4,
-               {"USB: set [hud] serial_port and connect the cable",
-                "Wi-Fi: run aherald --hud-provision once over USB"});
+        notice(canvas, body, "WAITING FOR AHERALD", 4, waiting_lines(device.station));
         break;
     case Screen::Home:
         home(canvas, area, state, transport, view.tile, device, local_ms);

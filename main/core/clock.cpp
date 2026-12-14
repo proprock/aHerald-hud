@@ -109,6 +109,41 @@ int64_t ms_to_next_minute(int64_t utc_seconds)
     return (60 - (utc_seconds % 60 + 60) % 60) * 1000;
 }
 
+std::optional<int64_t> parse_http_date(std::string_view value)
+{
+    // "Sun, 06 Nov 1994 08:49:37 GMT": 29 characters at fixed places (RFC 9110, IMF-fixdate).
+    if (value.size() != 29 || value.substr(3, 2) != ", " || value.substr(25) != " GMT" || value[7] != ' ' ||
+        value[11] != ' ' || value[16] != ' ' || value[19] != ':' || value[22] != ':') {
+        return std::nullopt;
+    }
+    const auto number = [&](size_t at, size_t length) -> int {
+        int n = 0;
+        for (size_t i = at; i < at + length; ++i) {
+            if (value[i] < '0' || value[i] > '9') return -1;
+            n = n * 10 + (value[i] - '0');
+        }
+        return n;
+    };
+    static constexpr std::string_view kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                                   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    int month = 0;
+    for (int i = 0; i < 12; ++i) {
+        if (value.substr(8, 3) == kMonths[i]) month = i + 1;
+    }
+    CivilTime time;
+    time.day = number(5, 2);
+    time.month = month;
+    time.year = number(12, 4);
+    time.hour = number(17, 2);
+    time.minute = number(20, 2);
+    time.second = number(23, 2);
+    if (month == 0 || time.day < 1 || time.day > 31 || time.year < 1970 || time.hour < 0 || time.hour > 23 ||
+        time.minute < 0 || time.minute > 59 || time.second < 0 || time.second > 60) {
+        return std::nullopt;
+    }
+    return unix_seconds(time);
+}
+
 ClockSync clock_sync(std::optional<int64_t> kept, std::optional<int64_t> host, std::optional<int> offset,
                      std::optional<int> saved_offset)
 {

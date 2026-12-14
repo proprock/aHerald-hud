@@ -64,6 +64,42 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
 
+## 2026-12-14 — branch `feature/HUD-090-station-wake-fetch`
+
+- **HUD-090 — The weather station's timer wake fetches at once and leaves a trace.**
+  Found in HUD-089's first run (2026-12-13): the deep sleep's timer wakes a few seconds early (the
+  RTC slow clock drifts), the forecast restored from RTC memory is then due in seconds, and the
+  device sleeps one more minute (`station_sleep_ms` clamps to a minute), so each hour costs two
+  boots. After a failed fetch the restored due time is counted from the last good forecast, not
+  from the failure's retry. And a fetch that fails in the mode leaves nothing that survives the
+  sleep: the debug log lives in PSRAM.
+  - A timer wake in the mode means the forecast is due: it is fetched at once, whatever the
+    restored schedule says. The decision lives in `main/core/` with a host test.
+  - Asked by the owner on 2026-12-13: a wake by UP, DOWN or OK means someone wants fresh data, so
+    it fetches the forecast (and with it the time, HUD-088) at once too; the next comes an hour
+    after it, as usual.
+  - A forecast's failure while the mode is active goes to the problem log (RTC) with its stage
+    (join, connect, HTTP status, parse), no city or network names.
+  - Depends on HUD-089.
+  Acceptance: host tests (red, then green) for the timer's and a button's wake; `idf.py build`.
+  Hand check: a run of two hours on Weather shows one `start: deep_sleep timer` per forecast in
+  `--hud-diag`, and any failed fetch's stage; OK after a sleep redraws the page with a new
+  forecast's time within a minute.
+  Done on `feature/HUD-090-station-wake-fetch` (2026-12-13): `hud::station_wake_of()` reads the
+  wake's source, `hud::station_wake()` asks the forecast at once after a timer's or a button's
+  wake in the mode (`WeatherPoll::ask_now()`, the failures' retry kept); a failed forecast in the
+  mode and a join given up after 90 s go to the problem log as `weather station: <problem>` (the
+  screen's short reason, no names), so `--hud-diag` shows them after the sleep. The line is glue,
+  without a test of its own. Ran locally: host tests (333, 0 failed), the debug and release
+  `idf.py build`.
+  Hand results (owner, 2026-12-13 late evening, debug `0.42.12+baab1b3`, on battery, mode on,
+  Weather): OK after the deep sleep redrew the page with a new forecast's time: passed. Then left
+  for the night, 21:36 to 07:38 UTC, read by `--hud-diag` after the cable: ten sleeps of 59 minutes,
+  each ended by one `start: deep_sleep timer`, each wake fetching a forecast (one full refresh per
+  wake), no wake of one minute; the timer fired 5 to 10 s earlier each hour (the slow clock's
+  drift), which no longer matters. No forecast failed, so the `weather station: …` line was not
+  seen on the Sticky. Passed.
+
 ## 2026-12-13 — pull requests #80, #81
 
 - **HUD-082 — A core dump in flash for a panic in a debug build.**

@@ -44,6 +44,7 @@
 #include "shot.h"
 #include "show.h"
 #include "sleep.h"
+#include "station.h"
 #include "text.h"
 #include "touch.h"
 #include "watchdog.h"
@@ -3106,7 +3107,8 @@ void settings_lists_the_items_and_the_link()
     // The items only; the lines about the links are on About (HUD-048).
     const std::vector<std::string> items = settings_lines(device, kSoundItem);
     const std::vector<std::string> expected = {"  AGENTS: CLAUDE+CODEX", "  MASCOTS: ON", "> WAIT SOUND: OFF", "  CLICK SOUND: ON",
-                                               "  ECO CHARGE: ON", "  CITY: NONE", "  WI-FI: NOT JOINED",
+                                               "  ECO CHARGE: ON", "  WEATHER STATION: OFF", "  CITY: NONE",
+                                               "  WI-FI: NOT JOINED",
                                                "  SLEEP",          "  POWER OFF"};
     CHECK(items == expected);
     CHECK((link_lines(state, Transport::Usb, kNow + 12'000, device) ==
@@ -6534,7 +6536,7 @@ void the_debug_button_and_screen_take_taps_where_drawn()
         screen.switch_item = kSaveSwitch;
         CHECK(screen_for(state, screen) == Screen::Switches);
         for (int i = 0; i < kSwitchBack; ++i) {
-            const Rect row = settings_row(area, i);
+            const Rect row = settings_row(area, i, kSwitchBack);
             CHECK(tap_target(screen, area, row.x + 4, row.y + row.h / 2) == i);
         }
         const Rect back = settings_button(area, 0, 1);
@@ -6547,7 +6549,7 @@ void the_debug_button_and_screen_take_taps_where_drawn()
         switches.save(w > h ? "debug-switches" : "debug-switches-portrait");
         CHECK(switches.only_black_and_white());
         CHECK(switches.buffer != page.buffer);
-        const Rect save = settings_row(area, kSaveSwitch);
+        const Rect save = settings_row(area, kSaveSwitch, kSwitchBack);
         CHECK(switches.black(save.x, save.y, save.w, save.h) > save.w * save.h / 2);  // selected: dark
         CHECK(switches.black(back.x, back.y, back.w, back.h) > 0);
     }
@@ -7194,6 +7196,357 @@ void the_page_is_written_once_it_stayed()
     CHECK(keeper.due(Page::Dashboard, 75'000) == Page::Dashboard);
 }
 
+// --- Weather station (HUD-087) ------------------------------------------------------------------
+
+// The mode is off by default, OK switches it, NVS keeps it beside the others, and its item comes
+// right after ECO CHARGE.
+void the_weather_station_is_a_setting_off_by_default()
+{
+    const Prefs defaults = decode_prefs(std::nullopt);
+    CHECK(!defaults.station && !Prefs{}.station);
+    CHECK(kStationItem == kEcoItem + 1 && kCityItem == kStationItem + 1 && kWifiItem == kCityItem + 1);
+    const Prefs on = change_setting(Prefs{}, kStationItem);
+    CHECK(on.station && on.eco && on.mascots && !on.click && on.sound == Volume::High);
+    CHECK(!change_setting(on, kStationItem).station);
+    CHECK(!change_setting(Prefs{}, kEcoItem).station);
+    Prefs mixed = on;
+    mixed.eco = false;
+    mixed.sound = Volume::Low;
+    mixed.click = true;
+    const Prefs back = decode_prefs(encode_prefs(mixed));
+    CHECK(back.station && !back.eco && back.sound == Volume::Low && back.click && back.mascots);
+    CHECK(!decode_prefs(encode_prefs(Prefs{})).station);
+    Device device;
+    device.prefs = on;
+    const auto lines = settings_lines(device, kStationItem);
+    CHECK(int(lines.size()) == kSettingItems);
+    CHECK(lines[kStationItem] == "> WEATHER STATION: ON");
+    CHECK(lines[kEcoItem] == "  ECO CHARGE: ON");
+    CHECK(lines[kCityItem] == "  CITY: NONE");
+    CHECK(lines[kSleepItem] == "  SLEEP" && lines[kPowerOffItem] == "  POWER OFF");
+}
+
+// Active only when chosen and on battery; the cable ends it at once.
+void the_weather_station_is_active_only_on_battery()
+{
+    Prefs prefs;
+    CHECK(!station_active(prefs, false) && !station_active(prefs, true));
+    prefs.station = true;
+    CHECK(station_active(prefs, false));
+    CHECK(!station_active(prefs, true));
+}
+
+// In the mode the forecast is asked for every hour; a failure is retried after 15 minutes,
+// doubling up to an hour.
+void the_weather_station_asks_for_the_forecast_hourly()
+{
+    constexpr int64_t kMinute = 60 * 1000;
+    WeatherPoll poll;
+    poll.on_success(0, true);
+    CHECK(!poll.due(true, 60 * kMinute - 1) && poll.due(true, 60 * kMinute));
+    int64_t t = 60 * kMinute;
+    const int64_t waits[] = {15, 30, 60, 60};
+    for (int64_t wait : waits) {
+        poll.on_failure(t, true);
+        CHECK(!poll.due(true, t + wait * kMinute - 1) && poll.due(true, t + wait * kMinute));
+        t += wait * kMinute;
+    }
+    // Outside the mode, as before.
+    poll.on_success(t);
+    CHECK(poll.due(true, t + 30 * kMinute));
+}
+
+// The radio runs only while a forecast is wanted; joining that takes too long gives up once, and
+// a join in time does not.
+void the_weather_station_runs_the_radio_only_for_a_forecast()
+{
+    StationRadio radio;
+    CHECK(radio.step(0, false, false) == RadioCall::Off);
+    CHECK(radio.step(1'000, true, false) == RadioCall::On);
+    CHECK(radio.step(1'000 + StationRadio::kJoinLimitMs - 1, true, false) == RadioCall::On);
+    CHECK(radio.step(1'000 + StationRadio::kJoinLimitMs, true, false) == RadioCall::GiveUp);
+    CHECK(radio.step(1'000 + StationRadio::kJoinLimitMs + 1, false, false) == RadioCall::Off);
+    // Joined in time: on while the forecast is fetched, off after.
+    CHECK(radio.step(200'000, true, false) == RadioCall::On);
+    CHECK(radio.step(230'000, true, true) == RadioCall::On);
+    CHECK(radio.step(200'000 + StationRadio::kJoinLimitMs + 10'000, true, true) == RadioCall::On);
+    CHECK(radio.step(400'000, false, true) == RadioCall::Off);
+    // The next forecast counts its join afresh.
+    CHECK(radio.step(500'000, true, false) == RadioCall::On);
+    CHECK(radio.step(500'000 + StationRadio::kJoinLimitMs - 1, true, false) == RadioCall::On);
+}
+
+// In the mode only Clock is redrawn each minute; outside it every page is.
+void the_weather_station_redraws_each_minute_only_on_clock()
+{
+    for (Page page : kTiles) CHECK(minute_redraw(false, page));
+    CHECK(minute_redraw(false, Page::Home));
+    CHECK(minute_redraw(true, Page::Clock));
+    for (Page page : {Page::Home, Page::Weather, Page::Sessions, Page::Settings, Page::About})
+        CHECK(!minute_redraw(true, page));
+    CHECK(room_every_ms(false) == 60'000 && room_every_ms(true) == 15 * 60'000);
+    // Off Clock the loop then waits no longer for the next minute.
+    CHECK(loop_wait_ms(false, 1'000, 59, minute_redraw(true, Page::Weather)) == kTimerRedrawMs);
+    CHECK(loop_wait_ms(false, 1'000, 59, minute_redraw(true, Page::Clock)) < kTimerRedrawMs);
+}
+
+// The status bar names the forecast's time; the waiting notice says the mode is on.
+void the_weather_station_says_so_on_the_page()
+{
+    CHECK(station_label(std::nullopt) == "WEATHER --:--");
+    CHECK(station_label(WallTime{9 * 3600 + 5 * 60, 60}) == "WEATHER 10:05");
+    const auto plain = waiting_lines(false);
+    const auto station = waiting_lines(true);
+    CHECK(station.size() == plain.size() + 1);
+    for (const std::string &line : plain) CHECK(line.find("WEATHER STATION") == std::string::npos);
+    CHECK(!station.empty() && station.back().find("WEATHER STATION") != std::string::npos);
+}
+
+// The mode keeps the radio off by choice: no network in reach is no reason to sleep.
+void the_weather_station_does_not_sleep_for_no_network()
+{
+    const View home{Page::Home};
+    SleepRule rule;
+    CHECK(!rule.due(10 * kSleepQuietMs, false, true, home, true));
+    CHECK(rule.due(10 * kSleepQuietMs, false, true, home, false));
+}
+
+// Home's Clock tile shows no time in the mode, since only Clock is redrawn each minute; outside it
+// the time shows as before (HUD-026).
+void the_weather_station_leaves_the_time_off_home()
+{
+    size_t clock = 0;
+    while (kTiles[clock] != Page::Clock) ++clock;
+    Device device;
+    device.clock.set(1'700'000'000, kNow);
+    CHECK(!home_hints(HudState{}, Transport::None, device, kNow)[clock].empty());
+    device.station = true;
+    CHECK(home_hints(HudState{}, Transport::None, device, kNow)[clock].empty());
+}
+
+// In the mode without a snapshot only Sessions, Agent, Quota and the Dashboard wait for aHerald;
+// every page is drawn inside the frame in both orientations, the status bar with WEATHER and the
+// forecast's time.
+void the_weather_station_pages_render_in_both_orientations()
+{
+    const HudState nothing;
+    Device device;
+    device.station = true;
+    device.prefs.station = true;
+    device.provisioned = true;
+    device.clock.set(1'700'000'000, kNow);
+    device.weather.city = City{"WARSAW", "", "PL", 52.2298, 21.0118};
+    device.weather.weather = parse_weather(read_fixture("weather/forecast-warsaw-full.json"));
+    device.weather.fetched_ms = kNow;
+    for (Orientation orientation : {Orientation::Landscape, Orientation::Portrait}) {
+        const int w = frame_width(orientation);
+        const int h = frame_height(orientation);
+        for (Page page : {Page::Home, Page::Dashboard, Page::Agent, Page::Quota, Page::Sessions, Page::Clock,
+                          Page::Weather, Page::Settings, Page::About}) {
+            const bool waits = page == Page::Dashboard || page == Page::Agent || page == Page::Quota ||
+                               page == Page::Sessions;
+            CHECK((screen_for(nothing, View{page}) == Screen::Waiting) == waits);
+            Image image(w, h);
+            render(image.canvas, nothing, View{page}, Transport::None, kNow + 5'000, {}, device);
+            CHECK(image.black(0, 0, w, kStatusBarHeight) > 0);
+            if (page == Page::Sessions || page == Page::Weather)
+                image.save(std::string("station-") + (page == Page::Sessions ? "waiting" : "weather") +
+                           (w > h ? "" : "-portrait"));
+        }
+    }
+    // The waiting notice's line is drawn.
+    Device plain = device;
+    plain.station = false;
+    Image with(frame_width(Orientation::Portrait), frame_height(Orientation::Portrait));
+    Image without(frame_width(Orientation::Portrait), frame_height(Orientation::Portrait));
+    render(with.canvas, nothing, View{Page::Sessions}, Transport::None, kNow, {}, device);
+    render(without.canvas, nothing, View{Page::Sessions}, Transport::None, kNow, {}, plain);
+    CHECK(with.buffer != without.buffer);
+}
+
+// --- The time from Open-Meteo (HUD-088) -------------------------------------------------------
+
+// The reply's Date header reads as UTC seconds; any other form reads as nothing.
+void an_http_date_reads_as_utc_seconds()
+{
+    CHECK(parse_http_date("Thu, 01 Jan 1970 00:00:00 GMT") == int64_t{0});
+    CHECK(parse_http_date("Sun, 06 Nov 1994 08:49:37 GMT") == int64_t{784111777});
+    CHECK(parse_http_date("Sun, 13 Dec 2026 21:13:05 GMT") ==
+          unix_seconds(CivilTime{2026, 12, 13, 21, 13, 5}));
+    for (const char *bad : {"", "garbage", "Sun, 06 Foo 1994 08:49:37 GMT", "Sun, 06 Nov 1994 08:49:37 CET",
+                            "Sunday, 06-Nov-94 08:49:37 GMT", "Sun, 32 Nov 1994 08:49:37 GMT",
+                            "Sun, 06 Nov 1994 25:49:37 GMT", "Sun, 06 Nov 1994 08:49 GMT"})
+        CHECK(!parse_http_date(bad));
+}
+
+// The forecast brings the city's offset from UTC in minutes; a missing or absurd one is left out.
+void the_forecast_brings_the_citys_utc_offset()
+{
+    const auto weather = parse_weather(read_fixture("weather/forecast-warsaw.json"));
+    CHECK(weather && weather->utc_offset == 60);
+    std::string json = read_fixture("weather/forecast-warsaw.json");
+    const std::string field = "\"utc_offset_seconds\":3600";
+    const size_t at = json.find(field);
+    CHECK(at != std::string::npos);
+    std::string absurd = json;
+    absurd.replace(at, field.size(), "\"utc_offset_seconds\":99999999");
+    const auto far = parse_weather(absurd);
+    CHECK(far && !far->utc_offset);
+    std::string gone = json;
+    gone.replace(at, field.size(), "\"utc_offset_secs\":3600");
+    const auto none = parse_weather(gone);
+    CHECK(none && !none->utc_offset);
+}
+
+// --- The weather station's deep sleep (HUD-089) -----------------------------------------------
+
+// Only on Weather in the mode, with nothing to fetch, nothing over the page and a quiet minute.
+void the_weather_station_sleeps_deeply_only_on_weather()
+{
+    StationSleepInput input;
+    input.station = true;
+    input.page = Page::Weather;
+    input.quiet_ms = kStationQuietMs;
+    CHECK(station_sleep_due(input));
+    StationSleepInput off = input;
+    off.station = false;
+    CHECK(!station_sleep_due(off));
+    for (Page page : {Page::Home, Page::Clock, Page::Sessions, Page::Settings, Page::About}) {
+        StationSleepInput other = input;
+        other.page = page;
+        CHECK(!station_sleep_due(other));
+    }
+    StationSleepInput covered = input;
+    covered.covered = true;
+    CHECK(!station_sleep_due(covered));
+    StationSleepInput fetching = input;
+    fetching.forecast_wanted = true;
+    CHECK(!station_sleep_due(fetching));
+    StationSleepInput touched = input;
+    touched.quiet_ms = kStationQuietMs - 1;
+    CHECK(!station_sleep_due(touched));
+}
+
+// It sleeps until the next forecast, a minute at least and an hour at most.
+void the_weather_station_sleeps_until_the_next_forecast()
+{
+    constexpr int64_t kMinute = 60'000;
+    CHECK(station_sleep_ms(std::nullopt) == 60 * kMinute);
+    CHECK(station_sleep_ms(42 * kMinute) == 42 * kMinute);
+    CHECK(station_sleep_ms(1'000) == kMinute);
+    CHECK(station_sleep_ms(-5'000) == kMinute);
+    CHECK(station_sleep_ms(3 * 60 * kMinute) == 60 * kMinute);
+    WeatherPoll poll;
+    CHECK(!poll.due_in(0));
+    poll.on_success(0, true);
+    CHECK(poll.due_in(10 * kMinute) == 50 * kMinute);
+    CHECK(poll.due_in(70 * kMinute) == -10 * kMinute);
+}
+
+// A wake keeps the failures in a row, so the retries go on as if it had not slept.
+void the_weather_station_keeps_its_failures_through_sleep()
+{
+    constexpr int64_t kMinute = 60'000;
+    WeatherPoll before;
+    before.on_failure(0, true);
+    before.on_failure(15 * kMinute, true);
+    CHECK(before.failures() == 2);
+    const auto back = decode_resume(encode_resume(Resume{Page::Weather, before.failures()}));
+    CHECK(back && back->page == Page::Weather && back->failures == 2);
+    CHECK(decode_resume(encode_resume(Resume{Page::Weather, 99}))->failures == kResumeFailures);
+    WeatherPoll after;
+    after.restore_failures(back->failures);
+    after.on_failure(0, true);
+    CHECK(after.due_in(0) == 60 * kMinute);
+    WeatherPoll once;
+    once.restore_failures(1);
+    once.on_failure(0, true);
+    CHECK(once.due_in(0) == 30 * kMinute);
+    once.on_success(0, true);
+    CHECK(once.failures() == 0);
+}
+
+// The forecast kept through the deep sleep reads back as it was; anything else reads as nothing.
+void the_weather_station_keeps_the_forecast_through_sleep()
+{
+    const std::string json = read_fixture("weather/forecast-warsaw-full.json");
+    const KeptForecast kept{1'765'650'000, 42, json};
+    const std::vector<uint8_t> bytes = encode_kept_forecast(kept);
+    CHECK(!bytes.empty() && bytes.size() <= kKeptForecastBytes);
+    const auto back = decode_kept_forecast(bytes.data(), bytes.size());
+    CHECK(back && back->fetched_utc == kept.fetched_utc && back->air == 42 && back->json == json);
+    // RTC memory is larger than the record: what follows it does not matter.
+    std::vector<uint8_t> memory(kKeptForecastBytes, 0xA5);
+    std::copy(bytes.begin(), bytes.end(), memory.begin());
+    CHECK(decode_kept_forecast(memory.data(), memory.size()));
+    CHECK(decode_kept_forecast(memory.data(), memory.size())->json == json);
+    std::vector<uint8_t> damaged = bytes;
+    CHECK(damaged.size() > 30);
+    if (damaged.size() > 30) damaged[30] ^= 1;
+    CHECK(!decode_kept_forecast(damaged.data(), damaged.size()));
+    const std::vector<uint8_t> zeros(kKeptForecastBytes, 0);
+    CHECK(!decode_kept_forecast(zeros.data(), zeros.size()));
+    CHECK(!decode_kept_forecast(bytes.data(), 10));
+    CHECK(encode_kept_forecast(KeptForecast{0, -1, std::string(kMaxWeatherReply + 1, 'x')}).empty());
+}
+
+// A wake with no failures leaves the usual retries as they were.
+void a_wake_without_failures_keeps_the_usual_retries()
+{
+    constexpr int64_t kMinute = 60'000;
+    WeatherPoll poll;
+    poll.restore_failures(0);
+    poll.on_failure(0, false);
+    CHECK(poll.due_in(0) == kMinute);
+}
+
+void a_timer_wake_in_the_weather_station_fetches_at_once()
+{
+    // The timer fires a few seconds before the hour the kept forecast says (HUD-090).
+    constexpr int64_t kNow = 10'000'000;
+    WeatherPoll poll;
+    poll.on_success(kNow - WeatherPoll::kStationInterval + 10'000, true);
+    CHECK(!poll.due(true, kNow));
+    station_wake(poll, station_wake_of("timer"), true, kNow);
+    CHECK(poll.due(true, kNow));
+}
+
+void a_button_wake_in_the_weather_station_fetches_at_once()
+{
+    constexpr int64_t kNow = 10'000'000;
+    for (const char *button : {"up", "down", "ok", "button"}) {
+        WeatherPoll poll;
+        poll.on_success(kNow - 30'000, true);
+        station_wake(poll, station_wake_of(button), true, kNow);
+        CHECK(poll.due(true, kNow));
+    }
+}
+
+void a_wake_fetch_keeps_the_failures_retry()
+{
+    constexpr int64_t kMinute = 60'000;
+    constexpr int64_t kNow = 10'000'000;
+    WeatherPoll poll;
+    poll.on_success(kNow - 40 * kMinute, true);
+    poll.restore_failures(1);
+    station_wake(poll, StationWake::Timer, true, kNow);
+    poll.on_failure(kNow, true);
+    CHECK(poll.due_in(kNow) == 30 * kMinute);
+}
+
+void a_cable_wake_or_no_station_leaves_the_forecast_schedule()
+{
+    constexpr int64_t kNow = 10'000'000;
+    WeatherPoll cable;
+    cable.on_success(kNow - 30'000, true);
+    station_wake(cable, station_wake_of("cable"), true, kNow);
+    CHECK(!cable.due(true, kNow));
+    WeatherPoll off;
+    off.on_success(kNow - 30'000, false);
+    station_wake(off, StationWake::Button, false, kNow);
+    CHECK(!off.due(true, kNow));
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -7575,6 +7928,27 @@ int main(int argc, char **argv)
         {"the_settings_buttons_sit_in_one_row_at_the_bottom", the_settings_buttons_sit_in_one_row_at_the_bottom},
         {"the_status_bar_says_off_when_switching_off", the_status_bar_says_off_when_switching_off},
         {"a_wake_resumes_the_page", a_wake_resumes_the_page},
+        {"the_weather_station_is_a_setting_off_by_default", the_weather_station_is_a_setting_off_by_default},
+        {"the_weather_station_is_active_only_on_battery", the_weather_station_is_active_only_on_battery},
+        {"the_weather_station_asks_for_the_forecast_hourly", the_weather_station_asks_for_the_forecast_hourly},
+        {"the_weather_station_runs_the_radio_only_for_a_forecast", the_weather_station_runs_the_radio_only_for_a_forecast},
+        {"the_weather_station_redraws_each_minute_only_on_clock", the_weather_station_redraws_each_minute_only_on_clock},
+        {"the_weather_station_says_so_on_the_page", the_weather_station_says_so_on_the_page},
+        {"the_weather_station_does_not_sleep_for_no_network", the_weather_station_does_not_sleep_for_no_network},
+        {"the_weather_station_leaves_the_time_off_home", the_weather_station_leaves_the_time_off_home},
+        {"the_weather_station_pages_render_in_both_orientations", the_weather_station_pages_render_in_both_orientations},
+        {"an_http_date_reads_as_utc_seconds", an_http_date_reads_as_utc_seconds},
+        {"the_forecast_brings_the_citys_utc_offset", the_forecast_brings_the_citys_utc_offset},
+        {"the_weather_station_sleeps_deeply_only_on_weather", the_weather_station_sleeps_deeply_only_on_weather},
+        {"the_weather_station_sleeps_until_the_next_forecast", the_weather_station_sleeps_until_the_next_forecast},
+        {"the_weather_station_keeps_its_failures_through_sleep", the_weather_station_keeps_its_failures_through_sleep},
+        {"the_weather_station_keeps_the_forecast_through_sleep", the_weather_station_keeps_the_forecast_through_sleep},
+        {"a_wake_without_failures_keeps_the_usual_retries", a_wake_without_failures_keeps_the_usual_retries},
+        {"a_timer_wake_in_the_weather_station_fetches_at_once", a_timer_wake_in_the_weather_station_fetches_at_once},
+        {"a_button_wake_in_the_weather_station_fetches_at_once", a_button_wake_in_the_weather_station_fetches_at_once},
+        {"a_wake_fetch_keeps_the_failures_retry", a_wake_fetch_keeps_the_failures_retry},
+        {"a_cable_wake_or_no_station_leaves_the_forecast_schedule",
+         a_cable_wake_or_no_station_leaves_the_forecast_schedule},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
