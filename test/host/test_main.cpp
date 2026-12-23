@@ -7547,6 +7547,34 @@ void a_cable_wake_or_no_station_leaves_the_forecast_schedule()
     CHECK(!off.due(true, kNow));
 }
 
+void a_join_by_hand_in_the_weather_station_fetches_at_once()
+{
+    // No network at work: the failures put the next try an hour off, then home's is joined (HUD-092).
+    constexpr int64_t kMinute = 60'000;
+    constexpr int64_t kNow = 10'000'000;
+    WeatherPoll poll;
+    for (int i = 0; i < 3; ++i) poll.on_failure(kNow, true);
+    CHECK(poll.due_in(kNow) == 60 * kMinute);
+    station_joined(poll, true, true, kNow + kMinute);
+    CHECK(poll.due(true, kNow + kMinute));
+    // The failures were the other place's: the next one waits as a first one does.
+    poll.on_failure(kNow + kMinute, true);
+    CHECK(poll.due_in(kNow + kMinute) == 15 * kMinute);
+}
+
+void a_failed_join_or_no_station_leaves_the_forecast_schedule()
+{
+    constexpr int64_t kNow = 10'000'000;
+    WeatherPoll failed;
+    failed.on_failure(kNow, true);
+    station_joined(failed, false, true, kNow);
+    CHECK(!failed.due(true, kNow));
+    WeatherPoll off;
+    off.on_failure(kNow, false);
+    station_joined(off, true, false, kNow);
+    CHECK(!off.due(true, kNow));
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -7949,6 +7977,10 @@ int main(int argc, char **argv)
         {"a_wake_fetch_keeps_the_failures_retry", a_wake_fetch_keeps_the_failures_retry},
         {"a_cable_wake_or_no_station_leaves_the_forecast_schedule",
          a_cable_wake_or_no_station_leaves_the_forecast_schedule},
+        {"a_join_by_hand_in_the_weather_station_fetches_at_once",
+         a_join_by_hand_in_the_weather_station_fetches_at_once},
+        {"a_failed_join_or_no_station_leaves_the_forecast_schedule",
+         a_failed_join_or_no_station_leaves_the_forecast_schedule},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;

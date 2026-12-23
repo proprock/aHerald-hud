@@ -113,4 +113,6 @@ void station_wake(WeatherPoll &poll, StationWake wake, bool station, int64_t loc
     if (station && wake != StationWake::Other) poll.ask_now(local_ms);
 }
 
+void station_joined(WeatherPoll &, bool, bool, int64_t) {}
+
 }  // namespace hud

@@ -85,5 +85,9 @@ StationWake station_wake_of(std::string_view source);
 // fire a few seconds early), and a button means someone wants it fresh; the failures in a row and
 // their retry stay. Nothing outside the mode or after another wake.
 void station_wake(WeatherPoll &poll, StationWake wake, bool station, int64_t local_ms);
+// A join asked for on the Wi-Fi screen ended (HUD-092): one that took, in the mode, asks for the
+// forecast at once, unless one just came, rather than after the retry that failures without a
+// network left (up to an hour); the radio rests again after it.
+void station_joined(WeatherPoll &poll, bool joined, bool station, int64_t local_ms);
 
 }  // namespace hud
