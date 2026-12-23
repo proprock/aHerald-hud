@@ -1129,3 +1129,23 @@ and polling; and on battery with no saved network in reach.
   one (HUD-090), which also shows RTC fast memory keeps it. Remains: whether the hourly full
   refresh flashes too much (owner).
 
+- [ ] **HUD-092 — The weather station fetches after a join by hand, and joins at home after a wake.**
+  Reported by the owner on 2026-12-23: used on the cable at work with no known network, put to sleep,
+  brought home and woken, the device did not get onto the home network; joining it on the Wi-Fi
+  screen said JOINED, but no Wi-Fi icon came and the forecast stayed old.
+  Found in the code: (a) a join by hand did not ask for the forecast, so with the next try put off by
+  the failures (15 to 60 minutes) the radio stopped as the Wi-Fi screen closed; (b) the status bar's
+  icon means aHerald's data, which the mode never asks for, so it reads NO LINK in the mode even
+  while the network is joined. Not found: why the wake itself did not join.
+  - (a) A join that took, in the mode, asks for the forecast at once and forgets the failures; the
+    radio rests again after it, so the mode's saving stays.
+  - (b) What the status bar shows in the mode instead of NO LINK is the owner's decision.
+  - (c) The wake's failed join: read the problem log (`--hud-diag`) after it happens, then fix.
+  - Depends on HUD-087 and HUD-090.
+  Acceptance: host tests (red, then green) for (a); `idf.py build`. Hand check on battery, mode on:
+  leave the device without a known network until a try fails, bring the network back, join on the
+  Wi-Fi screen, close it: the forecast's time in the status bar moves on within a minute; then the
+  device sleeps on Weather as before.
+  Done for (a) on `feature/HUD-090-station-wake-fetch` (2026-12-23): `hud::station_joined()`, called
+  when the Wi-Fi screen's join answers. Ran locally: host tests (335, 0 failed) and the debug
+  `idf.py build`. Remains: (b), (c) and the hand check.

@@ -827,6 +827,7 @@ void DisplayLoop::on_event(AppEvent event)
         } else {
             nav.on_wifi_join(wifi.joined);
             device.provisioned = !app::networks_copy().list.empty();
+            hud::station_joined(weather_poll, wifi.joined, device.station, app::now_ms());
         }
     }
     if (event == AppEvent::Diag) answer_diag();
