@@ -6,6 +6,12 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ## [Unreleased]
 
+## [0.53.13] - 2026-12-23
+
+Needs aHerald 0.21.0 or newer; aHerald 0.27.3 or newer for the screenshot, the show request,
+dismissed waits and the networks' list and forget; aHerald 0.30.5 or newer for the diagnostics, the
+debug log and `--hud-show usage`.
+
 ### Added
 
 - WEATHER STATION in Settings, off by default: on battery the device asks aHerald nothing and turns the
@@ -48,6 +54,7 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 - Putting the cable in while the weather station sleeps deeply has once crashed the device; it restarted
   by itself, but showed an empty battery for over a minute (HUD-091).
+- The first diagnostics request after the device starts may go unanswered; asking again answers (HUD-061).
 
 ## [0.42.12] - 2026-12-09
 
@@ -305,7 +312,8 @@ status, the spend line and the left-or-used display, which older versions do not
   black and white (HUD-010, HUD-011).
 - Wi-Fi has not been checked on hardware yet (HUD-001, HUD-002 in `TODO.md`).
 
-[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.42.12...HEAD
+[Unreleased]: https://github.com/proprock/aHerald-hud/compare/v0.53.13...HEAD
+[0.53.13]: https://github.com/proprock/aHerald-hud/compare/v0.42.12...v0.53.13
 [0.42.12]: https://github.com/proprock/aHerald-hud/compare/v0.37.9...v0.42.12
 [0.37.9]: https://github.com/proprock/aHerald-hud/compare/v0.35.8...v0.37.9
 [0.35.8]: https://github.com/proprock/aHerald-hud/compare/v0.20.2...v0.35.8
