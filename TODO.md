@@ -962,6 +962,31 @@ and polling; and on battery with no saved network in reach.
   Acceptance: the crashed task, the cause and the backtrace recorded under HUD-066 (and HUD-083 if
   the panic interrupted an I2C transfer), with the firmware version and what the device was doing.
 
+- [ ] **HUD-091 — A panic in `imu_monitor` leaves SCL held low, and boot's bus reset does not free it.**
+  Found by the owner on 2026-12-22 (debug build `0.42.12+baab1b3`, Linux, USB): the Sticky, in the
+  weather station's hourly deep sleep at 84 %, was plugged in; it seemed hung with an empty battery and
+  worked again after a restart. `aherald --hud-diag` afterwards, problems in order:
+  `start: deep_sleep cable`; `start: panic none`; `dump: cause 66 pc 4039093f imu_monitor`;
+  `bus held 1/0, reset ESP_OK, now 1/0`; `Fuel gauge: ESP_ERR_NOT_FOUND`; `RTC: ESP_ERR_NOT_FOUND`;
+  `accelerometer: unavailable`; `Reading the RTC: ESP_ERR_INVALID_STATE`; `Fuel gauge: found after 85 s`;
+  `RTC: found after 85 s`; then at 09:57:53 `start: panic none`; `dump: cause 71 pc 400570e7 main`.
+  The battery was not empty: 84 % before, 85 % (3930 mV) after.
+  - Unlike HUD-083's guess (SDA held), the levels are SDA high and SCL low, and
+    `i2c_master_bus_reset()` returned `ESP_OK` without changing them. What holds SCL is not known: a
+    sensor, or the S3's own I2C controller or pin after the restart.
+  - HUD-083's second look brought the gauge and the RTC back after 85 s. The accelerometer is not
+    looked for again, and until then the status bar shows an empty battery.
+  - The causes of both panics are not known; whether they are one fault neither. The two PCs were not
+    resolved: no ELF of `baab1b3` on the Linux host. The dump of the later panic (`main`) may still be in
+    flash, and the next panic overwrites it: read it first (HUD-084), with the build of `baab1b3`.
+  - Depends on HUD-084 for the causes. The bus part can go ahead without it.
+  Acceptance: both PCs and, if it is still there, the dump's backtrace recorded here; the cause of the
+  `imu_monitor` panic found and fixed, with a host test where it lies in `main/core/`; a boot with SCL
+  low and SDA high frees the bus, or reports what holds it, and finds the gauge, the RTC and the
+  accelerometer without a second restart; `idf.py build`. Hand check on the Sticky (debug build): ten
+  times from the weather station's deep sleep, put the cable in: no `start: panic`, and the battery's
+  percent shows within 10 s.
+
 - [ ] **HUD-083 — The sensors after a restart: free the I2C bus, look for the gauge again.**
   Found on 2026-12-13 (same run as HUD-082): after the 09:46 `start: panic` the boot logged
   `Fuel gauge: ESP_ERR_NOT_FOUND`, `RTC: ESP_ERR_NOT_FOUND` and `accelerometer: unavailable`, so for
