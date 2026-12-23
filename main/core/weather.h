@@ -123,6 +123,9 @@ struct Indoor {
 enum class SearchStatus { Idle, Searching, Found, Failed };
 
 // What the device knows for the page.
+// The problem of a request that found no network joined.
+inline constexpr const char *kNoWifiProblem = "NO WI-FI CONNECTION";
+
 struct WeatherState {
     SearchStatus search = SearchStatus::Idle;
     std::vector<City> found;     // the last search's cities

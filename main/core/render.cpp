@@ -141,9 +141,11 @@ void status_bar(Canvas &canvas, const Rect &area, const HudState &state, Transpo
         usb_icon(canvas, x, icon_y);
         x += kIconWidth + 12;
     } else {
-        const std::string none = "NO LINK";
-        text(canvas, x, text_y, none, kScale);
-        x += text_width(none, kScale) + 12;
+        const std::string none = no_link_label(device.station, device.weather.problem);
+        if (!none.empty()) {
+            text(canvas, x, text_y, none, kScale);
+            x += text_width(none, kScale) + 12;
+        }
     }
 
     // Right: the charge, the battery before it, and on external power a bolt while it may charge,
@@ -862,10 +864,11 @@ std::vector<std::string> home_hints(const HudState &state, Transport transport, 
         return hints[0];
     };
     const bool live = state.freshness(local_ms) != Freshness::Stale;  // HUD-029
-    hint(Page::Settings) = !live                          ? "NO LINK"
+    const std::string none = no_link_label(device.station, device.weather.problem);
+    hint(Page::Settings) = !live                          ? none
                             : transport == Transport::Usb  ? "USB"
                             : transport == Transport::WiFi ? "WI-FI"
-                                                           : "NO LINK";
+                                                           : none;
     hint(Page::About) = about_hint(device.firmware);
     // The time and the weather now, from the device's own clock and forecast (HUD-026); no time in
     // the weather station mode, where only Clock is redrawn each minute (HUD-087).

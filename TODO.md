@@ -1143,7 +1143,9 @@ and polling; and on battery with no saved network in reach.
   off. From 23:34 the hourly timer wakes fetched without a failure.
   - (a) A join that took, in the mode, asks for the forecast at once and forgets the failures; the
     radio rests again after it, so the mode's saving stays.
-  - (b) What the status bar shows in the mode instead of NO LINK is the owner's decision.
+  - (b) In the mode nothing stands in place of NO LINK, or NO WI-FI once the last try found no network
+    (decided by the owner on 2026-12-23); the Settings tile on Home the same. A failed timer wake still
+    draws nothing (HUD-089), so there the forecast's time tells its age.
   - (c) In the mode, the first button or touch after a quiet minute asks for the forecast at once when
     the last try failed: one try of at most 90 s for each time someone picks the device up.
   - Depends on HUD-087 and HUD-090.
@@ -1152,31 +1154,7 @@ and polling; and on battery with no saved network in reach.
   Wi-Fi screen, close it: the forecast's time in the status bar moves on within a minute; then the
   device sleeps on Weather as before. The same on Home without the Wi-Fi screen: a touch after a quiet
   minute moves the forecast on.
-  Done for (a) and (c) on `feature/HUD-090-station-wake-fetch` (2026-12-23): `hud::station_joined()`,
+  Done on `feature/HUD-090-station-wake-fetch` (2026-12-23): `hud::station_joined()`,
   called when the Wi-Fi screen's join answers, and `hud::station_input()`, called with each button or
-  touch. Ran locally: host tests (337, 0 failed) and the debug `idf.py build`. Remains: (b) and the
-  hand check.
-
-- [ ] **HUD-091 — A CacheError panic as the cable goes in.**
-  Reported by the owner on 2026-12-23: a crash when the cable was connected, the charging seemed
-  stuck. The core dump (HUD-082) read that day from `0.42.12+baab1b3`, decoded with a rebuild whose
-  ELF SHA-256 equals the device's (`c9182ff5...`):
-  - Task `main`, exccause 0x47 (`CacheError`), in `memset` from `hud::fill` (`draw.cpp:355`), from
-    `hud::render` (`render.cpp:1497`), `DisplayLoop::draw_frame` (`display_loop.cpp:495`), 85.3 s after
-    the start. `external` was true and no link was live: the draw that follows the cable's coming.
-  - The write was in bounds: row 91 of the 800 x 480 frame, in PSRAM. No task was in a flash or NVS
-    operation; both idle tasks and the rest were waiting. No stack was near its end (main 14.9 KB free).
-  - The main stack holds remains of `start: panic`, so that run probably began with a panic too: the
-    dump is the last of at least two.
-  - When: not known, only after 2026-12-13 22:30 (that image's flash). The kept logs begin at about
-    10:16 on 2026-12-22 and hold no `start: panic`, so something, probably RST, cleared them after it.
-  - The charger: on the cable at 77 % it reads `charging: false`, 0 mA, which is ECO CHARGE between 60 and
-    80 %, not a fault. While the display loop is down nothing runs the charge gate (as in HUD-066).
-  Not known: the cause. To test, not shown: the cache or PSRAM after a light sleep with the CPU
-  powered down (`CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP`, which also powers down the cache tags), since
-  the cable wakes the device from it; or the supply dipping as the cable goes in.
-  - Next: reproduce (on battery, still for a minute so that it sleeps lightly, cable in, 20 times),
-    first as built, then with that option off; measure what the option saves before changing it.
-  - Depends on HUD-082 and HUD-066 (the same moment hung the device on 2026-12-09); answers HUD-084.
-  Acceptance: the cause shown by a reproduction that a change stops; 20 cable insertions after light
-  sleep without `start: panic`; the consumption on battery not worse, or the owner agrees to it.
+  touch. Ran locally: host tests (338, 0 failed) and the debug `idf.py build`; (b) is
+  `hud::no_link_label()`. Remains: the hand check.

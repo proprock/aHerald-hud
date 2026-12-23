@@ -49,7 +49,7 @@ bool fetch(const std::string &url, std::string &body, std::string &problem,
            std::optional<int64_t> *date = nullptr)
 {
     if (!wifi_link_connected()) {
-        problem = "NO WI-FI CONNECTION";
+        problem = hud::kNoWifiProblem;
         return false;
     }
     esp_http_client_config_t config = {};

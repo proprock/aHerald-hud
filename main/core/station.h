@@ -27,6 +27,11 @@ bool minute_redraw(bool station, Page page);
 // before one.
 std::string station_label(const std::optional<WallTime> &fetched);
 
+// What stands for the link while none is live (HUD-092): NO LINK; in the mode, which never asks
+// aHerald, nothing, or NO WI-FI once the last forecast's try found no network. `problem` is the
+// last request's.
+std::string no_link_label(bool station, const std::string &problem);
+
 // How often the room is read: each minute, in the mode every 15 minutes.
 int64_t room_every_ms(bool station);
 

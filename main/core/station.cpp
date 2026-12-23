@@ -15,6 +15,12 @@ std::string station_label(const std::optional<WallTime> &fetched)
     return "WEATHER " + (fetched ? clock_lines(fetched).front() : std::string("--:--"));
 }
 
+std::string no_link_label(bool station, const std::string &problem)
+{
+    if (!station) return "NO LINK";
+    return problem == kNoWifiProblem ? "NO WI-FI" : "";
+}
+
 int64_t room_every_ms(bool station) { return station ? 15 * 60'000 : 60'000; }
 
 std::vector<std::string> waiting_lines(bool station)

@@ -988,7 +988,7 @@ void DisplayLoop::weather_station()
         case hud::RadioCall::Off: radio = false; break;
         case hud::RadioCall::GiveUp:
             // No network joined in time: the forecast counts as failed and the radio rests.
-            hud::on_forecast(device.weather, false, std::nullopt, "NO WI-FI CONNECTION", now);
+            hud::on_forecast(device.weather, false, std::nullopt, hud::kNoWifiProblem, now);
             weather_poll.on_failure(now, true);
             app::debug_problem("weather station: no join in 90 s");
             radio = false;

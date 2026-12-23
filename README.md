@@ -175,7 +175,8 @@ run a command. The wire format is aHerald's
   last came over (Wi-Fi or USB), or `NO LINK`. Pulling the cable ends USB at once: the USB icon gives
   way to `NO LINK` until the first Wi-Fi poll, which turns it to Wi-Fi even when nothing changed. Once nothing arrived for `stale_after` seconds no link is live:
   **STALE** and how long take the icon's place, the Settings tile says `NO LINK` and the Settings
-  page names the last link. In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
+  page names the last link. In the weather station mode, which does not ask aHerald, nothing stands there
+  instead of `NO LINK`, or `NO WI-FI` once the last try for the forecast found no network (HUD-092). In its middle, the time (HH:MM, local with aHerald's offset), redrawn at each new minute on
   every page; falling asleep, `SLEEPING SINCE HH:MM` instead (just `SLEEPING` without a clock). A debug build adds the DEBUG switches' six squares
   before the battery (HUD-076, see Settings). At its right, the battery and its charge from the BQ27220 fuel gauge (`--%` when it cannot
   be read), with a bolt while external power is in and the battery may charge, a plug while eco

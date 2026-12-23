@@ -7290,6 +7290,16 @@ void the_weather_station_redraws_each_minute_only_on_clock()
     CHECK(loop_wait_ms(false, 1'000, 59, minute_redraw(true, Page::Clock)) < kTimerRedrawMs);
 }
 
+// The mode never asks aHerald, so no link is no fault there; a try that found no network is.
+void the_weather_station_says_no_wifi_instead_of_no_link()
+{
+    CHECK(no_link_label(false, "") == "NO LINK");
+    CHECK(no_link_label(false, kNoWifiProblem) == "NO LINK");
+    CHECK(no_link_label(true, "").empty());
+    CHECK(no_link_label(true, "HTTP 500").empty());
+    CHECK(no_link_label(true, kNoWifiProblem) == "NO WI-FI");
+}
+
 // The status bar names the forecast's time; the waiting notice says the mode is on.
 void the_weather_station_says_so_on_the_page()
 {
@@ -7352,6 +7362,14 @@ void the_weather_station_pages_render_in_both_orientations()
             if (page == Page::Sessions || page == Page::Weather)
                 image.save(std::string("station-") + (page == Page::Sessions ? "waiting" : "weather") +
                            (w > h ? "" : "-portrait"));
+            if (page == Page::Weather) {
+                Device unjoined = device;
+                unjoined.weather.problem = kNoWifiProblem;
+                Image failed(w, h);
+                render(failed.canvas, nothing, View{page}, Transport::None, kNow + 5'000, {}, unjoined);
+                CHECK(failed.buffer != image.buffer);
+                failed.save(std::string("station-no-wifi") + (w > h ? "" : "-portrait"));
+            }
         }
     }
     // The waiting notice's line is drawn.
@@ -7993,6 +8011,8 @@ int main(int argc, char **argv)
         {"the_weather_station_asks_for_the_forecast_hourly", the_weather_station_asks_for_the_forecast_hourly},
         {"the_weather_station_runs_the_radio_only_for_a_forecast", the_weather_station_runs_the_radio_only_for_a_forecast},
         {"the_weather_station_redraws_each_minute_only_on_clock", the_weather_station_redraws_each_minute_only_on_clock},
+        {"the_weather_station_says_no_wifi_instead_of_no_link",
+         the_weather_station_says_no_wifi_instead_of_no_link},
         {"the_weather_station_says_so_on_the_page", the_weather_station_says_so_on_the_page},
         {"the_weather_station_does_not_sleep_for_no_network", the_weather_station_does_not_sleep_for_no_network},
         {"the_weather_station_leaves_the_time_off_home", the_weather_station_leaves_the_time_off_home},
