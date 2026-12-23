@@ -1,13 +1,17 @@
 #include "weather_link.h"
 
+#include <strings.h>
+
 #include <string>
 
 #include "app_event.h"
+#include "clock.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "model.h"
 #include "wifi_link.h"
 
 namespace app {
@@ -28,12 +32,24 @@ SemaphoreHandle_t s_wake = nullptr;
 std::optional<Request> s_request;  // queued or running
 std::optional<WeatherReply> s_reply;
 
+// The reply's Date header, read as the headers come (HUD-088): esp_http_client keeps no response
+// headers to ask for afterwards.
+esp_err_t on_http_event(esp_http_client_event_t *event)
+{
+    if (event->event_id == HTTP_EVENT_ON_HEADER && event->user_data != nullptr && event->header_key != nullptr &&
+        event->header_value != nullptr && strcasecmp(event->header_key, "Date") == 0) {
+        *static_cast<std::optional<int64_t> *>(event->user_data) = hud::parse_http_date(event->header_value);
+    }
+    return ESP_OK;
+}
+
 // GET `url`; the body up to kMaxWeatherReply + 1 bytes, or
-// why not.
-bool fetch(const std::string &url, std::string &body, std::string &problem)
+// why not. `date`, when given, takes the reply's Date header.
+bool fetch(const std::string &url, std::string &body, std::string &problem,
+           std::optional<int64_t> *date = nullptr)
 {
     if (!wifi_link_connected()) {
-        problem = "NO WI-FI CONNECTION";
+        problem = hud::kNoWifiProblem;
         return false;
     }
     esp_http_client_config_t config = {};
@@ -41,6 +57,8 @@ bool fetch(const std::string &url, std::string &body, std::string &problem)
     config.timeout_ms = kTimeoutMs;
     config.disable_auto_redirect = true;
     config.user_agent = "aherald-hud";
+    config.event_handler = on_http_event;
+    config.user_data = date;
     esp_http_client_handle_t client = esp_http_client_init(&config);
     if (client == nullptr) {
         problem = "NO MEMORY";
@@ -84,7 +102,8 @@ void task(void *)
         reply.search = request.search;
         std::string body;
         if (fetch(request.search ? hud::search_url(request.name) : hud::forecast_url(request.city), body,
-                  reply.problem)) {
+                  reply.problem, request.search ? nullptr : &reply.date_utc)) {
+            reply.date_ms = now_ms();
             if (request.search) {
                 auto cities = hud::parse_cities(body);
                 reply.ok = cities.has_value();
@@ -92,6 +111,7 @@ void task(void *)
             } else {
                 reply.weather = hud::parse_weather(body);
                 reply.ok = reply.weather.has_value();
+                if (reply.ok) reply.json = body;
                 // Today's air quality (HUD-079): its failure leaves the number out, not the forecast.
                 std::string air_problem;
                 if (reply.ok) {

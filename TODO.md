@@ -956,12 +956,6 @@ and polling; and on battery with no saved network in reach.
   release, the drafted image's hello does not offer `log` (`aherald --hud-log` says the firmware is
   too old) and Settings has no DEBUG; record it with that release in `DONE.md`.
 
-- [ ] **HUD-084 — Read the next real panic's core dump (left from HUD-082).** Depends on nothing.
-  On the next `start: panic` of a debug build with the dump (0.42.12+d5d4c50 or later): save the
-  debug log, then `aherald --quit` and `idf.py -B <build of that image> -p PORT coredump-info`.
-  Acceptance: the crashed task, the cause and the backtrace recorded under HUD-066 (and HUD-083 if
-  the panic interrupted an I2C transfer), with the firmware version and what the device was doing.
-
 - [ ] **HUD-091 — A panic in `imu_monitor` leaves SCL held low, and boot's bus reset does not free it.**
   Found by the owner on 2026-12-22 (debug build `0.42.12+baab1b3`, Linux, USB): the Sticky, in the
   weather station's hourly deep sleep at 84 %, was plugged in; it seemed hung with an empty battery and
@@ -976,10 +970,21 @@ and polling; and on battery with no saved network in reach.
     sensor, or the S3's own I2C controller or pin after the restart.
   - HUD-083's second look brought the gauge and the RTC back after 85 s. The accelerometer is not
     looked for again, and until then the status bar shows an empty battery.
-  - The causes of both panics are not known; whether they are one fault neither. The two PCs were not
-    resolved: no ELF of `baab1b3` on the Linux host. The dump of the later panic (`main`) may still be in
-    flash, and the next panic overwrites it: read it first (HUD-084), with the build of `baab1b3`.
-  - Depends on HUD-084 for the causes. The bus part can go ahead without it.
+  - The causes of both panics are not known; whether they are one fault neither.
+  - Read on 2026-12-23 (macOS), with a rebuild of `baab1b3` whose ELF SHA-256 equals the device's
+    (`c9182ff5...`):
+    - The first panic, cause 66, is a double exception; pc 4039093f is `_xt_context_save`
+      (`xtensa_context.S:202`): saving `imu_monitor`'s registers on its own stack for an interrupt. Its
+      dump was overwritten by the second.
+    - The second, still in flash: task `main`, exccause 0x47 (71, `CacheError`), pc 400570ea, `memset`
+      from `hud::fill` (`draw.cpp:355`), `hud::render` (`render.cpp:1497`), `DisplayLoop::draw_frame`
+      (`display_loop.cpp:495`), 85.3 s after the start, on the cable, no link live. It is the draw that
+      had just found the gauge and the RTC again. The write was in bounds (row 91 of the frame in
+      PSRAM), no task was in a flash operation, main had 14.9 KB of stack free. Cause not known.
+  - Hypothesis for the first, not shown: `imu_monitor`'s stack is 3072 bytes, and `monitor_task` alone
+    takes 976, `read_fifo` 256; the failed read's `ESP_LOGE` and an interrupt's frame come on top, so an
+    I2C error as the cable wakes the device could run past its end. Measure the task's least free stack
+    with a failing read first, then size it.
   Acceptance: both PCs and, if it is still there, the dump's backtrace recorded here; the cause of the
   `imu_monitor` panic found and fixed, with a host test where it lies in `main/core/`; a boot with SCL
   low and SDA high frees the bus, or reports what holds it, and finds the gauge, the RTC and the
@@ -1020,3 +1025,166 @@ and polling; and on battery with no saved network in reach.
   Ran locally: host tests (`a_missing_sensor_is_looked_for_again_with_a_growing_pause`,
   `a_sensor_present_is_not_looked_for`), a fresh debug build and the release variant. Remains: the
   hand check.
+
+## Settings in two columns and the weather station (asked 2026-12-13)
+
+- [ ] **HUD-086 — Settings in two columns when the device lies wide.**
+  Asked by the owner on 2026-12-13: lying wide (800 x 480) Settings has no height left for another
+  item, while standing tall it has. Lying wide its rows go into two columns, the first half of the
+  items on the left and the rest on the right, top to bottom; standing tall they stay one column.
+  UP and DOWN still step through the items in their order, then the buttons; taps land on the row
+  under the finger; the problem box goes under the longer column. The DEBUG screen, drawn with the
+  same rows, follows. An agreed design change: one commit with README, no red/green pair.
+  - Depends on nothing; HUD-087's new item needs it.
+  Acceptance: host tests green (the rendering invariants: rows inside the page, none overlapping,
+  in both orientations), `.pgm` pages of Settings and DEBUG in both orientations looked at,
+  `idf.py build`. Hand check on the Sticky: Settings lying wide shows two columns, every row and
+  button is reached by UP and DOWN and by a tap; standing tall it is one column as before.
+  Done on `feature/HUD-086-settings-columns` (2026-12-13): `settings_row()` takes the number of
+  rows and lays them out in two columns lying wide; the problem box goes under the longer column.
+  Ran locally: host tests, `idf.py build`; the `.pgm` pages looked at. Remains: the hand check.
+
+- [ ] **HUD-087 — A weather station mode on battery.**
+  Asked by the owner on 2026-12-13: on battery the Sticky can stand as a weather station that asks
+  aHerald nothing and wakes the network once an hour for the forecast.
+  - `WEATHER STATION: ON/OFF` on Settings right after ECO CHARGE, off by default, kept with the
+    other preferences. The mode is active when it is on and the device runs from the battery; the
+    cable ends it at once and the device works as before (USB, Wi-Fi polls).
+  - While active: no polls of aHerald; the radio is off between forecasts and started once an hour
+    to fetch the forecast and its air quality (a failure retries after 15 minutes, doubling to an hour,
+    and a join that takes over 90 s counts as a failure, so a missing network does not keep the
+    radio up).
+  - Sessions, Agent, Quota and the Dashboard show WAITING FOR AHERALD with a line saying the
+    weather station mode is on; the last snapshot is not shown (decided 2026-12-13). Back on the
+    cable everything comes anew.
+  - The status bar shows `WEATHER HH:MM` (the forecast's time) instead of the current time, so a
+    page needs no redraw each minute: pages are redrawn when something changes, at least hourly;
+    only the Clock page keeps its minute redraw (decided 2026-12-13). Other per-minute wakes that
+    mean nothing on battery in the mode (eco charge's check, the gauge's spike samples) are looked
+    at and dropped or slowed.
+  - The deep sleep rule of HUD-044 (no network in reach) does not apply while the mode is active:
+    the radio is off by choice, not out of reach.
+  - The decision (active or not, the forecast's interval, what wakes the loop) lives in
+    `main/core/` with host tests; the mode works in release builds, not only behind the DEBUG
+    screen's switches (HUD-065), which may share the mechanism.
+  - Depends on HUD-086 (the new item). Followed by HUD-088 and HUD-089.
+  Acceptance: host tests (red, then green) for the pref's encoding, the activation, the forecast's
+  interval and retries in the mode, the status bar's label, the waiting notice's line and the
+  loop's wait; `.pgm` pages; `idf.py build`. Hand check on the Sticky on battery (defined before
+  implementing): (1) a run of several hours with the mode on, idle on Weather or Home, compared by
+  the charge's percent an hour with the HUD-043 runs; (2) the forecast's time in the status bar moves
+  on once an hour; (3) Sessions shows WAITING FOR AHERALD with the mode's line; (4) on Clock the
+  minute changes on time; (5) plugging the cable in brings aHerald's data back over USB within
+  seconds, and the status bar's time; (6) with the mode off, nothing changes on battery.
+  Done on `feature/HUD-087-weather-station` (2026-12-13): `main/core/station.*` (active, minute
+  redraws only on Clock, `WEATHER HH:MM`, the room read every 15 minutes, the waiting notice's line,
+  `StationRadio` giving up a join after 90 s), `WeatherPoll` hourly in the mode with retries from
+  15 minutes, `SleepRule` never out of reach in the mode, the pref's bit 5 and the Settings item;
+  the Wi-Fi task parks the radio (stopped) between forecasts in every build, not only behind the
+  DEBUG switch, and polls nothing in the mode; the display loop forgets the snapshot when the mode
+  begins, drops what Wi-Fi brings while the mode lasts (a poll already out), and keeps the radio on
+  while the Wi-Fi screen or the city picker is open; Home's Clock tile shows no time in the mode. Eco charge and the gauge's spike
+  samples run with each draw, so in the mode they follow the hourly draws. A name in a Settings row
+  may take what a short value leaves (WEATHER STATION in a half row). Ran locally: host tests, the
+  debug and release `idf.py build`. Remains: the hand check (1) to (6).
+  Hand results (owner, 2026-12-13 evening, debug `0.42.12+80a3037`, on battery, mode on): (3)
+  Sessions showed WAITING FOR AHERALD with the mode's line and the status bar `WEATHER HH:MM`. Then
+  left on Weather for a run of a few hours (HUD-089's sleep): (1), (2), (5) pending its end.
+  Run on Weather (owner, 2026-12-13, 18:51 to 21:22 UTC, read from `--hud-diag` after the cable):
+  (1) `LAST 2H31M -25MAH -10MA`, 99 % from start to end, so about 0.13 % an hour at the HUD-043
+  baseline's ratio (77 gauge mAh for 1 %), against `-73MA` for HUD-043's light sleep and `-12MA`
+  for HUD-044's deep sleep; a night's run is still open (HUD-089 (4)). (2) a full refresh, which a
+  timer wake makes only after a new forecast, at 19:47 and 20:48: the forecast moved on hourly;
+  the status bar's time itself not seen. (5) after the cable at 21:22 the link was USB 5.4 s after
+  the wake and aHerald's data drawn at 6.4 s. (4) and (6) not checked.
+
+- [ ] **HUD-088 — The weather station takes the time from Open-Meteo's reply.**
+  Decided by the owner on 2026-12-13: without aHerald the clock runs on the RTC alone and the UTC
+  offset (summer time) never changes. While the weather station is active, the forecast's reply
+  sets the clock from its HTTP `Date` header and the offset from its `utc_offset_seconds`, by the
+  same rule as aHerald's time (`hud::clock_sync`: only when off by more than two seconds). No new
+  request: the same reply as the forecast; `docs/privacy.md` says what is used of it.
+  - Depends on HUD-087.
+  Acceptance: host tests for parsing the `Date` header and the offset and for the sync rule;
+  `idf.py build`. Hand check: with the RTC set a minute wrong, the next forecast in the mode puts
+  the status bar's and Clock's time right.
+  Done on `feature/HUD-088-time-from-open-meteo` (2026-12-13): `hud::parse_http_date()` (IMF-fixdate
+  only), `Weather::utc_offset` from `utc_offset_seconds` (left out when absurd); the weather link
+  reads `Date` through `HTTP_EVENT_ON_HEADER` (esp_http_client keeps no response headers); the
+  display loop sets the clock, the RTC and the offset by `hud::clock_sync`, shared with aHerald's
+  time, from each forecast while the mode is active, the Date's age counted from the reply's
+  arrival. The sync rule itself is HUD-013's, already tested. Ran locally: host tests, the debug and
+  release `idf.py build`. Remains: the hand check.
+
+- [ ] **HUD-089 — The weather station sleeps deeply on the Weather page.**
+  Decided by the owner on 2026-12-13: while the weather station is active and the Weather page
+  shows, the device sleeps deeply between forecasts and a timer wakes it for the next one (an
+  exception to HUD-044's "no timer", for this mode only); the status bar shows `WEATHER HH:MM`.
+  UP, DOWN, OK and the cable wake it as in HUD-044. On any other page the mode uses light sleep
+  (HUD-087). Waking is a restart with a full redraw, so the page and the forecast are kept (RTC
+  memory or NVS) and the device sleeps again after the fetch without showing anything else.
+  - Depends on HUD-087 and HUD-088.
+  Acceptance: host tests for when to sleep and how long; `idf.py build`. Hand check on battery:
+  (1) on Weather with the mode on it sleeps after the fetch and wakes on the hour, the forecast's
+  time moving on; (2) a button wakes it and leaves the page usable; (3) the cable wakes it and USB
+  data shows; (4) a night's run compared by the charge's percent an hour with HUD-087's run.
+  Done on `feature/HUD-089-station-deep-sleep` (2026-12-13): `hud::station_sleep_due()` (the mode,
+  Weather, nothing over it, nothing to fetch, a quiet minute) and `hud::station_sleep_ms()` (until
+  the next forecast, 1 to 60 minutes); `WeatherPoll::due_in()` and its failures in a row, kept in
+  the resume word's low four bits; `app::deep_sleep_start()` takes a timer, armed only when a
+  forecast can be fetched (a city and a network saved). The forecast's reply, its air quality and
+  its UTC time are kept through the sleep in RTC fast memory (`hud::encode_kept_forecast`, CRC
+  checked; the slow memory is 97 % used by the logs), so any wake shows it at once. A timer wake is
+  not input and draws nothing until a new forecast comes, so the panel keeps its picture; a failed
+  fetch sleeps again with it, its retry following the kept failures. Ran locally: host tests, the
+  debug and release `idf.py build` (RTC fast memory 4280 of 8192 bytes). Remains: the hand check
+  (1) to (4), that RTC fast memory keeps the forecast through the sleep on the Sticky, and whether
+  the wake's full refresh flashes too much once an hour.
+  Hand results (same run as HUD-087's, 2026-12-13, debug `0.42.12+80a3037`): (1) passed with a
+  flaw: sleeps of 22, 30, 1, 59, 1, 59 minutes; a forecast and a full refresh at 19:47 and 20:48,
+  none at the timer wakes in between (the held draw works). Each hourly wake came a few seconds
+  early (the slow clock's drift), found the forecast not yet due and slept one more minute: two
+  boots an hour instead of one (HUD-090). The wake at 19:16 drew nothing and slept 30 minutes, so
+  its fetch failed, probably the join at -77 dBm; the debug log does not survive the deep sleep, so
+  the cause is not known (HUD-090). (2) OK woke it at 21:11 (`start: deep_sleep ok`), awake a
+  minute, then 36 minutes to the scheduled forecast; what the page showed is not reported. (3)
+  passed: `start: deep_sleep cable`, USB data at 6.4 s. (4) open: a night's run. The forecast kept
+  in RTC fast memory is shown only indirectly (no blank page reported); the hourly full refresh's
+  flashing not reported.
+  Night's run (owner, 2026-12-13 21:36 to 2026-12-14 07:38 UTC, debug `0.42.12+baab1b3` with
+  HUD-090, on Weather, untouched): `LAST 10H03M -61MAH -6MA`, 99 to 98 %, ten hourly timer wakes,
+  each with a forecast, about 5.5 gauge mAh an hour; against `-73MA` for HUD-043's light sleep some
+  12 times less, about 0.08 % an hour at the baseline's ratio (77 gauge mAh for 1 %), over 50 days
+  from full. (1) and (4) passed; (2) the OK wake showed the kept forecast at once and fetched a new
+  one (HUD-090), which also shows RTC fast memory keeps it. Remains: whether the hourly full
+  refresh flashes too much (owner).
+
+- [ ] **HUD-092 — The weather station fetches after a join by hand, and joins at home after a wake.**
+  Reported by the owner on 2026-12-23: used on the cable at work with no known network, put to sleep,
+  brought home and woken, the device did not get onto the home network; joining it on the Wi-Fi
+  screen said JOINED, but no Wi-Fi icon came and the forecast stayed old.
+  Found in the code: (a) a join by hand did not ask for the forecast, so with the next try put off by
+  the failures (15 to 60 minutes) the radio stopped as the Wi-Fi screen closed; (b) the status bar's
+  icon means aHerald's data, which the mode never asks for, so it reads NO LINK in the mode even
+  while the network is joined. (c), from the problem and power logs read on 2026-12-23
+  (`0.42.12+baab1b3`): the device never slept deeply before 23:06 on 2026-12-22 (one run since about
+  10:16), so it was woken from light sleep, where a touch asked for nothing (HUD-090 covers only the
+  deep sleep's wake); joins had failed at 19:57, 20:58 and 22:00, each putting the next try an hour
+  off. From 23:34 the hourly timer wakes fetched without a failure.
+  - (a) A join that took, in the mode, asks for the forecast at once and forgets the failures; the
+    radio rests again after it, so the mode's saving stays.
+  - (b) In the mode nothing stands in place of NO LINK, or NO WI-FI once the last try found no network
+    (decided by the owner on 2026-12-23); the Settings tile on Home the same. A failed timer wake still
+    draws nothing (HUD-089), so there the forecast's time tells its age.
+  - (c) In the mode, the first button or touch after a quiet minute asks for the forecast at once when
+    the last try failed: one try of at most 90 s for each time someone picks the device up.
+  - Depends on HUD-087 and HUD-090.
+  Acceptance: host tests (red, then green) for (a) and (c); `idf.py build`. Hand check on battery, mode on:
+  leave the device without a known network until a try fails, bring the network back, join on the
+  Wi-Fi screen, close it: the forecast's time in the status bar moves on within a minute; then the
+  device sleeps on Weather as before. The same on Home without the Wi-Fi screen: a touch after a quiet
+  minute moves the forecast on.
+  Done on `feature/HUD-090-station-wake-fetch` (2026-12-23): `hud::station_joined()`,
+  called when the Wi-Fi screen's join answers, and `hud::station_input()`, called with each button or
+  touch. Ran locally: host tests (338, 0 failed) and the debug `idf.py build`; (b) is
+  `hud::no_link_label()`. Remains: the hand check.

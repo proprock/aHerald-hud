@@ -11,6 +11,7 @@ namespace {
 constexpr uint8_t kEcoOff = 1;  // HUD-045
 constexpr uint8_t kMascotsOff = 2;
 constexpr uint8_t kClickOn = 4;  // HUD-042
+constexpr uint8_t kStationOn = 32;  // HUD-087, above the sound's bits
 // The wait sound's steps below HIGH, in bits 3 and 4: 0 HIGH, 1 MID, 2 LOW, 3 OFF (HUD-047).
 constexpr int kSoundShift = 3;
 constexpr uint8_t kSoundMask = 3;
@@ -110,13 +111,14 @@ Prefs change_setting(Prefs prefs, int item)
     if (item == kSoundItem) prefs.sound = next_sound(prefs.sound);
     if (item == kClickItem) prefs.click = !prefs.click;
     if (item == kEcoItem) prefs.eco = !prefs.eco;
+    if (item == kStationItem) prefs.station = !prefs.station;
     return prefs;
 }
 
 uint8_t encode_prefs(const Prefs &prefs)
 {
     return static_cast<uint8_t>((prefs.eco ? 0 : kEcoOff) | (prefs.mascots ? 0 : kMascotsOff) |
-                                (prefs.click ? kClickOn : 0) | (sound_steps(prefs.sound) << kSoundShift));
+                                (prefs.click ? kClickOn : 0) | (prefs.station ? kStationOn : 0) | (sound_steps(prefs.sound) << kSoundShift));
 }
 
 Prefs decode_prefs(std::optional<uint8_t> stored)
@@ -126,6 +128,7 @@ Prefs decode_prefs(std::optional<uint8_t> stored)
     prefs.mascots = (bits & kMascotsOff) == 0;
     prefs.click = (bits & kClickOn) != 0;
     prefs.eco = (bits & kEcoOff) == 0;
+    prefs.station = (bits & kStationOn) != 0;
     prefs.sound = sound_of((bits >> kSoundShift) & kSoundMask);
     return prefs;
 }
@@ -139,6 +142,7 @@ std::vector<std::string> settings_lines(const Device &device, int selected, int 
         std::string("WAIT SOUND: ") + sound_name(device.prefs.sound),
         std::string("CLICK SOUND: ") + on_off(device.prefs.click),
         std::string("ECO CHARGE: ") + on_off(device.prefs.eco),
+        std::string("WEATHER STATION: ") + on_off(device.prefs.station),
         "CITY: " + (device.weather.city ? device.weather.city->name : std::string("NONE")),
         "WI-FI: " + (!device.wifi_problem.empty() ? "OFF, " + ascii_fold(device.wifi_problem, 60)
                      : !device.wifi_joined.empty() ? ascii_fold(device.wifi_joined, 32)

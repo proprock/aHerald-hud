@@ -8,6 +8,20 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ### Added
 
+- WEATHER STATION in Settings, off by default: on battery the device asks aHerald nothing and turns the
+  radio on only for the forecast, once an hour; the status bar shows the forecast's time, `WEATHER
+  HH:MM`, and says `NO WI-FI` once the last try found no network. The cable ends the mode at once
+  (HUD-087, HUD-092).
+- In that mode the clock and the offset from UTC, summer time included, come from the forecast's reply
+  (HUD-088).
+- In that mode the Weather page sleeps deeply between forecasts and a timer wakes it; the last forecast
+  stays on the panel. A button's wake fetches a fresh one at once, as do a network joined on the Wi-Fi
+  screen and, after a failed try, the first press or touch in a minute (HUD-089, HUD-090, HUD-092).
+- AGENTS in Settings: which harnesses' events and which agents' usage the pages show, two of each at
+  most; the Dashboard, Agent, Usage and Home follow (HUD-080, HUD-081).
+- The Weather page shows the pressure, visibility, UV index, sunrise, sunset and day length, what the
+  day feels like and its precipitation, with symbols (HUD-077), seven days in the forecast view
+  (HUD-078) and today's air quality, from one more Open-Meteo request (HUD-079).
 - A debug build marks its six DEBUG switches in the status bar, right of the time on every page:
   a square each in the DEBUG screen's order, filled while on, empty while off, WI-FI SAVE half
   filled at MIN (HUD-076). Release builds are unchanged.
@@ -18,6 +32,7 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
 
 ### Changed
 
+- Settings shows its items in two columns when the device lies wide (HUD-086).
 - The debug log, with DEBUG in Settings and the current's spikes, is on in every build but an
   official release: a plain `idf.py build` keeps it, the `Release` workflow leaves it out with
   `-DAHUD_DEBUG_LOG=OFF` (HUD-075). Released images are unchanged.
@@ -28,6 +43,11 @@ Notable changes to the aHerald HUD firmware for the Seeed reTerminal Sticky. The
   next one: an empty battery, no clock, charging to full. Boot frees the sensor bus if a sensor
   holds it, and a gauge or RTC missing at boot is looked for again, a minute after boot and then
   up to every 15 minutes (HUD-083).
+
+### Known limitations
+
+- Putting the cable in while the weather station sleeps deeply has once crashed the device; it restarted
+  by itself, but showed an empty battery for over a minute (HUD-091).
 
 ## [0.42.12] - 2026-12-09
 

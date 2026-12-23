@@ -40,6 +40,7 @@
 #include "sticky_imu.h"
 #include "sticky_sht40.h"
 #include "sleep.h"
+#include "station.h"
 #include "touch.h"
 #include "touch_panel.h"
 #include "refresh.h"
@@ -166,8 +167,23 @@ const char *event_name(AppEvent event)
     return "?";
 }
 
-// Keeps the device's clock, the RTC and the stored offset in step with the host's (HUD-013): the
-// rule is hud::clock_sync; this reads the snapshot and writes the RTC and NVS.
+// Sets the device's clock, the RTC and the stored offset from `host` seconds and `offset` minutes
+// at `now`, by the rule of hud::clock_sync.
+void set_clock(hud::Device &device, int64_t now, std::optional<int64_t> host, std::optional<int> offset)
+{
+    const hud::ClockSync sync = hud::clock_sync(device.clock.utc(now), host, offset, device.utc_offset);
+    if (sync.set_rtc) {
+        device.clock.set(*host, now);
+        optional("Setting the RTC", app::rtc_write(*host));
+    }
+    if (sync.save_offset) {
+        device.utc_offset = offset;
+        optional("Saving the UTC offset", app::utc_offset_save(*offset));
+    }
+}
+
+// Keeps the device's clock, the RTC and the stored offset in step with the host's (HUD-013): this
+// reads the snapshot.
 void sync_clock(hud::Device &device)
 {
     const int64_t now = app::now_ms();
@@ -179,15 +195,7 @@ void sync_clock(hud::Device &device)
             offset = snapshot->utc_offset;
         }
     });
-    const hud::ClockSync sync = hud::clock_sync(device.clock.utc(now), host, offset, device.utc_offset);
-    if (sync.set_rtc) {
-        device.clock.set(*host, now);
-        optional("Setting the RTC", app::rtc_write(*host));
-    }
-    if (sync.save_offset) {
-        device.utc_offset = offset;
-        optional("Saving the UTC offset", app::utc_offset_save(*offset));
-    }
+    set_clock(device, now, host, offset);
 }
 
 // The usage agents a snapshot brings join the AGENTS screen's list, kept in NVS (HUD-080).
@@ -224,8 +232,11 @@ void apply_city_action(hud::Action action, const hud::View &view, hud::Device &d
 
 // A finished weather request: the cities found go to the picker, a forecast to the page. Returns
 // whether it was a forecast.
-bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll)
+// `kept` takes the reply of a forecast that came, for the deep sleep (HUD-089); `ok` says whether
+// it came.
+bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll, std::string &kept, bool &ok)
 {
+    ok = false;
     app::WeatherReply reply;
     if (!app::weather_link_take(reply)) return false;
     hud::WeatherState &weather = device.weather;
@@ -236,10 +247,20 @@ bool take_weather(hud::Device &device, hud::Nav &nav, hud::WeatherPoll &poll)
     }
     const int64_t now = app::now_ms();
     hud::on_forecast(weather, reply.ok, reply.weather, reply.problem, now);
+    ok = reply.ok;
+    if (reply.ok) kept = std::move(reply.json);
+    // In the weather station mode, with no aHerald to give it, the time and the city's offset come
+    // from the forecast's reply (HUD-088).
+    if (reply.ok && device.station && reply.date_utc) {
+        set_clock(device, now, *reply.date_utc + (now - reply.date_ms) / 1000,
+                  reply.weather ? reply.weather->utc_offset : std::nullopt);
+    }
     if (reply.ok) {
-        poll.on_success(now);
+        poll.on_success(now, device.station);
     } else {
-        poll.on_failure(now);
+        poll.on_failure(now, device.station);
+        // The debug log does not live through the deep sleep; the problem log does (HUD-090).
+        if (device.station) app::debug_problem("weather station: " + reply.problem);
     }
     return true;
 }
@@ -346,8 +367,27 @@ DisplayLoop::DisplayLoop(const LoopParts &parts)
     page_keeper = hud::PageKeeper(kept.value_or(hud::Page::Home));
     if (resume) {
         nav.show(resume->page);
+        // The weather station's forecast and failures in a row before it slept (HUD-089).
+        restore_forecast();
+        weather_poll.restore_failures(resume->failures);
     } else if (kept) {
         nav.show(*kept);
+    }
+    // The weather station's timer woke it (HUD-089): nobody is at it, and the panel still shows the
+    // last forecast, so nothing is drawn until the next one comes; if it fails, the device sleeps
+    // again with the old picture.
+    // The timer and the buttons ask for the forecast at once, the timer since it may fire a few
+    // seconds early, a button since someone wants it fresh (HUD-090).
+    const hud::StationWake wake = hud::station_wake_of(app::deep_sleep_wake_source());
+    if (wake != hud::StationWake::Other) {
+        bool external = true;
+        sticky_charger_read(external);
+        const bool station = hud::station_active(device.prefs, external);
+        hud::station_wake(weather_poll, wake, station, app::now_ms());
+        if (wake == hud::StationWake::Timer) {
+            last_input_ms = -hud::kStationQuietMs;
+            hold_draw = station && nav.page() == hud::Page::Weather;
+        }
     }
     orientation = hud::Orientation::Landscape;
     // The first frame stands as the device does (HUD-074): wait for the accelerometer's first
@@ -381,8 +421,12 @@ void DisplayLoop::run()
     while (true) {
         app::loop_watch_pass();
         app::loop_watch_stage(hud::LoopStage::Draw);
-        if (draw) {
+        if (draw && !hold_draw) {
             draw_frame();
+            app::loop_watch_stage(hud::LoopStage::Sleep);
+            sleep_or_off();
+        } else if (station_sleep) {
+            // The weather station sleeps with the picture it has (HUD-089).
             app::loop_watch_stage(hud::LoopStage::Sleep);
             sleep_or_off();
         }
@@ -555,6 +599,25 @@ void DisplayLoop::sleep_or_off()
         draw = true;
         cause = "awake";
     }
+    if (station_sleep && !device.asleep) {
+        // The weather station on Weather (HUD-089): WEATHER HH:MM stays on the panel; a timer wakes
+        // it for the next forecast, as do a button and the cable.
+        const int64_t sleep_ms = *station_sleep;
+        station_sleep.reset();
+        keep_page(true);
+        app::power_log_add(meter.take(app::now_ms(), power_reading(), true));
+        app::debug_milestone(sleep_ms > 0 ? "sleep: weather station, " + std::to_string(sleep_ms / 60'000) + " min"
+                                          : std::string("sleep: weather station, no forecast to fetch"));
+        keep_forecast();
+        const esp_err_t slept = app::deep_sleep_start(hud::encode_resume({nav.page(), weather_poll.failures()}),
+                                                      sleep_ms > 0 ? std::optional<int64_t>(sleep_ms) : std::nullopt);
+        // Here only when it could not: stay awake, try again after a quiet minute.
+        app::debug_problem("deep sleep", slept);
+        last_input_ms = app::now_ms();
+        hold_draw = false;
+        draw = true;
+        cause = "awake";
+    }
     if (device.asleep) {
         // SLEEPING SINCE is on the panel: sleep until a button or the cable, which restarts.
         keep_page(true);
@@ -634,7 +697,8 @@ TickType_t DisplayLoop::power_and_pace()
     const int turn_poll = hud::turn_poll_ms(on_cable, settler.pending(), pace.slow(on_cable, app::now_ms()));
     if (imu) sticky_imu_set_interval_ms(static_cast<uint32_t>(turn_poll));
     return pdMS_TO_TICKS(
-        hud::loop_wait_ms(imu, turn_poll, device.clock.utc(app::now_ms()), AHUD_SWITCH(minute)));
+        hud::loop_wait_ms(imu, turn_poll, device.clock.utc(app::now_ms()),
+                          AHUD_SWITCH(minute) && hud::minute_redraw(device.station, nav.page())));
 }
 
 void DisplayLoop::on_event(AppEvent event)
@@ -653,6 +717,9 @@ void DisplayLoop::on_event(AppEvent event)
     if (button_of(event) || event == AppEvent::Touched) {
         pace.input(app::now_ms());
         sleep_rule.input(app::now_ms());
+        hud::station_input(weather_poll, device.station, app::now_ms() - last_input_ms, app::now_ms());
+        last_input_ms = app::now_ms();
+        hold_draw = false;  // someone is at it: show what it has
     }
     nav.tick(app::now_ms());  // a first press on SLEEP or POWER OFF is timed (HUD-049)
     if (const auto button = button_of(event)) {
@@ -761,6 +828,7 @@ void DisplayLoop::on_event(AppEvent event)
         } else {
             nav.on_wifi_join(wifi.joined);
             device.provisioned = !app::networks_copy().list.empty();
+            hud::station_joined(weather_poll, wifi.joined, device.station, app::now_ms());
         }
     }
     if (event == AppEvent::Diag) answer_diag();
@@ -778,7 +846,12 @@ void DisplayLoop::on_event(AppEvent event)
         full = true;
         answer_show = show.id;
     }
-    if (event == AppEvent::WeatherReady && take_weather(device, nav, weather_poll)) forecast_asked = false;
+    bool forecast_ok = false;
+    if (event == AppEvent::WeatherReady && take_weather(device, nav, weather_poll, forecast_json, forecast_ok)) {
+        forecast_asked = false;
+        // The new forecast is drawn; a failed one leaves the picture the panel kept (HUD-089).
+        if (forecast_ok) hold_draw = false;
+    }
 }
 
 // The diagnostics over USB (HUD-059): never a secret or snapshot content.
@@ -832,6 +905,8 @@ void DisplayLoop::after_event()
             redraw.turned = true;
         }
     }
+    weather_station();
+    station_sleep_check();
     // The forecast when due, once Wi-Fi is up; the worker takes one request at a time.
     if (!forecast_asked && AHUD_SWITCH(weather) && device.provisioned &&
         app::wifi_link_connected() && weather_poll.due(device.weather.city.has_value(), app::now_ms()) && device.weather.city &&
@@ -839,7 +914,7 @@ void DisplayLoop::after_event()
         // Not again until the reply tells WeatherPoll when.
         forecast_asked = true;
     }
-    if (app::now_ms() - room_read_ms >= kRoomEveryMs) {
+    if (app::now_ms() - room_read_ms >= hud::room_every_ms(device.station)) {
         room_read_ms = app::now_ms();
         Sht40Reading room;
         if (sticky_sht40_read(room) == ESP_OK) {
@@ -850,7 +925,7 @@ void DisplayLoop::after_event()
         }
     }
     redraw.utc = device.clock.utc(app::now_ms());
-    redraw.minute_on = AHUD_SWITCH(minute);
+    redraw.minute_on = AHUD_SWITCH(minute) && hud::minute_redraw(device.station, nav.page());
     redraw.minute_shown = minute_shown;
     redraw.since_drawn_ms = static_cast<int64_t>(pdTICKS_TO_MS(xTaskGetTickCount() - drawn));
     track_battery_run();
@@ -866,7 +941,8 @@ void DisplayLoop::after_event()
     // On battery with no network in reach and nobody at it: say so on the panel, then sleep.
     bool sleep_due = false;
     app::model_read([&](const hud::HudState &state, hud::Transport) {
-        sleep_due = sleep_rule.due(app::now_ms(), external, app::wifi_link_out_of_reach(), nav.view(state));
+        sleep_due = sleep_rule.due(app::now_ms(), external, app::wifi_link_out_of_reach(), nav.view(state),
+                                   device.station);
     });
     if (sleep_due && !device.asleep) {
         device.asleep = true;
@@ -878,6 +954,105 @@ void DisplayLoop::after_event()
         draw = true;
         cause = *why;
     }
+}
+
+// The weather station mode (HUD-087): on battery with the mode chosen the pages wait for aHerald,
+// which is not asked, and the radio runs only for a forecast or the Wi-Fi screen.
+void DisplayLoop::weather_station()
+{
+    const int64_t now = app::now_ms();
+    bool external = true;
+    sticky_charger_read(external);
+    const bool station = hud::station_active(device.prefs, external);
+    if (station != device.station) {
+        device.station = station;
+        // The last snapshot goes: Sessions, Agent, Quota and the Dashboard wait for aHerald.
+        app::model_station(station);
+        if (!station) hold_draw = false;  // the cable came during a timer wake (HUD-089)
+        AHUD_EVENT(std::string("weather station: ") + (station ? "on" : "off"));
+        draw = true;
+        cause = "station";
+    }
+    bool radio = true;
+    if (station) {
+        // The Wi-Fi screen and the city picker need the radio while they are open.
+        bool wifi_screen = false;
+        app::model_read([&](const hud::HudState &state, hud::Transport) {
+            const hud::View view = nav.view(state);
+            wifi_screen = view.wifi != hud::WifiStep::Off || view.city;
+        });
+        const bool wanted = AHUD_SWITCH(weather) && device.provisioned && device.weather.city.has_value() &&
+                            (forecast_asked || weather_poll.due(true, now));
+        switch (station_radio.step(now, wanted, app::wifi_link_connected())) {
+        case hud::RadioCall::On: break;
+        case hud::RadioCall::Off: radio = false; break;
+        case hud::RadioCall::GiveUp:
+            // No network joined in time: the forecast counts as failed and the radio rests.
+            hud::on_forecast(device.weather, false, std::nullopt, hud::kNoWifiProblem, now);
+            weather_poll.on_failure(now, true);
+            app::debug_problem("weather station: no join in 90 s");
+            radio = false;
+            draw = true;
+            cause = "station";
+            break;
+        }
+        radio = radio || wifi_screen;
+    }
+    app::wifi_link_station(station, radio);
+}
+
+// The weather station sleeps deeply on Weather between forecasts (HUD-089); the rule is
+// hud::station_sleep_due.
+void DisplayLoop::station_sleep_check()
+{
+    const int64_t now = app::now_ms();
+    hud::StationSleepInput input;
+    input.station = device.station;
+    input.page = nav.page();
+    app::model_read([&](const hud::HudState &state, hud::Transport) {
+        const hud::View view = nav.view(state);
+        input.covered = view.takeover || view.wifi != hud::WifiStep::Off || view.city;
+    });
+    input.forecast_wanted = AHUD_SWITCH(weather) && device.provisioned && device.weather.city.has_value() &&
+                            (forecast_asked || weather_poll.due(true, now));
+    input.quiet_ms = now - last_input_ms;
+    // With nothing to fetch (no city, no network saved) no timer: only a button or the cable wake it.
+    const bool fetches = AHUD_SWITCH(weather) && device.provisioned && device.weather.city.has_value();
+    if (!device.asleep && hud::station_sleep_due(input))
+        station_sleep = fetches ? hud::station_sleep_ms(weather_poll.due_in(now)) : 0;
+    else
+        station_sleep.reset();
+}
+
+// The forecast shown, into RTC memory for the wake (HUD-089); nothing when there is none.
+void DisplayLoop::keep_forecast()
+{
+    std::vector<uint8_t> bytes;
+    const auto fetched = device.clock.utc(device.weather.fetched_ms);
+    if (device.weather.weather && fetched && !forecast_json.empty())
+        bytes = hud::encode_kept_forecast({*fetched, device.weather.weather->air, forecast_json});
+    app::deep_sleep_keep(bytes);
+}
+
+// After a wake from deep sleep, the forecast kept before it (HUD-089): shown at once, and asked for
+// again when the next one is due.
+void DisplayLoop::restore_forecast()
+{
+    size_t size = 0;
+    const uint8_t *data = app::deep_sleep_kept(size);
+    const auto kept = hud::decode_kept_forecast(data, size);
+    const int64_t now = app::now_ms();
+    const auto utc = device.clock.utc(now);
+    if (!kept || !device.weather.city || !utc) return;
+    auto weather = hud::parse_weather(kept->json);
+    if (!weather) return;
+    weather->air = kept->air;
+    device.weather.weather = std::move(weather);
+    device.weather.fetched_ms = now - (*utc - kept->fetched_utc) * 1000;
+    forecast_json = kept->json;
+    bool external = true;
+    sticky_charger_read(external);
+    weather_poll.on_success(device.weather.fetched_ms, hud::station_active(device.prefs, external));
 }
 
 // A restart on 2026-12-13 left the sensor bus without the gauge and the RTC for hours (HUD-083):
