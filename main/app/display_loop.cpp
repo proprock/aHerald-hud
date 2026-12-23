@@ -717,6 +717,7 @@ void DisplayLoop::on_event(AppEvent event)
     if (button_of(event) || event == AppEvent::Touched) {
         pace.input(app::now_ms());
         sleep_rule.input(app::now_ms());
+        hud::station_input(weather_poll, device.station, app::now_ms() - last_input_ms, app::now_ms());
         last_input_ms = app::now_ms();
         hold_draw = false;  // someone is at it: show what it has
     }

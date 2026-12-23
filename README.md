@@ -113,7 +113,8 @@ run a command. The wire format is aHerald's
   forecast kept through the sleep (HUD-089); a button's wake also fetches a fresh forecast and the
   time at once, the next one an hour after it (HUD-090); the radio also runs
   while the Wi-Fi screen or the city picker is open, and a network joined there fetches the
-  forecast at once (HUD-092); the cable ends the mode at once); the city for
+  forecast at once, as does, after a failed try, the first press or touch in a minute (HUD-092);
+  the cable ends the mode at once); the city for
   the Weather page; and WI-FI with
   the network joined (or NOT JOINED, NONE SAVED, or OFF with the reason). All are kept in NVS apart
   from the Wi-Fi settings, so provisioning again keeps them. Below the items, in one row, the SLEEP

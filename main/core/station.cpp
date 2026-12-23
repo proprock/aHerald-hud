@@ -120,6 +120,9 @@ void station_joined(WeatherPoll &poll, bool joined, bool station, int64_t local_
     poll.on_refresh(local_ms);
 }
 
-void station_input(WeatherPoll &, bool, int64_t, int64_t) {}
+void station_input(WeatherPoll &poll, bool station, int64_t quiet_ms, int64_t local_ms)
+{
+    if (station && poll.failures() > 0 && quiet_ms >= kStationQuietMs) poll.ask_now(local_ms);
+}
 
 }  // namespace hud
