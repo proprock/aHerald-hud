@@ -89,5 +89,10 @@ void station_wake(WeatherPoll &poll, StationWake wake, bool station, int64_t loc
 // forecast at once, unless one just came, rather than after the retry that failures without a
 // network left (up to an hour); the radio rests again after it.
 void station_joined(WeatherPoll &poll, bool joined, bool station, int64_t local_ms);
+// A button or a touch while awake, `quiet_ms` after the last one (HUD-092): in the mode, the first
+// after kStationQuietMs asks for the forecast at once when the last try failed, since the device may
+// have been carried to a known network; the failures and their retry stay. One try for each time
+// someone picks it up, so the radio still rests.
+void station_input(WeatherPoll &poll, bool station, int64_t quiet_ms, int64_t local_ms);
 
 }  // namespace hud

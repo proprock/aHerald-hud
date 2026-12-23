@@ -120,4 +120,6 @@ void station_joined(WeatherPoll &poll, bool joined, bool station, int64_t local_
     poll.on_refresh(local_ms);
 }
 
+void station_input(WeatherPoll &, bool, int64_t, int64_t) {}
+
 }  // namespace hud

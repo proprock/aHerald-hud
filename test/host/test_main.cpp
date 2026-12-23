@@ -7575,6 +7575,38 @@ void a_failed_join_or_no_station_leaves_the_forecast_schedule()
     CHECK(!off.due(true, kNow));
 }
 
+void a_touch_after_a_quiet_minute_retries_a_failed_forecast()
+{
+    // Failed at work, then touched at home without a deep sleep in between (HUD-092).
+    constexpr int64_t kMinute = 60'000;
+    constexpr int64_t kNow = 10'000'000;
+    WeatherPoll poll;
+    for (int i = 0; i < 3; ++i) poll.on_failure(kNow, true);
+    station_input(poll, true, kStationQuietMs, kNow + 5 * kMinute);
+    CHECK(poll.due(true, kNow + 5 * kMinute));
+    // Still no network: the retry stays as long as it was.
+    poll.on_failure(kNow + 5 * kMinute, true);
+    CHECK(poll.due_in(kNow + 5 * kMinute) == 60 * kMinute);
+}
+
+void a_touch_leaves_a_good_forecast_and_further_touches_alone()
+{
+    constexpr int64_t kMinute = 60'000;
+    constexpr int64_t kNow = 10'000'000;
+    WeatherPoll good;
+    good.on_success(kNow, true);
+    station_input(good, true, kStationQuietMs, kNow + 5 * kMinute);
+    CHECK(!good.due(true, kNow + 5 * kMinute));
+    WeatherPoll again;
+    again.on_failure(kNow, true);
+    station_input(again, true, kStationQuietMs - 1, kNow + kMinute);
+    CHECK(!again.due(true, kNow + kMinute));
+    WeatherPoll off;
+    off.on_failure(kNow, false);
+    station_input(off, false, kStationQuietMs, kNow);
+    CHECK(!off.due(true, kNow));
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -7981,6 +8013,10 @@ int main(int argc, char **argv)
          a_join_by_hand_in_the_weather_station_fetches_at_once},
         {"a_failed_join_or_no_station_leaves_the_forecast_schedule",
          a_failed_join_or_no_station_leaves_the_forecast_schedule},
+        {"a_touch_after_a_quiet_minute_retries_a_failed_forecast",
+         a_touch_after_a_quiet_minute_retries_a_failed_forecast},
+        {"a_touch_leaves_a_good_forecast_and_further_touches_alone",
+         a_touch_leaves_a_good_forecast_and_further_touches_alone},
     };
     for (const auto &[name, test] : tests) {
         const int before = g_failures;
