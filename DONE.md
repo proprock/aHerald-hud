@@ -64,6 +64,13 @@ and versions. Earlier firmware work is recorded in aHerald's `DONE.md` under its
   the SSD1677 panel and the GT911 at 0x14, and sent its hello over USB. Wi-Fi is still unchecked
   on hardware (HUD-001, HUD-002).
 
+## 2026-12-23 — branch `feature/HUD-090-station-wake-fetch`
+
+- **HUD-084 — Read the next real panic's core dump (left from HUD-082).** The dump of a `CacheError`
+  in `main` on `0.42.12+baab1b3` read with `esptool.py read_flash 0x810000 0x40000` and
+  `esp-coredump info_corefile` (macOS, 2026-12-23), after saving the diagnostics and the debug log.
+  Task, cause and backtrace are recorded under HUD-091, which stays open for the causes.
+
 ## 2026-12-14 — branch `feature/HUD-090-station-wake-fetch`
 
 - **HUD-090 — The weather station's timer wake fetches at once and leaves a trace.**

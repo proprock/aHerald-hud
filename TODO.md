@@ -956,12 +956,6 @@ and polling; and on battery with no saved network in reach.
   release, the drafted image's hello does not offer `log` (`aherald --hud-log` says the firmware is
   too old) and Settings has no DEBUG; record it with that release in `DONE.md`.
 
-- [ ] **HUD-084 — Read the next real panic's core dump (left from HUD-082).** Depends on nothing.
-  On the next `start: panic` of a debug build with the dump (0.42.12+d5d4c50 or later): save the
-  debug log, then `aherald --quit` and `idf.py -B <build of that image> -p PORT coredump-info`.
-  Acceptance: the crashed task, the cause and the backtrace recorded under HUD-066 (and HUD-083 if
-  the panic interrupted an I2C transfer), with the firmware version and what the device was doing.
-
 - [ ] **HUD-091 — A panic in `imu_monitor` leaves SCL held low, and boot's bus reset does not free it.**
   Found by the owner on 2026-12-22 (debug build `0.42.12+baab1b3`, Linux, USB): the Sticky, in the
   weather station's hourly deep sleep at 84 %, was plugged in; it seemed hung with an empty battery and
@@ -976,10 +970,21 @@ and polling; and on battery with no saved network in reach.
     sensor, or the S3's own I2C controller or pin after the restart.
   - HUD-083's second look brought the gauge and the RTC back after 85 s. The accelerometer is not
     looked for again, and until then the status bar shows an empty battery.
-  - The causes of both panics are not known; whether they are one fault neither. The two PCs were not
-    resolved: no ELF of `baab1b3` on the Linux host. The dump of the later panic (`main`) may still be in
-    flash, and the next panic overwrites it: read it first (HUD-084), with the build of `baab1b3`.
-  - Depends on HUD-084 for the causes. The bus part can go ahead without it.
+  - The causes of both panics are not known; whether they are one fault neither.
+  - Read on 2026-12-23 (macOS), with a rebuild of `baab1b3` whose ELF SHA-256 equals the device's
+    (`c9182ff5...`):
+    - The first panic, cause 66, is a double exception; pc 4039093f is `_xt_context_save`
+      (`xtensa_context.S:202`): saving `imu_monitor`'s registers on its own stack for an interrupt. Its
+      dump was overwritten by the second.
+    - The second, still in flash: task `main`, exccause 0x47 (71, `CacheError`), pc 400570ea, `memset`
+      from `hud::fill` (`draw.cpp:355`), `hud::render` (`render.cpp:1497`), `DisplayLoop::draw_frame`
+      (`display_loop.cpp:495`), 85.3 s after the start, on the cable, no link live. It is the draw that
+      had just found the gauge and the RTC again. The write was in bounds (row 91 of the frame in
+      PSRAM), no task was in a flash operation, main had 14.9 KB of stack free. Cause not known.
+  - Hypothesis for the first, not shown: `imu_monitor`'s stack is 3072 bytes, and `monitor_task` alone
+    takes 976, `read_fifo` 256; the failed read's `ESP_LOGE` and an interrupt's frame come on top, so an
+    I2C error as the cable wakes the device could run past its end. Measure the task's least free stack
+    with a failing read first, then size it.
   Acceptance: both PCs and, if it is still there, the dump's backtrace recorded here; the cause of the
   `imu_monitor` panic found and fixed, with a host test where it lies in `main/core/`; a boot with SCL
   low and SDA high frees the bus, or reports what holds it, and finds the gauge, the RTC and the
